@@ -866,6 +866,12 @@ window.addEventListener('resize', () => {
 KEYN.initPage('portfolio');
 
 renderAll();
+
+// Deep link from the dashboard's "Add Your Stocks" button
+if (location.hash === '#add') {
+  history.replaceState(null, '', location.pathname + location.search);
+  openModal();
+}
 refreshCashStat();
 
 async function refreshLive() {
