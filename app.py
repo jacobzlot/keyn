@@ -288,8 +288,11 @@ def static_files(path):
             or os.path.splitext(path)[1].lower() not in STATIC_EXT):
         abort(404)
     resp = send_from_directory(ROOT, path)
-    if not path.endswith(".html"):
-        resp.headers["Cache-Control"] = "public, max-age=300"
+    if path.endswith((".html", ".js", ".css")):
+        # Always revalidate (cheap 304 via ETag) so a deploy shows up immediately
+        resp.headers["Cache-Control"] = "no-cache"
+    else:
+        resp.headers["Cache-Control"] = "public, max-age=86400"  # images, fonts
     return resp
 
 
