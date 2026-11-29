@@ -1344,16 +1344,21 @@ window.KEYN_DRUM=(function(){
   })();
 
   // ── Shortlist data — defined here so the news block can read it on load ──
-  window.KEYN_SHORTLIST = [
-    { ticker:'AAPL',  type:'stock', pct:{ '1D':'+1.24%','1W':'+2.8%','1M':'+5.1%','1Y':'+18.4%','ALL':'+640%' }, dir:{ '1D':'up','1W':'up','1M':'up','1Y':'up','ALL':'up' }, prices:[210,212,211,214,216,215,217,219,218,220,219,222,221,224] },
-    { ticker:'TSLA',  type:'stock', pct:{ '1D':'-2.14%','1W':'-5.3%','1M':'-8.2%','1Y':'-22.1%','ALL':'+480%' }, dir:{ '1D':'dn','1W':'dn','1M':'dn','1Y':'dn','ALL':'up' }, prices:[285,281,279,276,274,271,268,265,263,260,258,256,254,252] },
-    { ticker:'NVDA',  type:'stock', pct:{ '1D':'+3.42%','1W':'+6.1%','1M':'+12.4%','1Y':'+92.3%','ALL':'+1840%' }, dir:{ '1D':'up','1W':'up','1M':'up','1Y':'up','ALL':'up' }, prices:[880,892,905,918,911,924,936,948,942,955,968,961,974,987] },
-    { ticker:'MSFT',  type:'stock', pct:{ '1D':'+0.87%','1W':'+1.9%','1M':'+4.3%','1Y':'+14.2%','ALL':'+920%' }, dir:{ '1D':'up','1W':'up','1M':'up','1Y':'up','ALL':'up' }, prices:[415,418,417,420,422,421,423,425,424,426,425,427,426,429] },
-    { ticker:'AMZN',  type:'stock', pct:{ '1D':'-0.53%','1W':'+1.1%','1M':'+3.8%','1Y':'+22.6%','ALL':'+1240%' }, dir:{ '1D':'dn','1W':'up','1M':'up','1Y':'up','ALL':'up' }, prices:[198,197,199,198,197,199,198,200,199,198,200,199,198,197] },
-    { ticker:'META',  type:'stock', pct:{ '1D':'+1.76%','1W':'+4.2%','1M':'+9.1%','1Y':'+48.3%','ALL':'+380%' }, dir:{ '1D':'up','1W':'up','1M':'up','1Y':'up','ALL':'up' }, prices:[580,588,595,602,596,603,610,618,612,619,626,620,627,634] },
-    { ticker:'SPY',   type:'etf',   pct:{ '1D':'-1.33%','1W':'-0.8%','1M':'+2.1%','1Y':'+18.2%','ALL':'+210%' }, dir:{ '1D':'dn','1W':'dn','1M':'up','1Y':'up','ALL':'up' }, prices:[480,478,479,476,474,477,472,470,471,468,469,466,467,465] },
-    { ticker:'QQQ',   type:'etf',   pct:{ '1D':'-1.58%','1W':'-1.2%','1M':'+3.4%','1Y':'+22.4%','ALL':'+310%' }, dir:{ '1D':'dn','1W':'dn','1M':'up','1Y':'up','ALL':'up' }, prices:[445,443,441,439,437,440,436,434,435,432,433,430,431,429] },
-  ];
+  // Tickers only; prices, % changes and charts are loaded live in the shortlist block.
+  // Stored in localStorage (keyn_shortlist) so a future Shortlists page can edit it.
+  window.KEYN_SHORTLIST = (function() {
+    const DEFAULT = [
+      { ticker:'AAPL', type:'stock' }, { ticker:'TSLA', type:'stock' },
+      { ticker:'NVDA', type:'stock' }, { ticker:'MSFT', type:'stock' },
+      { ticker:'AMZN', type:'stock' }, { ticker:'META', type:'stock' },
+      { ticker:'SPY',  type:'etf'   }, { ticker:'QQQ',  type:'etf'   },
+    ];
+    try {
+      const saved = JSON.parse(localStorage.getItem('keyn_shortlist') || 'null');
+      if (Array.isArray(saved) && saved.length) return saved.filter(s => s && s.ticker);
+    } catch(e) {}
+    return DEFAULT;
+  })();
 
   // ── News — RSS via rss2json, shortlist-aware ─────────────────────────────
   (function() {
@@ -2081,23 +2086,76 @@ window.KEYN_DRUM=(function(){
       ctx.strokeStyle = lineColor; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
-    function renderShortlist() {
+    const SL_PARAMS = {
+      '1D':  { interval: '5m',  range: '1d'  },
+      '1W':  { interval: '60m', range: '5d'  },
+      '1M':  { interval: '1d',  range: '1mo' },
+      '1Y':  { interval: '1d',  range: '1y'  },
+      'ALL': { interval: '1mo', range: 'max' },
+    };
+    const slCache = {};          // `${ticker}:${period}` -> { prices, pct, dir, type }
+    const slSortLabel = document.querySelector('.sl-sort-label');
+
+    async function slFetch(ticker, period) {
+      const key = `${ticker}:${period}`;
+      if (slCache[key]) return slCache[key];
+      const { interval, range } = SL_PARAMS[period];
+      const resp = await fetch(`/api/chart?symbol=${encodeURIComponent(ticker)}&interval=${interval}&range=${range}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const result = (await resp.json())?.chart?.result?.[0];
+      if (!result) throw new Error('no data');
+      const close  = result.indicators?.quote?.[0]?.close || [];
+      const prices = close.filter(v => v != null);
+      if (prices.length < 2) throw new Error('not enough data');
+      const meta = result.meta || {};
+      const last = meta.regularMarketPrice ?? prices[prices.length - 1];
+      // 1D compares to yesterday's close; longer ranges to the first point in the range
+      const ref  = period === '1D'
+        ? (meta.regularMarketPreviousClose ?? meta.chartPreviousClose ?? prices[0])
+        : prices[0];
+      const pctVal = ref ? (last - ref) / ref * 100 : 0;
+      const entry = {
+        prices,
+        pct: (pctVal >= 0 ? '+' : '') + pctVal.toFixed(Math.abs(pctVal) >= 100 ? 0 : 2) + '%',
+        dir: pctVal > 0 ? 'up' : pctVal < 0 ? 'dn' : 'flat',
+        type: meta.instrumentType === 'ETF' ? 'etf' : meta.instrumentType ? 'stock' : null,
+      };
+      slCache[key] = entry;
+      return entry;
+    }
+
+    let slRenderId = 0;
+    async function renderShortlist() {
+      const renderId = ++slRenderId;
+      const period = slPeriod;
+      if (slSortLabel && slSortLabel.firstChild) slSortLabel.firstChild.textContent = period + ' ';
       slRows.innerHTML = '';
       const visible = SL_DATA.filter(s => slFilter === 'all' || s.type === slFilter);
-      visible.forEach(s => {
-        const dir = s.dir[slPeriod];
-        const pct = s.pct[slPeriod];
+      const DPR = window.devicePixelRatio || 1;
+      const rows = visible.map(s => {
         const row = document.createElement('div');
         row.className = 'sl-row';
-        const DPR = window.devicePixelRatio || 1;
         row.innerHTML = `
           <span class="sl-ticker">${s.ticker}</span>
           <canvas class="sl-canvas" width="${116*DPR}" height="${34*DPR}"></canvas>
-          <span class="sl-pct ${dir === 'up' ? 'sl-up' : dir === 'dn' ? 'sl-dn' : 'sl-flat'}">${pct}</span>
+          <span class="sl-pct sl-flat">--</span>
         `;
         slRows.appendChild(row);
-        slDrawSpark(row.querySelector('canvas'), s.prices, dir);
+        return { s, row };
       });
+      await Promise.allSettled(rows.map(async ({ s, row }) => {
+        try {
+          const d = await slFetch(s.ticker, period);
+          if (renderId !== slRenderId) return;        // user switched tabs meanwhile
+          if (d.type) s.type = d.type;
+          const pctEl = row.querySelector('.sl-pct');
+          pctEl.textContent = d.pct;
+          pctEl.className = 'sl-pct ' + (d.dir === 'up' ? 'sl-up' : d.dir === 'dn' ? 'sl-dn' : 'sl-flat');
+          slDrawSpark(row.querySelector('canvas'), d.prices, d.dir);
+        } catch(e) {
+          console.warn('[KEYN shortlist]', s.ticker, e.message);
+        }
+      }));
     }
 
     slFilters.forEach(btn => {
@@ -2118,6 +2176,16 @@ window.KEYN_DRUM=(function(){
     });
 
     renderShortlist();
+
+    // Keep the intraday view live (server caches charts ~30s)
+    setInterval(() => {
+      if (document.hidden || slPeriod !== '1D') return;
+      SL_DATA.forEach(s => { delete slCache[`${s.ticker}:1D`]; });
+      // Fetch first, then re-render from cache so rows don't flicker
+      Promise.allSettled(SL_DATA.map(s => slFetch(s.ticker, '1D'))).then(() => {
+        if (slPeriod === '1D') renderShortlist();
+      });
+    }, 60_000);
 
     function openPanel() {
       expanded = true;
