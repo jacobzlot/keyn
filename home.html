@@ -454,6 +454,7 @@ window.KEYN_DRUM=(function(){
           const live = await window.KeynYahoo.fetchYahooChart(item.symbol, '5m', '1d');
           if (live && live.prices.length > 1) {
             liveCache[item.symbol] = live;
+            item.failed = false;
             // Patch item in place so render picks up live data immediately
             item.prices = live.prices;
             item.times  = live.times;
@@ -462,9 +463,9 @@ window.KEYN_DRUM=(function(){
             item.loading = false;
           }
         } catch (e) {
-          // Silently fall back to static data for this item
           console.warn(`[KEYN] Live data failed for ${item.symbol}:`, e.message);
         }
+        if (!liveCache[item.symbol]) item.failed = true;   // header shows "unavailable"
       }));
     }
 
@@ -515,7 +516,9 @@ window.KEYN_DRUM=(function(){
       const max   = Math.max(...allVals) * 1.003;
       const PAD_L = 4, PAD_R = 4, PAD_T = 6, PAD_B = 2;
 
-      const xOf = window.KEYN_CHART.makeXOf(activeItem ? activeItem.times : null, n, W, PAD_L, PAD_R);
+      // Commodities/crypto trade (nearly) around the clock, so space points evenly
+      // rather than on the 9:30-16:00 stock-market time axis.
+      const xOf = window.KEYN_CHART.makeXOf(null, n, W, PAD_L, PAD_R);
       function yOf(v) { return PAD_T + (1 - (v - min) / (max - min)) * (H - PAD_T - PAD_B); }
 
       const lineColor = isLoading ? '#6b7a8d' : (isUp ? '#2bff00' : '#ff1a1a');
@@ -625,7 +628,7 @@ window.KEYN_DRUM=(function(){
         const n    = item.prices.length;
         const PAD_L = 4, PAD_R = 4;
         const W    = rect.width;
-        return window.KEYN_CHART.nearestIndex(x, W, PAD_L, PAD_R, item.times, n);
+        return window.KEYN_CHART.nearestIndex(x, W, PAD_L, PAD_R, null, n);
       }
 
       canvas.onmousemove = function(e) {
@@ -663,6 +666,20 @@ window.KEYN_DRUM=(function(){
 
         const { nameEl, priceEl, deltaEl } = window._commEls;
         nameEl.textContent  = item.name;
+        if (item.loading) {
+          // No live data yet (or it failed): grey placeholder, no made-up numbers
+          priceEl.className = 'commodity-price color-flat';
+          window.KEYN_DRUM.tick(priceEl, '—');
+          deltaEl.className = 'commodity-delta color-flat';
+          deltaEl.innerHTML = '<span>' + (item.failed ? 'Data unavailable' : 'Loading…') + '</span>';
+          pill.style.left = PILL_POS[index] + 'px';
+          inactiveDots.forEach((dot, i) => { dot.style.left = INACTIVE_POS[index][i] + 'px'; });
+          requestAnimationFrame(() => {
+            drawChart(canvas, item.prices, true, null, true);
+            canvas.onmousemove = canvas.onmouseleave = null;
+          });
+          return;
+        }
         const cur    = item.prices[item.prices.length - 1];
         const dayOpen = item.open ?? item.prices[0];
         const isUp   = cur >= dayOpen;
@@ -720,6 +737,16 @@ window.KEYN_DRUM=(function(){
       });
 
       switchCategory('metals');
+
+      // Keep the visible category live; also retries items that failed to load
+      setInterval(() => {
+        if (document.hidden) return;
+        const cat = activeCategory;
+        CATEGORIES[cat].forEach(item => { delete liveCache[item.symbol]; });
+        prefetchCategory(cat).then(() => {
+          if (activeCategory === cat && hoverIndex === null) renderItem(activeItemIndex);
+        });
+      }, 60_000);
 
       // Pre-fetch remaining categories in parallel after page settles.
       // 10s delay avoids competing with partials/ticker/movers on initial load.
