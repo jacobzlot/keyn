@@ -1,27 +1,155 @@
 """
 KEYN Dashboard — Flask backend
 Run locally: python app.py
-Run on Railway: gunicorn app:app
+Run on Railway: see Procfile (gunicorn, threaded)
+
+All third-party data (Yahoo, Nasdaq, CNN, rss2json) is fetched server-side and
+cached in memory, so upstream load stays flat no matter how many people are
+on the site. If an upstream call fails, the last good response is served.
 """
 
 import os
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
 
-app = Flask(__name__, static_folder=".", static_url_path="")
+app = Flask(__name__, static_folder=None)
 
 # ── Config from environment variables ────────────────────────────────────────
 RSS2JSON_KEY = os.environ.get("RSS2JSON_KEY", "")
 YAHOO_BASE   = os.environ.get("YAHOO_BASE", "https://query1.finance.yahoo.com")
 PORT         = int(os.environ.get("PORT", 5000))
 DEBUG        = os.environ.get("DEBUG", "false").lower() == "true"
+ROOT         = os.path.dirname(os.path.abspath(__file__))
 
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 YAHOO_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "User-Agent": UA,
     "Accept": "application/json",
     "Referer": "https://finance.yahoo.com/",
 }
+
+# Pooled HTTP connections (requests.Session is safe for concurrent GETs)
+http = requests.Session()
+http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=50))
+_pool = ThreadPoolExecutor(max_workers=16)
+
+
+class UpstreamError(Exception):
+    def __init__(self, msg, status=502):
+        super().__init__(msg)
+        self.status = status
+
+
+# ── Shared TTL cache with single-flight and stale fallback ───────────────────
+_cache = {}            # key -> (expires_at, value)
+_cache_lock = threading.Lock()
+_key_locks = {}
+STALE_FOR = 3600       # serve a stale value up to 1h old if upstream fails
+
+
+def cached(key, ttl, fn):
+    """Return fn() cached for ttl seconds. Only one thread fetches a given key
+    at a time; others wait and reuse the result. On failure, serve stale."""
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    with _cache_lock:
+        lock = _key_locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = _cache.get(key)
+        if hit and hit[0] > time.time():
+            return hit[1]
+        try:
+            value = fn()
+        except Exception:
+            if hit and hit[0] + STALE_FOR > time.time():
+                return hit[1]
+            raise
+        _cache[key] = (time.time() + ttl, value)
+        if len(_cache) > 5000:  # crude bound on memory
+            cutoff = time.time() - STALE_FOR
+            for k in [k for k, v in list(_cache.items()) if v[0] < cutoff]:
+                _cache.pop(k, None)
+        return value
+
+
+def json_response(data, ttl):
+    resp = jsonify(data)
+    resp.headers["Cache-Control"] = f"public, max-age={ttl}"
+    return resp
+
+
+def error_response(e):
+    status = getattr(e, "status", 500)
+    return jsonify({"error": str(e)}), status if 400 <= status < 600 else 500
+
+
+# ── Yahoo session (cookie + crumb, needed for screener/options) ──────────────
+_crumb = {"value": None, "at": 0.0}
+_crumb_lock = threading.Lock()
+
+
+def _get_crumb(force=False):
+    with _crumb_lock:
+        if _crumb["value"] and not force and time.time() - _crumb["at"] < 6 * 3600:
+            return _crumb["value"]
+        try:
+            http.get("https://fc.yahoo.com", headers={"User-Agent": UA}, timeout=8,
+                     allow_redirects=True)  # sets the A3 cookie (status may be 404)
+            r = http.get("https://query2.finance.yahoo.com/v1/test/getcrumb",
+                         headers=YAHOO_HEADERS, timeout=8)
+            crumb = r.text.strip() if r.ok else ""
+            if not crumb or "<" in crumb or " " in crumb:
+                crumb = None
+        except requests.RequestException:
+            crumb = None
+        _crumb.update(value=crumb, at=time.time())
+        return crumb
+
+
+def yahoo_get(path, params=None, crumb=False, timeout=8):
+    params = dict(params or {})
+    for attempt in (0, 1):
+        if crumb:
+            c = _get_crumb(force=attempt == 1)
+            if c:
+                params["crumb"] = c
+        r = http.get(f"{YAHOO_BASE}{path}", params=params, headers=YAHOO_HEADERS, timeout=timeout)
+        if r.status_code in (401, 403) and crumb and attempt == 0:
+            continue  # crumb expired: refresh once and retry
+        if not r.ok:
+            raise UpstreamError(f"Yahoo returned {r.status_code}", r.status_code)
+        return r.json()
+
+
+# ── Input validation (keeps user input from reshaping upstream URLs) ─────────
+SYMBOL_RE   = re.compile(r"^[A-Za-z0-9^=.\-]{1,20}$")
+INTERVALS   = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo"}
+RANGES      = {"1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"}
+SCREENER_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+MONTH_RE    = re.compile(r"^\d{4}-\d{2}$")
+
+
+def valid_symbol(sym):
+    if not sym or not SYMBOL_RE.match(sym):
+        abort(400, description="invalid symbol")
+    return sym
+
+
+def chart_ttl(interval):
+    if interval in ("1m", "2m", "5m"):
+        return 30
+    if interval in ("15m", "30m", "60m", "90m", "1h"):
+        return 60
+    return 300
+
 
 # ── Regions & Tickers ─────────────────────────────────────────────────────────
 REGIONS = {
@@ -142,126 +270,148 @@ REGIONS = {
 DEFAULT_REGION = "us"
 
 
-# ── Static files ──────────────────────────────────────────────────────────────
+# ── Static files (front-end assets only — never source or config) ───────────
+STATIC_EXT = {".html", ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".gif",
+              ".webp", ".ico", ".woff", ".woff2", ".ttf", ".map"}
+BLOCKED    = {"app.py", "requirements.txt", "Procfile"}
+
 
 @app.route("/")
 def index():
-    return send_from_directory(".", "home.html")
+    return send_from_directory(ROOT, "home.html")
 
 
 @app.route("/<path:path>")
 def static_files(path):
-    return send_from_directory(".", path)
+    parts = path.split("/")
+    if (any(p.startswith(".") for p in parts) or path in BLOCKED
+            or os.path.splitext(path)[1].lower() not in STATIC_EXT):
+        abort(404)
+    resp = send_from_directory(ROOT, path)
+    if not path.endswith(".html"):
+        resp.headers["Cache-Control"] = "public, max-age=300"
+    return resp
+
+
+@app.errorhandler(400)
+def bad_request(e):
+    return jsonify({"error": getattr(e, "description", "bad request")}), 400
 
 
 # ── API: regions config ───────────────────────────────────────────────────────
 
 @app.route("/api/regions")
 def api_regions():
-    return jsonify({"regions": REGIONS, "default": DEFAULT_REGION})
+    return json_response({"regions": REGIONS, "default": DEFAULT_REGION}, 3600)
 
 
 # ── API: Yahoo Finance quotes ─────────────────────────────────────────────────
 
+QUOTE_TTL = int(os.environ.get("QUOTE_CACHE_SECONDS", "15"))
+
+
+def _fetch_quote(sym):
+    data = yahoo_get(f"/v8/finance/chart/{sym}",
+                     {"interval": "1d", "range": "2d", "includePrePost": "false"})
+    meta       = ((data.get("chart") or {}).get("result") or [{}])[0].get("meta", {})
+    price      = meta.get("regularMarketPrice")
+    prev_close = (meta.get("regularMarketPreviousClose")
+                  or meta.get("chartPreviousClose")
+                  or meta.get("previousClose"))
+    change     = round(price - prev_close, 4) if price is not None and prev_close else None
+    change_pct = round((change / prev_close) * 100, 4) if change is not None and prev_close else None
+    return {
+        "symbol":    sym,
+        "name":      meta.get("shortName") or meta.get("longName") or sym,
+        "price":     price,
+        "change":    change,
+        "changePct": change_pct,
+        "prevClose": prev_close,
+        "currency":  meta.get("currency", "USD"),
+    }
+
+
+def _quote(sym):
+    try:
+        return cached(f"quote:{sym}", QUOTE_TTL, lambda: _fetch_quote(sym))
+    except Exception as e:
+        return {"symbol": sym, "error": str(e)}
+
+
 @app.route("/api/quotes")
 def api_quotes():
     symbols = request.args.get("symbols", "")
-    if not symbols:
+    syms = list(dict.fromkeys(s.strip() for s in symbols.split(",") if s.strip()))
+    if not syms:
         return jsonify({"error": "symbols param required"}), 400
-
-    results = {}
-    for sym in [s.strip() for s in symbols.split(",") if s.strip()]:
-        try:
-            chart_url = f"{YAHOO_BASE}/v8/finance/chart/{sym}?interval=1d&range=2d&includePrePost=false"
-            resp = requests.get(chart_url, headers=YAHOO_HEADERS, timeout=8)
-            resp.raise_for_status()
-            meta       = resp.json().get("chart", {}).get("result", [{}])[0].get("meta", {})
-            price      = meta.get("regularMarketPrice")
-            prev_close = (meta.get("regularMarketPreviousClose")
-                          or meta.get("chartPreviousClose")
-                          or meta.get("previousClose"))
-            change     = round(price - prev_close, 4) if price and prev_close else None
-            change_pct = round((change / prev_close) * 100, 4) if change and prev_close else None
-            results[sym] = {
-                "symbol":    sym,
-                "name":      meta.get("shortName") or meta.get("longName") or sym,
-                "price":     price,
-                "change":    change,
-                "changePct": change_pct,
-                "prevClose": prev_close,
-                "currency":  meta.get("currency", "USD"),
-            }
-        except Exception as e:
-            results[sym] = {"symbol": sym, "error": str(e)}
-
-    return jsonify(results)
+    if len(syms) > 50:
+        return jsonify({"error": "max 50 symbols"}), 400
+    for s in syms:
+        valid_symbol(s)
+    results = dict(zip(syms, _pool.map(_quote, syms)))
+    return json_response(results, QUOTE_TTL)
 
 
 # ── API: Yahoo Finance chart ──────────────────────────────────────────────────
 
 @app.route("/api/chart")
 def api_chart():
-    symbol   = request.args.get("symbol", "")
+    symbol   = valid_symbol(request.args.get("symbol", ""))
     interval = request.args.get("interval", "5m")
     rng      = request.args.get("range", "1d")
-
-    if not symbol:
-        return jsonify({"error": "symbol param required"}), 400
-
+    if interval not in INTERVALS or rng not in RANGES:
+        return jsonify({"error": "invalid interval or range"}), 400
+    ttl = chart_ttl(interval)
     try:
-        url  = f"{YAHOO_BASE}/v8/finance/chart/{symbol}?interval={interval}&range={rng}&includePrePost=true"
-        resp = requests.get(url, headers=YAHOO_HEADERS, timeout=8)
-        resp.raise_for_status()
-        return jsonify(resp.json())
-    except requests.HTTPError as e:
-        return jsonify({"error": f"Yahoo returned {e.response.status_code}"}), e.response.status_code
+        data = cached(f"chart:{symbol}:{interval}:{rng}", ttl, lambda: yahoo_get(
+            f"/v8/finance/chart/{symbol}",
+            {"interval": interval, "range": rng, "includePrePost": "true"}))
+        return json_response(data, ttl)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return error_response(e)
 
 
 # ── API: Yahoo Finance screener ───────────────────────────────────────────────
+
+def _screener_quotes(data):
+    return ((data.get("finance") or {}).get("result") or [{}])[0].get("quotes", [])
+
 
 @app.route("/api/screener")
 def api_screener():
     scr_id = request.args.get("id", "day_gainers")
     count  = request.args.get("count", "10")
+    if not SCREENER_RE.match(scr_id) or not count.isdigit() or not 1 <= int(count) <= 100:
+        return jsonify({"error": "invalid id or count"}), 400
+    params = {"scrIds": scr_id, "count": count,
+              "fields": "symbol,shortName,regularMarketPrice,regularMarketChange,regularMarketChangePercent"}
+
+    def fetch():
+        data = yahoo_get("/v1/finance/screener/predefined/saved", params, crumb=True, timeout=10)
+        if not _screener_quotes(data):
+            data2 = yahoo_get("/v1/finance/screener", params, crumb=True, timeout=10)
+            if _screener_quotes(data2):
+                return data2
+            raise UpstreamError("Yahoo screener returned no quotes")
+        return data
+
     try:
-        url  = (f"{YAHOO_BASE}/v1/finance/screener/predefined/saved"
-                f"?scrIds={scr_id}&count={count}"
-                f"&fields=symbol,shortName,regularMarketPrice,regularMarketChange,regularMarketChangePercent")
-        resp = requests.get(url, headers=YAHOO_HEADERS, timeout=10)
-        resp.raise_for_status()
-        data = resp.json()
-        # Validate the response has usable quotes before returning
-        quotes = (data.get("finance", {}).get("result") or [{}])[0].get("quotes", [])
-        if not quotes:
-            # Try alternate Yahoo screener endpoint as fallback
-            url2 = (f"{YAHOO_BASE}/v1/finance/screener"
-                    f"?scrIds={scr_id}&count={count}"
-                    f"&fields=symbol,shortName,regularMarketPrice,regularMarketChange,regularMarketChangePercent")
-            resp2 = requests.get(url2, headers=YAHOO_HEADERS, timeout=10)
-            if resp2.ok:
-                data2 = resp2.json()
-                quotes2 = (data2.get("finance", {}).get("result") or [{}])[0].get("quotes", [])
-                if quotes2:
-                    return jsonify(data2)
-        return jsonify(data)
+        return json_response(cached(f"screener:{scr_id}:{count}", 60, fetch), 60)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return error_response(e)
 
 
 # ── API: Yahoo Finance options ────────────────────────────────────────────────
 
 @app.route("/api/options")
 def api_options():
-    symbol = request.args.get("symbol", "SPY")
+    symbol = valid_symbol(request.args.get("symbol", "SPY"))
     try:
-        url  = f"{YAHOO_BASE}/v7/finance/options/{symbol}"
-        resp = requests.get(url, headers=YAHOO_HEADERS, timeout=8)
-        resp.raise_for_status()
-        return jsonify(resp.json())
+        data = cached(f"options:{symbol}", 60,
+                      lambda: yahoo_get(f"/v7/finance/options/{symbol}", crumb=True))
+        return json_response(data, 60)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return error_response(e)
 
 
 # ── API: Nasdaq IPO calendar ──────────────────────────────────────────────────
@@ -269,31 +419,67 @@ def api_options():
 @app.route("/api/ipos")
 def api_ipos():
     month = request.args.get("month", "")
-    date_param = f"?date={month}" if month else ""
+    if month and not MONTH_RE.match(month):
+        return jsonify({"error": "month must be YYYY-MM"}), 400
+
+    def fetch():
+        r = http.get("https://api.nasdaq.com/api/ipo/calendar",
+                     params={"date": month} if month else None,
+                     headers={"User-Agent": UA, "Accept": "application/json"}, timeout=8)
+        if not r.ok:
+            raise UpstreamError(f"Nasdaq returned {r.status_code}", r.status_code)
+        return r.json()
+
     try:
-        url  = f"https://api.nasdaq.com/api/ipo/calendar{date_param}"
-        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-        resp.raise_for_status()
-        return jsonify(resp.json())
+        return json_response(cached(f"ipos:{month}", 3600, fetch), 600)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return error_response(e)
 
 
 # ── API: CNN Fear & Greed ─────────────────────────────────────────────────────
 
 @app.route("/api/feargreed")
 def api_feargreed():
+    def fetch():
+        r = http.get("https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+                     headers={"User-Agent": UA}, timeout=8)
+        if not r.ok:
+            raise UpstreamError(f"CNN returned {r.status_code}", r.status_code)
+        return r.json()
+
     try:
-        url  = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
-        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-        resp.raise_for_status()
-        return jsonify(resp.json())
+        return json_response(cached("feargreed", 300, fetch), 300)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return error_response(e)
+
+
+# ── API: News (rss2json, keyed and cached server-side) ───────────────────────
+
+@app.route("/api/news")
+def api_news():
+    rss_url = request.args.get("rss_url", "")
+    if not re.match(r"^https?://[^\s]{4,500}$", rss_url):
+        return jsonify({"status": "error", "message": "invalid rss_url"}), 400
+    if not RSS2JSON_KEY:
+        return jsonify({"status": "error", "message": "RSS2JSON_KEY not configured"}), 503
+
+    def fetch():
+        r = http.get("https://api.rss2json.com/v1/api.json",
+                     params={"rss_url": rss_url, "api_key": RSS2JSON_KEY, "count": 100},
+                     timeout=10)
+        data = r.json()
+        if data.get("status") != "ok":
+            raise UpstreamError(data.get("message") or "rss2json error", 502)
+        return data
+
+    try:
+        return json_response(cached(f"news:{rss_url}", 600, fetch), 300)
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 502
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     print(f"\n  KEYN Dashboard running at http://localhost:{PORT}\n")
-    app.run(host="0.0.0.0", port=PORT, debug=DEBUG)
+    app.run(host="0.0.0.0", port=PORT, debug=DEBUG, threaded=True)

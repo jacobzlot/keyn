@@ -6,12 +6,6 @@
 <title>KEYN – Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
-<script>
-// Inline config — replaces config.js which is gitignored
-window.KEYN_CONFIG = {
-  RSS2JSON_KEY: "tfmbu25mybher9t6dwwdwy9qeukrbth57wcudiqi"
-};
-</script>
 <script src="yahoo.js"></script>
 </head>
 <body>
@@ -1355,8 +1349,8 @@ window.KEYN_DRUM=(function(){
   // ── News — RSS via rss2json, shortlist-aware ─────────────────────────────
   (function() {
 
-    const API_KEY = KEYN_CONFIG.RSS2JSON_KEY;
-    const BASE    = 'https://api.rss2json.com/v1/api.json';
+    // Fetched through the backend, which holds the rss2json key and caches feeds
+    const BASE    = '/api/news';
 
     // General financial RSS feeds
     const GENERAL_FEEDS = [
@@ -1384,7 +1378,7 @@ window.KEYN_DRUM=(function(){
     }
 
     function fetchFeed(feedUrl, sourceName, ticker) {
-      const url = `${BASE}?rss_url=${encodeURIComponent(feedUrl)}&api_key=${API_KEY}&count=100`;
+      const url = `${BASE}?rss_url=${encodeURIComponent(feedUrl)}`;
       return fetch(url)
         .then(r => r.json())
         .then(data => {
@@ -1496,7 +1490,7 @@ window.KEYN_DRUM=(function(){
         });
 
       if (!allArticles.length) {
-        setError('Could not load any feeds — check your rss2json key.');
+        setError('Could not load any feeds — check RSS2JSON_KEY on the server.');
         return;
       }
 
