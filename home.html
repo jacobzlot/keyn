@@ -6,12 +6,6 @@
 <title>KEYN – Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
-<script>
-// Inline config — replaces config.js which is gitignored
-window.KEYN_CONFIG = {
-  RSS2JSON_KEY: "tfmbu25mybher9t6dwwdwy9qeukrbth57wcudiqi"
-};
-</script>
 <script src="yahoo.js"></script>
 </head>
 <body>
@@ -234,14 +228,23 @@ window.KEYN_CONFIG = {
           <div class="portfolio-card" id="portfolio-card">
             <div class="portfolio-body" id="portfolio-body">
               <div class="portfolio-header">
-                <span class="portfolio-value" id="port-value">$87,665.31</span>
-                <div class="portfolio-delta color-up" id="port-delta">
-                  <span id="port-delta-text">+$2,006.52 (2.34%)</span>
+                <span class="portfolio-value" id="port-value">$0.00</span>
+                <div class="portfolio-delta color-flat" id="port-delta">
+                  <span id="port-delta-text">+$0.00 (0.00%)</span>
                 </div>
               </div>
               <div class="portfolio-chart-area">
                 <div class="portfolio-chart" id="portfolio-chart-wrap">
                   <canvas id="portfolio-canvas" ></canvas>
+                  <div class="port-empty-state" id="port-empty-state">
+                    <div class="port-empty-ring">
+                      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="rgba(152,188,255,0.6)" stroke-width="1.5">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                      </svg>
+                    </div>
+                    <div class="port-empty-msg">Your portfolio is empty.<br/>Add your stocks to track them here.</div>
+                    <a class="port-empty-cta" href="portfolio.html#add">+ Add Your Stocks</a>
+                  </div>
                 </div>
                 <div class="time-tabs" id="portfolio-time-tabs">
                   <span class="time-tab active" data-range="1D">1D</span>
@@ -1355,8 +1358,8 @@ window.KEYN_DRUM=(function(){
   // ── News — RSS via rss2json, shortlist-aware ─────────────────────────────
   (function() {
 
-    const API_KEY = KEYN_CONFIG.RSS2JSON_KEY;
-    const BASE    = 'https://api.rss2json.com/v1/api.json';
+    // Fetched through the backend, which holds the rss2json key and caches feeds
+    const BASE    = '/api/news';
 
     // General financial RSS feeds
     const GENERAL_FEEDS = [
@@ -1384,7 +1387,7 @@ window.KEYN_DRUM=(function(){
     }
 
     function fetchFeed(feedUrl, sourceName, ticker) {
-      const url = `${BASE}?rss_url=${encodeURIComponent(feedUrl)}&api_key=${API_KEY}&count=100`;
+      const url = `${BASE}?rss_url=${encodeURIComponent(feedUrl)}`;
       return fetch(url)
         .then(r => r.json())
         .then(data => {
@@ -1496,7 +1499,7 @@ window.KEYN_DRUM=(function(){
         });
 
       if (!allArticles.length) {
-        setError('Could not load any feeds — check your rss2json key.');
+        setError('Could not load any feeds — check RSS2JSON_KEY on the server.');
         return;
       }
 
@@ -1533,6 +1536,7 @@ window.KEYN_DRUM=(function(){
     try { positions = JSON.parse(localStorage.getItem('keyn_portfolio') || '[]'); } catch(e) {}
 
     const canvas    = document.getElementById('portfolio-canvas');
+    const cardEl    = document.getElementById('portfolio-card');
     const valueEl   = document.getElementById('port-value');
     const deltaEl   = document.getElementById('port-delta');
     const deltaText = document.getElementById('port-delta-text');
@@ -1555,7 +1559,37 @@ window.KEYN_DRUM=(function(){
     window._keynHomeRangeCache = rangeCache; // exposed for stocks panel
 
     function getRangeData(p) {
-      return rangeCache[`${p.ticker}:${activeRange}`] || { prices: p.prices || [], times: p.times || [] };
+      return rangeCache[`${p.ticker}:${activeRange}`] || { prices: p.prices || [], times: p.times || [], ts: null };
+    }
+
+    // Value of each position at each point of the reference timeline. Series are
+    // aligned by timestamp (not array index) so tickers with missing bars or a
+    // different exchange calendar don't skew the total.
+    function buildSeries() {
+      const data = positions.map(p => ({ p, d: getRangeData(p) }));
+      let ref = null;
+      data.forEach(x => { if (x.d.prices.length >= 2 && (!ref || x.d.prices.length > ref.d.prices.length)) ref = x; });
+      if (!ref) return null;
+      const n = ref.d.prices.length;
+      const vals = new Array(n).fill(0);
+      data.forEach(({ p, d }) => {
+        if (d.prices.length < 1) {                       // no data: hold value flat
+          const flat = (p.currentPrice || p.avgPrice) * p.shares;
+          for (let i = 0; i < n; i++) vals[i] += flat;
+          return;
+        }
+        if (ref.d.ts && d.ts) {
+          let j = 0;
+          for (let i = 0; i < n; i++) {
+            const t = ref.d.ts[i];
+            while (j + 1 < d.ts.length && d.ts[j + 1] <= t) j++;
+            vals[i] += d.prices[j] * p.shares;           // last known price at t
+          }
+        } else {
+          for (let i = 0; i < n; i++) vals[i] += d.prices[Math.min(i, d.prices.length - 1)] * p.shares;
+        }
+      });
+      return { vals, times: ref.d.times };
     }
 
     function formatTimeLabel(ts, range, tz) {
@@ -1608,23 +1642,11 @@ window.KEYN_DRUM=(function(){
       const ctx = canvas.getContext('2d');
       ctx.scale(devicePixelRatio, devicePixelRatio);
 
-      let maxLen = 0, longestTimes = [];
-      positions.forEach(p => {
-        const { prices, times } = getRangeData(p);
-        if (prices.length > maxLen) { maxLen = prices.length; longestTimes = times; }
-      });
-      if (maxLen < 2) return;
-      _portTimes = longestTimes;
-
-      const vals = [];
-      for (let i = 0; i < maxLen; i++) {
-        let total = 0;
-        positions.forEach(p => {
-          const { prices } = getRangeData(p);
-          total += prices[Math.min(i, prices.length - 1)] * p.shares;
-        });
-        vals.push(total);
-      }
+      if (!positions.length) return;
+      const series = buildSeries();
+      if (!series || series.vals.length < 2) return;
+      const vals = series.vals;
+      _portTimes = series.times;
       _portVals = vals;
 
       const n         = vals.length;
@@ -1735,6 +1757,7 @@ window.KEYN_DRUM=(function(){
           rangeCache[key] = {
             prices: pairs.map(pt => pt.price),
             times:  pairs.map(pt => formatTimeLabel(pt.ts, range, tz)),
+            ts:     pairs.map(pt => pt.ts),
           };
         } catch(e) { console.warn('[KEYN home] chart fetch failed:', e.message); }
       }));
@@ -1780,8 +1803,52 @@ window.KEYN_DRUM=(function(){
     });
     _portRO.observe(canvas.parentElement);
 
-    // Bootstrap: fetch 1D data immediately
-    fetchAndDraw('1D');
+    // Empty portfolio: grey the card out and show the add-stocks CTA
+    function applyEmptyState() {
+      const empty = !positions.length;
+      cardEl.classList.toggle('is-empty', empty);
+      if (empty) {
+        _portVals = [];
+        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+        valueEl.textContent = '$0.00';
+        deltaEl.className = 'portfolio-delta color-flat';
+        deltaText.textContent = '+$0.00 (0.00%)';
+      }
+      return empty;
+    }
+
+    // Show stored prices right away so the header never displays placeholder numbers
+    function primeHeader() {
+      const cur = positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice) * p.shares, 0);
+      const pc  = positions.reduce((s, p) => s + (p.prevClose != null ? p.prevClose : (p.currentPrice || p.avgPrice) - (p.change || 0)) * p.shares, 0);
+      const abs = cur - pc, pct = pc > 0 ? abs / pc * 100 : 0;
+      valueEl.textContent = fmtVal(cur);
+      deltaEl.className = 'portfolio-delta ' + (abs >= 0 ? 'color-up' : 'color-dn');
+      deltaText.textContent = (abs >= 0 ? '+' : '-') + '$' + Math.abs(abs).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + Math.abs(pct).toFixed(2) + '%)';
+    }
+
+    function boot() {
+      if (applyEmptyState()) return;
+      primeHeader();
+      fetchAndDraw(activeRange);
+    }
+
+    // Live refresh of the intraday view (server caches quotes ~30s)
+    setInterval(() => {
+      if (document.hidden || !positions.length || activeRange !== '1D') return;
+      positions.forEach(p => { delete rangeCache[`${p.ticker}:1D`]; });
+      fetchAndDraw('1D');
+    }, 60_000);
+
+    // Portfolio edited in another tab: reload positions and redraw
+    window.addEventListener('storage', e => {
+      if (e.key !== 'keyn_portfolio') return;
+      try { positions = JSON.parse(e.newValue || '[]'); } catch(err) { positions = []; }
+      Object.keys(rangeCache).forEach(k => delete rangeCache[k]);
+      boot();
+    });
+
+    boot();
 
   })();
 
@@ -1794,18 +1861,10 @@ window.KEYN_DRUM=(function(){
     let _positions = [];
     try { _positions = JSON.parse(localStorage.getItem('keyn_portfolio') || '[]'); } catch(e) {}
 
-    const DEMO_STOCKS = [
-      { ticker:'CRSP', shares:'100 shares',  pct:'+3.29%', dir:'up', prices:[42,44,43,46,48,47,50,52,51,55,54,58,57,61] },
-      { ticker:'SOFI', shares:'286 shares',  pct:'+5.53%', dir:'up', prices:[10,11,10,12,13,12,14,15,14,16,15,17,16,18] },
-      { ticker:'ARKK', shares:'10 shares',   pct:'-1.49%', dir:'dn', prices:[65,63,64,61,60,62,59,57,58,55,56,53,54,52] },
-      { ticker:'PYPL', shares:'1.4K shares', pct:'+2.42%', dir:'up', prices:[78,79,78,81,83,82,84,86,85,87,86,89,88,91] },
-      { ticker:'SE',   shares:'80 shares',   pct:'-0.13%', dir:'dn', prices:[55,54,55,53,52,54,51,50,52,49,50,48,49,47] },
-      { ticker:'AMZN', shares:'35 shares',   pct:'+1.67%', dir:'up', prices:[180,182,181,184,186,185,188,190,189,192,191,194,193,196] },
-    ];
 
     // Build display rows for a given range
     function buildStockRows(range) {
-      if (!_positions.length) return DEMO_STOCKS;
+      if (!_positions.length) return [];
       return _positions.map(p => {
         let pct, dir, prices, refPrice = null;
         const sharesLabel = p.shares >= 1000
@@ -1935,6 +1994,10 @@ window.KEYN_DRUM=(function(){
     async function buildStocksPanel() {
       listEl.innerHTML = '';
       const stockRows = buildStockRows(currentRange);
+      if (!stockRows.length) {
+        listEl.innerHTML = '<div class="sp-empty">No stocks yet.<a class="sp-empty-cta" href="portfolio.html#add">+ Add Your Stocks</a></div>';
+        return;
+      }
 
       // Render rows immediately with structure (no chart yet)
       const canvasMap = {};

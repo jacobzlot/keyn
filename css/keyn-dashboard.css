@@ -609,6 +609,7 @@
   .portfolio-delta { display: flex; align-items: center; gap: 4px; font-size: 20px; font-weight: 700; white-space: nowrap; flex-shrink: 0; text-align: right; line-height: 1; }
   .portfolio-delta.color-up { color: var(--green); }
   .portfolio-delta.color-dn { color: var(--red); }
+  .portfolio-delta.color-flat { color: rgba(255,255,255,0.4); }
   .portfolio-chart-area {
     padding: 0 16px;
     display: flex;
@@ -1817,3 +1818,65 @@
   .search-container { width: 360px; }
   .search-wrap      { left: 5%; }
 }
+
+/* ── Portfolio card: empty state (mirrors the Portfolio page's empty state) ── */
+.port-empty-state {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.portfolio-card.is-empty .port-empty-state { display: flex; }
+.portfolio-card.is-empty #portfolio-canvas { visibility: hidden; }
+.portfolio-card.is-empty .portfolio-header,
+.portfolio-card.is-empty .time-tabs { opacity: 0.35; pointer-events: none; }
+.portfolio-card.is-empty .portfolio-value { color: rgba(255,255,255,0.5); }
+.portfolio-card.is-empty .time-tab.active { color: rgba(255,255,255,0.6); border-bottom-color: rgba(255,255,255,0.6); }
+.port-empty-ring {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px dashed rgba(152, 188, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.port-empty-ring svg { opacity: 0.25; }
+.port-empty-msg {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.28);
+  text-align: center;
+  line-height: 1.5;
+}
+.port-empty-cta,
+.sp-empty-cta {
+  background: var(--accent);
+  color: #0d0d17;
+  font-family: 'Zain', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 10px 28px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.12s;
+}
+.port-empty-cta:hover,
+.sp-empty-cta:hover { opacity: 0.88; transform: translateY(-1px); }
+
+/* Stocks side panel with no holdings */
+.sp-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-family: 'Zain', sans-serif;
+  font-size: 15px;
+  color: rgba(32,41,49,0.6);
+}
+.sp-empty-cta { background: var(--panel, #202931); color: #fff; font-size: 14px; padding: 8px 20px; }
