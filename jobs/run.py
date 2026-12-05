@@ -1,0 +1,114 @@
+"""
+Job runner (F-10). Every run is recorded in job_runs; failures and stale
+jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
+
+  python -m jobs.run universe      # F-2, weekly
+  python -m jobs.run prices        # F-3, nightly
+  python -m jobs.run nightly       # prices, + universe if >6 days old, + staleness check
+  python -m jobs.run check         # alert on jobs that have not succeeded recently
+  python -m jobs.run prices --limit 50
+"""
+import argparse
+import os
+import sys
+import traceback
+
+import db
+from jobs import prices, universe
+from jobs.common import http, log
+
+JOBS = {"universe": universe.run, "prices": prices.run}
+
+# job -> hours after which a missing success counts as stale
+MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4}  # 4 days covers long weekends
+
+
+def alert(text):
+    url = os.environ.get("ALERT_WEBHOOK_URL")
+    log(f"ALERT: {text}")
+    if not url:
+        return
+    try:  # "text" for Slack, "content" for Discord
+        http.post(url, json={"text": f"KEYN: {text}", "content": f"KEYN: {text}"}, timeout=10)
+    except Exception as e:
+        log(f"alert webhook failed: {e}")
+
+
+def run_job(name, **kw):
+    with db.connect() as conn:
+        run_id = conn.execute("INSERT INTO job_runs (job, status) VALUES (%s, 'running') "
+                              "RETURNING id", (name,)).fetchone()[0]
+        conn.commit()
+        log(f"{name}: started (run {run_id})")
+        try:
+            rows = JOBS[name](conn, **kw)
+        except Exception as e:
+            conn.rollback()
+            msg = f"{type(e).__name__}: {e}"
+            conn.execute("UPDATE job_runs SET status = 'failed', finished_at = now(), "
+                         "message = %s WHERE id = %s", (msg[:2000], run_id))
+            conn.commit()
+            traceback.print_exc()
+            alert(f"job '{name}' failed: {msg[:300]}")
+            return False
+        conn.execute("UPDATE job_runs SET status = 'ok', finished_at = now(), rows = %s "
+                     "WHERE id = %s", (rows, run_id))
+        conn.commit()
+        log(f"{name}: ok ({rows} rows)")
+        return True
+
+
+def hours_since_success(conn, name):
+    r = conn.execute("SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) / 3600 "
+                     "FROM job_runs WHERE job = %s AND status = 'ok'", (name,)).fetchone()
+    return float(r[0]) if r and r[0] is not None else None
+
+
+def check():
+    ok = True
+    with db.connect() as conn:
+        # runs stuck in 'running' for over 3h were killed mid-way
+        conn.execute("UPDATE job_runs SET status = 'failed', finished_at = now(), "
+                     "message = 'did not finish (killed or crashed)' "
+                     "WHERE status = 'running' AND started_at < now() - interval '3 hours'")
+        conn.commit()
+        for name, max_h in MAX_AGE_HOURS.items():
+            age = hours_since_success(conn, name)
+            if age is None or age > max_h:
+                ok = False
+                alert(f"job '{name}' has not succeeded in "
+                      f"{'ever' if age is None else f'{age:.0f}h'} (limit {max_h}h)")
+    return ok
+
+
+def nightly():
+    with db.connect() as conn:
+        age = hours_since_success(conn, "universe")
+    ok = True
+    if age is None or age > 24 * 6:
+        ok = run_job("universe") and ok
+    ok = run_job("prices") and ok
+    return check() and ok
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m jobs.run")
+    p.add_argument("job", choices=[*JOBS, "nightly", "check", "migrate"])
+    p.add_argument("--limit", type=int, help="prices: only the first N tickers (testing)")
+    a = p.parse_args(argv)
+    if not db.enabled():
+        log("DATABASE_URL is not set")
+        return 1
+    db.migrate(log)
+    if a.job == "migrate":
+        return 0
+    if a.job == "nightly":
+        return 0 if nightly() else 1
+    if a.job == "check":
+        return 0 if check() else 1
+    kw = {"limit": a.limit} if a.job == "prices" and a.limit else {}
+    return 0 if run_job(a.job, **kw) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
