@@ -101,10 +101,13 @@ def _get_crumb(force=False):
         if _crumb["value"] and not force and time.time() - _crumb["at"] < 6 * 3600:
             return _crumb["value"]
         try:
+            if force:
+                http.cookies.clear()  # a stale A3 cookie makes getcrumb return 401
             http.get("https://fc.yahoo.com", headers={"User-Agent": UA}, timeout=8,
                      allow_redirects=True)  # sets the A3 cookie (status may be 404)
+            # getcrumb answers text/plain; an Accept: application/json header gets a 406
             r = http.get("https://query2.finance.yahoo.com/v1/test/getcrumb",
-                         headers=YAHOO_HEADERS, timeout=8)
+                         headers={"User-Agent": UA, "Accept": "*/*"}, timeout=8)
             crumb = r.text.strip() if r.ok else ""
             if not crumb or "<" in crumb or " " in crumb:
                 crumb = None
@@ -479,6 +482,67 @@ def api_news():
         return json_response(cached(f"news:{rss_url}", 600, fetch), 300)
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 502
+
+
+# ── Database-backed endpoints (need DATABASE_URL) ────────────────────────────
+import db  # noqa: E402
+
+
+def _db_rows(sql, params=()):
+    with db.pool().connection() as conn:
+        cur = conn.execute(sql, params)
+        cols = [c.name for c in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def _jsonable(row):
+    return {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in row.items()}
+
+
+@app.route("/api/status")
+def api_status():
+    """Data job health (F-10): last run and last success per job, plus row counts."""
+    if not db.enabled():
+        return jsonify({"database": False}), 503
+    try:
+        def load():
+            jobs = _db_rows("""
+                SELECT DISTINCT ON (job) job, status, started_at, finished_at, rows,
+                       (SELECT max(finished_at) FROM job_runs o
+                         WHERE o.job = r.job AND o.status = 'ok') AS last_success
+                FROM job_runs r ORDER BY job, started_at DESC""")
+            counts = _db_rows("""SELECT
+                (SELECT count(*) FROM tickers WHERE active) AS tickers,
+                (SELECT count(*) FROM quotes) AS quotes,
+                (SELECT max(day) FROM price_daily) AS latest_day""")[0]
+            return {"database": True, "jobs": [_jsonable(j) for j in jobs],
+                    "counts": _jsonable(counts)}
+        return json_response(cached("status", 30, load), 30)
+    except Exception as e:
+        return jsonify({"database": True, "error": type(e).__name__}), 500
+
+
+@app.route("/api/stock/<sym>")
+def api_stock(sym):
+    """Stored profile + latest snapshot for one ticker."""
+    if not valid_symbol(sym):
+        abort(400)
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    sym = sym.upper()
+    try:
+        def load():
+            rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector,
+                                      t.industry, t.active, q.*
+                               FROM tickers t LEFT JOIN quotes q USING (symbol)
+                               WHERE t.symbol = %s""", (sym,))
+            return _jsonable(rows[0]) if rows else None
+        row = cached(f"stock:{sym}", 60, load)
+    except Exception as e:
+        return jsonify({"error": type(e).__name__}), 500
+    if row is None:
+        return jsonify({"error": "unknown symbol"}), 404
+    return json_response(row, 60)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────
