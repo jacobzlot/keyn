@@ -289,3 +289,7 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
   .sk-chart-wrap { height: 240px; }
   .sk-hero-top { flex-direction: column; }
 }
+
+/* Institutional ownership */
+.sk-inst-table td:first-child { max-width: 340px; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,0.85); }
+.sk-sub-val { font-size: 15px; font-weight: 400; margin-left: 4px; }
