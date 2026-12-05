@@ -648,6 +648,25 @@ def _load_analysts(sym):
             "actions": acts, "history": hist}
 
 
+def _load_peers(sym, industry, sector, mcap, is_etf, n=8):
+    """Closest companies by market cap in the same industry (sector if too few)."""
+    if not mcap or is_etf:
+        return []
+    sql = """SELECT t.symbol, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
+             FROM tickers t JOIN quotes q USING (symbol)
+             WHERE t.active AND NOT t.is_etf AND t.{col} = %s AND t.symbol <> %s
+               AND q.market_cap BETWEEN %s AND %s AND q.price IS NOT NULL
+             ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s"""
+    band = (mcap / 20, mcap * 20)  # comparable size only
+    rows = _db_rows(sql.format(col="industry"), (industry, sym, *band, mcap, n)) if industry else []
+    if len(rows) < 4 and sector:
+        have = {r["symbol"] for r in rows}
+        more = _db_rows(sql.format(col="sector"), (sector, sym, *band, mcap, n * 2))
+        rows += [r for r in more if r["symbol"] not in have][:n - len(rows)]
+    rows.sort(key=lambda r: r["market_cap"], reverse=True)
+    return [_jsonable(r) for r in rows]
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
                               t.cik, t.active
@@ -681,6 +700,12 @@ def _load_stock(sym):
     except Exception as e:  # never break the page over this section
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
+    try:
+        out["peers"] = _load_peers(sym, out.get("industry"), out.get("sector"),
+                                   (out["quote"] or {}).get("market_cap"), out["is_etf"])
+    except Exception as e:
+        print(f"[peers] {sym}: {type(e).__name__}: {e}", flush=True)
+        out["peers"] = []
     if not out["is_etf"]:
         try:
             out["analysts"] = cached(f"analysts:{sym}", 3600, lambda: _load_analysts(sym))
@@ -706,6 +731,135 @@ def api_stock(sym):
     if row is None:
         return jsonify({"error": "unknown symbol"}), 404
     return json_response(row, 60)
+
+
+def _yraw(v):
+    return v.get("raw") if isinstance(v, dict) else v
+
+
+@app.route("/api/stock/<sym>/live")
+def api_stock_live(sym):
+    """Fresh quote incl. pre/after-hours and day range (Yahoo v7)."""
+    sym = valid_symbol(sym).upper()
+
+    def load():
+        res = (yahoo_get("/v7/finance/quote", {"symbols": sym}, crumb=True, timeout=8)
+               .get("quoteResponse") or {}).get("result") or []
+        if not res:
+            raise UpstreamError("no quote", 404)
+        q = res[0]
+        keys = {"price": "regularMarketPrice", "change": "regularMarketChange",
+                "changePct": "regularMarketChangePercent", "prevClose": "regularMarketPreviousClose",
+                "open": "regularMarketOpen", "dayHigh": "regularMarketDayHigh",
+                "dayLow": "regularMarketDayLow", "volume": "regularMarketVolume",
+                "avgVolume": "averageDailyVolume3Month", "high52": "fiftyTwoWeekHigh",
+                "low52": "fiftyTwoWeekLow", "marketCap": "marketCap", "time": "regularMarketTime",
+                "state": "marketState", "prePrice": "preMarketPrice", "preChange": "preMarketChange",
+                "prePct": "preMarketChangePercent", "preTime": "preMarketTime",
+                "postPrice": "postMarketPrice", "postChange": "postMarketChange",
+                "postPct": "postMarketChangePercent", "postTime": "postMarketTime",
+                "currency": "currency", "exchange": "fullExchangeName", "type": "quoteType"}
+        out = {k: q.get(v) for k, v in keys.items()}
+        out["name"] = q.get("longName") or q.get("shortName") or sym
+        return out
+    try:
+        return json_response(cached(f"live:{sym}", 20, load), 20)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/stock/<sym>/profile")
+def api_stock_profile(sym):
+    """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
+    sym = valid_symbol(sym).upper()
+
+    def load():
+        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
+                      {"modules": "assetProfile,summaryProfile,earnings,calendarEvents,"
+                                  "summaryDetail,defaultKeyStatistics"},
+                      crumb=True, timeout=10)
+        r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
+        ap = r.get("assetProfile") or r.get("summaryProfile") or {}
+        sd, ks = r.get("summaryDetail") or {}, r.get("defaultKeyStatistics") or {}
+        ce = (r.get("calendarEvents") or {}).get("earnings") or {}
+        ec = (r.get("earnings") or {}).get("earningsChart") or {}
+        dates = [_yraw(x) for x in ce.get("earningsDate") or [] if _yraw(x)]
+        hist = []
+        for q in ec.get("quarterly") or []:
+            hist.append({"quarter": q.get("calendarQuarter") or q.get("date"),
+                         "fiscal_quarter": q.get("fiscalQuarter"),
+                         "period_end": _yraw(q.get("periodEndDate")),
+                         "reported": _yraw(q.get("reportedDate")),
+                         "actual": _yraw(q.get("actual")), "estimate": _yraw(q.get("estimate"))})
+        officers = [{"name": o.get("name"), "title": o.get("title"), "age": o.get("age"),
+                     "pay": _yraw(o.get("totalPay"))} for o in (ap.get("companyOfficers") or [])[:6]]
+        related = []
+        try:
+            rec = yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", timeout=6)
+            res = ((rec.get("finance") or {}).get("result") or [{}])[0]
+            related = [x["symbol"] for x in res.get("recommendedSymbols") or [] if x.get("symbol")][:8]
+        except Exception:
+            pass
+        return {
+            "profile": {
+                "summary": ap.get("longBusinessSummary"), "sector": ap.get("sectorDisp") or ap.get("sector"),
+                "industry": ap.get("industryDisp") or ap.get("industry"),
+                "employees": ap.get("fullTimeEmployees"), "website": ap.get("website"),
+                "city": ap.get("city"), "state": ap.get("state"), "country": ap.get("country"),
+                "officers": officers,
+            },
+            "earnings": {
+                "next_date": dates[0] if dates else None,
+                "next_end": dates[1] if len(dates) > 1 else None,
+                "next_is_estimate": ce.get("isEarningsDateEstimate"),
+                "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
+                "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
+                "next_quarter": ec.get("currentCalendarQuarter"),
+                "history": hist,
+            },
+            "stats": {
+                "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
+                "dividend_rate": _yraw(sd.get("dividendRate")),
+                "ex_dividend": _yraw(sd.get("exDividendDate")),
+                "payout_ratio": _yraw(sd.get("payoutRatio")),
+                "float_shares": _yraw(ks.get("floatShares")),
+                "short_pct_float": _yraw(ks.get("shortPercentOfFloat")),
+                "short_ratio": _yraw(ks.get("shortRatio")),
+                "insiders_pct": _yraw(ks.get("heldPercentInsiders")),
+                "institutions_pct": _yraw(ks.get("heldPercentInstitutions")),
+                "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
+                "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
+            },
+            "related": related,
+        }
+    try:
+        return json_response(cached(f"profile:{sym}", 3600, load), 600)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/stock/<sym>/news")
+def api_stock_news(sym):
+    """Latest headlines mentioning the symbol (Yahoo search)."""
+    sym = valid_symbol(sym).upper()
+
+    def load():
+        d = yahoo_get("/v1/finance/search", {"q": sym, "newsCount": 20, "quotesCount": 0}, timeout=8)
+        out = []
+        for n in d.get("news") or []:
+            if not n.get("link") or not n.get("title"):
+                continue
+            res = sorted(((n.get("thumbnail") or {}).get("resolutions") or []),
+                         key=lambda r: r.get("width") or 0)
+            thumb = next((r["url"] for r in res if (r.get("width") or 0) >= 140), None)
+            out.append({"title": n["title"], "publisher": n.get("publisher"), "link": n["link"],
+                        "time": n.get("providerPublishTime"), "thumb": thumb,
+                        "tickers": (n.get("relatedTickers") or [])[:6]})
+        return {"news": out}
+    try:
+        return json_response(cached(f"snews:{sym}", 600, load), 300)
+    except Exception as e:
+        return error_response(e)
 
 
 SEARCH_RE = re.compile(r"^[\w .&'^=-]{1,40}$")
