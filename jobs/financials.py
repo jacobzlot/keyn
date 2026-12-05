@@ -1,0 +1,367 @@
+"""
+F-4: financial statements + ratios from SEC XBRL company facts.
+
+For each company (CIK) we download data.sec.gov/api/xbrl/companyfacts and build
+  - financials: last 6 fiscal years + last 12 quarters (Q4 derived as FY - 9M)
+  - fundamentals: trailing-twelve-month totals and ratios (margins, ROE, ROA,
+    debt/equity, current ratio, growth)
+Refreshed for companies that filed a 10-K/10-Q since the last run (SEC daily
+index), plus a backfill of companies never fetched.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+
+import requests
+
+from jobs import sec_index
+from jobs.common import log, sec_get
+
+FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
+FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "20-F", "40-F", "20-F/A"}
+REPORT_FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT"}
+
+# field -> XBRL concepts in priority order (first one with a value wins per period)
+FLOWS = {
+    "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
+                "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet",
+                "SalesRevenueGoodsNet", "SalesRevenueServicesNet",
+                "RevenuesNetOfInterestExpense", "InterestAndDividendIncomeOperating"],
+    "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold",
+                        "CostOfServices"],
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["OperatingIncomeLoss"],
+    "net_income": ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"],
+    "d_and_a": ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization",
+                "DepreciationAmortizationAndAccretionNet", "Depreciation"],
+    "interest_expense": ["InterestExpense", "InterestExpenseNonoperating"],
+    "income_tax": ["IncomeTaxExpenseBenefit"],
+    "op_cash_flow": ["NetCashProvidedByUsedInOperatingActivities",
+                     "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+}
+PER_SHARE = {
+    "eps_basic": ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"],
+    "eps_diluted": ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
+    "dividends_per_share": ["CommonStockDividendsPerShareDeclared",
+                            "CommonStockDividendsPerShareCashPaid"],
+}
+INSTANTS = {
+    "total_assets": ["Assets"],
+    "current_assets": ["AssetsCurrent"],
+    "total_liabilities": ["Liabilities"],
+    "current_liabilities": ["LiabilitiesCurrent"],
+    "equity": ["StockholdersEquity",
+               "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+    "cash": ["CashAndCashEquivalentsAtCarryingValue",
+             "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"],
+    "long_debt": ["LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"],
+    "short_debt": ["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings"],
+}
+COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income",
+           "ebitda", "d_and_a", "interest_expense", "income_tax", "eps_basic", "eps_diluted",
+           "op_cash_flow", "capex", "free_cash_flow", "dividends_per_share", "total_assets",
+           "current_assets", "total_liabilities", "current_liabilities", "equity", "cash",
+           "total_debt", "shares_out"]
+KEEP_ANNUAL, KEEP_QUARTERS = 6, 12
+
+
+def _d(s):
+    return date.fromisoformat(s)
+
+
+def _facts(gaap, concept, unit):
+    """Usable facts for one concept/unit, newest filing last."""
+    facts = ((gaap.get(concept) or {}).get("units") or {}).get(unit) or []
+    return sorted((f for f in facts if f.get("form") in FORMS and f.get("val") is not None),
+                  key=lambda f: f.get("filed", ""))
+
+
+def _durations(gaap, concepts, unit):
+    """{(start, end): (val, fy, fp)} merged across concepts by priority.
+    Later filings overwrite earlier (restatements), except fy/fp come from the
+    first filing that reported the period (that filing's own fiscal labels)."""
+    out = {}
+    for concept in concepts:
+        found = {}
+        for f in _facts(gaap, concept, unit):
+            if "start" not in f:
+                continue
+            key = (_d(f["start"]), _d(f["end"]))
+            prev = found.get(key)
+            found[key] = (f["val"], *(prev[1:] if prev else (f.get("fy"), f.get("fp"))))
+        for key, v in found.items():
+            out.setdefault(key, v)
+    return out
+
+
+def _instants(gaap, concepts, unit="USD"):
+    out = {}
+    for concept in concepts:
+        found = {}
+        for f in _facts(gaap, concept, unit):
+            if "start" not in f:
+                found[_d(f["end"])] = f["val"]
+        for k, v in found.items():
+            out.setdefault(k, v)
+    return out
+
+
+def _kind(start, end):
+    days = (end - start).days
+    if 80 <= days <= 100:
+        return "Q"
+    if 350 <= days <= 380:
+        return "A"
+    return None
+
+
+def _split(durs):
+    """Duration map -> ({end: (val, fy, fp, start)} annual, {end: (start, val, fy, fp)} quarterly).
+    Missing quarters are derived from year-to-date figures sharing a start date
+    (Q2 = 6M - 3M, Q3 = 9M - 6M, Q4 = FY - 9M): cash-flow statements and many
+    Q4s are only reported cumulatively."""
+    annual, quarter, by_start = {}, {}, {}
+    for (s, e), v in durs.items():
+        k = _kind(s, e)
+        if k == "A":
+            annual[e] = (v[0], v[1], "FY", s)
+        elif k == "Q":
+            quarter[e] = (s, *v)
+        if (e - s).days <= 380:
+            by_start.setdefault(s, []).append((e, v))
+    for s, items in by_start.items():
+        items.sort(key=lambda x: x[0])
+        for (e0, v0), (e1, v1) in zip(items, items[1:]):
+            if e1 in quarter or not 80 <= (e1 - e0).days <= 100:
+                continue
+            n = round((e1 - s).days / 91.3)  # 2, 3 or 4 quarters in
+            fp = v1[2] if v1[2] in ("Q2", "Q3") else ("Q4" if n == 4 else f"Q{n}")
+            quarter[e1] = (e0 + timedelta(1), v1[0] - v0[0], v1[1], fp)
+    return annual, quarter
+
+
+def _near(mapping, end, tol=7):
+    """Value at `end`, or at a date within `tol` days (instants can be off by a day)."""
+    if end in mapping:
+        return mapping[end]
+    for k, v in mapping.items():
+        if abs((k - end).days) <= tol:
+            return v
+    return None
+
+
+def extract(facts):
+    """companyfacts JSON -> (periods, fundamentals) or ([], None) if no usable data."""
+    gaap = (facts.get("facts") or {}).get("us-gaap") or {}
+    if not gaap:
+        return [], None
+    flows = {f: _split(_durations(gaap, c, "USD")) for f, c in FLOWS.items()}
+    per_share = {f: _split(_durations(gaap, c, "USD/shares")) for f, c in PER_SHARE.items()}
+    inst = {f: _instants(gaap, c) for f, c in INSTANTS.items()}
+    dei = (facts.get("facts") or {}).get("dei") or {}
+    shares = _instants(dei, ["EntityCommonStockSharesOutstanding"], "shares")
+    bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
+
+    # Period list comes from revenue / net income (whichever the company reports)
+    anchors = [flows["net_income"], flows["revenue"]]
+    periods = []
+    for ptype, idx in (("A", 0), ("Q", 1)):
+        ends = sorted({e for a in anchors for e in a[idx]}, reverse=True)
+        ends = ends[:KEEP_ANNUAL if ptype == "A" else KEEP_QUARTERS]
+        for end in ends:
+            row = {"period_type": ptype, "period_end": end}
+            for field, split in {**flows, **per_share}.items():
+                m = split[idx]
+                if end in m:
+                    v = m[end]
+                    if ptype == "A":
+                        row[field], row["fiscal_year"] = v[0], v[1]
+                        row["period_start"] = v[3]
+                        row.setdefault("fiscal_period", "FY")
+                    else:
+                        row[field] = v[1]
+                        row["period_start"] = v[0]
+                        row["fiscal_year"] = row.get("fiscal_year") or v[2]
+                        row["fiscal_period"] = row.get("fiscal_period") or v[3]
+            for field, m in inst.items():
+                row[field] = _near(m, end)
+            row["shares_out"] = _near(shares, end, tol=120)
+            _derive(row, bank)
+            periods.append(row)
+    return periods, _fundamentals(periods, shares)
+
+
+def _derive(row, bank=False):
+    """Computed lines. EBITDA is left empty for banks, where it means nothing."""
+    g = row.get
+    if g("gross_profit") is None and g("revenue") is not None and g("cost_of_revenue") is not None:
+        row["gross_profit"] = row["revenue"] - row["cost_of_revenue"]
+    if g("operating_income") is not None and g("d_and_a") is not None:
+        row["ebitda"] = row["operating_income"] + row["d_and_a"]
+    elif not bank and None not in (g("net_income"), g("income_tax"), g("d_and_a")):
+        # companies without an operating-income line (e.g. oil majors)
+        row["ebitda"] = (row["net_income"] + row["income_tax"] + (g("interest_expense") or 0)
+                         + row["d_and_a"])
+    if g("op_cash_flow") is not None:
+        row["free_cash_flow"] = row["op_cash_flow"] - (g("capex") or 0)
+    debt = [v for v in (g("long_debt"), g("short_debt")) if v is not None]
+    row["total_debt"] = sum(debt) if debt else None
+
+
+def _ratio(a, b):
+    return a / b if a is not None and b not in (None, 0) else None
+
+
+def _ttm(quarters, field, offset=0):
+    """Sum of 4 consecutive quarters starting at `offset` (newest first)."""
+    qs = quarters[offset:offset + 4]
+    if len(qs) < 4:
+        return None
+    for newer, older in zip(qs, qs[1:]):
+        if abs((newer["period_start"] - older["period_end"]).days) > 10:
+            return None  # gap: not a contiguous year
+    vals = [q.get(field) for q in qs]
+    return sum(vals) if all(v is not None for v in vals) else None
+
+
+def _fundamentals(periods, shares):
+    quarters = [p for p in periods if p["period_type"] == "Q" and p.get("period_start")]
+    annual = [p for p in periods if p["period_type"] == "A"]
+    if not quarters and not annual:
+        return None
+    latest_q = quarters[0] if quarters else None
+    latest_a = annual[0] if annual else None
+    # Use TTM from quarters when the latest quarter is newer than the latest annual
+    use_q = latest_q and (not latest_a or latest_q["period_end"] > latest_a["period_end"])
+
+    def ttm(field, prior=False):
+        if use_q:
+            v = _ttm(quarters, field, 4 if prior else 0)
+            if v is not None or prior:
+                return v
+        if prior:
+            return annual[1].get(field) if len(annual) > 1 else None
+        return latest_a.get(field) if latest_a else None
+
+    bs = latest_q if use_q else latest_a  # most recent balance sheet
+    f = {
+        "period_end": bs["period_end"],
+        "revenue_ttm": ttm("revenue"),
+        "gross_profit_ttm": ttm("gross_profit"),
+        "operating_income_ttm": ttm("operating_income"),
+        "net_income_ttm": ttm("net_income"),
+        "ebitda_ttm": ttm("ebitda"),
+        "eps_ttm": ttm("eps_diluted"),
+        "fcf_ttm": ttm("free_cash_flow"),
+        "total_debt": bs.get("total_debt"),
+        "cash": bs.get("cash"),
+        "equity": bs.get("equity"),
+        "shares_out": bs.get("shares_out") or (shares[max(shares)] if shares else None),
+    }
+    rev_prior, eps_prior = ttm("revenue", prior=True), ttm("eps_diluted", prior=True)
+    f.update({
+        "gross_margin": _ratio(f["gross_profit_ttm"], f["revenue_ttm"]),
+        "operating_margin": _ratio(f["operating_income_ttm"], f["revenue_ttm"]),
+        "net_margin": _ratio(f["net_income_ttm"], f["revenue_ttm"]),
+        "roe": _ratio(f["net_income_ttm"], bs.get("equity")) if (bs.get("equity") or 0) > 0 else None,
+        "roa": _ratio(f["net_income_ttm"], bs.get("total_assets")),
+        "debt_to_equity": _ratio(bs.get("total_debt"), bs.get("equity"))
+        if (bs.get("equity") or 0) > 0 else None,
+        "current_ratio": _ratio(bs.get("current_assets"), bs.get("current_liabilities")),
+        "revenue_growth": _ratio(f["revenue_ttm"] - rev_prior, abs(rev_prior))
+        if f["revenue_ttm"] is not None and rev_prior else None,
+        "eps_growth": _ratio(f["eps_ttm"] - eps_prior, abs(eps_prior))
+        if f["eps_ttm"] is not None and eps_prior else None,
+    })
+    return f
+
+
+FUND_COLS = ["period_end", "revenue_ttm", "gross_profit_ttm", "operating_income_ttm",
+             "net_income_ttm", "ebitda_ttm", "eps_ttm", "fcf_ttm", "gross_margin",
+             "operating_margin", "net_margin", "roe", "roa", "debt_to_equity", "current_ratio",
+             "revenue_growth", "eps_growth", "total_debt", "cash", "equity", "shares_out"]
+
+
+def save(conn, cik, periods, fund):
+    cols = ["period_start", "fiscal_year", "fiscal_period", *COLUMNS]
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM financials WHERE cik = %s", (cik,))
+        if periods:
+            cur.executemany(
+                f"INSERT INTO financials (cik, period_type, period_end, {', '.join(cols)}) "
+                f"VALUES ({', '.join(['%s'] * (len(cols) + 3))}) ON CONFLICT DO NOTHING",
+                [(cik, p["period_type"], p["period_end"], *[p.get(c) for c in cols])
+                 for p in periods])
+        if fund:
+            upd = ", ".join(f"{c} = EXCLUDED.{c}" for c in FUND_COLS)
+            cur.execute(
+                f"INSERT INTO fundamentals (cik, {', '.join(FUND_COLS)}) "
+                f"VALUES ({', '.join(['%s'] * (len(FUND_COLS) + 1))}) "
+                f"ON CONFLICT (cik) DO UPDATE SET {upd}, updated_at = now()",
+                (cik, *[fund.get(c) for c in FUND_COLS]))
+        else:
+            cur.execute("DELETE FROM fundamentals WHERE cik = %s", (cik,))
+        cur.execute("INSERT INTO sec_facts_state (cik, fetched_at, periods) VALUES (%s, now(), %s) "
+                    "ON CONFLICT (cik) DO UPDATE SET fetched_at = now(), periods = EXCLUDED.periods",
+                    (cik, len(periods)))
+    conn.commit()
+
+
+def fetch(cik):
+    try:
+        return cik, sec_get(FACTS_URL.format(cik), timeout=60).json(), None
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code == 404:
+            return cik, {}, None  # company files no XBRL (e.g. many foreign issuers)
+        return cik, None, e
+    except Exception as e:
+        return cik, None, e
+
+
+def companies_to_refresh(conn, lookback, backfill_limit):
+    known = {r[0] for r in conn.execute(
+        "SELECT DISTINCT cik FROM tickers WHERE active AND NOT is_etf AND cik IS NOT NULL")}
+    todo = set()
+    for day in sec_index.pending_days(conn, "financials", lookback):
+        rows = sec_index.filings(day)
+        if rows is None:
+            if sec_index.missing_ok(day):
+                sec_index.mark_done(conn, "financials", day)
+            continue
+        todo |= {cik for form, cik, _ in rows if form in REPORT_FORMS and cik in known}
+        sec_index.mark_done(conn, "financials", day)
+    never = [r[0] for r in conn.execute(
+        """SELECT DISTINCT t.cik FROM tickers t LEFT JOIN sec_facts_state s ON s.cik = t.cik
+           WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL AND s.cik IS NULL
+           ORDER BY t.cik""")]
+    return sorted(todo), never[:backfill_limit]
+
+
+def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
+    if ciks is None:
+        recent, backfill = companies_to_refresh(conn, lookback, backfill_limit)
+        ciks = sorted(set(recent) | set(backfill))
+        log(f"financials: {len(recent)} new filers, {len(backfill)} to backfill")
+    if limit:
+        ciks = ciks[:limit]
+    done = failed = 0
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for cik, facts, err in ex.map(fetch, ciks):
+            if err is not None:
+                failed += 1
+                log(f"  CIK {cik}: {type(err).__name__}: {err}")
+                continue
+            try:
+                periods, fund = extract(facts)
+                save(conn, cik, periods, fund)
+                done += 1
+            except Exception as e:
+                conn.rollback()
+                failed += 1
+                log(f"  CIK {cik}: parse failed: {type(e).__name__}: {e}")
+            if done and done % 500 == 0:
+                log(f"  {done}/{len(ciks)} companies")
+    log(f"financials: {done} companies updated, {failed} failed")
+    if ciks and failed > max(20, len(ciks) // 5):
+        raise RuntimeError(f"{failed} of {len(ciks)} companies failed")
+    return done

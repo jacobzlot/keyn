@@ -4,6 +4,8 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
 
   python -m jobs.run universe      # F-2, weekly
   python -m jobs.run prices        # F-3, nightly
+  python -m jobs.run financials    # F-4, nightly (new 10-K/10-Q filers + backfill)
+  python -m jobs.run insiders      # F-5, nightly (new Form 4 filings)
   python -m jobs.run nightly       # prices, + universe if >6 days old, + staleness check
   python -m jobs.run check         # alert on jobs that have not succeeded recently
   python -m jobs.run prices --limit 50
@@ -14,13 +16,15 @@ import sys
 import traceback
 
 import db
-from jobs import prices, universe
+from jobs import financials, insiders, prices, universe
 from jobs.common import http, log
 
-JOBS = {"universe": universe.run, "prices": prices.run}
+JOBS = {"universe": universe.run, "prices": prices.run,
+        "financials": financials.run, "insiders": insiders.run}
 
 # job -> hours after which a missing success counts as stale
-MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4}  # 4 days covers long weekends
+MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
+                 "financials": 24 * 4, "insiders": 24 * 4}
 
 
 def alert(text):
@@ -88,13 +92,15 @@ def nightly():
     if age is None or age > 24 * 6:
         ok = run_job("universe") and ok
     ok = run_job("prices") and ok
+    ok = run_job("financials") and ok
+    ok = run_job("insiders") and ok
     return check() and ok
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m jobs.run")
     p.add_argument("job", choices=[*JOBS, "nightly", "check", "migrate"])
-    p.add_argument("--limit", type=int, help="prices: only the first N tickers (testing)")
+    p.add_argument("--limit", type=int, help="testing: only the first N tickers/companies/filings")
     a = p.parse_args(argv)
     if not db.enabled():
         log("DATABASE_URL is not set")
@@ -106,7 +112,7 @@ def main(argv=None):
         return 0 if nightly() else 1
     if a.job == "check":
         return 0 if check() else 1
-    kw = {"limit": a.limit} if a.job == "prices" and a.limit else {}
+    kw = {"limit": a.limit} if a.limit else {}
     return 0 if run_job(a.job, **kw) else 1
 
 

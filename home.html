@@ -614,6 +614,7 @@ window.KEYN_DRUM=(function(){
       const isUp  = priceVal >= dayOpen;
       const dir   = isUp ? 'up' : 'dn';
       nameEl.textContent  = item.name;
+      nameEl.dataset.ticker = item.symbol || '';
       priceEl.className   = 'commodity-price color-' + dir;
       window.KEYN_DRUM.tick(priceEl, fmtPrice(priceVal));
       deltaEl.className   = 'commodity-delta color-' + dir;
@@ -666,6 +667,7 @@ window.KEYN_DRUM=(function(){
 
         const { nameEl, priceEl, deltaEl } = window._commEls;
         nameEl.textContent  = item.name;
+        nameEl.dataset.ticker = item.symbol || '';
         if (item.loading) {
           // No live data yet (or it failed): grey placeholder, no made-up numbers
           priceEl.className = 'commodity-price color-flat';
@@ -808,7 +810,7 @@ window.KEYN_DRUM=(function(){
         const tri     = hasData ? (isUp ? TRI_UP : TRI_DN) : '';
         const pctStr  = hasData ? fmtPct(q.changePct) : (q.changePct != null ? fmtPct(q.changePct) : '');
         return `
-          <div class="index-card">
+          <div class="index-card" data-ticker="${t.symbol}">
             <div class="index-top">
               <span class="index-name">${t.name}</span>
               <div class="index-top-right">
@@ -1050,6 +1052,7 @@ window.KEYN_DRUM=(function(){
       const isUp = priceVal >= dayOpen;
       const dir  = isUp ? 'up' : 'dn';
       nameEl.textContent = item.name;
+      nameEl.dataset.ticker = item.symbol || '';
       priceEl.className  = 'movers-price color-' + dir;
       window.KEYN_DRUM.tick(priceEl, fmtPrice(priceVal));
       deltaEl.className  = 'movers-delta color-' + dir;
@@ -1464,7 +1467,7 @@ window.KEYN_DRUM=(function(){
           : '';
         const title  = (a.title || '').replace(/ [-|] [^-|]+$/, '').trim();
         const badge  = a.ticker
-          ? `<span class="news-ticker-badge">${a.ticker}</span>`
+          ? `<span class="news-ticker-badge" data-ticker="${a.ticker}">${a.ticker}</span>`
           : '';
         return `
           <div class="news-article" onclick="window.open(${JSON.stringify(a.link)},'_blank')">
@@ -2036,6 +2039,7 @@ window.KEYN_DRUM=(function(){
       stockRows.forEach(s => {
         const row = document.createElement('div');
         row.className = 'sp-row';
+        row.dataset.ticker = s.ticker;
         row.innerHTML = `<div class="sp-info"><span class="sp-ticker">${s.ticker}</span><span class="sp-shares">${s.shares}</span></div><canvas class="sp-canvas"></canvas><div class="sp-right"><span class="sp-price">${s.currentPrice ? '$' + s.currentPrice.toFixed(2) : ''}</span><span class="sp-pct ${s.dir==='up'?'color-up':'color-dn'}">${s.pct}</span></div>`;
         listEl.appendChild(row);
         canvasMap[s.ticker] = { canvas: row.querySelector('canvas'), s };
@@ -2162,6 +2166,7 @@ window.KEYN_DRUM=(function(){
       const rows = visible.map(s => {
         const row = document.createElement('div');
         row.className = 'sl-row';
+        row.dataset.ticker = s.ticker;
         row.innerHTML = `
           <span class="sl-ticker">${s.ticker}</span>
           <canvas class="sl-canvas" width="${116*DPR}" height="${34*DPR}"></canvas>

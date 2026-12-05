@@ -1,0 +1,508 @@
+/**
+ * KEYN stock page — stock.html?s=SYMBOL
+ *
+ * Data:
+ *   /api/stock/<SYM>   profile, nightly quote snapshot, fundamentals, ratios,
+ *                      financial statements, insider trades (database)
+ *   /api/quotes        live price (refreshed every 60s)
+ *   /api/chart         price history for the chart
+ * Symbols not in the database (indexes, futures, crypto) still get the
+ * header and chart; the data sections are hidden.
+ */
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const SYM = (params.get('s') || params.get('symbol') || '').trim().toUpperCase();
+  const VALID = /^[A-Z0-9^=.\-]{1,20}$/;
+
+  // ── Formatting ────────────────────────────────────────────────────────────
+  const NA = '—';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function big(v, dollar = true) {
+    if (v == null || !isFinite(v)) return NA;
+    const a = Math.abs(v), sign = v < 0 ? '-' : '', d = dollar ? '$' : '';
+    if (a >= 1e12) return `${sign}${d}${(a / 1e12).toFixed(2)}T`;
+    if (a >= 1e9)  return `${sign}${d}${(a / 1e9).toFixed(2)}B`;
+    if (a >= 1e6)  return `${sign}${d}${(a / 1e6).toFixed(2)}M`;
+    if (a >= 1e3)  return `${sign}${d}${(a / 1e3).toFixed(1)}K`;
+    return `${sign}${d}${a.toFixed(dollar ? 2 : 0)}`;
+  }
+  const CUR = SYM.startsWith('^') ? '' : '$';   // indexes are points, not dollars
+  function money(v) {
+    if (v == null || !isFinite(v)) return NA;
+    const dp = Math.abs(v) >= 1000 ? 2 : Math.abs(v) < 1 ? 4 : 2;
+    return CUR + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  }
+  const num = (v, dp = 2) => v == null || !isFinite(v) ? NA : v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const ratio = v => v == null || !isFinite(v) ? NA : v.toFixed(2);
+  const pctFrac = v => v == null || !isFinite(v) ? NA : (v * 100).toFixed(2) + '%';   // 0.123 -> 12.30%
+  const pctPts  = v => v == null || !isFinite(v) ? NA : v.toFixed(2) + '%';           // 12.3 -> 12.30%
+  const signed  = (v, f) => v == null || !isFinite(v) ? NA : (v > 0 ? '+' : '') + f(v);
+  const dirCls  = v => v == null || Math.abs(v) < 1e-9 ? 'sk-flat' : v > 0 ? 'sk-up' : 'sk-dn';
+  function date(s, opts = { month: 'short', day: 'numeric', year: 'numeric' }) {
+    if (!s) return NA;
+    const d = new Date(s.length === 10 ? s + 'T12:00:00' : s);
+    return isNaN(d) ? NA : d.toLocaleDateString('en-US', opts);
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  let stock = null;          // /api/stock payload (null if not in DB)
+  let live = null;           // live quote {price, change, changePct, prevClose, name}
+  let range = '1D';
+  let chartData = null;
+  let finPeriod = 'A';
+
+  function showNotice(html) {
+    const n = $('sk-notice');
+    n.innerHTML = html;
+    n.hidden = false;
+  }
+
+  // ── Data loading ──────────────────────────────────────────────────────────
+  async function loadStock(livePromise) {
+    try {
+      const res = await fetch(`/api/stock/${encodeURIComponent(SYM)}`);
+      if (res.status === 404 || res.status === 503) {
+        stock = null;
+        await livePromise;
+        renderHeader();
+        if (!live) {
+          $('sk-name').textContent = 'Not found';
+          showNotice(`We couldn’t find a stock, fund or index called <b>${esc(SYM)}</b>. Try the search bar above.`);
+        } else if (!SYM.startsWith('^') && !SYM.includes('=') && !SYM.includes('-USD')) {
+          showNotice(`No company data for <b>${esc(SYM)}</b> yet. It may be a fund or a listing outside the US exchanges we cover.`);
+        }
+        return;
+      }
+      if (!res.ok) throw new Error(res.status);
+      stock = await res.json();
+    } catch (e) {
+      showNotice('Company data is temporarily unavailable. Price and chart are still live.');
+      return;
+    }
+    renderHeader();
+    renderStats();
+    renderFinancials();
+    renderInsiders();
+    initShortlist();
+  }
+
+  async function loadLive() {
+    try {
+      const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(SYM)}`);
+      const q = (await res.json())[SYM];
+      if (q && q.price != null) live = q;
+    } catch (e) { /* keep last */ }
+    renderHeader();
+  }
+
+  const RANGES = {
+    '1D':  ['5m', '1d'],  '5D': ['15m', '5d'], '1M': ['60m', '1mo'], '6M': ['1d', '6mo'],
+    'YTD': ['1d', 'ytd'], '1Y': ['1d', '1y'],  '5Y': ['1wk', '5y'],
+  };
+  let chartReq = 0;
+  async function loadChart(silent) {
+    const id = ++chartReq;
+    const [interval, r] = RANGES[range];
+    if (!silent) { $('sk-chart-msg').textContent = 'Loading chart…'; $('sk-chart-msg').hidden = false; }
+    try {
+      const res = await fetch(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}`);
+      if (!res.ok) throw new Error(res.status);
+      const result = (await res.json())?.chart?.result?.[0];
+      if (id !== chartReq) return;
+      const ts = result?.timestamp || [];
+      const close = result?.indicators?.quote?.[0]?.close || [];
+      let pts = ts.map((t, i) => ({ t, p: close[i] })).filter(x => x.p != null);
+      const meta0 = result?.meta || {};
+      if ((range === '1D' || range === '5D') && meta0.exchangeTimezoneName === 'America/New_York'
+          && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta0.instrumentType)) {
+        pts = pts.filter(x => { const m = etMinutes(x.t); return m >= 570 && m <= 960; }); // 9:30–16:00 ET
+      }
+      if (pts.length < 2) throw new Error('no data');
+      const meta = result.meta || {};
+      chartData = {
+        pts,
+        base: range === '1D' ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p,
+        intraday: ['1D', '5D', '1M'].includes(range),
+      };
+      $('sk-chart-msg').hidden = true;
+    } catch (e) {
+      if (id !== chartReq) return;
+      chartData = null;
+      $('sk-chart-msg').textContent = 'Chart unavailable';
+      $('sk-chart-msg').hidden = false;
+    }
+    drawChart();
+  }
+
+  // ── Header ────────────────────────────────────────────────────────────────
+  function renderHeader() {
+    const q = stock && stock.quote;
+    const name = (stock && stock.name) || (live && live.name !== SYM ? live.name : '') || '';
+    $('sk-name').textContent = name || (stock === null && !live ? '' : '');
+    if (stock) {
+      const ex = $('sk-exchange'); ex.textContent = stock.exchange || ''; ex.hidden = !stock.exchange;
+      const ty = $('sk-type'); ty.textContent = stock.is_etf ? 'ETF' : ''; ty.hidden = !stock.is_etf;
+      $('sk-meta').textContent = [stock.sector, stock.industry].filter(Boolean).join(' · ');
+      if (!stock.active) $('sk-meta').textContent += (stock.sector ? ' · ' : '') + 'No longer listed';
+    }
+
+    const price = live?.price ?? q?.price;
+    const chg = live ? live.change : q?.change;
+    const pct = live ? live.changePct : q?.change_pct;
+    $('sk-price').textContent = money(price);
+    const asof = live ? 'Live' : (q?.market_time ? 'As of ' + date(q.market_time, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+    const sgn = chg > 0 ? '+' : chg < 0 ? '-' : '';
+    const delta = chg == null || pct == null ? ''
+      : `<span class="${dirCls(chg)}">${sgn}${CUR}${Math.abs(chg).toFixed(2)} (${sgn}${Math.abs(pct).toFixed(2)}%)</span>`;
+    $('sk-delta').innerHTML = price == null ? '&nbsp;'
+      : delta + (asof ? `<span class="sk-asof">${esc(asof)}</span>` : '');
+  }
+
+  // ── Chart ─────────────────────────────────────────────────────────────────
+  const canvas = $('sk-chart');
+  const tip = $('sk-chart-tip');
+  let geom = null;
+
+  function drawChart(hoverX) {
+    const wrap = $('sk-chart-wrap');
+    const W = wrap.clientWidth, H = wrap.clientHeight, DPR = window.devicePixelRatio || 1;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    geom = null;
+    if (!chartData) return;
+
+    const { pts, base } = chartData;
+    const PADL = 8, PADR = 64, PADT = 34, PADB = 24;
+    const vals = pts.map(x => x.p).concat(base != null ? [base] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const x = i => PADL + (i / (pts.length - 1)) * (W - PADL - PADR);
+    const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
+    const last = pts[pts.length - 1].p;
+    const up = last >= base;
+    const color = up ? '#2bff00' : '#ff1a1a';
+
+    // grid + right-axis labels
+    ctx.font = '13px Zain, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + (hi - lo) * (k / 4), yy = y(v);
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.beginPath(); ctx.moveTo(PADL, yy); ctx.lineTo(W - PADR, yy); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillText(v >= 1000 ? v.toFixed(0) : v.toFixed(2), W - PADR + 10, yy);
+    }
+    // x-axis labels (5)
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'center';
+    for (let k = 0; k < 5; k++) {
+      const i = Math.round(k * (pts.length - 1) / 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fillText(axisLabel(pts[i].t), Math.min(Math.max(x(i), PADL + 24), W - PADR - 24), H - 6);
+    }
+    ctx.textAlign = 'left';
+
+    // reference line (previous close / range start)
+    if (base != null) {
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath(); ctx.moveTo(PADL, y(base)); ctx.lineTo(W - PADR, y(base)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // area + line
+    const grad = ctx.createLinearGradient(0, PADT, 0, H - PADB);
+    grad.addColorStop(0, up ? 'rgba(43,255,0,0.18)' : 'rgba(255,26,26,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    pts.forEach((pt, i) => i ? ctx.lineTo(x(i), y(pt.p)) : ctx.moveTo(x(i), y(pt.p)));
+    ctx.lineTo(x(pts.length - 1), H - PADB); ctx.lineTo(x(0), H - PADB); ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.beginPath();
+    pts.forEach((pt, i) => i ? ctx.lineTo(x(i), y(pt.p)) : ctx.moveTo(x(i), y(pt.p)));
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+
+    geom = { x, y, PADL, PADR, W, pts };
+
+    // hover crosshair
+    if (hoverX != null) {
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round((hoverX - PADL) / (W - PADL - PADR) * (pts.length - 1))));
+      const px = x(i), py = y(pts[i].p);
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.beginPath(); ctx.moveTo(px, PADT - 8); ctx.lineTo(px, H - PADB); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+      const chg = base ? (pts[i].p / base - 1) * 100 : null;
+      tip.innerHTML = `<b>${money(pts[i].p)}</b><span class="${dirCls(chg)}">${signed(chg, v => v.toFixed(2) + '%')}</span><span>${esc(tipLabel(pts[i].t))}</span>`;
+      tip.style.left = Math.min(Math.max(px, 90), W - 90) + 'px';
+      tip.hidden = false;
+    } else {
+      tip.hidden = true;
+    }
+  }
+
+  const ET_FMT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+  function etMinutes(t) {
+    const parts = ET_FMT.formatToParts(new Date(t * 1000));
+    const h = +parts.find(p => p.type === 'hour').value, m = +parts.find(p => p.type === 'minute').value;
+    return h * 60 + m;
+  }
+
+  function axisLabel(t) {
+    const d = new Date(t * 1000);
+    if (range === '1D') return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    if (range === '5D' || range === '1M') return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (range === '5Y') return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  function tipLabel(t) {
+    const d = new Date(t * 1000);
+    return chartData && chartData.intraday
+      ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  canvas.addEventListener('mousemove', e => {
+    if (!geom) return;
+    drawChart(e.clientX - canvas.getBoundingClientRect().left);
+  });
+  canvas.addEventListener('mouseleave', () => drawChart());
+
+  // ── Key statistics ────────────────────────────────────────────────────────
+  function renderStats() {
+    const q = stock.quote || {}, f = stock.fundamentals || {}, r = stock.ratios || {};
+    const price = live?.price ?? q.price;
+    const range52 = q.low_52w != null && q.high_52w != null ? `${money(q.low_52w)} – ${money(q.high_52w)}` : NA;
+    const fromHigh = price && q.high_52w ? (price / q.high_52w - 1) * 100 : null;
+    const vsMA = ma => price && ma ? `${money(ma)} (${signed((price / ma - 1) * 100, v => v.toFixed(1) + '%')})` : NA;
+
+    const groups = [
+      ['Valuation', [
+        ['Market Cap', big(q.market_cap)],
+        ['Enterprise Value', big(r.enterprise_value)],
+        ['P/E (TTM)', ratio(q.pe_ttm)],
+        ['Forward P/E', ratio(q.pe_fwd)],
+        ['P/S', ratio(r.ps)],
+        ['P/B', ratio(q.price_to_book)],
+        ['EV / EBITDA', ratio(r.ev_ebitda)],
+        ['P / FCF', ratio(r.p_fcf)],
+      ]],
+      ['Profitability', [
+        ['Revenue (TTM)', big(f.revenue_ttm)],
+        ['EBITDA (TTM)', big(f.ebitda_ttm)],
+        ['Net Income (TTM)', big(f.net_income_ttm)],
+        ['Gross Margin', pctFrac(f.gross_margin)],
+        ['Operating Margin', pctFrac(f.operating_margin)],
+        ['Net Margin', pctFrac(f.net_margin)],
+        ['ROE', pctFrac(f.roe)],
+        ['ROA', pctFrac(f.roa)],
+      ]],
+      ['Growth & Health', [
+        ['Revenue Growth (YoY)', signed(f.revenue_growth, pctFrac)],
+        ['EPS Growth (YoY)', signed(f.eps_growth, pctFrac)],
+        ['Free Cash Flow (TTM)', big(f.fcf_ttm)],
+        ['Total Debt', big(f.total_debt)],
+        ['Cash', big(f.cash)],
+        ['Debt / Equity', ratio(f.debt_to_equity)],
+        ['Current Ratio', ratio(f.current_ratio)],
+        ['Shares Outstanding', big(q.shares_out || f.shares_out, false)],
+      ]],
+      ['Trading', [
+        ['EPS (TTM)', q.eps_ttm != null ? money(q.eps_ttm) : (f.eps_ttm != null ? money(f.eps_ttm) : NA)],
+        ['Forward EPS', money(q.eps_fwd)],
+        ['Dividend Yield', q.dividend_yield ? pctPts(q.dividend_yield) : NA],
+        ['52-Week Range', range52],
+        ['From 52W High', signed(fromHigh, v => v.toFixed(1) + '%')],
+        ['50-Day Avg', vsMA(q.ma50)],
+        ['200-Day Avg', vsMA(q.ma200)],
+        ['Volume / Avg (3M)', q.volume != null ? `${big(q.volume, false)} / ${big(q.avg_volume_3m, false)}` : NA],
+        ['Next Earnings', q.earnings_at && new Date(q.earnings_at) > Date.now() - 86400000 ? date(q.earnings_at) : NA],
+        ['Analyst Rating', q.analyst_rating ? esc(q.analyst_rating) : NA],
+      ]],
+    ];
+    if (stock.is_etf) {  // ETFs have no company financials: keep only rows with data
+      groups.splice(1, 2);
+      groups.forEach(g => { g[1] = g[1].filter(([, v]) => v !== NA); });
+    }
+
+    $('sk-stats').innerHTML = groups.map(([title, rows]) => `
+      <div class="sk-stat-group">
+        <div class="sk-stat-group-title">${title}</div>
+        ${rows.map(([l, v]) => `<div class="sk-stat"><span class="sk-stat-lbl">${l}</span><span class="sk-stat-val${v === NA ? ' sk-na' : ''}">${v}</span></div>`).join('')}
+      </div>`).join('');
+    const notes = [];
+    if (f.period_end) notes.push(`Financials through ${date(f.period_end)}`);
+    if (q.updated_at) notes.push(`market data ${date(q.updated_at, { month: 'short', day: 'numeric' })}`);
+    $('sk-stats-note').textContent = notes.join(' · ');
+    $('sk-stats-card').hidden = false;
+  }
+
+  // ── Financials ────────────────────────────────────────────────────────────
+  const FIN_ROWS = [
+    ['Income statement'],
+    ['Revenue', 'revenue', big],
+    ['Gross Profit', 'gross_profit', big, true],
+    ['Operating Income', 'operating_income', big],
+    ['EBITDA', 'ebitda', big, true],
+    ['Net Income', 'net_income', big],
+    ['EPS (Diluted)', 'eps_diluted', v => v == null ? NA : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2)],
+    ['Cash flow'],
+    ['Operating Cash Flow', 'op_cash_flow', big],
+    ['Capital Expenditure', 'capex', v => v == null ? NA : big(-Math.abs(v)), true],
+    ['Free Cash Flow', 'free_cash_flow', big],
+    ['Balance sheet'],
+    ['Total Assets', 'total_assets', big],
+    ['Total Liabilities', 'total_liabilities', big],
+    ['Shareholders’ Equity', 'equity', big],
+    ['Cash', 'cash', big, true],
+    ['Total Debt', 'total_debt', big, true],
+    ['Shares Outstanding', 'shares_out', v => big(v, false)],
+  ];
+
+  function renderFinancials() {
+    if (!stock || stock.is_etf) return;
+    const all = stock.financials || [];
+    if (!all.length) return;
+    const rows = all.filter(r => r.period_type === finPeriod).slice(0, finPeriod === 'A' ? 6 : 8).reverse();
+    const head = rows.map(r => finPeriod === 'A'
+      ? `FY ${r.fiscal_year || r.period_end.slice(0, 4)}`
+      : `${r.fiscal_period || 'Q'} ${r.fiscal_year || ''}`.trim());
+    const sub = rows.map(r => date(r.period_end, { month: 'short', year: 'numeric' }));
+    let html = `<thead><tr><th></th>${head.map((h, i) => `<th title="Period ended ${esc(sub[i])}">${esc(h)}</th>`).join('')}</tr></thead><tbody>`;
+    if (!rows.length) {
+      html += `<tr><td class="sk-empty" colspan="2">No ${finPeriod === 'A' ? 'annual' : 'quarterly'} data reported.</td></tr>`;
+    }
+    for (const [label, key, fmt, isSub] of FIN_ROWS) {
+      if (!rows.length) break;
+      if (!key) { html += `<tr class="sk-group"><td colspan="${rows.length + 1}">${label}</td></tr>`; continue; }
+      if (rows.every(r => r[key] == null)) continue;
+      html += `<tr class="${isSub ? 'sk-sub' : ''}"><td>${label}</td>${rows.map(r => {
+        const v = r[key];
+        return `<td class="${v != null && v < 0 && key !== 'capex' ? 'sk-neg' : ''}">${fmt(v)}</td>`;
+      }).join('')}</tr>`;
+    }
+    $('sk-fin-table').innerHTML = html + '</tbody>';
+    $('sk-fin-card').hidden = false;
+  }
+
+  // ── Insider trading ───────────────────────────────────────────────────────
+  const CODES = {
+    P: ['Buy', 'buy'], S: ['Sale', 'sell'], A: ['Award', ''], M: ['Option Exercise', ''],
+    F: ['Tax Withholding', ''], G: ['Gift', ''], D: ['Return to Issuer', ''], C: ['Conversion', ''],
+    X: ['Option Exercise', ''], J: ['Other', ''], I: ['Discretionary', ''], W: ['Inheritance', ''],
+  };
+
+  function renderInsiders() {
+    if (!stock || stock.is_etf) return;
+    const list = stock.insiders || [];
+    const card = $('sk-ins-card');
+    if (!stock.fundamentals && !list.length) return;  // not an SEC filer we track
+    card.hidden = false;
+    if (!list.length) {
+      $('sk-ins-summary').innerHTML = '';
+      $('sk-ins-table').innerHTML = `<tbody><tr><td class="sk-empty">No insider transactions filed in the period we have collected.</td></tr></tbody>`;
+      return;
+    }
+    const cutoff = Date.now() - 90 * 86400000;
+    const recent = list.filter(t => t.trade_date && new Date(t.trade_date + 'T12:00:00') >= cutoff);
+    const sum = code => recent.filter(t => t.code === code).reduce((a, t) => a + (t.value || 0), 0);
+    const buys = sum('P'), sells = sum('S');
+    $('sk-ins-summary').innerHTML = [
+      ['Open-market buys (90d)', big(buys), buys ? 'sk-up' : ''],
+      ['Open-market sales (90d)', big(sells), sells ? 'sk-dn' : ''],
+      ['Net', big(buys - sells), dirCls(buys - sells)],
+    ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v.replace(/\$0\.00$/, '$0')}</div></div>`).join('');
+    const first = list[list.length - 1];
+    $('sk-ins-note').textContent = `${list.length}${list.length === 100 ? '+' : ''} transaction${list.length === 1 ? '' : 's'} since ${date(first.trade_date || first.filed_date)}`;
+
+    let html = `<thead><tr><th>Date</th><th>Insider</th><th>Role</th><th>Transaction</th><th>Shares</th><th>Price</th><th>Value</th><th>Owned After</th></tr></thead><tbody>`;
+    html += list.slice(0, 50).map(t => {
+      const [label, cls] = CODES[t.code] || [t.code || '—', ''];
+      const sign = t.acquired === false ? '-' : t.acquired ? '+' : '';
+      return `<tr>
+        <td>${date(t.trade_date || t.filed_date)}</td>
+        <td title="${esc(t.owner_name)}">${esc(titleCase(t.owner_name))}</td>
+        <td title="${esc(t.relationship || '')}">${esc(t.relationship || NA)}</td>
+        <td><span class="sk-code ${cls}" title="Form 4 code ${esc(t.code || '')}">${esc(label)}</span></td>
+        <td>${t.shares != null ? sign + num(t.shares, 0) : NA}</td>
+        <td>${t.price ? money(t.price) : NA}</td>
+        <td>${t.value ? big(t.value) : NA}</td>
+        <td>${t.shares_after != null ? num(t.shares_after, 0) : NA}</td>
+      </tr>`;
+    }).join('');
+    $('sk-ins-table').innerHTML = html + '</tbody>';
+  }
+
+  function titleCase(s) {
+    // SEC names are often "LAST FIRST M" in caps; soften all-caps only
+    if (!s || s !== s.toUpperCase()) return s || '';
+    return s.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase());
+  }
+
+  // ── Shortlist toggle (same localStorage list the dashboard reads) ─────────
+  function initShortlist() {
+    const btn = $('sk-shortlist-btn');
+    const read = () => {
+      try {
+        const v = JSON.parse(localStorage.getItem('keyn_shortlist') || 'null');
+        if (Array.isArray(v) && v.length) return v.filter(s => s && s.ticker);
+      } catch (e) { /* ignore */ }
+      return ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'META', 'SPY', 'QQQ']
+        .map(t => ({ ticker: t, type: t === 'SPY' || t === 'QQQ' ? 'etf' : 'stock' }));
+    };
+    const paint = () => {
+      const on = read().some(s => s.ticker === SYM);
+      btn.classList.toggle('on', on);
+      btn.querySelector('.sk-star').textContent = on ? '★' : '☆';
+      btn.querySelector('.sk-shortlist-lbl').textContent = on ? 'On Shortlist' : 'Add to Shortlist';
+    };
+    btn.addEventListener('click', () => {
+      let list = read();
+      list = list.some(s => s.ticker === SYM)
+        ? list.filter(s => s.ticker !== SYM)
+        : list.concat([{ ticker: SYM, type: stock && stock.is_etf ? 'etf' : 'stock' }]);
+      try { localStorage.setItem('keyn_shortlist', JSON.stringify(list)); } catch (e) { /* ignore */ }
+      paint();
+    });
+    btn.hidden = false;
+    paint();
+  }
+  // ── Boot (last, so every const above is initialised) ──────────────────────────────────────────────────────────────────
+  function boot() {
+  if (!SYM || !VALID.test(SYM)) {
+    $('sk-symbol').textContent = SYM || '—';
+    $('sk-name').textContent = '';
+    $('sk-chart-msg').textContent = '';
+    showNotice(SYM ? `“${esc(SYM)}” isn’t a valid ticker.` : 'Search for a stock in the bar above to open its page.');
+    return;
+  }
+  document.title = `KEYN – ${SYM}`;
+  $('sk-symbol').textContent = SYM;
+
+  loadStock(loadLive());
+  loadChart();
+  setInterval(loadLive, 60000);
+  setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
+
+  document.querySelectorAll('#sk-tabs .pp-tab').forEach(tab => tab.addEventListener('click', () => {
+    document.querySelectorAll('#sk-tabs .pp-tab').forEach(t => t.classList.toggle('active', t === tab));
+    range = tab.dataset.range;
+    loadChart();
+  }));
+  document.querySelectorAll('#sk-fin-tabs .pp-tab').forEach(tab => tab.addEventListener('click', () => {
+    document.querySelectorAll('#sk-fin-tabs .pp-tab').forEach(t => t.classList.toggle('active', t === tab));
+    finPeriod = tab.dataset.period;
+    renderFinancials();
+  }));
+  window.addEventListener('resize', () => drawChart());
+  }
+  boot();
+})();
