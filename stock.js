@@ -87,6 +87,7 @@
     renderHeader();
     renderStats();
     renderFinancials();
+    renderInstitutions();
     renderInsiders();
     initShortlist();
   }
@@ -391,6 +392,49 @@
     }
     $('sk-fin-table').innerHTML = html + '</tbody>';
     $('sk-fin-card').hidden = false;
+  }
+
+  // ── Institutional ownership (13F) ─────────────────────────────────────────
+  function renderInstitutions() {
+    const d = stock && stock.institutions;
+    if (!d || !d.holders) return;
+    const qLabel = iso => {
+      const dt = new Date(iso + 'T12:00:00');
+      return `Q${Math.floor(dt.getMonth() / 3) + 1} ${dt.getFullYear()}`;
+    };
+    const cells = [
+      ['Institutional ownership', d.ownership_pct != null ? d.ownership_pct.toFixed(1) + '%' : NA, ''],
+      ['Holders', num(d.holders, 0) + (d.holders_prev != null ? ` <span class="sk-sub-val ${dirCls(d.holders - d.holders_prev)}">${signed(d.holders - d.holders_prev, v => num(v, 0))}</span>` : ''), ''],
+      ['Shares held', big(d.shares, false), ''],
+      ['Value', big(d.value), ''],
+      ['Shares change (QoQ)', signed(d.shares_change_pct, v => v.toFixed(1) + '%'), dirCls(d.shares_change_pct)],
+    ];
+    if (d.new_positions != null) {
+      cells.push(['New / closed positions', `<span class="sk-up">${num(d.new_positions, 0)}</span> / <span class="sk-dn">${num(d.closed_positions, 0)}</span>`, '']);
+      cells.push(['Increased / decreased', `<span class="sk-up">${num(d.increased, 0)}</span> / <span class="sk-dn">${num(d.decreased, 0)}</span>`, '']);
+    }
+    $('sk-inst-summary').innerHTML = cells.map(([l, v, c]) =>
+      `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
+    $('sk-inst-note').textContent = `As of ${qLabel(d.period)}` + (d.prev_period ? ` · changes vs ${qLabel(d.prev_period)}` : '');
+
+    let html = `<thead><tr><th>Holder</th><th>Shares</th><th>Value</th><th>% of Shares Out</th><th>Change (shares)</th><th>Change</th></tr></thead><tbody>`;
+    html += d.top.map(h => {
+      const prevShares = h.change != null ? h.shares - h.change : null;
+      const pct = prevShares ? h.change / prevShares * 100 : null;
+      const chgCell = h.is_new ? '<span class="sk-code buy">New</span>'
+        : h.change == null ? NA
+        : `<span class="${dirCls(h.change)}">${signed(h.change, v => num(v, 0))}</span>`;
+      return `<tr>
+        <td title="${esc(h.name)}">${esc(titleCase(h.name))}</td>
+        <td>${num(h.shares, 0)}</td>
+        <td>${big(h.value)}</td>
+        <td>${h.pct_out != null ? h.pct_out.toFixed(2) + '%' : NA}</td>
+        <td>${chgCell}</td>
+        <td class="${dirCls(pct)}">${pct != null && !h.is_new ? signed(pct, v => v.toFixed(1) + '%') : ''}</td>
+      </tr>`;
+    }).join('');
+    $('sk-inst-table').innerHTML = html + '</tbody>';
+    $('sk-inst-card').hidden = false;
   }
 
   // ── Insider trading ───────────────────────────────────────────────────────

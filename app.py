@@ -8,6 +8,7 @@ cached in memory, so upstream load stays flat no matter how many people are
 on the site. If an upstream call fails, the last good response is served.
 """
 
+import datetime
 import os
 import re
 import threading
@@ -553,6 +554,63 @@ def _price_ratios(q, f):
     }
 
 
+def _report_periods():
+    """(latest quarter whose 13F deadline has passed, the quarter before)."""
+    today = datetime.date.today()
+    q = datetime.date(today.year, (today.month - 1) // 3 * 3 + 1, 1) - datetime.timedelta(1)
+    while (today - q).days < 46:  # 13Fs are due 45 days after quarter end
+        q = datetime.date(q.year, (q.month - 1) // 3 * 3 + 1, 1) - datetime.timedelta(1)
+    prev = datetime.date(q.year, (q.month - 1) // 3 * 3 + 1, 1) - datetime.timedelta(1)
+    return q, prev
+
+
+def _holders(cusips, period):
+    rows = _db_rows("""SELECT f.filer_cik, max(f.filer_name) AS name,
+                              sum(h.shares)::bigint AS shares, sum(h.value)::bigint AS value
+                       FROM inst_holdings h JOIN inst_filings f USING (accession)
+                       WHERE h.cusip = ANY(%s) AND f.effective AND f.period = %s
+                       GROUP BY f.filer_cik""", (cusips, period))
+    return {r["filer_cik"]: r for r in rows}
+
+
+def _load_institutions(sym, shares_out):
+    """13F summary for one stock: totals, quarter-over-quarter flows, top holders."""
+    cusips = [r["cusip"] for r in _db_rows("SELECT cusip FROM cusip_map WHERE symbol = %s", (sym,))]
+    if not cusips:
+        return None
+    period, prev_period = _report_periods()
+    cur, prev = _holders(cusips, period), _holders(cusips, prev_period)
+    if not cur:
+        return None
+    has_prev = bool(prev)
+    tot = sum(r["shares"] for r in cur.values())
+    tot_prev = sum(r["shares"] for r in prev.values())
+    def chg(cik):
+        return cur[cik]["shares"] - prev[cik]["shares"] if cik in prev else None
+    summary = {
+        "period": period.isoformat(),
+        "prev_period": prev_period.isoformat() if has_prev else None,
+        "holders": len(cur),
+        "shares": tot,
+        "value": sum(r["value"] or 0 for r in cur.values()),
+        "ownership_pct": round(tot / shares_out * 100, 2) if shares_out else None,
+        "shares_change_pct": round((tot - tot_prev) / tot_prev * 100, 2) if tot_prev else None,
+        "holders_prev": len(prev) if has_prev else None,
+        "new_positions": sum(1 for c in cur if c not in prev) if has_prev else None,
+        "closed_positions": sum(1 for c in prev if c not in cur) if has_prev else None,
+        "increased": sum(1 for c in cur if c in prev and cur[c]["shares"] > prev[c]["shares"]) if has_prev else None,
+        "decreased": sum(1 for c in cur if c in prev and cur[c]["shares"] < prev[c]["shares"]) if has_prev else None,
+    }
+    top = sorted(cur.values(), key=lambda r: r["shares"], reverse=True)[:25]
+    summary["top"] = [{
+        "name": r["name"], "shares": r["shares"], "value": r["value"],
+        "pct_out": round(r["shares"] / shares_out * 100, 3) if shares_out else None,
+        "change": chg(r["filer_cik"]) if has_prev else None,
+        "is_new": has_prev and r["filer_cik"] not in prev,
+    } for r in top]
+    return summary
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
                               t.cik, t.active
@@ -580,6 +638,12 @@ def _load_stock(sym):
                       shares, price, value, shares_after
                FROM insider_trades WHERE issuer_cik = %s
                ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 100""", (cik,))]
+    try:
+        out["institutions"] = cached(f"inst:{sym}", 3600, lambda: _load_institutions(
+            sym, (out["quote"] or {}).get("shares_out")))
+    except Exception as e:  # never break the page over this section
+        print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
+        out["institutions"] = None
     return out
 
 
