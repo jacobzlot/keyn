@@ -487,6 +487,14 @@ def api_news():
 # ── Database-backed endpoints (need DATABASE_URL) ────────────────────────────
 import db  # noqa: E402
 
+# Apply migrations at startup too, so the schema exists even if the platform's
+# start command skips `python db.py`. Advisory-locked and a no-op when current.
+if db.enabled():
+    try:
+        db.migrate(lambda m: print(f"[db] {m}", flush=True))
+    except Exception as e:  # never keep the site down over a migration problem
+        print(f"[db] migration failed: {type(e).__name__}: {e}", flush=True)
+
 
 def _db_rows(sql, params=()):
     with db.pool().connection() as conn:
