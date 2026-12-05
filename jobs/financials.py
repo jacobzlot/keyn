@@ -123,7 +123,9 @@ def _split(durs):
     annual, quarter, by_start = {}, {}, {}
     for (s, e), v in durs.items():
         k = _kind(s, e)
-        if k == "A":
+        if k == "A" and v[2] in ("FY", None):
+            # fiscal years only: some companies (e.g. Amazon) also report
+            # trailing-12-month totals in 10-Qs, labelled Q1-Q3
             annual[e] = (v[0], v[1], "FY", s)
         elif k == "Q":
             quarter[e] = (s, *v)
@@ -232,7 +234,7 @@ def _fundamentals(periods, shares):
     latest_q = quarters[0] if quarters else None
     latest_a = annual[0] if annual else None
     # Use TTM from quarters when the latest quarter is newer than the latest annual
-    use_q = latest_q and (not latest_a or latest_q["period_end"] > latest_a["period_end"])
+    use_q = latest_q and (not latest_a or latest_q["period_end"] >= latest_a["period_end"])
 
     def ttm(field, prior=False):
         if use_q:
