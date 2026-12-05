@@ -293,3 +293,68 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
 /* Institutional ownership */
 .sk-inst-table td:first-child { max-width: 340px; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,0.85); }
 .sk-sub-val { font-size: 15px; font-weight: 400; margin-left: 4px; }
+
+/* Analyst ratings */
+.sk-an-top { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; margin-bottom: 8px; }
+.sk-an-lbl {
+  font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+}
+.sk-an-rating { font-size: 34px; font-weight: 800; line-height: 1.1; margin-top: 4px; }
+.sk-an-meta { font-size: 15px; color: rgba(255, 255, 255, 0.45); margin-top: 2px; }
+.sk-r-sb, .sk-r-b { color: var(--green); }
+.sk-r-h { color: #ffd15c; }
+.sk-r-s, .sk-r-ss { color: #ff6b6b; }
+.sk-an-scale {
+  position: relative; height: 6px; border-radius: 3px; margin: 14px 0 4px;
+  background: linear-gradient(90deg, #2bff00, #9be15d 25%, #ffd15c 50%, #ff8a5c 75%, #ff4040);
+  opacity: 0.85;
+}
+.sk-an-marker {
+  position: absolute; top: -5px; width: 4px; height: 16px; margin-left: -2px;
+  background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px var(--panel);
+}
+.sk-an-scale-lbls { display: flex; justify-content: space-between; font-size: 12px; color: rgba(255, 255, 255, 0.35); }
+.sk-an-bars { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.sk-an-bar-row { display: grid; grid-template-columns: 92px 1fr 32px; align-items: center; gap: 10px; font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+.sk-an-bar-row b { text-align: right; color: var(--text); }
+.sk-an-bar { height: 10px; background: rgba(255, 255, 255, 0.05); border-radius: 5px; overflow: hidden; }
+.sk-an-fill { height: 100%; border-radius: 5px; }
+.sk-f-sb { background: #2bff00; }
+.sk-f-b  { background: #9be15d; }
+.sk-f-h  { background: #ffd15c; }
+.sk-f-s  { background: #ff8a5c; }
+.sk-f-ss { background: #ff4040; }
+.sk-an-trend { display: flex; gap: 14px; align-items: flex-end; margin-top: 16px; height: 90px; }
+.sk-an-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; font-size: 12px; color: rgba(255, 255, 255, 0.35); }
+.sk-an-stack { flex: 1; width: 26px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px; overflow: hidden; }
+.sk-an-stack > div { width: 100%; }
+.sk-an-range { position: relative; height: 8px; margin: 34px 6px 10px; background: rgba(255, 255, 255, 0.07); border-radius: 4px; }
+.sk-an-range-band { position: absolute; top: 0; bottom: 0; background: rgba(152, 188, 255, 0.35); border-radius: 4px; }
+.sk-an-pin { position: absolute; top: -6px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; }
+.sk-an-pin-avg { background: var(--accent); }
+.sk-an-pin-px { background: #fff; }
+.sk-an-pin-px span {
+  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.7);
+}
+.sk-an-tgts { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.sk-an-tgts b { font-size: 20px; }
+.sk-an-tgts > div:nth-child(2) { text-align: center; }
+.sk-an-tgts > div:last-child { text-align: right; }
+.sk-an-sub { font-size: 17px; font-weight: 700; color: rgba(255, 255, 255, 0.8); margin: 24px 0 8px; }
+.sk-th-sub { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.3); margin-top: 2px; }
+.sk-an-act td:nth-child(2), .sk-an-act th:nth-child(2),
+.sk-an-act td:nth-child(3), .sk-an-act th:nth-child(3),
+.sk-an-act td:nth-child(4), .sk-an-act th:nth-child(4) { text-align: left; }
+.sk-muted { color: rgba(255, 255, 255, 0.4); }
+.sk-more-btn {
+  font-family: inherit; font-size: 14px; font-weight: 700; color: var(--accent);
+  background: none; border: none; cursor: pointer; padding: 10px 0 0;
+}
+.sk-more-btn:hover { text-decoration: underline; }
+@media (max-width: 760px) {
+  .sk-an-top { grid-template-columns: 1fr; }
+  .sk-an-est td:first-child { white-space: normal; min-width: 110px; max-width: 130px; }
+  .sk-an-act td:nth-child(2) { white-space: normal; min-width: 110px; }
+}

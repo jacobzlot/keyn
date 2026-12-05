@@ -611,6 +611,43 @@ def _load_institutions(sym, shares_out):
     return summary
 
 
+def _load_analysts(sym):
+    """Latest consensus, estimates and recent rating actions (F-7). Falls back to a
+    live Yahoo lookup for stocks the nightly job has not stored yet."""
+    cons = _db_rows("""SELECT * FROM analyst_consensus WHERE symbol = %s
+                       AND day >= CURRENT_DATE - 7 ORDER BY day DESC LIMIT 1""", (sym,))
+    if cons:
+        c = _jsonable(cons[0])
+        ests = [_jsonable(r) for r in _db_rows(
+            "SELECT * FROM analyst_estimates WHERE symbol = %s AND day = %s", (sym, cons[0]["day"]))]
+        acts = [_jsonable(r) for r in _db_rows(
+            """SELECT firm, graded_at, action, from_grade, to_grade, pt_action, pt_prior, pt_current
+               FROM analyst_actions WHERE symbol = %s ORDER BY graded_at DESC LIMIT 40""", (sym,))]
+        hist = [_jsonable(r) for r in _db_rows(
+            """SELECT day, rating_mean, target_mean, analysts FROM analyst_consensus
+               WHERE symbol = %s AND day >= CURRENT_DATE - 365 ORDER BY day""", (sym,))]
+        as_of = c.pop("day")
+        c.pop("symbol", None)
+        for e in ests:
+            e.pop("symbol", None)
+            e.pop("day", None)
+    else:
+        from jobs import analysts as an
+        res = an.fetch(sym, yahoo_get)
+        if not res:
+            return None
+        cons_d, ests, acts = an.parse(res)
+        if not (cons_d or ests or acts):
+            return None
+        c, hist, as_of = cons_d or {}, [], datetime.date.today().isoformat()
+        acts = [_jsonable(a) for a in sorted(acts, key=lambda a: a["graded_at"], reverse=True)[:40]]
+        ests = [_jsonable(e) for e in ests]
+    order = {"0q": 0, "+1q": 1, "0y": 2, "+1y": 3}
+    ests.sort(key=lambda e: order.get(e["period"], 9))
+    return {"as_of": as_of, "consensus": c or None, "estimates": ests,
+            "actions": acts, "history": hist}
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
                               t.cik, t.active
@@ -644,6 +681,12 @@ def _load_stock(sym):
     except Exception as e:  # never break the page over this section
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
+    if not out["is_etf"]:
+        try:
+            out["analysts"] = cached(f"analysts:{sym}", 3600, lambda: _load_analysts(sym))
+        except Exception as e:
+            print(f"[analysts] {sym}: {type(e).__name__}: {e}", flush=True)
+            out["analysts"] = None
     return out
 
 
