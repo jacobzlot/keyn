@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN – Stock</title>
+<link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/stock.css" />
+</head>
+<body>
+<div class="layout">
+  <div id="keyn-sidebar-host"></div>
+  <div class="right-pane">
+    <div id="keyn-topbar-host"></div>
+    <div class="sk-content" id="sk-content">
+
+      <!-- Header + chart -->
+      <section class="sk-card sk-hero">
+        <div class="sk-hero-top">
+          <div class="sk-id">
+            <div class="sk-symbol-row">
+              <h1 class="sk-symbol" id="sk-symbol">—</h1>
+              <span class="sk-chip" id="sk-exchange" hidden></span>
+              <span class="sk-chip" id="sk-type" hidden></span>
+            </div>
+            <div class="sk-name" id="sk-name">Loading…</div>
+            <div class="sk-meta" id="sk-meta"></div>
+          </div>
+          <button class="sk-shortlist-btn" id="sk-shortlist-btn" type="button" hidden>
+            <span class="sk-star">☆</span><span class="sk-shortlist-lbl">Add to Shortlist</span>
+          </button>
+        </div>
+
+        <div class="sk-price-row">
+          <div>
+            <div class="sk-price" id="sk-price">—</div>
+            <div class="sk-delta" id="sk-delta">&nbsp;</div>
+          </div>
+          <div class="pp-time-tabs sk-tabs" id="sk-tabs">
+            <span class="pp-tab active" data-range="1D">1D</span>
+            <span class="pp-tab" data-range="5D">5D</span>
+            <span class="pp-tab" data-range="1M">1M</span>
+            <span class="pp-tab" data-range="6M">6M</span>
+            <span class="pp-tab" data-range="YTD">YTD</span>
+            <span class="pp-tab" data-range="1Y">1Y</span>
+            <span class="pp-tab" data-range="5Y">5Y</span>
+          </div>
+        </div>
+
+        <div class="sk-chart-wrap" id="sk-chart-wrap">
+          <canvas id="sk-chart"></canvas>
+          <div class="sk-chart-tip" id="sk-chart-tip" hidden></div>
+          <div class="sk-chart-msg" id="sk-chart-msg">Loading chart…</div>
+        </div>
+      </section>
+
+      <!-- Not-found / no-data notice -->
+      <section class="sk-card sk-notice" id="sk-notice" hidden></section>
+
+      <!-- Key statistics -->
+      <section class="sk-card" id="sk-stats-card" hidden>
+        <div class="sk-card-hdr">
+          <h2 class="sk-card-title">Key Statistics</h2>
+          <span class="sk-card-note" id="sk-stats-note"></span>
+        </div>
+        <div class="sk-stats" id="sk-stats"></div>
+      </section>
+
+      <!-- Financials -->
+      <section class="sk-card" id="sk-fin-card" hidden>
+        <div class="sk-card-hdr">
+          <h2 class="sk-card-title">Financials</h2>
+          <div class="pp-time-tabs" id="sk-fin-tabs">
+            <span class="pp-tab active" data-period="A">Annual</span>
+            <span class="pp-tab" data-period="Q">Quarterly</span>
+          </div>
+        </div>
+        <div class="sk-table-wrap"><table class="sk-table sk-fin-table" id="sk-fin-table"></table></div>
+        <div class="sk-card-foot">Source: SEC filings (10-K / 10-Q). Q4 figures are derived from the annual report.</div>
+      </section>
+
+      <!-- Insider trading -->
+      <section class="sk-card" id="sk-ins-card" hidden>
+        <div class="sk-card-hdr">
+          <h2 class="sk-card-title">Insider Trading</h2>
+          <span class="sk-card-note" id="sk-ins-note"></span>
+        </div>
+        <div class="sk-ins-summary" id="sk-ins-summary"></div>
+        <div class="sk-table-wrap"><table class="sk-table sk-ins-table" id="sk-ins-table"></table></div>
+        <div class="sk-card-foot">Source: SEC Form 4 filings. Open-market buys (P) and sales (S) are highlighted.</div>
+      </section>
+
+    </div>
+  </div>
+</div>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage(null);</script>
+<script src="stock.js"></script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+/* ── Stock page ──────────────────────────────────────────────────────────────
+   stock.html?s=SYMBOL. Requires keyn-dashboard.css (layout, sidebar, topbar)
+   and reuses its .pp-time-tabs / .pp-tab tab styles.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* The page scrolls as a whole (long content), at every breakpoint. */
+html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+.layout { height: auto; min-height: 100vh; align-items: flex-start; }
+.layout > .sidebar { position: sticky; top: 0; height: 100vh; }
+.right-pane { overflow: visible; min-width: 0; }
+
+[hidden] { display: none !important; }
+
+.sk-content {
+  padding: 0 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Range / period tabs (same look as the portfolio page) */
+.pp-time-tabs { display: flex; gap: 4px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
+.pp-tab {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.35);
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+  user-select: none;
+}
+.pp-tab.active { color: var(--accent); background: rgba(152, 188, 255, 0.1); }
+.pp-tab:hover:not(.active) { color: rgba(255, 255, 255, 0.65); }
+
+.sk-card {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 24px 28px;
+  flex-shrink: 0;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+.sk-hero { padding-bottom: 12px; }
+.sk-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.sk-symbol-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sk-symbol {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+.sk-chip {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: rgba(152, 188, 255, 0.1);
+  padding: 3px 8px 1px;
+  border-radius: 6px;
+}
+.sk-name {
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 6px;
+}
+.sk-meta {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.35);
+  margin-top: 2px;
+}
+
+.sk-shortlist-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(152, 188, 255, 0.08);
+  border: 1px solid rgba(152, 188, 255, 0.25);
+  border-radius: 8px;
+  padding: 8px 14px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.sk-shortlist-btn:hover { background: rgba(152, 188, 255, 0.16); }
+.sk-shortlist-btn.on { background: rgba(152, 188, 255, 0.18); }
+.sk-star { font-size: 18px; line-height: 1; margin-top: -3px; }
+
+.sk-price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.sk-price {
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+.sk-delta {
+  font-size: 18px;
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.35);
+}
+.sk-delta .sk-asof { color: rgba(255, 255, 255, 0.3); margin-left: 8px; font-size: 15px; }
+.sk-up { color: var(--green); }
+.sk-dn { color: var(--red); }
+.sk-flat { color: rgba(255, 255, 255, 0.5); }
+
+/* ── Chart ──────────────────────────────────────────────────────────────── */
+.sk-chart-wrap {
+  position: relative;
+  height: 320px;
+  margin: 12px -8px 0;
+}
+#sk-chart { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.sk-chart-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+.sk-chart-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: #1a1f27;
+  border: 1px solid rgba(152, 188, 255, 0.15);
+  border-radius: 8px;
+  padding: 6px 10px 4px;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.sk-chart-tip b { font-size: 16px; }
+.sk-chart-tip span { color: rgba(255, 255, 255, 0.45); margin-left: 6px; }
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.sk-card-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.sk-card-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sk-card-note { font-size: 14px; color: rgba(255, 255, 255, 0.35); }
+.sk-card-foot {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.3);
+  margin-top: 12px;
+}
+.sk-notice {
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.6);
+  line-height: 1.5;
+}
+.sk-notice a { color: var(--accent); }
+
+/* ── Key statistics grid ───────────────────────────────────────────────── */
+.sk-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 32px;
+}
+.sk-stat-group { display: flex; flex-direction: column; }
+.sk-stat-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+  margin: 10px 0 4px;
+}
+.sk-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 16px;
+}
+.sk-stat-lbl { color: rgba(255, 255, 255, 0.5); white-space: nowrap; }
+.sk-stat-val { font-weight: 700; color: var(--text); text-align: right; white-space: nowrap; }
+.sk-stat-val.sk-na { color: rgba(255, 255, 255, 0.25); font-weight: 400; }
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+.sk-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.sk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.sk-table th, .sk-table td {
+  padding: 8px 12px 6px;
+  text-align: right;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.sk-table th {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+  background: var(--panel);
+}
+.sk-table th:first-child, .sk-table td:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+}
+.sk-table td { color: rgba(255, 255, 255, 0.85); }
+.sk-table td:first-child { color: rgba(255, 255, 255, 0.55); }
+.sk-table tr.sk-sub td:first-child { padding-left: 24px; font-size: 14px; }
+.sk-table tr.sk-group td {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+  padding-top: 16px;
+}
+.sk-table td.sk-neg { color: var(--red); }
+
+.sk-ins-table td:nth-child(2), .sk-ins-table th:nth-child(2),
+.sk-ins-table td:nth-child(3), .sk-ins-table th:nth-child(3),
+.sk-ins-table td:nth-child(4), .sk-ins-table th:nth-child(4) { text-align: left; }
+.sk-ins-table td:nth-child(2) { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.sk-ins-table td:nth-child(3) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,0.5); }
+.sk-code {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 8px 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.6);
+}
+.sk-code.buy  { background: rgba(43, 255, 0, 0.12);  color: var(--green); }
+.sk-code.sell { background: rgba(255, 26, 26, 0.14); color: #ff6b6b; }
+
+.sk-ins-summary {
+  display: flex;
+  gap: 32px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sk-ins-sum-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+}
+.sk-ins-sum-val { font-size: 24px; font-weight: 700; margin-top: 2px; }
+.sk-empty { color: rgba(255, 255, 255, 0.35); font-size: 15px; padding: 12px 0; }
+
+@media (max-width: 760px) {
+  .sk-card { padding: 18px 16px; }
+  .sk-symbol { font-size: 32px; }
+  .sk-price { font-size: 40px; }
+  .sk-chart-wrap { height: 240px; }
+  .sk-hero-top { flex-direction: column; }
+}

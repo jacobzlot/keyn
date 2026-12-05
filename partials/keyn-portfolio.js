@@ -453,7 +453,7 @@ function renderList() {
 
     row.innerHTML = `
       <div class="pp-row-info">
-        <div class="pp-row-ticker">${p.ticker}</div>
+        <div class="pp-row-ticker ticker-hover" data-ticker="${p.ticker}" title="Open ${p.ticker}">${p.ticker}</div>
         <div class="pp-row-sub">${p.shares} sh \u00b7 avg ${fmt$(p.avgPrice)}</div>
       </div>
       <canvas width="${SW * DPR}" height="${SH * DPR}" style="width:${SW}px;height:${SH}px;display:block;"></canvas>

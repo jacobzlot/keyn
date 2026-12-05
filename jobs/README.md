@@ -4,6 +4,8 @@
 |---|---|---|---|
 | `universe` | F-2 | Nasdaq Trader symbol lists + SEC (CIK, SIC → sector) | weekly (auto from `nightly`) |
 | `prices` | F-3 | Yahoo v7 quote, 250 symbols/request | nightly, after the close |
+| `financials` | F-4 | SEC XBRL company facts → statements, TTM, ratios | nightly: companies that filed a 10-K/10-Q (SEC daily index) + backfill |
+| `insiders` | F-5 | SEC Form 4 filings (daily index) | nightly; first run backfills `INSIDER_BACKFILL_DAYS` (30) |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
 
 ```bash
@@ -16,8 +18,12 @@ python db.py                      # apply migrations only
 
 - `DATABASE_URL` — Postgres. Without it the site runs exactly as before.
 - `SEC_USER_AGENT` — SEC requires a name and contact email, e.g. `KEYN Dashboard you@example.com`.
+- `SEC_RATE` — SEC requests/second across all threads (default 8, SEC's limit is 10).
+- `INSIDER_BACKFILL_DAYS` — how far back the first insider run reaches (default 30).
 - `ALERT_WEBHOOK_URL` — optional Slack or Discord webhook for failures and stale data.
 
 ## Health
+
+`GET /api/stock/<SYM>` → everything the stock page shows. `GET /api/search?q=` → top-bar search.
 
 `GET /api/status` → last run and last success per job, ticker/quote counts, latest price day.

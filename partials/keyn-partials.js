@@ -103,34 +103,54 @@
     const container = document.getElementById('search-container');
     if (!input || !dropdown || !wrap || !container) return;
 
-    // ── Mock data ───────────────────────────────────────────────────────────
-    const STOCKS = [
-      { ticker: 'AAPL',  name: 'Apple',                                    pct: '-3.28', dir: 'dn'   },
-      { ticker: 'TTDNY', name: 'Techtronic',                               pct: '+1.03', dir: 'up'   },
-      { ticker: 'RIVN',  name: 'Rivian Automatic',                         pct: '+2.74', dir: 'up'   },
-      { ticker: 'JD',    name: 'JD.com',                                   pct: '-0.73', dir: 'dn'   },
-      { ticker: 'INTC',  name: 'Intel Corp',                               pct: '0.00',  dir: 'flat' },
-      { ticker: 'SPY',   name: 'SPDR S&P 500 ETF Trust',                  pct: '-3.28', dir: 'dn'   },
-      { ticker: 'GLD',   name: 'SPDR Gold Trust',                         pct: '+1.03', dir: 'up'   },
-      { ticker: 'SPOT',  name: 'Spotify',                                  pct: '+2.74', dir: 'up'   },
-      { ticker: 'SPYM',  name: 'State Street SPDR Portfolio S&P 5...',    pct: '-0.73', dir: 'dn'   },
-      { ticker: 'ASTS',  name: 'AST SpaceMobile',                         pct: '0.00',  dir: 'flat' },
-      { ticker: 'CRSP',  name: 'CRISPR Therapeutics',                     pct: '+3.29', dir: 'up'   },
-      { ticker: 'SOFI',  name: 'SoFi Technologies',                       pct: '-0.29', dir: 'dn'   },
-      { ticker: 'GE',    name: 'General Electric',                        pct: '+2.14', dir: 'up'   },
-      { ticker: 'SE',    name: 'Sea Limited',                             pct: '+0.01', dir: 'flat' },
-      { ticker: 'FAZE',  name: 'FaZe Clan',                               pct: '-4.93', dir: 'dn'   },
-      { ticker: 'ARKK',  name: 'ARK Innovation ETF',                      pct: '-2.21', dir: 'dn'   },
-    ];
-
+    // ── Data ────────────────────────────────────────────────────────────────
+    // Stocks/ETFs come from /api/search (all ~11.7k listings in the database).
+    // Indexes are a fixed list; their live % is fetched when the dropdown opens.
     const INDEXES = [
-      { ticker: 'SPX',  name: 'S&P 500 Index',          pct: '-1.33',  dir: 'dn'  },
-      { ticker: 'DJIA', name: 'Dow Jones Industrial Avg',pct: '+0.95',  dir: 'up'  },
-      { ticker: 'COMP', name: 'Nasdaq Composite',        pct: '-1.59',  dir: 'dn'  },
-      { ticker: 'RUT',  name: 'Russell 2000',            pct: '+2.33',  dir: 'up'  },
-      { ticker: 'NYA',  name: 'NYSE Composite',          pct: '-1.19',  dir: 'dn'  },
-      { ticker: 'VIX',  name: 'CBOE Volatility Index',  pct: '+24.17', dir: 'up'  },
+      { ticker: '^GSPC', label: 'SPX',  name: 'S&P 500 Index'            },
+      { ticker: '^DJI',  label: 'DJIA', name: 'Dow Jones Industrial Avg' },
+      { ticker: '^IXIC', label: 'COMP', name: 'Nasdaq Composite'         },
+      { ticker: '^RUT',  label: 'RUT',  name: 'Russell 2000'             },
+      { ticker: '^NYA',  label: 'NYA',  name: 'NYSE Composite'           },
+      { ticker: '^VIX',  label: 'VIX',  name: 'CBOE Volatility Index'    },
     ];
+    let indexPct = {};
+    let indexLoaded = false;
+    let trending = null;
+    let reqId = 0;
+    let debounce = null;
+    let lastResults = [];
+
+    function toItem(r) {
+      const pct = r.change_pct;
+      return {
+        ticker: r.symbol, name: r.name || r.symbol,
+        pct: pct == null ? '' : pct.toFixed(2),
+        dir: pct == null || Math.abs(pct) < 0.005 ? 'flat' : (pct > 0 ? 'up' : 'dn'),
+      };
+    }
+
+    async function loadIndexes() {
+      if (indexLoaded) return;
+      indexLoaded = true;
+      try {
+        const res = await fetch('/api/quotes?symbols=' + encodeURIComponent(INDEXES.map(i => i.ticker).join(',')));
+        const data = await res.json();
+        INDEXES.forEach(i => { const q = data[i.ticker]; if (q && q.changePct != null) indexPct[i.ticker] = q.changePct; });
+        if (container.classList.contains('open') && input.value.trim()) renderFiltered(input.value.trim());
+      } catch (e) { indexLoaded = false; }
+    }
+
+    function indexItems(query) {
+      const q = query.toLowerCase();
+      return INDEXES.filter(i => i.label.toLowerCase().includes(q) || i.name.toLowerCase().includes(q))
+        .map(i => toItem({ symbol: i.ticker, name: i.name, change_pct: indexPct[i.ticker] }))
+        .map((it, k) => Object.assign(it, { label: INDEXES.find(x => x.ticker === it.ticker).label }));
+    }
+
+    function goTo(ticker) {
+      window.location.href = 'stock.html?s=' + encodeURIComponent(ticker);
+    }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -151,10 +171,11 @@
     function makeRow(item, query) {
       const row = document.createElement('div');
       row.className = 'search-result-row';
+      row.addEventListener('click', e => { e.stopPropagation(); goTo(item.ticker); });
 
       const tickerEl = document.createElement('span');
       tickerEl.className = 'sr-ticker';
-      tickerEl.appendChild(highlight(item.ticker, query));
+      tickerEl.appendChild(highlight(item.label || item.ticker, query));
 
       const nameEl = document.createElement('span');
       nameEl.className = 'sr-name';
@@ -162,7 +183,8 @@
 
       const pctEl = document.createElement('span');
       pctEl.className = 'sr-pct ' + item.dir;
-      if (item.dir === 'flat')      pctEl.textContent = item.pct + '%';
+      if (item.pct === '')          pctEl.textContent = '';
+      else if (item.dir === 'flat') pctEl.textContent = item.pct + '%';
       else if (item.dir === 'up')   pctEl.textContent = (item.pct.startsWith('+') ? '' : '+') + item.pct + '%';
       else                          pctEl.textContent = item.pct + '%';
 
@@ -201,38 +223,54 @@
       return wrapper;
     }
 
-    function renderTrending() {
+    async function renderTrending() {
       dropdown.innerHTML = '';
-      const sec = makeSection('Trending', STOCKS.slice(0, 5), '', 5);
+      if (trending === null) {
+        try {
+          const res = await fetch('/api/search');
+          trending = ((await res.json()).results || []).map(toItem);
+        } catch (e) { trending = []; }
+      }
+      if (input.value.trim() !== '') return;  // user typed meanwhile
+      dropdown.innerHTML = '';
+      lastResults = trending;
+      const sec = makeSection('Most active', trending, '', 6);
       if (sec) dropdown.appendChild(sec);
     }
 
-    function renderFiltered(query) {
+    function draw(query, stocks) {
       dropdown.innerHTML = '';
-      const matchStocks  = STOCKS.filter(s =>
-        s.ticker.toLowerCase().includes(query.toLowerCase()) ||
-        s.name.toLowerCase().includes(query.toLowerCase())
-      );
-      const matchIndexes = INDEXES.filter(s =>
-        s.ticker.toLowerCase().includes(query.toLowerCase()) ||
-        s.name.toLowerCase().includes(query.toLowerCase())
-      );
-
-      const stockSec = makeSection('Stocks', matchStocks, query, 5);
+      lastResults = stocks;
+      input.dataset.q = query;
+      const stockSec = makeSection('Stocks & ETFs', stocks, query, 6);
       if (stockSec) dropdown.appendChild(stockSec);
-
-      const idxSec = makeSection('Market indexes', matchIndexes, query, 3);
+      const idxSec = makeSection('Market indexes', indexItems(query), query, 3);
       if (idxSec) dropdown.appendChild(idxSec);
-
       if (!stockSec && !idxSec) {
         const empty = document.createElement('div');
         empty.className = 'search-section-label';
-        empty.textContent = 'No results';
+        empty.textContent = /^[A-Za-z0-9.^=-]{1,12}$/.test(query)
+          ? 'No matches — press Enter to open ' + query.toUpperCase()
+          : 'No results';
         dropdown.appendChild(empty);
       }
     }
 
+    function renderFiltered(query) {
+      const id = ++reqId;
+      clearTimeout(debounce);
+      debounce = setTimeout(async () => {
+        let stocks = [];
+        try {
+          const res = await fetch('/api/search?q=' + encodeURIComponent(query));
+          stocks = ((await res.json()).results || []).map(toItem);
+        } catch (e) { /* offline: show indexes only */ }
+        if (id === reqId) draw(query, stocks);
+      }, 150);
+    }
+
     function openSearch() {
+      loadIndexes();
       container.classList.add('open');
       wrap.classList.add('active');
       input.focus();
@@ -257,11 +295,43 @@
 
     input.addEventListener('keydown', e => {
       if (e.key === 'Escape') { closeSearch(); input.blur(); }
+      if (e.key === 'Enter') {
+        const q = input.value.trim();
+        if (!q) return;
+        const exact = lastResults.find(r => r.ticker.toUpperCase() === q.toUpperCase().replace('.', '-'));
+        if (exact) goTo(exact.ticker);
+        else if (lastResults.length && input.dataset.q === q) goTo(lastResults[0].ticker);
+        else if (/^[A-Za-z0-9.^=-]{1,12}$/.test(q)) goTo(q.toUpperCase().replace('.', '-'));
+        else if (lastResults.length) goTo(lastResults[0].ticker);
+      }
     });
 
     document.addEventListener('click', e => {
       if (!wrap.contains(e.target)) closeSearch();
     });
+  }
+
+  // ── Ticker links ──────────────────────────────────────────────────────────
+  // Any element with data-ticker="SYM" anywhere on any page opens that stock's
+  // page. Capture phase, so it wins over a row's own click handler.
+  function initTickerLinks() {
+    if (window.__keynTickerLinks) return;
+    window.__keynTickerLinks = true;
+    document.addEventListener('click', e => {
+      const el = e.target.closest && e.target.closest('[data-ticker]');
+      if (!el || !el.dataset.ticker) return;
+      // let buttons/inputs/links *inside* a ticker block keep their own behaviour
+      const ia = e.target.closest('button, input, select, textarea, a[href]');
+      if (ia && ia !== el && el.contains(ia)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const url = 'stock.html?s=' + encodeURIComponent(el.dataset.ticker);
+      if (e.metaKey || e.ctrlKey) window.open(url, '_blank');
+      else window.location.href = url;
+    }, true);
+    const style = document.createElement('style');
+    style.textContent = '[data-ticker]{cursor:pointer}[data-ticker]:hover .ticker-hover,[data-ticker].ticker-hover:hover{text-decoration:underline}';
+    document.head.appendChild(style);
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
@@ -283,6 +353,7 @@
       // Wire up nav + search after injection
       initNav();
       initSearch();
+      initTickerLinks();
     },
   };
 

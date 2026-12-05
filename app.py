@@ -530,27 +530,107 @@ def api_status():
         return jsonify({"database": True, "error": type(e).__name__}), 500
 
 
+FIN_FIELDS = ("period_type, period_end, fiscal_year, fiscal_period, revenue, gross_profit, "
+              "operating_income, net_income, ebitda, eps_diluted, op_cash_flow, capex, "
+              "free_cash_flow, total_assets, total_liabilities, equity, cash, total_debt, "
+              "shares_out")
+
+
+def _price_ratios(q, f):
+    """Valuation ratios that need today's price/market cap."""
+    mcap = q.get("market_cap")
+    if not mcap or not f:
+        return {}
+    def r(a, b):
+        return round(a / b, 2) if a is not None and b else None
+    ev = mcap + (f.get("total_debt") or 0) - (f.get("cash") or 0)
+    return {
+        "enterprise_value": ev,
+        "ps": r(mcap, f.get("revenue_ttm")) if (f.get("revenue_ttm") or 0) > 0 else None,
+        "ev_ebitda": r(ev, f.get("ebitda_ttm")) if (f.get("ebitda_ttm") or 0) > 0 else None,
+        "ev_sales": r(ev, f.get("revenue_ttm")) if (f.get("revenue_ttm") or 0) > 0 else None,
+        "p_fcf": r(mcap, f.get("fcf_ttm")) if (f.get("fcf_ttm") or 0) > 0 else None,
+    }
+
+
+def _load_stock(sym):
+    rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
+                              t.cik, t.active
+                       FROM tickers t WHERE t.symbol = %s""", (sym,))
+    if not rows:
+        return None
+    out = _jsonable(rows[0])
+    cik = out.pop("cik")
+    q = _db_rows("SELECT * FROM quotes WHERE symbol = %s", (sym,))
+    out["quote"] = _jsonable(q[0]) if q else None
+    out["quote"] and out["quote"].pop("symbol", None)
+    out["fundamentals"], out["ratios"], out["financials"], out["insiders"] = None, {}, [], []
+    if cik:
+        f = _db_rows("SELECT * FROM fundamentals WHERE cik = %s", (cik,))
+        if f:
+            f = _jsonable(f[0])
+            f.pop("cik", None)
+            out["fundamentals"] = f
+            out["ratios"] = _price_ratios(out["quote"] or {}, f)
+        out["financials"] = [_jsonable(r) for r in _db_rows(
+            f"SELECT {FIN_FIELDS} FROM financials WHERE cik = %s "
+            "ORDER BY period_type, period_end DESC", (cik,))]
+        out["insiders"] = [_jsonable(r) for r in _db_rows(
+            """SELECT owner_name, relationship, trade_date, filed_date, code, acquired,
+                      shares, price, value, shares_after
+               FROM insider_trades WHERE issuer_cik = %s
+               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 100""", (cik,))]
+    return out
+
+
 @app.route("/api/stock/<sym>")
 def api_stock(sym):
-    """Stored profile + latest snapshot for one ticker."""
+    """Everything the stock page needs: profile, latest quote snapshot,
+    fundamentals + ratios, financial statements and recent insider trades."""
     if not valid_symbol(sym):
         abort(400)
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
     sym = sym.upper()
     try:
-        def load():
-            rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector,
-                                      t.industry, t.active, q.*
-                               FROM tickers t LEFT JOIN quotes q USING (symbol)
-                               WHERE t.symbol = %s""", (sym,))
-            return _jsonable(rows[0]) if rows else None
-        row = cached(f"stock:{sym}", 60, load)
+        row = cached(f"stock:{sym}", 60, lambda: _load_stock(sym))
     except Exception as e:
         return jsonify({"error": type(e).__name__}), 500
     if row is None:
         return jsonify({"error": "unknown symbol"}), 404
     return json_response(row, 60)
+
+
+SEARCH_RE = re.compile(r"^[\w .&'^=-]{1,40}$")
+
+
+@app.route("/api/search")
+def api_search():
+    """Ticker/company search for the top bar. Empty q -> most active stocks."""
+    q = request.args.get("q", "").strip()
+    if not db.enabled():
+        return jsonify({"results": []})
+    if q and not SEARCH_RE.match(q):
+        return jsonify({"results": []})
+    cols = ("SELECT t.symbol, t.name, t.is_etf, q.price, q.change_pct "
+            "FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.active ")
+
+    def load():
+        if not q:
+            return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "
+                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6")
+        sym = q.upper().replace(".", "-")
+        like = q.replace("\\", "").replace("%", "").replace("_", r"\_")
+        return _db_rows(cols + """AND (t.symbol LIKE %(p)s OR t.name ILIKE %(w)s)
+            ORDER BY (t.symbol = %(s)s) DESC,
+                     (t.symbol LIKE %(p)s OR t.name ILIKE %(n)s) DESC,
+                     COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol
+            LIMIT 12""", {"s": sym, "p": sym + "%", "w": "%" + like + "%", "n": like + "%"})
+    try:
+        rows = cached(f"search:{q.lower()}", 60, load)
+    except Exception as e:
+        return jsonify({"results": [], "error": type(e).__name__}), 500
+    return json_response({"results": rows}, 60)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

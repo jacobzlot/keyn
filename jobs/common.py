@@ -2,6 +2,7 @@
 import math
 import os
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -23,18 +24,29 @@ def get(url, headers=None, timeout=30, tries=3, **kw):
         try:
             r = http.get(url, headers=headers, timeout=timeout, **kw)
             if r.status_code == 429 or r.status_code >= 500:
-                raise requests.HTTPError(f"{r.status_code} from {url}")
-            r.raise_for_status()
-            return r
+                raise requests.HTTPError(f"{r.status_code} from {url}", response=r)
         except requests.RequestException:
             if i == tries - 1:
                 raise
             time.sleep(2 ** i * 2)
+            continue
+        r.raise_for_status()  # other 4xx: no point retrying
+        return r
+
+
+_sec_lock = threading.Lock()
+_sec_next = [0.0]
+SEC_RATE = float(os.environ.get("SEC_RATE", "8"))  # requests/second, SEC allows 10
 
 
 def sec_get(url, **kw):
-    """SEC asks for a descriptive User-Agent and <=10 requests/second."""
-    time.sleep(0.12)
+    """SEC asks for a descriptive User-Agent and <=10 requests/second (all threads)."""
+    with _sec_lock:
+        now = time.monotonic()
+        wait = _sec_next[0] - now
+        _sec_next[0] = max(now, _sec_next[0]) + 1.0 / SEC_RATE
+    if wait > 0:
+        time.sleep(wait)
     return get(url, headers={"User-Agent": SEC_UA, "Accept-Encoding": "gzip"}, **kw)
 
 
