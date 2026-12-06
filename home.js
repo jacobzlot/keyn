@@ -3,8 +3,9 @@
  *
  *   Signed in  → portfolio chart, holdings list (localStorage keyn_portfolio), ad slot
  *   Everyone   → index strip (/api/regions + /api/quotes)
- *                Market Map: S&P 500 treemap (/api/marketmap)
- *                Market Sentiment: Fear & Greed, VIX, SKEW, Buffett (/api/sentiment)
+ *                Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
+ *                Market Sentiment: trend, breadth, Fear & Greed, VIX, SKEW, credit spreads,
+ *                  Sahm rule, Buffett (/api/sentiment)
  *                Trending news (/api/trending/news)
  *                Trending stocks: gainers, losers, most searched, IPOs
  *
@@ -393,12 +394,37 @@
     return out;
   }
 
+  const MAP_SETS = {
+    sp500:   { label: 'S&P 500', sub: 'S&P 500 · size = market cap', size: 'Market cap', avg: 'cap-weighted' },
+    etf:     { label: 'ETFs',    sub: 'Largest ETFs · size = assets', size: 'Net assets', avg: 'asset-weighted' },
+    futures: { label: 'Futures', sub: 'Front-month futures · equal size', size: null, avg: 'average' },
+    crypto:  { label: 'Crypto',  sub: 'Top cryptocurrencies · size = market cap', size: 'Market cap', avg: 'cap-weighted' },
+  };
+
   function initMarketMap() {
     const box = $('hm-map');
-    let items = [];
+    let items = [], set = 'sp500', scale = 3, reqId = 0;
+    try { if (MAP_SETS[localStorage.getItem('keyn_map_set')]) set = localStorage.getItem('keyn_map_set'); } catch (e) {}
 
-    $('hm-map-legend').innerHTML = [-3, -2, -1, 0, 1, 2, 3]
-      .map(v => `<span style="background:${mapColor(v)}">${v > 0 ? '+' : ''}${v}%</span>`).join('');
+    const tabs = $('hm-map-tabs');
+    tabs.innerHTML = Object.entries(MAP_SETS)
+      .map(([k, s]) => `<button class="hm-map-tab${k === set ? ' active' : ''}" data-set="${k}">${s.label}</button>`).join('');
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('.hm-map-tab');
+      if (!b || b.dataset.set === set) return;
+      set = b.dataset.set;
+      try { localStorage.setItem('keyn_map_set', set); } catch (err) {}
+      tabs.querySelectorAll('.hm-map-tab').forEach(x => x.classList.toggle('active', x === b));
+      items = [];
+      box.innerHTML = '<div class="hm-loading">Loading…</div>';
+      load();
+    });
+
+    function legend() {
+      const steps = [-3, -2, -1, 0, 1, 2, 3].map(v => v * scale / 3);
+      $('hm-map-legend').innerHTML = steps
+        .map(v => `<span style="background:${mapColor(v * 3 / scale)}">${v > 0 ? '+' : ''}${+v.toFixed(1)}%</span>`).join('');
+    }
 
     function render() {
       if (!items.length) return;
@@ -416,12 +442,12 @@
         html += `<div class="hm-sector" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">`;
         if (label) html += `<div class="hm-sector-label">${esc(s.name)}</div>`;
         squarify(s.kids.sort((a, b) => b.v - a.v), 0, LH, w, h - LH).forEach(t => {
-          const it = items[t.it.i];
-          const fs = Math.min(30, t.h * 0.34, t.w / (it.s.length * 0.62 + 0.6));
+          const it = items[t.it.i], name = it.lb || it.s;
+          const fs = Math.min(30, t.h * 0.34, t.w / (name.length * 0.62 + 0.6));
           const showTk = fs >= 8 && t.h >= 13;
           const showPct = showTk && t.h > fs * 2.6 + 6 && t.w > 38;
-          html += `<div class="hm-tile" data-ticker="${esc(it.s)}" data-i="${t.it.i}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${mapColor(it.ch)}">` +
-            (showTk ? `<span class="hm-tile-tk" style="font-size:${fs.toFixed(1)}px">${esc(it.s)}</span>` : '') +
+          html += `<div class="hm-tile" data-ticker="${esc(it.s)}" data-i="${t.it.i}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${mapColor(it.ch * 3 / scale)}">` +
+            (showTk ? `<span class="hm-tile-tk" style="font-size:${fs.toFixed(1)}px">${esc(name)}</span>` : '') +
             (showPct ? `<span class="hm-tile-pct" style="font-size:${Math.max(9, fs * 0.6).toFixed(1)}px">${fmtPct(it.ch)}</span>` : '') +
             '</div>';
         });
@@ -429,41 +455,47 @@
       });
       box.innerHTML = html;
 
-      // Breadth: advancers / decliners and the cap-weighted move
-      let up = 0, dn = 0, capSum = 0, wSum = 0;
-      items.forEach(it => { if (it.ch > 0) up++; else if (it.ch < 0) dn++; capSum += it.mc; wSum += it.mc * it.ch; });
-      const avg = capSum ? wSum / capSum : 0;
+      // Breadth: advancers / decliners and the weighted move
+      let up = 0, dn = 0, wTot = 0, wSum = 0;
+      items.forEach(it => { if (it.ch > 0) up++; else if (it.ch < 0) dn++; wTot += it.mc; wSum += it.mc * it.ch; });
+      const avg = wTot ? wSum / wTot : 0;
       $('hm-map-breadth').innerHTML =
-        `<b class="up">${up}</b> up · <b class="dn">${dn}</b> down · cap-weighted <b class="${dirOf(avg)}">${fmtPct(avg)}</b>`;
+        `<b class="up">${up}</b> up · <b class="dn">${dn}</b> down · ${MAP_SETS[set].avg} <b class="${dirOf(avg)}">${fmtPct(avg)}</b>`;
     }
 
     box.addEventListener('mousemove', e => {
       const t = e.target.closest('.hm-tile');
       if (!t) return hideTip();
-      const it = items[+t.dataset.i];
-      showTip(`<div class="hm-tip-tk">${esc(it.s)} <span class="${dirOf(it.ch)}">${fmtPct(it.ch)}</span></div>
-        <div>${esc(it.n)}</div>
+      const it = items[+t.dataset.i], size = MAP_SETS[set].size;
+      showTip(`<div class="hm-tip-tk">${esc(it.lb || it.s)} <span class="${dirOf(it.ch)}">${fmtPct(it.ch)}</span></div>
+        <div>${esc(it.n)}${it.lb && it.lb !== it.s ? ` <span class="hm-tip-muted">${esc(it.s)}</span>` : ''}</div>
         <div class="hm-tip-muted">${esc(it.ind || it.sec || '')}</div>
-        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>$${fmtPrice(it.p)}</b></div>
-        <div class="hm-tip-row"><span>Market cap</span><b>${fmtCap(it.mc)}</b></div>`, e);
+        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>${set === 'futures' ? '' : '$'}${fmtPrice(it.p)}</b></div>
+        ${size ? `<div class="hm-tip-row"><span>${size}</span><b>${fmtCap(it.mc)}</b></div>` : ''}`, e);
     });
     box.addEventListener('mouseleave', hideTip);
 
     let rt = null;
     new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(render, 120); }).observe(box);
 
-    every(60000, async () => {
+    async function load() {
+      const id = ++reqId, which = set;
       try {
-        const d = await getJSON('/api/marketmap');
+        const d = await getJSON('/api/marketmap?set=' + which);
+        if (id !== reqId) return;
         items = (d.items || []).filter(it => it.mc > 0);
         if (!items.length) throw new Error('empty');
-        const when = d.state === 'REGULAR' ? 'live' : d.state === 'PRE' || d.state === 'PREPRE' ? 'pre-market' : 'last session';
-        $('hm-map-sub').textContent = `S&P 500 · size = market cap · colour = % change (${when})`;
+        scale = d.scale || 3;
+        legend();
+        const when = d.state === 'REGULAR' ? 'live' : d.state === 'PRE' || d.state === 'PREPRE' ? 'pre-market'
+          : which === 'crypto' ? 'last 24h' : 'last session';
+        $('hm-map-sub').textContent = `${MAP_SETS[which].sub} · colour = % change (${when})`;
         render();
       } catch (e) {
-        if (!items.length) box.innerHTML = '<div class="hm-empty">Market map is unavailable right now.</div>';
+        if (id === reqId && !items.length) box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
       }
-    });
+    }
+    every(60000, load);
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -471,29 +503,55 @@
   // ══════════════════════════════════════════════════════════════════════════
   const C5 = ['#ff3b3b', '#ff8a2a', '#c9c9c9', '#8fdc5a', '#2bff00'];   // bad → good
   const C5R = C5.slice().reverse();                                       // good → bad
+  // Gauges are ordered: market health, investor mood, economy & valuation.
+  // tones: how each zone reads for the market (good / neutral / bad).
+  const UP_GOOD = ['bad', 'bad', 'neutral', 'good', 'good'], UP_BAD = UP_GOOD.slice().reverse();
   const GAUGES = [
-    { key: 'fg', name: 'Fear & Greed', min: 0, max: 100, cuts: [25, 45, 55, 75], colors: C5,
+    { key: 'trend', name: 'S&P 500 trend', min: -15, max: 15, cuts: [-8, -2, 2, 8], colors: C5, tones: UP_GOOD,
+      labels: ['Strong downtrend', 'Downtrend', 'At its average', 'Uptrend', 'Strong uptrend'], ends: ['Below 200-day', 'Above'],
+      phrase: ['the S&P 500 is in a strong downtrend', 'the S&P 500 is in a downtrend', 'the S&P 500 is near its long-term average',
+               'the S&P 500 is in an uptrend', 'the S&P 500 is in a strong uptrend'],
+      fmt: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%',
+      info: "How far the S&P 500 is above or below its 200-day moving average, the most widely used line between a bull and a bear trend." },
+    { key: 'breadth', name: 'Market breadth', min: 0, max: 100, cuts: [20, 40, 60, 80], colors: C5, tones: UP_GOOD,
+      labels: ['Very weak', 'Weak', 'Mixed', 'Healthy', 'Very strong'], ends: ['Narrow', 'Broad'],
+      phrase: ['very few stocks are in uptrends', 'most stocks are in downtrends', 'participation is mixed',
+               'most stocks are in uptrends', 'nearly every stock is in an uptrend'],
+      fmt: v => Math.round(v) + '%', noSpark: true,
+      info: 'Share of S&P 500 stocks trading above their own 200-day average. A rally carried by many stocks is healthier than one carried by a few giants.' },
+    { key: 'fg', name: 'Fear & Greed', min: 0, max: 100, cuts: [25, 45, 55, 75], colors: C5, tones: ['bad', 'bad', 'neutral', 'good', 'good'],
       labels: ['Extreme fear', 'Fear', 'Neutral', 'Greed', 'Extreme greed'], ends: ['Fear', 'Greed'],
       phrase: ['investors are in extreme fear', 'investors are fearful', 'investor mood is neutral', 'investors are greedy', 'investors are extremely greedy'],
       fmt: v => Math.round(v),
       info: "CNN's Fear & Greed Index (0–100) blends seven signals: momentum, breadth, new highs vs lows, put/call ratio, junk-bond demand, volatility and safe-haven demand." },
-    { key: 'vix', name: 'Volatility · VIX', min: 10, max: 45, cuts: [13, 20, 28, 40], colors: C5R,
+    { key: 'vix', name: 'Volatility · VIX', min: 10, max: 45, cuts: [13, 20, 28, 40], colors: C5R, tones: UP_BAD,
       labels: ['Very calm', 'Calm', 'Nervous', 'Fearful', 'Panic'], ends: ['Calm', 'Panic'],
       phrase: ['volatility is very low', 'volatility is normal', 'volatility is elevated', 'volatility is high', 'volatility is at panic levels'],
       fmt: v => v.toFixed(1),
-      info: 'The VIX is the S&P 500 move options traders expect over the next 30 days (annualised %). Under 20 is normal; above 30 means real fear.' },
-    { key: 'skew', name: 'Crash hedging · SKEW', min: 100, max: 170, cuts: [115, 130, 145, 155], colors: C5R,
+      info: 'The VIX is the S&P 500 move options traders expect over the next 30 days (annualised %). Its long-run average is about 19; above 30 means real fear.' },
+    { key: 'skew', name: 'Crash hedging · SKEW', min: 100, max: 175, cuts: [125, 140, 155, 165], colors: C5R, tones: UP_BAD,
       labels: ['Low', 'Normal', 'Elevated', 'High', 'Extreme'], ends: ['Relaxed', 'Worried'],
       phrase: ['few are hedging against a crash', 'crash hedging is normal', 'crash hedging is elevated', 'crash hedging is high', 'crash hedging is extreme'],
       fmt: v => Math.round(v),
-      info: 'The CBOE SKEW index measures how much investors pay for protection against a sudden large drop. 100 = no extra concern; 145+ = heavy hedging.' },
-    { key: 'buffett', name: 'Buffett Indicator', min: 50, max: 250, cuts: [75, 100, 130, 170], colors: C5R,
+      info: 'The CBOE SKEW index measures how much investors pay for protection against a sudden large drop. It has run higher since the late 2010s, so 140–155 is common today.' },
+    { key: 'hy', name: 'Credit spreads', min: 2, max: 10, cuts: [3, 4, 5.5, 8], colors: C5R, tones: UP_BAD,
+      labels: ['Very calm', 'Calm', 'Normal', 'Stressed', 'Crisis'], ends: ['Calm', 'Stressed'],
+      phrase: ['credit markets are very calm', 'credit markets are calm', 'credit markets are normal', 'credit markets are stressed', 'credit markets are in crisis'],
+      fmt: v => v.toFixed(2) + '%',
+      info: 'Extra yield investors demand to hold US junk bonds over Treasuries (ICE BofA High Yield spread, via FRED). Bond investors usually spot trouble first: spreads blow out above ~6% in downturns.' },
+    { key: 'sahm', name: 'Recession signal · Sahm', min: 0, max: 1.5, cuts: [0.2, 0.35, 0.5, 0.8], colors: C5R, tones: UP_BAD,
+      labels: ['No signal', 'Low', 'Watch', 'Triggered', 'Recession'], ends: ['No signal', 'Recession'],
+      phrase: ['the job market shows no recession signal', 'the job market shows a low recession risk', 'the job market is worth watching',
+               'the Sahm recession rule has triggered', 'the job market signals a recession'],
+      fmt: v => v.toFixed(2), sparkN: 36,
+      info: "The Sahm rule (Fed, via FRED) compares unemployment's 3-month average with its 12-month low. A rise of 0.50 points has marked the start of every US recession since 1970." },
+    { key: 'buffett', name: 'Buffett Indicator', min: 50, max: 250, cuts: [75, 100, 130, 170], colors: C5R, tones: UP_BAD,
       labels: ['Undervalued', 'Fair value', 'Pricey', 'Overvalued', 'Extreme'], ends: ['Cheap', 'Expensive'],
       phrase: ['stocks look cheap relative to the economy', 'stocks look fairly valued relative to the economy',
                'stocks look pricey relative to the economy', 'stocks look overvalued relative to the economy',
-               'stocks look extremely expensive relative to the economy'],
+               'stocks look very expensive relative to the economy'],
       fmt: v => Math.round(v) + '%',
-      info: 'Total US stock market value (Wilshire 5000) divided by GDP. Warren Buffett called it "probably the best single measure" of valuation. Around 100% is fair.' },
+      info: 'Total US stock market value (Wilshire 5000) divided by GDP. A long-term valuation gauge: it says little about the next few months.' },
   ];
   const zoneOf = (g, v) => g.cuts.filter(c => v >= c).length;
 
@@ -508,7 +566,7 @@
         <div class="hm-gauge-label">&nbsp;</div>
         <div class="hm-bar">${segs}<span class="hm-bar-marker" style="left:50%" hidden></span></div>
         <div class="hm-bar-ends"><span>${g.ends[0]}</span><span>${g.ends[1]}</span></div>
-        <canvas class="hm-gauge-spark"></canvas>
+        ${g.noSpark ? '<div class="hm-gauge-stat"></div>' : '<canvas class="hm-gauge-spark"></canvas>'}
         <div class="hm-gauge-trend">&nbsp;</div></div>`;
     }).join('');
     grid.addEventListener('mousemove', e => {
@@ -524,10 +582,11 @@
     let data = null;
     function render() {
       if (!data) return;
-      const parts = [];
+      const byTone = { good: [], neutral: [], bad: [] };
       GAUGES.forEach(g => {
         const el = $('g-' + g.key), m = data[g.key];
-        if (!m || m.value == null) return;
+        if (!m || m.value == null) { el.hidden = true; return; }
+        el.hidden = false;
         const z = zoneOf(g, m.value), color = g.colors[z];
         el.classList.remove('na');
         const val = el.querySelector('.hm-gauge-val');
@@ -538,20 +597,26 @@
         const mk = el.querySelector('.hm-bar-marker');
         mk.hidden = false;
         mk.style.left = (Math.max(0, Math.min(1, (m.value - g.min) / (g.max - g.min))) * 100) + '%';
-        const pts = (m.series || []).slice(-90).map(p => p[1]);
-        drawSpark(el.querySelector('.hm-gauge-spark'), pts, null, color);
         const trend = [];
-        if (m.week != null) trend.push(`1 wk ago <b>${g.fmt(m.week)}</b>`);
-        if (m.month != null) trend.push(`1 mo <b>${g.fmt(m.month)}</b>`);
-        if (m.year != null) trend.push(`1 yr <b>${g.fmt(m.year)}</b>`);
+        if (g.noSpark) {
+          el.querySelector('.hm-gauge-stat').innerHTML = m.ma50 != null
+            ? `Above 50-day average: <b>${Math.round(m.ma50)}%</b>` : '';
+          if (m.count) trend.push(`Across ${m.count} S&P 500 stocks`);
+        } else {
+          drawSpark(el.querySelector('.hm-gauge-spark'), (m.series || []).slice(-(g.sparkN || 90)).map(p => p[1]), null, color);
+          const ago = g.sparkN ? ['1 mo ago', '1 yr'] : ['1 wk ago', '1 mo', '1 yr'];
+          const vals = g.sparkN ? [m.month, m.year] : [m.week, m.month, m.year];
+          vals.forEach((v, i) => { if (v != null) trend.push(`${ago[i]} <b>${g.fmt(v)}</b>`); });
+        }
         el.querySelector('.hm-gauge-trend').innerHTML = trend.join(' · ') || '&nbsp;';
-        parts.push(g.phrase[z]);
+        byTone[g.tones[z]].push(g.phrase[z]);
       });
-      if (parts.length) {
-        let s = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
-        $('hm-sent-summary').innerHTML = esc(s.charAt(0).toUpperCase() + s.slice(1) + '.')
-          .replace(/\b(extreme fear|extremely greedy|extremely expensive|fairly valued|panic levels|very low|fearful|neutral|greedy|normal|elevated|high|extreme|cheap|pricey|overvalued)\b/g, '<b>$1</b>');
-      }
+      const LINES = [['good', 'Supportive'], ['neutral', 'Neutral'], ['bad', 'Cautionary']];
+      const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+      const list = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+      const html = LINES.filter(([t]) => byTone[t].length).map(([t, label]) =>
+        `<div class="hm-sent-line"><span class="hm-tone ${t}">${label} · ${byTone[t].length}</span><span>${esc(cap(list(byTone[t])))}.</span></div>`).join('');
+      if (html) $('hm-sent-summary').innerHTML = html;
     }
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }

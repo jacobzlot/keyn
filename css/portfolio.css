@@ -11,7 +11,10 @@ html, body { overflow: hidden; height: 100%; }
   flex-direction: row;
   flex-wrap: nowrap;
   gap: 16px;
-  padding: 0 16px 16px;
+  width: 100%;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 0 var(--page-pad) 16px;
   min-height: 0;
   overflow: hidden;
 }
@@ -551,7 +554,7 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 @media (max-width: 1024px) {
-  .pp-content   { padding: 0 12px 20px; gap: 12px; }
+  .pp-content   { padding-bottom: 20px; gap: 12px; }
   .pp-chart-top { padding: 18px 18px 10px; }
   .pp-stat-cell { padding: 12px 16px; }
 }

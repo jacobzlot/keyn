@@ -53,7 +53,7 @@
       `<a class="kh-link${it.cls ? ' ' + it.cls : ''}${it.id === activeId ? ' active' : ''}" href="${it.href}"` +
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
-      <header class="kh" id="kh">
+      <header class="kh" id="kh"><div class="kh-inner">
         <a class="kh-logo" href="/" aria-label="KEYN home">ke<img src="content/keyn-y.png" alt="" class="kh-logo-y" />n</a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
@@ -69,7 +69,20 @@
           <span></span><span></span><span></span>
         </button>
         <nav class="kh-nav" id="kh-nav">${links}</nav>
-      </header>`;
+      </div></header>`;
+  }
+
+  // Sticky header: publish its height (--kh-h) so other sticky bars sit below it,
+  // and add a shadow once the page has scrolled.
+  function initSticky() {
+    const kh = document.getElementById('kh');
+    if (!kh) return;
+    const setH = () => document.documentElement.style.setProperty('--kh-h', kh.offsetHeight + 'px');
+    setH();
+    if (window.ResizeObserver) new ResizeObserver(setH).observe(kh);
+    const onScroll = () => kh.classList.toggle('scrolled', window.scrollY > 4);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
   }
 
   function initMenu() {
@@ -339,6 +352,7 @@
       const host = document.getElementById('keyn-topbar-host');
       if (host) host.outerHTML = buildHeader(activeId);
 
+      initSticky();
       initMenu();
       initSearch();
       initTickerLinks();

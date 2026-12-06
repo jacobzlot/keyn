@@ -3,16 +3,30 @@
    Load after keyn-dashboard.css (reuses its .search-* dropdown styles).
    ─────────────────────────────────────────────────────────────────────────── */
 
+:root { --page-w: 1440px; --page-pad: 24px; }   /* shared content width: header + pages */
+@media (max-width: 760px) { :root { --page-pad: 16px; } }
+
+/* Full-width sticky bar; its contents line up with the page content below */
 .kh {
+  padding: 22px 0 18px;
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 300;
+  flex-shrink: 0;
+  transition: box-shadow 0.2s ease;
+}
+.kh.scrolled { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45); }
+.kh-inner {
   display: grid;
   grid-template-columns: auto minmax(0, 450px) 1fr;
   align-items: center;
   column-gap: 48px;
-  padding: 22px 24px 18px;
-  background: var(--bg);
+  width: 100%;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 0 var(--page-pad);
   position: relative;
-  z-index: 100;
-  flex-shrink: 0;
 }
 
 .kh-logo {
@@ -92,18 +106,18 @@
 
 /* Medium widths: tighter spacing */
 @media (max-width: 1180px) {
-  .kh { column-gap: 28px; }
+  .kh-inner { column-gap: 28px; }
   .kh-nav { gap: 20px; }
   .kh-link { font-size: 18px; }
 }
 
 /* Narrow: logo + menu on top, search full-width below, links in a dropdown */
 @media (max-width: 900px) {
-  .kh {
+  .kh { padding: 16px 0; }
+  .kh-inner {
     grid-template-columns: 1fr auto;
     grid-template-areas: "logo menu" "search search";
     row-gap: 14px;
-    padding: 16px;
   }
   .kh-logo { grid-area: logo; font-size: 30px; }
   .kh-logo-y { height: 24px; margin-top: 6px; }
@@ -112,7 +126,7 @@
   .kh-nav {
     display: none;
     position: absolute;
-    top: 60px; right: 16px;
+    top: 46px; right: var(--page-pad);
     flex-direction: column;
     align-items: stretch;
     gap: 4px;

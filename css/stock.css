@@ -4,14 +4,19 @@
    ─────────────────────────────────────────────────────────────────────────── */
 
 /* The page scrolls as a whole (long content), at every breakpoint. */
-html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+/* The viewport scrolls (not body), so position: sticky works for the header. */
+html { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .layout { height: auto; min-height: 100vh; align-items: flex-start; }
 .right-pane { overflow: visible; min-width: 0; }
 
 [hidden] { display: none !important; }
 
 .sk-content {
-  padding: 0 16px 24px;
+  width: 100%;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 0 var(--page-pad) 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -94,7 +99,7 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
 
 /* ── Section tabs (sticky) ─────────────────────────────────────────────── */
 .sk-nav {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: var(--kh-h, 0px); z-index: 20;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   background: var(--panel);
   border-radius: 0 0 12px 12px;
