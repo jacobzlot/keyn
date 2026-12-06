@@ -111,7 +111,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* ── Overview: chart + stats column ────────────────────────────────────── */
 .sk-ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26.9vw, 407px); gap: 16px; padding-top: var(--gap-32); }
 .sk-chart-col { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.sk-chart-wrap { position: relative; height: clamp(320px, 32.14vw, 486px); }
+.sk-chart-wrap { position: relative; height: clamp(320px, 32.14vw, 486px); }   /* JS fits it to the window height */
 #sk-chart { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: pan-y; }
 .sk-chart-msg {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;

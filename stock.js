@@ -329,6 +329,7 @@
     }
     $('sk-quick').innerHTML = rows.join('');
     $('sk-quick').hidden = !rows.length;
+    if ($('sk-chart-wrap').offsetParent) drawChart();
   }
 
   // ── Price chart ───────────────────────────────────────────────────────────
@@ -412,9 +413,29 @@
     }
   }
 
+  // Size the chart so it and the range buttons fit in the window (no scrolling
+  // needed to reach them); the stats column's row spacing follows the chart.
+  function fitChart() {
+    const wrap = $('sk-chart-wrap'), ranges = $('sk-tabs'), quick = $('sk-quick');
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const maxH = vw <= 760 ? 280 : Math.min(486, Math.max(320, vw * 0.3214));
+    const top = wrap.getBoundingClientRect().top + window.scrollY;
+    const below = ranges.offsetHeight + 16 + 16;          // gap + buttons + breathing room
+    const h = Math.round(Math.max(180, Math.min(maxH, vh - top - below)));
+    if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
+    // side-by-side layout: spread the stat rows over the chart's height
+    const rows = quick.children.length;
+    if (vw > 1100 && rows > 1) {
+      const rowH = quick.children[0].offsetHeight;
+      const gap = (h + below - 16 - 32 - rows * rowH) / (rows - 1);   // may use the space beside the buttons
+      quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
+    } else quick.style.gap = '';
+  }
+
   function drawChart() {
     const wrap = $('sk-chart-wrap');
     if (!wrap.offsetParent) return;          // tab hidden
+    if (hoverI == null && !sel) fitChart();   // don't resize mid-hover
     const W = wrap.clientWidth, H = wrap.clientHeight, DPR = window.devicePixelRatio || 1;
     canvas.width = W * DPR; canvas.height = H * DPR;
     const ctx = canvas.getContext('2d');
