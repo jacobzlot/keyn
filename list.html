@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN – Stock List</title>
+<link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/list.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="cp">
+  <header class="cp-hero">
+    <h1 class="cp-title" id="cp-title">Stocks</h1>
+    <p class="cp-sub" id="cp-sub"></p>
+  </header>
+  <nav class="cp-tabs" id="cp-tabs" aria-label="Related lists"></nav>
+  <div class="cp-table-wrap">
+    <table class="cp-table" id="cp-table">
+      <thead><tr><th>#</th><th>Company</th><th>Price</th><th class="cp-hide-xs">Today</th><th>Market Cap</th><th class="cp-hide-sm" id="cp-metric">P/E</th><th class="cp-hide-sm" id="cp-group">Sector</th></tr></thead>
+      <tbody id="cp-body"><tr><td colspan="7" class="cp-msg">Loading…</td></tr></tbody>
+    </table>
+  </div>
+  <p class="cp-foot" id="cp-foot"></p>
+</main>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage(null);</script>
+<script src="list.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/* ── Market-cap class list (caps.html) ─────────────────────────────────── */
+/* ── Stock lists (list.html) ─────────────────────────────────── */
 html { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
 body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .cp { width: 100%; max-width: var(--page-w); margin: 0 auto; padding: 0 var(--page-pad) 48px; }
@@ -39,3 +39,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .cp-table th:first-child, .cp-table td:first-child { width: 28px; }
   .cp-table { font-size: 15px; }
 }
+.cp-sec { color: #86868b; text-decoration: none; }
+.cp-sec:hover { color: var(--accent); text-decoration: underline; }
+[hidden] { display: none !important; }
+.cp-grp { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
