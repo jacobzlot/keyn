@@ -839,6 +839,146 @@ def api_stock_profile(sym):
         return error_response(e)
 
 
+# ── Stock page extras: short interest vs 12M avg, put/call, size rank ────────
+
+FINRA_SI_URL = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"
+
+
+def _finra_short_reports(sym):
+    """Most recent bi-monthly FINRA short-interest settlement reports (newest first)."""
+    start = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
+    body = {"limit": 60,
+            "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": sym}],
+            "dateRangeFilters": [{"fieldName": "settlementDate", "startDate": start,
+                                  "endDate": (datetime.date.today() + datetime.timedelta(days=1)).isoformat()}]}
+    r = http.post(FINRA_SI_URL, json=body, timeout=10,
+                  headers={"Content-Type": "application/json", "Accept": "application/json"})
+    if r.status_code == 204 or not r.text.strip():
+        return []
+    r.raise_for_status()
+    by_date = {}
+    for x in r.json() or []:
+        d, q = x.get("settlementDate"), x.get("currentShortPositionQuantity")
+        if d and q is not None:   # one row per settlement date (a stock can list in two markets)
+            by_date[d] = by_date.get(d, 0) + float(q)
+    return sorted(by_date.items(), reverse=True)
+
+
+def _shares_out_history(sym):
+    """[(period_end, shares_out)] from SEC filings, newest first."""
+    if not db.enabled():
+        return []
+    rows = _db_rows("""SELECT f.period_end, max(f.shares_out) AS shares_out
+                       FROM financials f JOIN tickers t ON t.cik = f.cik
+                       WHERE t.symbol = %s AND f.shares_out > 0
+                       GROUP BY f.period_end ORDER BY f.period_end DESC LIMIT 12""", (sym,))
+    return [(r["period_end"], float(r["shares_out"])) for r in rows]
+
+
+def _short_interest(sym, float_now):
+    """SI % of float for the latest report and its 12-month (24-report) average.
+    Past floats are today's float scaled by shares outstanding at that date, so
+    splits / buybacks don't skew the average."""
+    reps = _finra_short_reports(sym)[:24]
+    if not reps or not float_now:
+        return None
+    hist = _shares_out_history(sym)
+    so_latest = hist[0][1] if hist else None
+
+    def float_at(d):
+        if not so_latest:
+            return float_now
+        dd = datetime.date.fromisoformat(d)
+        so = next((s for pe, s in hist if pe <= dd), hist[-1][1])
+        f = float_now * so / so_latest
+        return f if 0.5 < so / so_latest < 2 else float_now   # ignore unscaled split periods
+
+    pts = [{"date": d, "shares": q, "pct": q / float_at(d) * 100} for d, q in reps]
+    cur = pts[0]["pct"]
+    avg = sum(p["pct"] for p in pts) / len(pts)
+    rel = None if avg == 0 else (cur - avg) / avg * 100
+    return {"current_pct": cur, "avg_pct": avg, "rel_pct": rel, "samples": len(pts),
+            "as_of": pts[0]["date"], "shares": pts[0]["shares"],
+            "history": list(reversed(pts))}
+
+
+def _put_call(sym):
+    """Put/call open-interest ratio across the nearest ~6 expirations."""
+    first = (yahoo_get(f"/v7/finance/options/{sym}", crumb=True, timeout=8)
+             .get("optionChain") or {}).get("result") or []
+    if not first:
+        return None
+    exps = (first[0].get("expirationDates") or [])[:6]
+
+    def chain(e):
+        try:
+            res = (yahoo_get(f"/v7/finance/options/{sym}", {"date": e}, crumb=True, timeout=8)
+                   .get("optionChain") or {}).get("result") or []
+            return (res[0].get("options") or [{}])[0] if res else {}
+        except Exception:
+            return {}
+    opts = list(_pool.map(chain, exps[1:])) if len(exps) > 1 else []
+    opts.insert(0, (first[0].get("options") or [{}])[0])
+    poi = coi = pv = cv = 0
+    for o in opts:
+        for c in o.get("calls") or []:
+            coi += c.get("openInterest") or 0
+            cv += c.get("volume") or 0
+        for p in o.get("puts") or []:
+            poi += p.get("openInterest") or 0
+            pv += p.get("volume") or 0
+    if not coi and not cv:
+        return None
+    return {"oi_ratio": poi / coi if coi else None, "vol_ratio": pv / cv if cv else None,
+            "put_oi": poi, "call_oi": coi, "expirations": len(opts)}
+
+
+SIZE_CLASSES = [(200e9, "Mega cap"), (10e9, "Large cap"), (2e9, "Mid cap"),
+                (300e6, "Small cap"), (50e6, "Micro cap"), (0, "Nano cap")]
+
+
+def _size_rank(sym):
+    if not db.enabled():
+        return None
+    rows = _db_rows("""SELECT q.market_cap,
+                              (SELECT count(*) FROM quotes q2 JOIN tickers t2 USING (symbol)
+                               WHERE t2.active AND NOT t2.is_etf AND q2.market_cap > q.market_cap) + 1 AS rank
+                       FROM quotes q JOIN tickers t USING (symbol)
+                       WHERE q.symbol = %s AND NOT t.is_etf AND q.market_cap > 0""", (sym,))
+    if not rows:
+        return None
+    mc = float(rows[0]["market_cap"])
+    return {"rank": int(rows[0]["rank"]), "class": next(c for lim, c in SIZE_CLASSES if mc >= lim)}
+
+
+@app.route("/api/stock/<sym>/extras")
+def api_stock_extras(sym):
+    """Slower add-ons for the stock page's stats column; each part is optional."""
+    sym = valid_symbol(sym).upper()
+
+    def load():
+        def float_now():
+            d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "defaultKeyStatistics"},
+                          crumb=True, timeout=8)
+            ks = (((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}).get("defaultKeyStatistics") or {}
+            return _yraw(ks.get("floatShares")) or _yraw(ks.get("sharesOutstanding"))
+        f_si = _pool.submit(lambda: _short_interest(sym, _safe(float_now)))
+        f_pc = _pool.submit(_put_call, sym)
+        out = {"size": _safe(_size_rank, sym)}
+        for k, f in (("short_interest", f_si), ("put_call", f_pc)):
+            try:
+                out[k] = f.result(timeout=20)
+            except Exception as e:
+                print(f"[extras] {sym} {k}: {type(e).__name__}: {e}", flush=True)
+                out[k] = None
+        return out
+    try:
+        return json_response(cached(f"extras:{sym}", 1800, load), 900)
+    except Exception as e:
+        return error_response(e)
+
+
+
 @app.route("/api/stock/<sym>/news")
 def api_stock_news(sym):
     """Latest headlines mentioning the symbol (Yahoo search)."""
