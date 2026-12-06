@@ -933,10 +933,6 @@ def _put_call(sym):
             "put_oi": poi, "call_oi": coi, "expirations": len(opts)}
 
 
-SIZE_CLASSES = [(200e9, "Mega cap"), (10e9, "Large cap"), (2e9, "Mid cap"),
-                (300e6, "Small cap"), (50e6, "Micro cap"), (0, "Nano cap")]
-
-
 def _size_rank(sym):
     if not db.enabled():
         return None
@@ -948,7 +944,44 @@ def _size_rank(sym):
     if not rows:
         return None
     mc = float(rows[0]["market_cap"])
-    return {"rank": int(rows[0]["rank"]), "class": next(c for lim, c in SIZE_CLASSES if mc >= lim)}
+    key = next(k for k, (_, lo, hi) in CAP_CLASSES.items() if mc >= lo and (hi is None or mc < hi))
+    return {"rank": int(rows[0]["rank"]), "class": CAP_CLASSES[key][0], "key": key}
+
+
+CAP_CLASSES = {  # key: (label, min market cap, max market cap)
+    "mega": ("Mega cap", 200e9, None), "large": ("Large cap", 10e9, 200e9),
+    "mid": ("Mid cap", 2e9, 10e9), "small": ("Small cap", 300e6, 2e9),
+    "micro": ("Micro cap", 50e6, 300e6), "nano": ("Nano cap", 0, 50e6),
+}
+
+
+@app.route("/api/caps/<cls>")
+def api_caps(cls):
+    """US-listed stocks in one market-cap class, largest first, with overall rank."""
+    if cls not in CAP_CLASSES:
+        abort(404)
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    label, lo, hi = CAP_CLASSES[cls]
+
+    def load():
+        rows = _db_rows("""SELECT *, count(*) OVER () AS n, sum(market_cap) OVER () AS cap_sum FROM (
+                             SELECT t.symbol, t.name, t.sector, q.price, q.change_pct, q.market_cap, q.pe_ttm,
+                                    row_number() OVER (ORDER BY q.market_cap DESC) AS rank
+                             FROM tickers t JOIN quotes q USING (symbol)
+                             WHERE t.active AND NOT t.is_etf AND q.market_cap > 0) x
+                           WHERE market_cap >= %s AND (%s::float8 IS NULL OR market_cap < %s)
+                           ORDER BY market_cap DESC LIMIT 1000""", (lo, hi, hi))
+        n = int(rows[0]["n"]) if rows else 0
+        total = float(rows[0]["cap_sum"]) if rows else 0
+        for r in rows:
+            r.pop("n", None), r.pop("cap_sum", None)
+        return {"class": cls, "label": label, "min": lo, "max": hi, "count": n,
+                "total_cap": total, "stocks": [_jsonable(r) for r in rows]}
+    try:
+        return json_response(cached(f"caps:{cls}", 600, load), 300)
+    except Exception as e:
+        return error_response(e)
 
 
 @app.route("/api/stock/<sym>/extras")

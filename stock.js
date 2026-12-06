@@ -292,8 +292,9 @@
       } else {
         const mc = L.marketCap ?? q.market_cap;
         const sz = extras && extras.size;
-        row(lab('Market Cap') + (sz ? ` <span class="sk-q-tag" data-tip="Rank by market cap among US-listed stocks" tabindex="0">#${num(sz.rank, 0)}</span>` : ''),
-          mc ? big(mc) + (sz ? ` <span class="sk-q-tag">${esc(sz.class.toUpperCase())}</span>` : '') : null);
+        const capUrl = sz ? `caps.html?c=${encodeURIComponent(sz.key || '')}` : '';
+        row(lab('Market Cap') + (sz ? ` <a class="sk-q-tag" href="${capUrl}" data-tip="#${num(sz.rank, 0)} by market cap among US-listed stocks. See the ranking">#${num(sz.rank, 0)}</a>` : ''),
+          mc ? big(mc) + (sz ? ` <a class="sk-q-tag sk-q-pill" href="${capUrl}" data-tip="See all ${esc(sz.class.toLowerCase())} stocks">${esc(sz.class.toUpperCase())}</a>` : '') : null);
         row(lab('P/E', 'Price ÷ earnings per share over the trailing twelve months') + ' ' + sub('TTM'),
           q.pe_ttm != null ? ratio(q.pe_ttm) : null);
       }
