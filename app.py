@@ -894,6 +894,296 @@ def api_search():
     return json_response({"results": rows}, 60)
 
 
+# ── Home page: S&P 500 market map ────────────────────────────────────────────
+
+_members_lock = threading.Lock()
+
+
+def _sp500_members():
+    """Constituents from index_members; filled on first use if the weekly job hasn't run."""
+    rows = _db_rows("SELECT symbol, name, sector, sub_industry FROM index_members "
+                    "WHERE index_code = 'sp500'")
+    if rows:
+        return rows
+    with _members_lock:
+        rows = _db_rows("SELECT symbol, name, sector, sub_industry FROM index_members "
+                        "WHERE index_code = 'sp500'")
+        if rows:
+            return rows
+        from jobs import sp500
+        with db.pool().connection() as conn:
+            sp500.save(conn, sp500.fetch())
+        return _db_rows("SELECT symbol, name, sector, sub_industry FROM index_members "
+                        "WHERE index_code = 'sp500'")
+
+
+def _live_quotes(symbols, chunk=150):
+    """Yahoo v7 quotes for many symbols (price, % change, market cap). Missing on failure."""
+    out = {}
+
+    def one(batch):
+        res = (yahoo_get("/v7/finance/quote", {
+            "symbols": ",".join(batch),
+            "fields": "shortName,quoteType,regularMarketPrice,regularMarketChangePercent,marketCap,marketState"},
+            crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []
+        return res
+    batches = [symbols[i:i + chunk] for i in range(0, len(symbols), chunk)]
+    for res in _pool.map(lambda b: _safe(one, b), batches):
+        for q in res or []:
+            out[q.get("symbol")] = q
+    return out
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:
+        print(f"[home] {getattr(fn, '__name__', 'call')} failed: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+@app.route("/api/marketmap")
+def api_marketmap():
+    """S&P 500 members sized by market cap, coloured by today's % change.
+    Live Yahoo quotes when available, else the nightly snapshot in `quotes`."""
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+
+    def load():
+        members = _sp500_members()
+        syms = [m["symbol"] for m in members]
+        snap = {r["symbol"]: r for r in _db_rows(
+            "SELECT symbol, price, change_pct, market_cap, market_time FROM quotes "
+            "WHERE symbol = ANY(%s)", (syms,))}
+        live = _live_quotes(syms)
+        state, items = None, []
+        for m in members:
+            s, q, l = m["symbol"], snap.get(m["symbol"]) or {}, live.get(m["symbol"]) or {}
+            state = state or l.get("marketState")
+            mc = l.get("marketCap") or q.get("market_cap")
+            if not mc:
+                continue
+            ch = l.get("regularMarketChangePercent")
+            items.append({"s": s, "n": m["name"], "sec": m["sector"], "ind": m["sub_industry"],
+                          "mc": mc, "p": l.get("regularMarketPrice") or q.get("price"),
+                          "ch": round(ch if ch is not None else (q.get("change_pct") or 0), 3)})
+        items.sort(key=lambda x: -x["mc"])
+        return {"items": items, "live": bool(live), "state": state,
+                "asOf": int(time.time())}
+    try:
+        return json_response(cached("marketmap", 60, load), 60)
+    except Exception as e:
+        return error_response(e)
+
+
+# ── Home page: market sentiment (Fear & Greed, VIX, SKEW, Buffett) ───────────
+
+GDP_FALLBACK_B = 31_000.0  # US nominal GDP, $bn SAAR — used only if FRED is unreachable
+
+
+def _daily_series(sym, rng="1y"):
+    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "range": rng})
+    r = ((d.get("chart") or {}).get("result") or [{}])[0]
+    ts = r.get("timestamp") or []
+    cl = ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    pts = [[t, round(c, 2)] for t, c in zip(ts, cl) if c is not None]
+    price = (r.get("meta") or {}).get("regularMarketPrice")
+    if pts and price is not None:
+        pts[-1][1] = round(price, 2)
+    return pts
+
+
+def _ago(pts, days):
+    """Value about `days` calendar days before the last point."""
+    if not pts:
+        return None
+    cut = pts[-1][0] - days * 86400
+    for t, v in reversed(pts):
+        if t <= cut:
+            return v
+    return pts[0][1]
+
+
+def _gdp_billions():
+    def load():
+        r = http.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": "GDP"},
+                     headers={"User-Agent": UA}, timeout=8)
+        r.raise_for_status()
+        last = [l for l in r.text.strip().splitlines()[1:] if l.split(",")[-1] not in ("", ".")][-1]
+        day, val = last.split(",")[:2]
+        return {"value": float(val), "date": day, "source": "FRED"}
+    try:
+        return cached("gdp", 86400, load)
+    except Exception:
+        return {"value": GDP_FALLBACK_B, "date": None, "source": "fallback"}
+
+
+def _metric(pts):
+    if not pts:
+        return None
+    return {"value": pts[-1][1], "week": _ago(pts, 7), "month": _ago(pts, 30), "year": _ago(pts, 365),
+            "series": pts[-260:]}
+
+
+@app.route("/api/sentiment")
+def api_sentiment():
+    def fg():
+        r = http.get("https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+                     headers={"User-Agent": UA}, timeout=8)
+        r.raise_for_status()
+        d = r.json()
+        cur = d.get("fear_and_greed") or {}
+        hist = (d.get("fear_and_greed_historical") or {}).get("data") or []
+        pts = [[int(p["x"] / 1000), round(p["y"], 1)] for p in hist if p.get("y") is not None]
+        if cur.get("score") is not None:
+            pts.append([int(time.time()), round(cur["score"], 1)])
+        m = _metric(pts)
+        if m:
+            m["rating"] = cur.get("rating")
+        return m
+
+    def buffett():
+        # Wilshire 5000 full-cap level (by design ≈ $1bn of US market value per point)
+        # over nominal GDP in $bn — the standard market-cap-to-GDP approximation.
+        pts = _daily_series("^W5000")
+        gdp = _gdp_billions()
+        m = _metric([[t, round(v / gdp["value"] * 100, 1)] for t, v in pts])
+        if m:
+            m["gdp"] = gdp
+        return m
+
+    def load():
+        jobs = {"fg": fg, "vix": lambda: _metric(_daily_series("^VIX")),
+                "skew": lambda: _metric(_daily_series("^SKEW")), "buffett": buffett}
+        futs = {k: _pool.submit(_safe, f) for k, f in jobs.items()}
+        out = {k: f.result() for k, f in futs.items()}
+        if not any(out.values()):
+            raise UpstreamError("no sentiment sources available", 502)
+        return out
+    try:
+        return json_response(cached("sentiment", 300, load), 300)
+    except Exception as e:
+        return error_response(e)
+
+
+# ── Home page: trending news + trending tickers ──────────────────────────────
+
+TRENDING_QUERIES = ("stock market", "Wall Street", "earnings", "Federal Reserve", "S&P 500")
+
+
+def _yahoo_news(q, n=15):
+    d = yahoo_get("/v1/finance/search", {"q": q, "newsCount": n, "quotesCount": 0}, timeout=8)
+    out = []
+    for item in d.get("news") or []:
+        if not item.get("link") or not item.get("title"):
+            continue
+        res = sorted(((item.get("thumbnail") or {}).get("resolutions") or []),
+                     key=lambda r: r.get("width") or 0)
+        thumb = next((r["url"] for r in res if (r.get("width") or 0) >= 140), None)
+        out.append({"id": item.get("uuid") or item["link"], "title": item["title"],
+                    "publisher": item.get("publisher"), "link": item["link"],
+                    "time": item.get("providerPublishTime"), "thumb": thumb,
+                    "tickers": [t for t in (item.get("relatedTickers") or []) if SYMBOL_RE.match(t)][:5]})
+    return out
+
+
+@app.route("/api/trending/news")
+def api_trending_news():
+    def load():
+        seen, items = set(), []
+        for res in _pool.map(lambda q: _safe(_yahoo_news, q), TRENDING_QUERIES):
+            for n in res or []:
+                key = n["title"].strip().lower()
+                if key not in seen:
+                    seen.add(key)
+                    items.append(n)
+        if not items:
+            raise UpstreamError("no news available", 502)
+        items.sort(key=lambda n: -(n["time"] or 0))
+        return {"news": items[:40]}
+    try:
+        return json_response(cached("trending:news", 600, load), 300)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/trending/tickers")
+def api_trending_tickers():
+    """Most-searched US tickers right now (Yahoo), with live % change."""
+    def load():
+        d = yahoo_get("/v1/finance/trending/US", {"count": 25}, timeout=8)
+        syms = [q.get("symbol") for q in (((d.get("finance") or {}).get("result") or [{}])[0]
+                                          .get("quotes") or []) if q.get("symbol")]
+        syms = [s for s in syms if SYMBOL_RE.match(s) and "=" not in s and not s.startswith("^")]
+        live = _live_quotes(syms) if syms else {}
+        out = []
+        for s in syms:
+            q = live.get(s) or {}
+            if q.get("quoteType") not in (None, "EQUITY", "ETF"):
+                continue  # crypto, currencies, futures
+            out.append({"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
+                        "price": q.get("regularMarketPrice"),
+                        "changePct": q.get("regularMarketChangePercent")})
+        return {"tickers": out[:12]}
+    try:
+        return json_response(cached("trending:tickers", 120, load), 120)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/trending/ipos")
+def api_trending_ipos():
+    """IPOs priced in the last ~2 months with their move since the IPO price."""
+    def month(offset):
+        d = datetime.date.today().replace(day=1)
+        for _ in range(offset):
+            d = (d - datetime.timedelta(days=1)).replace(day=1)
+        return d.strftime("%Y-%m")
+
+    def fetch(m):
+        r = http.get("https://api.nasdaq.com/api/ipo/calendar", params={"date": m},
+                     headers={"User-Agent": UA, "Accept": "application/json"}, timeout=8)
+        r.raise_for_status()
+        return (((r.json().get("data") or {}).get("priced") or {}).get("rows")) or []
+
+    def load():
+        rows = []
+        for res in _pool.map(lambda m: _safe(fetch, m), (month(0), month(1))):
+            rows.extend(res or [])
+        ipos, seen = [], set()
+        for r in rows:
+            sym = (r.get("proposedTickerSymbol") or "").strip().upper().replace(".", "-")
+            if not sym or sym in seen or not SYMBOL_RE.match(sym):
+                continue
+            seen.add(sym)
+            try:
+                ipo_price = float(str(r.get("proposedSharePrice") or "").replace("$", "").split("-")[-1])
+            except ValueError:
+                ipo_price = None
+            try:
+                day = datetime.datetime.strptime(r.get("pricedDate") or "", "%m/%d/%Y").date()
+            except ValueError:
+                day = None
+            ipos.append({"symbol": sym, "name": r.get("companyName") or sym,
+                         "date": day.isoformat() if day else None, "ipoPrice": ipo_price})
+        if not ipos:
+            raise UpstreamError("no IPO data", 502)
+        ipos.sort(key=lambda x: x["date"] or "", reverse=True)
+        ipos = ipos[:20]
+        live = _live_quotes([i["symbol"] for i in ipos])
+        for i in ipos:
+            q = live.get(i["symbol"]) or {}
+            i["price"] = q.get("regularMarketPrice")
+            i["changePct"] = q.get("regularMarketChangePercent")
+            i["sinceIpo"] = (round((i["price"] / i["ipoPrice"] - 1) * 100, 2)
+                             if i["price"] and i["ipoPrice"] else None)
+        return {"ipos": [i for i in ipos if i["price"]][:12]}
+    try:
+        return json_response(cached("trending:ipos", 900, load), 600)
+    except Exception as e:
+        return error_response(e)
+
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":

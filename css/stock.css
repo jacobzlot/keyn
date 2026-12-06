@@ -1,12 +1,11 @@
 /* ── Stock page ──────────────────────────────────────────────────────────────
-   stock.html?s=SYMBOL. Requires keyn-dashboard.css (layout, sidebar, topbar)
+   stock.html?s=SYMBOL. Requires keyn-dashboard.css and keyn-header.css
    and reuses its .pp-time-tabs / .pp-tab tab styles.
    ─────────────────────────────────────────────────────────────────────────── */
 
 /* The page scrolls as a whole (long content), at every breakpoint. */
 html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
 .layout { height: auto; min-height: 100vh; align-items: flex-start; }
-.layout > .sidebar { position: sticky; top: 0; height: 100vh; }
 .right-pane { overflow: visible; min-width: 0; }
 
 [hidden] { display: none !important; }

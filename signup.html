@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN — Sign Up</title>
+<link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-simple.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="sp-main">
+  <section class="sp-card">
+    <div class="sp-eyebrow">Sign Up</div>
+    <h1 class="sp-title">Create your account</h1>
+    <p class="sp-text">Accounts are launching soon. In the meantime you can use everything on this device: your portfolio and shortlist are saved in this browser.</p>
+    <div class="sp-actions"><button class="sp-btn primary" id="sp-continue">Continue on this device</button><a class="sp-btn" href="/">Back</a></div>
+    <p class="sp-note">Nothing leaves your browser until accounts are available.</p>
+  </section>
+</main>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('signup');</script>
+<script>
+document.getElementById('sp-continue').addEventListener('click', () => { KEYN.auth.signIn(); location.href = '/'; });
+</script>
+</body>
+</html>
