@@ -85,6 +85,9 @@
     if (want && want !== tab && TABS.includes(want) && paneHasContent(want)) showTab(want, false);
   }
 
+  // height of the sticky site header (set by keyn-partials.js)
+  const headerH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh-h')) || 0;
+
   function showTab(name, scroll = true) {
     if (!TABS.includes(name)) return;
     tab = name;
@@ -92,7 +95,7 @@
     document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = p.dataset.tab !== name; });
     history.replaceState(null, '', location.pathname + location.search + (name === 'overview' ? '' : '#' + name));
     if (scroll) {
-      const top = $('sk-hero').getBoundingClientRect().bottom + window.scrollY;
+      const top = $('sk-hero').getBoundingClientRect().bottom + window.scrollY - headerH();
       if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' });
     }
     const active = document.querySelector(`.sk-nav-tab[data-tab="${name}"]`);
@@ -1398,7 +1401,7 @@
     // sticky tab bar: show the mini price once the header scrolls away
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(([en]) => $('sk-nav').classList.toggle('stuck', !en.isIntersecting),
-        { threshold: 0 }).observe($('sk-hero'));
+        { threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` }).observe($('sk-hero'));
     }
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 80); });

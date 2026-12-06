@@ -1,5 +1,7 @@
 /* ── Simple pages (Laboratory, Community, Settings, Profile, Login, Sign Up) ── */
-html, body { overflow-y: auto; height: auto; min-height: 100%; }
+/* The viewport scrolls (not body), so position: sticky works for the header. */
+html { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sp-main { max-width: 720px; margin: 48px auto 64px; padding: 0 16px; }
 .sp-card { background: var(--panel); border-radius: 12px; padding: 36px 36px 32px; }
 .sp-eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }

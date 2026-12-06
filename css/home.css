@@ -2,15 +2,17 @@
    home.html + home.js. Requires keyn-dashboard.css and keyn-header.css.
    ─────────────────────────────────────────────────────────────────────────── */
 
-html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+/* The viewport scrolls (not body), so position: sticky works for the header. */
+html { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 [hidden] { display: none !important; }
 
 .hm {
-  padding: 0 24px 48px;
+  padding: 0 var(--page-pad) 48px;
   display: flex;
   flex-direction: column;
   gap: 28px;
-  max-width: 1600px;
+  max-width: var(--page-w);
   margin: 0 auto;
 }
 .hm-card { background: var(--panel); border-radius: 8px; }
@@ -267,7 +269,7 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
   .hm-top { grid-template-columns: minmax(0, 1fr) 280px; }
 }
 @media (max-width: 760px) {
-  .hm { padding: 0 16px 40px; gap: 24px; }
+  .hm { padding-bottom: 40px; gap: 24px; }
   .hm-top { grid-template-columns: minmax(0, 1fr); height: auto; }
   .hm-port { height: 340px; flex: none; }
   .hm-port-val { font-size: 32px; }
