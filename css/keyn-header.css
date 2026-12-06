@@ -1,0 +1,131 @@
+/* ── Shared top header ───────────────────────────────────────────────────────
+   Logo · search · text nav. Replaces the old sidebar + topbar on every page.
+   Load after keyn-dashboard.css (reuses its .search-* dropdown styles).
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.kh {
+  display: grid;
+  grid-template-columns: auto minmax(0, 450px) 1fr;
+  align-items: center;
+  column-gap: 48px;
+  padding: 22px 24px 18px;
+  background: var(--bg);
+  position: relative;
+  z-index: 100;
+  flex-shrink: 0;
+}
+
+.kh-logo {
+  display: inline-flex;
+  align-items: flex-start;
+  font-family: 'Zain', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  text-decoration: none;
+  letter-spacing: -0.5px;
+}
+.kh-logo-y {
+  height: 27px;
+  width: auto;
+  margin: 7px 1px 0 2px;
+}
+
+/* Search: fixed slot in the grid; the container opens downward over content */
+.kh .search-wrap.kh-search {
+  left: auto;
+  width: 100%;
+  height: 50px;
+}
+.kh .search-container {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+.kh .search-container.open { border-color: transparent; }
+
+.kh-nav {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 32px;
+}
+.kh-link {
+  font-family: 'Zain', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+  position: relative;
+  transition: color 0.15s ease;
+}
+.kh-link:hover { color: var(--accent); }
+.kh-link.active { color: var(--accent); }
+.kh-link.active::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: -6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.kh-link.kh-cta {
+  border: 1.5px solid #fff;
+  border-radius: 8px;
+  padding: 6px 16px 4px;
+}
+.kh-link.kh-cta:hover { border-color: var(--accent); }
+
+.kh-menu-btn {
+  display: none;
+  width: 40px; height: 40px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.kh-menu-btn span { display: block; width: 22px; height: 2px; background: #fff; border-radius: 1px; }
+
+/* Medium widths: tighter spacing */
+@media (max-width: 1180px) {
+  .kh { column-gap: 28px; }
+  .kh-nav { gap: 20px; }
+  .kh-link { font-size: 18px; }
+}
+
+/* Narrow: logo + menu on top, search full-width below, links in a dropdown */
+@media (max-width: 900px) {
+  .kh {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "logo menu" "search search";
+    row-gap: 14px;
+    padding: 16px;
+  }
+  .kh-logo { grid-area: logo; font-size: 30px; }
+  .kh-logo-y { height: 24px; margin-top: 6px; }
+  .kh .search-wrap.kh-search { grid-area: search; }
+  .kh-menu-btn { display: flex; grid-area: menu; }
+  .kh-nav {
+    display: none;
+    position: absolute;
+    top: 60px; right: 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 190px;
+    padding: 8px;
+    background: var(--panel);
+    border-radius: 10px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    z-index: 600;
+  }
+  .kh.menu-open .kh-nav { display: flex; }
+  .kh-link { padding: 10px 12px; border-radius: 6px; }
+  .kh-link:hover { background: rgba(255, 255, 255, 0.06); }
+  .kh-link.active::after { display: none; }
+  .kh-link.kh-cta { border: none; padding: 10px 12px; color: var(--accent); }
+}

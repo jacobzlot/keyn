@@ -1,95 +1,88 @@
 /**
  * KEYN Partials — keyn-partials.js
  *
- * Injects the shared sidebar and topbar into any KEYN page,
- * then wires up nav routing and the full search bar.
+ * Injects the shared top header (logo, search, nav links) into any KEYN page,
+ * then wires up search and ticker links. There is no sidebar.
  *
- * Usage — add ONE call at the bottom of each page's <body>:
+ * Usage — in the page body, where the header goes:
  *
- *   <div id="keyn-sidebar-host"></div>
- *   …inside .right-pane…
  *   <div id="keyn-topbar-host"></div>
  *
  *   <script src="partials/keyn-partials.js"></script>
  *   <script>KEYN.initPage('portfolio');</script>
  *
- * Valid page IDs:
- *   dashboard | portfolio | laboratory | timemachine | shortlists | community | settings
+ * Page IDs: dashboard | portfolio | laboratory | community | settings | profile
+ *           | login | signup | stock
+ *
+ * Signed-in state: real accounts arrive with F-8. Until then "signed in" means
+ * the visitor chose to continue on this device (localStorage keyn_signed_in),
+ * and all their data stays in this browser.
  */
 
 (function () {
 
-  // ── Nav item definitions ──────────────────────────────────────────────────
-  const NAV_ITEMS = [
-    { id: 'dashboard',   label: 'Dashboard',   href: 'home.html',      icon: 'Dashboard'   },
-    { id: 'portfolio',   label: 'Portfolio',   href: 'portfolio.html', icon: 'Portfolio'   },
-    { id: 'laboratory',  label: 'Laboratory',  href: null,             icon: 'Laboratory'  },
-    { id: 'timemachine', label: 'Time Machine',href: null,             icon: 'Time Machine'},
-    { id: 'shortlists',  label: 'Shortlists',  href: null,             icon: 'Shortlists'  },
-    { id: 'community',   label: 'Community',   href: null,             icon: 'Community'   },
-    { id: 'settings',    label: 'Settings',    href: null,             icon: 'Settings'    },
+  // ── Auth state (interim, pre-F-8) ─────────────────────────────────────────
+  const AUTH_KEY = 'keyn_signed_in';
+  const auth = {
+    signedIn() { try { return localStorage.getItem(AUTH_KEY) === '1'; } catch (e) { return false; } },
+    signIn()   { try { localStorage.setItem(AUTH_KEY, '1'); } catch (e) {} },
+    signOut()  { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} },
+  };
+
+  // ── Nav links ─────────────────────────────────────────────────────────────
+  const NAV_SIGNED_IN = [
+    { id: 'portfolio',  label: 'Portfolio',  href: 'portfolio.html'  },
+    { id: 'laboratory', label: 'Laboratory', href: 'laboratory.html' },
+    { id: 'community',  label: 'Community',  href: 'community.html'  },
+    { id: 'settings',   label: 'Settings',   href: 'settings.html'   },
+    { id: 'profile',    label: 'Profile',    href: 'profile.html'    },
+  ];
+  const NAV_SIGNED_OUT = [
+    { id: 'login',  label: 'Login',   href: 'login.html'  },
+    { id: 'signup', label: 'Sign Up', href: 'signup.html', cls: 'kh-cta' },
   ];
 
-  // ── HTML builders ─────────────────────────────────────────────────────────
-
-  function buildSidebar(activeId) {
-    const navHTML = NAV_ITEMS.map(item => {
-      const active  = item.id === activeId;
-      const iconSrc = `svg/${item.icon} ${active ? 'Active' : 'Inactive'}.svg`;
-      const href    = item.href ? `data-href="${item.href}"` : '';
-      return `
-        <div class="nav-item${active ? ' active' : ''}" ${href}>
-          <div class="active-indicator"></div>
-          <img class="nav-icon"
-               src="${iconSrc}"
-               data-active="svg/${item.icon} Active.svg"
-               data-inactive="svg/${item.icon} Inactive.svg"
-               alt="${item.label}" />
-          <span class="nav-label">${item.label}</span>
-        </div>`;
-    }).join('');
-
-    return `
-      <aside class="sidebar">
-        <div class="logo-wrap">
-          <img src="content/Keyn-Logo.png" alt="Keyn" class="logo-img" />
-        </div>
-        <nav class="nav" id="main-nav">${navHTML}</nav>
-      </aside>`;
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  function buildTopbar() {
+  // ── HTML builder ──────────────────────────────────────────────────────────
+  function buildHeader(activeId) {
+    const items = auth.signedIn() ? NAV_SIGNED_IN : NAV_SIGNED_OUT;
+    const links = items.map(it =>
+      `<a class="kh-link${it.cls ? ' ' + it.cls : ''}${it.id === activeId ? ' active' : ''}" href="${it.href}"` +
+      `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
-      <div class="topbar">
-        <div class="search-wrap" id="search-wrap">
-          <div class="search-spacer"></div>
+      <header class="kh" id="kh">
+        <a class="kh-logo" href="/" aria-label="KEYN home">ke<img src="content/keyn-y.png" alt="" class="kh-logo-y" />n</a>
+        <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">
-              <img class="search-icon" src="svg/Search.svg" alt="search" />
-              <input class="search-input"
-                     id="search-input"
-                     type="text"
-                     placeholder="Search"
-                     autocomplete="off" />
+              <img class="search-icon" src="svg/Search.svg" alt="" />
+              <input class="search-input" id="search-input" type="text" placeholder="Search"
+                     autocomplete="off" aria-label="Search stocks and indexes" />
             </div>
             <div class="search-dropdown" id="search-dropdown"></div>
           </div>
         </div>
-        <div class="profile-area">
-          <span class="username">@jacobzlot</span>
-          <div class="avatar">JZ</div>
-        </div>
-      </div>`;
+        <button class="kh-menu-btn" id="kh-menu-btn" aria-label="Menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <nav class="kh-nav" id="kh-nav">${links}</nav>
+      </header>`;
   }
 
-  // ── Nav click handler ─────────────────────────────────────────────────────
-
-  function initNav() {
-    document.querySelectorAll('#main-nav .nav-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const href = item.dataset.href;
-        if (href) window.location.href = href;
-      });
+  function initMenu() {
+    const btn = document.getElementById('kh-menu-btn');
+    const kh  = document.getElementById('kh');
+    if (!btn || !kh) return;
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = kh.classList.toggle('menu-open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#kh-nav')) { kh.classList.remove('menu-open'); btn.setAttribute('aria-expanded', 'false'); }
     });
   }
 
@@ -337,24 +330,21 @@
   // ── Public API ────────────────────────────────────────────────────────────
 
   window.KEYN = {
-    /**
-     * Call once per page after the DOM is ready.
-     * @param {string} activeId  The nav item ID for the current page.
-     */
+    /** Call once per page after the DOM is ready (activeId = current page). */
     initPage: function (activeId) {
-      // Inject sidebar
+      // Pages from before the redesign may still carry a sidebar host: drop it
       const sidebarHost = document.getElementById('keyn-sidebar-host');
-      if (sidebarHost) sidebarHost.outerHTML = buildSidebar(activeId);
+      if (sidebarHost) sidebarHost.remove();
 
-      // Inject topbar
-      const topbarHost = document.getElementById('keyn-topbar-host');
-      if (topbarHost) topbarHost.outerHTML = buildTopbar();
+      const host = document.getElementById('keyn-topbar-host');
+      if (host) host.outerHTML = buildHeader(activeId);
 
-      // Wire up nav + search after injection
-      initNav();
+      initMenu();
       initSearch();
       initTickerLinks();
     },
+
+    auth: auth,
   };
 
 })();
