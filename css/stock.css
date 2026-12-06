@@ -461,3 +461,18 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-an-act td:nth-child(2) { white-space: normal; min-width: 110px; }
 }
 .sk-q-val [data-tip]:hover::after, .sk-q-val [data-tip]:focus::after { left: auto; right: 0; }
+
+/* Tags under the price (each opens a list) */
+.sk-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sk-tag {
+  font-size: 12px; font-weight: 900; letter-spacing: 0.3px; text-transform: uppercase; text-decoration: none;
+  color: var(--accent); border: 1px solid rgba(152, 188, 255, 0.45); border-radius: 6px; padding: 5px 8px 3px;
+  transition: background 0.15s;
+}
+.sk-tag:hover { background: rgba(152, 188, 255, 0.12); }
+@media (max-width: 1100px) {
+  .sk-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--page-pad)); padding-right: var(--page-pad); }
+  .sk-tags::-webkit-scrollbar { display: none; }
+  .sk-tag { white-space: nowrap; flex-shrink: 0; }
+  .sk-tags [data-tip]:hover::after { display: none; }
+}

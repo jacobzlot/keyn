@@ -263,6 +263,16 @@
     if (isOther || (stock && stock.is_etf)) return;
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
     renderQuick();
+    renderTags();
+  }
+
+  // Tags under the price: what stands out, each opening the matching list
+  function renderTags() {
+    const tags = (extras && extras.tags) || [];
+    $('sk-tags').innerHTML = tags.map(t =>
+      `<a class="sk-tag" href="${esc(t.url)}" data-tip="${esc(t.tip)}">${esc(t.label)}</a>`).join('');
+    $('sk-tags').hidden = !tags.length;
+    if ($('sk-chart-wrap').offsetParent) drawChart();   // the row moves the chart down: refit
   }
 
   function rangeBar(lo, hi, cur) {
@@ -292,7 +302,7 @@
       } else {
         const mc = L.marketCap ?? q.market_cap;
         const sz = extras && extras.size;
-        const capUrl = sz ? `caps.html?c=${encodeURIComponent(sz.key || '')}` : '';
+        const capUrl = sz ? `list.html?cap=${encodeURIComponent(sz.key || '')}` : '';
         row(lab('Market Cap') + (sz ? ` <a class="sk-q-tag" href="${capUrl}" data-tip="#${num(sz.rank, 0)} by market cap among US-listed stocks. See the ranking">#${num(sz.rank, 0)}</a>` : ''),
           mc ? big(mc) + (sz ? ` <a class="sk-q-tag sk-q-pill" href="${capUrl}" data-tip="See all ${esc(sz.class.toLowerCase())} stocks">${esc(sz.class.toUpperCase())}</a>` : '') : null);
         row(lab('P/E', 'Price ÷ earnings per share over the trailing twelve months') + ' ' + sub('TTM'),
@@ -422,7 +432,7 @@
     const maxH = vw <= 760 ? 280 : Math.min(486, Math.max(320, vw * 0.3214));
     const top = wrap.getBoundingClientRect().top + window.scrollY;
     const below = ranges.offsetHeight + 16 + 16;          // gap + buttons + breathing room
-    const h = Math.round(Math.max(180, Math.min(maxH, vh - top - below)));
+    const h = Math.round(Math.max(140, Math.min(maxH, vh - top - below)));
     if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
     // side-by-side layout: spread the stat rows over the chart's height
     const rows = quick.children.length;
@@ -799,8 +809,12 @@
     if (p && p.website && /^https?:\/\//.test(p.website)) {
       fact('Website', `<a href="${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`);
     }
-    fact('Sector', esc((p && p.sector) || (stock && stock.sector) || ''));
-    fact('Industry', esc((p && p.industry) || (stock && stock.industry) || ''));
+    // link to the lists; the DB's sector/industry names are what those lists use
+    const sec = (stock && stock.sector) || (p && p.sector) || '';
+    fact('Sector', sec ? (stock && stock.sector ? `<a href="list.html?sector=${encodeURIComponent(stock.sector)}">${esc(sec)}</a>` : esc(sec)) : '');
+    if (stock && stock.industry) {
+      fact('Industry', `<a href="list.html?industry=${encodeURIComponent(stock.industry)}">${esc(niceIndustry(stock.industry))}</a>`);
+    } else fact('Industry', esc((p && p.industry) || ''));
     const text = (p && p.summary) || '';
     if (!text && !facts.length) return;
     $('sk-about-title').textContent = `About ${SYM}`;
@@ -817,6 +831,11 @@
     paint(false);
     $('sk-facts').innerHTML = facts.join('');
     $('sk-about-card').hidden = false;
+  }
+
+  // SEC industry names, tidied (matches the server's list titles)
+  function niceIndustry(s) {
+    return (s || '').replace(/\s*\([^)]*\)/g, '').split(';')[0].replace(', NEC', '').trim();
   }
 
   // ── Overview: peers + related ─────────────────────────────────────────────
@@ -1417,6 +1436,14 @@
     }
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 80); });
+    // header height changes (fonts, tags, after-hours line) move the chart: refit
+    if ('ResizeObserver' in window) {
+      let lastH = 0;
+      new ResizeObserver(([en]) => {
+        const h = Math.round(en.contentRect.height);
+        if (h !== lastH) { lastH = h; if (tab === 'overview') drawChart(); }
+      }).observe($('sk-hero'));
+    }
   }
   boot();
 })();

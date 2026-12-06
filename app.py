@@ -933,21 +933,6 @@ def _put_call(sym):
             "put_oi": poi, "call_oi": coi, "expirations": len(opts)}
 
 
-def _size_rank(sym):
-    if not db.enabled():
-        return None
-    rows = _db_rows("""SELECT q.market_cap,
-                              (SELECT count(*) FROM quotes q2 JOIN tickers t2 USING (symbol)
-                               WHERE t2.active AND NOT t2.is_etf AND q2.market_cap > q.market_cap) + 1 AS rank
-                       FROM quotes q JOIN tickers t USING (symbol)
-                       WHERE q.symbol = %s AND NOT t.is_etf AND q.market_cap > 0""", (sym,))
-    if not rows:
-        return None
-    mc = float(rows[0]["market_cap"])
-    key = next(k for k, (_, lo, hi) in CAP_CLASSES.items() if mc >= lo and (hi is None or mc < hi))
-    return {"rank": int(rows[0]["rank"]), "class": CAP_CLASSES[key][0], "key": key}
-
-
 CAP_CLASSES = {  # key: (label, min market cap, max market cap)
     "mega": ("Mega cap", 200e9, None), "large": ("Large cap", 10e9, 200e9),
     "mid": ("Mid cap", 2e9, 10e9), "small": ("Small cap", 300e6, 2e9),
@@ -955,33 +940,184 @@ CAP_CLASSES = {  # key: (label, min market cap, max market cap)
 }
 
 
-@app.route("/api/caps/<cls>")
-def api_caps(cls):
-    """US-listed stocks in one market-cap class, largest first, with overall rank."""
-    if cls not in CAP_CLASSES:
-        abort(404)
+def _cap_key(mc):
+    return next(k for k, (_, lo, hi) in CAP_CLASSES.items() if mc >= lo and (hi is None or mc < hi))
+
+
+# Tag lists: key -> (title, description, filter, sort key, descending, metric column)
+LIST_TAGS = {
+    "high-dividend": ("High Dividend Stocks", "Dividend yield of 4% or more · companies worth $300M+",
+                      lambda r: (r["dividend_yield"] or 0) >= 4 and r["market_cap"] >= 3e8,
+                      "dividend_yield", True, "dividend"),
+    "near-high": ("Near 52-Week Highs", "Within 2% of their 52-week high · companies worth $300M+",
+                  lambda r: r["high_52w"] and r["price"] and r["price"] >= r["high_52w"] * 0.98 and r["market_cap"] >= 3e8,
+                  "market_cap", True, "from_high"),
+    "near-low": ("Near 52-Week Lows", "Within 2% of their 52-week low · companies worth $300M+",
+                 lambda r: r["low_52w"] and r["price"] and r["price"] <= r["low_52w"] * 1.02 and r["market_cap"] >= 3e8,
+                 "market_cap", True, "from_low"),
+    "fast-growth": ("Fast Growers", "Revenue up 25%+ year over year · companies worth $2B+",
+                    lambda r: (r["revenue_growth"] or 0) >= 0.25 and r["market_cap"] >= 2e9,
+                    "revenue_growth", True, "growth"),
+    "high-margin": ("Highly Profitable", "Net profit margin of 25%+ · companies worth $2B+",
+                    lambda r: (r["net_margin"] or 0) >= 0.25 and r["market_cap"] >= 2e9,
+                    "net_margin", True, "margin"),
+    "value": ("Low P/E for Their Sector", "P/E in the cheapest 20% of their sector · companies worth $2B+",
+              lambda r: r["value"], "pe_ttm", False, "pe"),
+}
+LIST_SORTS = {"cap": ("market_cap", True, "pe"), "dividend": ("dividend_yield", True, "dividend"),
+              "growth": ("revenue_growth", True, "growth"), "margin": ("net_margin", True, "margin"),
+              "pe": ("pe_ttm", False, "pe")}
+INDEX_NAMES = {"sp500": "S&P 500"}
+
+
+def _universe():
+    """Every active US-listed stock (no ETFs) with the ranks the tags and lists need."""
+    def load():
+        rows = _db_rows("""SELECT t.symbol, t.name, t.sector, t.industry, q.price, q.change_pct,
+                                  q.market_cap::float8 AS market_cap, q.pe_ttm, q.dividend_yield,
+                                  q.high_52w, q.low_52w, f.revenue_growth, f.net_margin,
+                                  (im.symbol IS NOT NULL) AS sp500
+                           FROM tickers t JOIN quotes q USING (symbol)
+                           LEFT JOIN fundamentals f ON f.cik = t.cik
+                           LEFT JOIN index_members im ON im.symbol = t.symbol AND im.index_code = 'sp500'
+                           WHERE t.active AND NOT t.is_etf AND q.market_cap > 0
+                           ORDER BY q.market_cap DESC""")
+        groups = {}
+        for i, r in enumerate(rows):
+            r["rank"] = i + 1
+            r["cap_key"] = _cap_key(r["market_cap"])
+            r["value"] = False
+            if r["industry"]:
+                g = groups.setdefault(("ind", r["industry"]), [])
+                g.append(r)
+                r["ind_rank"] = len(g)
+        bysec = {}
+        for r in rows:
+            if r["sector"] and r["market_cap"] >= 2e9:
+                bysec.setdefault(r["sector"], []).append(r)
+        for sec, rs in bysec.items():
+            divs = sorted((r for r in rs if (r["dividend_yield"] or 0) > 0), key=lambda r: -r["dividend_yield"])
+            for i, r in enumerate(divs):
+                r["div_rank"] = i + 1
+            pes = sorted((r for r in rs if r["pe_ttm"] and r["pe_ttm"] > 0), key=lambda r: r["pe_ttm"])
+            if len(pes) >= 10:
+                for r in pes[:max(1, len(pes) // 5)]:
+                    r["value"] = True
+        return {"rows": rows, "by_symbol": {r["symbol"]: r for r in rows}}
+    return cached("universe", 600, load)
+
+
+def _nice_industry(s):
+    """SEC industry names, tidied: 'Telephone Communications (No Radiotelephone)' -> 'Telephone Communications'."""
+    if not s:
+        return s
+    return re.sub(r"\s*\([^)]*\)", "", s).split(";")[0].replace(", NEC", "").strip()
+
+
+def _list_url(**kw):
+    from urllib.parse import urlencode
+    return "list.html?" + urlencode(kw)
+
+
+def _stock_tags(sym):
+    """Short labels for what stands out about a stock; each links to a list."""
+    r = _universe()["by_symbol"].get(sym)
+    if not r:
+        return [], None
+    tags = []
+
+    def add(label, url, tip):
+        tags.append({"label": label, "url": url, "tip": tip})
+    if r["sp500"]:
+        add("S&P 500", _list_url(index="sp500"), "Member of the S&P 500 index")
+    if r.get("ind_rank") and r["ind_rank"] <= 10 and r["industry"]:
+        ind = _nice_industry(r["industry"])
+        add(f"#{r['ind_rank']} in {ind}", _list_url(industry=r["industry"]),
+            f"#{r['ind_rank']} by market cap in {ind}")
+    if r.get("div_rank") and r["div_rank"] <= 10:
+        add(f"#{r['div_rank']} dividend in {r['sector']}", _list_url(sector=r["sector"], sort="dividend"),
+            f"#{r['div_rank']} highest dividend yield among {r['sector']} companies worth $2B+")
+    for key in ("high-dividend", "near-high", "near-low", "fast-growth", "high-margin", "value"):
+        title, desc, fn, *_ = LIST_TAGS[key]
+        if key == "high-dividend" and r.get("div_rank", 99) <= 10:
+            continue   # already said more precisely
+        if fn(r):
+            label = {"high-dividend": "High dividend", "near-high": "Near 52-week high",
+                     "near-low": "Near 52-week low", "fast-growth": "Fast grower",
+                     "high-margin": "Highly profitable", "value": "Low P/E for sector"}[key]
+            add(label, _list_url(tag=key), desc)
+    size = {"rank": r["rank"], "class": CAP_CLASSES[r["cap_key"]][0], "key": r["cap_key"],
+            "sector": r["sector"], "industry": r["industry"], "industry_label": _nice_industry(r["industry"])}
+    return tags, size
+
+
+@app.route("/api/list")
+def api_list():
+    """Stocks filtered by size class, sector, industry, index or tag."""
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
-    label, lo, hi = CAP_CLASSES[cls]
-
-    def load():
-        rows = _db_rows("""SELECT *, count(*) OVER () AS n, sum(market_cap) OVER () AS cap_sum FROM (
-                             SELECT t.symbol, t.name, t.sector, q.price, q.change_pct, q.market_cap, q.pe_ttm,
-                                    row_number() OVER (ORDER BY q.market_cap DESC) AS rank
-                             FROM tickers t JOIN quotes q USING (symbol)
-                             WHERE t.active AND NOT t.is_etf AND q.market_cap > 0) x
-                           WHERE market_cap >= %s AND (%s::float8 IS NULL OR market_cap < %s)
-                           ORDER BY market_cap DESC LIMIT 1000""", (lo, hi, hi))
-        n = int(rows[0]["n"]) if rows else 0
-        total = float(rows[0]["cap_sum"]) if rows else 0
-        for r in rows:
-            r.pop("n", None), r.pop("cap_sum", None)
-        return {"class": cls, "label": label, "min": lo, "max": hi, "count": n,
-                "total_cap": total, "stocks": [_jsonable(r) for r in rows]}
+    a = request.args
+    cap, sector, industry = a.get("cap", ""), a.get("sector", ""), a.get("industry", "")
+    index, tag, sort = a.get("index", ""), a.get("tag", ""), a.get("sort", "")
+    if (cap and cap not in CAP_CLASSES) or (tag and tag not in LIST_TAGS) or (index and index not in INDEX_NAMES) \
+            or (sort and sort not in LIST_SORTS) or len(sector) > 80 or len(industry) > 120:
+        abort(400)
     try:
-        return json_response(cached(f"caps:{cls}", 600, load), 300)
+        u = _universe()["rows"]
     except Exception as e:
         return error_response(e)
+    rows, sk, desc_, metric = u, "market_cap", True, "pe"
+    title, sub, nav = "Stocks", "", []
+    if cap:
+        lo, hi = CAP_CLASSES[cap][1:]
+        rows = [r for r in rows if r["cap_key"] == cap]
+        title = CAP_CLASSES[cap][0].title() + " Stocks"
+        sub = "Worth " + ("$200B+" if hi is None else
+                          f"${lo / 1e9:g}B – ${hi / 1e9:g}B" if lo >= 1e9 else
+                          f"${lo / 1e6:g}M – ${hi / 1e9:g}B" if hi >= 1e9 else
+                          f"${lo / 1e6:g}M – ${hi / 1e6:g}M" if lo else f"Under ${hi / 1e6:g}M")
+        nav = [{"label": v[0].split()[0], "url": _list_url(cap=k), "active": k == cap} for k, v in CAP_CLASSES.items()]
+    if sector:
+        rows = [r for r in rows if r["sector"] == sector]
+        title, sub = sector, "Sector"
+        secs = sorted({r["sector"] for r in u if r["sector"]})
+        nav = [{"label": s, "url": _list_url(sector=s, **({"sort": sort} if sort else {})), "active": s == sector} for s in secs]
+    if industry:
+        rows = [r for r in rows if r["industry"] == industry]
+        title = _nice_industry(industry)
+        sec = next((r["sector"] for r in rows if r["sector"]), None)
+        sub = f"Industry in {sec}" if sec else "Industry"
+        if sec:
+            nav = [{"label": f"← {sec} sector", "url": _list_url(sector=sec), "active": False}]
+    if index:
+        rows = [r for r in rows if r[index]]
+        title, sub = INDEX_NAMES[index], "Index members"
+    if tag:
+        title, sub, fn, sk, desc_, metric = LIST_TAGS[tag]
+        rows = [r for r in rows if fn(r)]
+        nav = [{"label": v[0], "url": _list_url(tag=k), "active": k == tag} for k, v in LIST_TAGS.items()]
+    if sort:
+        sk, desc_, metric = LIST_SORTS[sort]
+        if sort == "dividend":
+            rows = [r for r in rows if (r["dividend_yield"] or 0) > 0 and r["market_cap"] >= 2e9]
+            sub = (sub + " · " if sub else "") + "highest dividend yields · companies worth $2B+"
+    rows = sorted(rows, key=lambda r: (r[sk] is None, -(r[sk] or 0) if desc_ else (r[sk] or 0)))
+    keep = ("symbol", "name", "sector", "industry", "price", "change_pct", "market_cap", "pe_ttm",
+            "dividend_yield", "revenue_growth", "net_margin", "high_52w", "low_52w", "rank")
+    return json_response({
+        "title": title, "subtitle": sub, "nav": nav, "metric": metric, "count": len(rows),
+        "total_cap": sum(r["market_cap"] for r in rows),
+        "stocks": [{k: r[k] for k in keep} for r in rows[:1000]],
+    }, 300)
+
+
+@app.route("/api/caps/<cls>")
+def api_caps(cls):
+    """Kept for old links: same data as /api/list?cap=<cls>."""
+    if cls not in CAP_CLASSES:
+        abort(404)
+    from flask import redirect
+    return redirect(f"/api/list?cap={cls}")
 
 
 @app.route("/api/stock/<sym>/extras")
@@ -997,7 +1133,7 @@ def api_stock_extras(sym):
             return _yraw(ks.get("floatShares")) or _yraw(ks.get("sharesOutstanding"))
         f_si = _pool.submit(lambda: _short_interest(sym, _safe(float_now)))
         f_pc = _pool.submit(_put_call, sym)
-        out = {"size": _safe(_size_rank, sym)}
+        out = {}
         for k, f in (("short_interest", f_si), ("put_call", f_pc)):
             try:
                 out[k] = f.result(timeout=20)
@@ -1006,7 +1142,9 @@ def api_stock_extras(sym):
                 out[k] = None
         return out
     try:
-        return json_response(cached(f"extras:{sym}", 1800, load), 900)
+        out = dict(cached(f"extras:{sym}", 1800, load))
+        out["tags"], out["size"] = _safe(_stock_tags, sym) or ([], None)
+        return json_response(out, 900)
     except Exception as e:
         return error_response(e)
 
