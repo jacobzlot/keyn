@@ -164,7 +164,15 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
 .hm-map-breadth b { font-weight: 700; }
 
 /* Sentiment */
-.hm-sent-summary { font-size: 21px; line-height: 1.35; color: rgba(255, 255, 255, 0.85); margin: -2px 0 16px; max-width: 900px; }
+.hm-sent-summary { font-size: 19px; line-height: 1.35; color: rgba(255, 255, 255, 0.85); margin: -2px 0 16px; display: flex; flex-direction: column; gap: 8px; }
+.hm-sent-line { display: flex; gap: 12px; align-items: baseline; }
+.hm-tone { flex-shrink: 0; width: 132px; font-size: 14px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+  border-radius: 4px; padding: 3px 8px 1px; text-align: center; }
+.hm-tone.good { color: #2bff00; background: rgba(43, 255, 0, 0.1); }
+.hm-tone.neutral { color: #c9c9c9; background: rgba(255, 255, 255, 0.08); }
+.hm-tone.bad { color: #ff8a2a; background: rgba(255, 138, 42, 0.12); }
+.hm-gauge-stat { font-size: 15px; line-height: 1.3; color: rgba(255, 255, 255, 0.7); margin-top: 12px; min-height: 38px; }
+.hm-gauge-stat b { font-weight: 700; color: #fff; margin-left: 4px; }
 .hm-sent-summary b { font-weight: 700; }
 .hm-sent-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .hm-gauge { background: var(--panel); border-radius: 8px; padding: 16px 16px 14px; display: flex; flex-direction: column; min-width: 0; }
@@ -270,7 +278,9 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
   .hm-h2 { font-size: 30px; }
   .hm-map { height: 420px; }
   .hm-map-legend span { width: 36px; font-size: 12px; }
-  .hm-sent-summary { font-size: 18px; }
+  .hm-sent-summary { font-size: 16px; }
+  .hm-sent-line { flex-direction: column; gap: 4px; }
+  .hm-tone { width: auto; }
   .hm-gauge { padding: 14px 12px 12px; }
   .hm-gauge-val { font-size: 34px; }
   .hm-gauge-label { font-size: 17px; }
@@ -284,3 +294,13 @@ html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100
   .hm-bar-ends { font-size: 12px; }
   .hm-gauge-trend { font-size: 12px; }
 }
+
+/* Market map set switcher */
+.hm-map-tabs { display: flex; gap: 4px; background: var(--panel); border-radius: 8px; padding: 3px; align-self: center; }
+.hm-map-tab {
+  font-family: 'Zain', sans-serif; font-size: 16px; font-weight: 700; color: rgba(255, 255, 255, 0.6);
+  background: none; border: none; border-radius: 6px; padding: 6px 12px 3px; cursor: pointer;
+}
+.hm-map-tab:hover { color: #fff; }
+.hm-map-tab.active { background: rgba(152, 188, 255, 0.16); color: var(--accent); }
+.hm-map-sub { flex-basis: 100%; }

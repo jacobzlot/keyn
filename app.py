@@ -925,7 +925,8 @@ def _live_quotes(symbols, chunk=150):
     def one(batch):
         res = (yahoo_get("/v7/finance/quote", {
             "symbols": ",".join(batch),
-            "fields": "shortName,quoteType,regularMarketPrice,regularMarketChangePercent,marketCap,marketState"},
+            "fields": "shortName,quoteType,regularMarketPrice,regularMarketChangePercent,marketCap,"
+                      "netAssets,marketState,fiftyDayAverage,twoHundredDayAverage"},
             crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []
         return res
     batches = [symbols[i:i + chunk] for i in range(0, len(symbols), chunk)]
@@ -943,18 +944,56 @@ def _safe(fn, *a):
         return None
 
 
-@app.route("/api/marketmap")
-def api_marketmap():
-    """S&P 500 members sized by market cap, coloured by today's % change.
-    Live Yahoo quotes when available, else the nightly snapshot in `quotes`."""
-    if not db.enabled():
-        return jsonify({"error": "database not configured"}), 503
+# Curated maps: (symbol, label, group). ETFs are sized by net assets, crypto by
+# market cap; futures have no size measure, so their tiles are equal.
+MAP_ETFS = [
+    *[(s, s, "US stocks") for s in ("SPY", "IVV", "VOO", "VTI", "QQQ", "IWM", "DIA", "VUG", "VTV", "SCHD", "RSP", "MDY")],
+    *[(s, s, "Sectors & themes") for s in ("XLK", "XLF", "XLV", "XLE", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC", "SMH", "ARKK")],
+    *[(s, s, "International") for s in ("VEA", "IEFA", "VWO", "IEMG", "EFA", "EEM", "VXUS", "EWJ", "FXI", "INDA")],
+    *[(s, s, "Bonds & cash") for s in ("BND", "AGG", "TLT", "IEF", "SHY", "LQD", "HYG", "BIL", "SGOV", "TIP", "VCIT")],
+    *[(s, s, "Commodities") for s in ("GLD", "IAU", "SLV", "USO", "DBC", "GDX")],
+    *[(s, s, "Crypto") for s in ("IBIT", "FBTC", "ETHA")],
+]
+MAP_FUTURES = [
+    ("ES=F", "S&P 500", "Indexes"), ("NQ=F", "Nasdaq 100", "Indexes"), ("YM=F", "Dow", "Indexes"),
+    ("RTY=F", "Russell 2000", "Indexes"),
+    ("CL=F", "WTI Crude", "Energy"), ("BZ=F", "Brent", "Energy"), ("NG=F", "Nat Gas", "Energy"),
+    ("RB=F", "Gasoline", "Energy"), ("HO=F", "Heating Oil", "Energy"),
+    ("GC=F", "Gold", "Metals"), ("SI=F", "Silver", "Metals"), ("HG=F", "Copper", "Metals"),
+    ("PL=F", "Platinum", "Metals"), ("PA=F", "Palladium", "Metals"),
+    ("ZC=F", "Corn", "Grains"), ("ZW=F", "Wheat", "Grains"), ("ZS=F", "Soybeans", "Grains"),
+    ("ZM=F", "Soy Meal", "Grains"), ("ZL=F", "Soy Oil", "Grains"),
+    ("KC=F", "Coffee", "Softs"), ("SB=F", "Sugar", "Softs"), ("CC=F", "Cocoa", "Softs"),
+    ("CT=F", "Cotton", "Softs"), ("OJ=F", "Orange Juice", "Softs"),
+    ("LE=F", "Live Cattle", "Livestock"), ("HE=F", "Lean Hogs", "Livestock"), ("GF=F", "Feeder Cattle", "Livestock"),
+    ("ZT=F", "2Y Note", "Treasuries"), ("ZF=F", "5Y Note", "Treasuries"), ("ZN=F", "10Y Note", "Treasuries"),
+    ("ZB=F", "30Y Bond", "Treasuries"),
+    ("6E=F", "Euro", "Currencies"), ("6J=F", "Yen", "Currencies"), ("6B=F", "Pound", "Currencies"),
+    ("6C=F", "CAD", "Currencies"), ("6A=F", "AUD", "Currencies"), ("6S=F", "Franc", "Currencies"),
+    ("DX-Y.NYB", "Dollar Index", "Currencies"),
+    ("BTC=F", "Bitcoin", "Crypto"), ("ETH=F", "Ether", "Crypto"),
+]
+MAP_CRYPTO = [
+    ("BTC-USD", "BTC", "Bitcoin"),
+    *[(f"{s}-USD", s, "Smart-contract platforms") for s in ("ETH", "SOL", "BNB", "TRX", "ADA", "AVAX", "DOT", "NEAR", "ICP", "ETC", "ATOM", "ALGO", "OP")],
+    ("SUI20947-USD", "SUI", "Smart-contract platforms"), ("APT21794-USD", "APT", "Smart-contract platforms"),
+    ("TON11419-USD", "TON", "Smart-contract platforms"), ("ARB11841-USD", "ARB", "Smart-contract platforms"),
+    *[(f"{s}-USD", s, "Payments") for s in ("XRP", "XLM", "LTC", "BCH", "XMR", "HBAR")],
+    *[(f"{s}-USD", s, "DeFi & infrastructure") for s in ("LINK", "AAVE", "INJ", "FIL", "RENDER")],
+    ("UNI7083-USD", "UNI", "DeFi & infrastructure"), ("HYPE32196-USD", "HYPE", "DeFi & infrastructure"),
+    ("DOGE-USD", "DOGE", "Meme coins"), ("SHIB-USD", "SHIB", "Meme coins"), ("PEPE24478-USD", "PEPE", "Meme coins"),
+]
+MAP_SETS = {"etf": (MAP_ETFS, "netAssets", 3), "futures": (MAP_FUTURES, None, 3), "crypto": (MAP_CRYPTO, "marketCap", 6)}
 
+
+def _sp500_map():
+    """S&P 500 members sized by market cap: live Yahoo quotes, else the nightly snapshot.
+    Also carries each stock's 50/200-day averages (used by the breadth gauge)."""
     def load():
         members = _sp500_members()
         syms = [m["symbol"] for m in members]
         snap = {r["symbol"]: r for r in _db_rows(
-            "SELECT symbol, price, change_pct, market_cap, market_time FROM quotes "
+            "SELECT symbol, price, change_pct, market_cap, ma50, ma200 FROM quotes "
             "WHERE symbol = ANY(%s)", (syms,))}
         live = _live_quotes(syms)
         state, items = None, []
@@ -967,17 +1006,64 @@ def api_marketmap():
             ch = l.get("regularMarketChangePercent")
             items.append({"s": s, "n": m["name"], "sec": m["sector"], "ind": m["sub_industry"],
                           "mc": mc, "p": l.get("regularMarketPrice") or q.get("price"),
-                          "ch": round(ch if ch is not None else (q.get("change_pct") or 0), 3)})
+                          "ch": round(ch if ch is not None else (q.get("change_pct") or 0), 3),
+                          "ma50": l.get("fiftyDayAverage") or q.get("ma50"),
+                          "ma200": l.get("twoHundredDayAverage") or q.get("ma200")})
         items.sort(key=lambda x: -x["mc"])
-        return {"items": items, "live": bool(live), "state": state,
+        return {"items": items, "live": bool(live), "state": state, "scale": 3,
                 "asOf": int(time.time())}
+    return cached("marketmap:sp500", 60, load)
+
+
+def _curated_map(key):
+    spec, size_field, scale = MAP_SETS[key]
+
+    def load():
+        live = _live_quotes([s for s, _, _ in spec])
+        state, items = None, []
+        for sym, label, group in spec:
+            q = live.get(sym) or {}
+            if q.get("regularMarketChangePercent") is None:
+                continue
+            state = state or q.get("marketState")
+            size = q.get(size_field) if size_field else 1
+            if not size:
+                continue
+            items.append({"s": sym, "lb": label, "n": q.get("shortName") or label, "sec": group,
+                          "mc": size, "p": q.get("regularMarketPrice"),
+                          "ch": round(q["regularMarketChangePercent"], 3)})
+        if not items:
+            raise UpstreamError("no quotes", 502)
+        if size_field:
+            items.sort(key=lambda x: -x["mc"])
+        return {"items": items, "live": True, "state": state, "scale": scale,
+                "sized": size_field is not None, "asOf": int(time.time())}
+    return cached(f"marketmap:{key}", 60, load)
+
+
+@app.route("/api/marketmap")
+def api_marketmap():
+    """Treemap data. set=sp500 (default) | etf | futures | crypto."""
+    key = request.args.get("set", "sp500")
+    if key != "sp500" and key not in MAP_SETS:
+        return jsonify({"error": "invalid set"}), 400
     try:
-        return json_response(cached("marketmap", 60, load), 60)
+        if key == "sp500":
+            if not db.enabled():
+                return jsonify({"error": "database not configured"}), 503
+            d = _sp500_map()
+            d = dict(d, items=[{k: v for k, v in it.items() if k not in ("ma50", "ma200")}
+                               for it in d["items"]])
+        else:
+            d = _curated_map(key)
+        return json_response(d, 60)
     except Exception as e:
         return error_response(e)
 
 
-# ── Home page: market sentiment (Fear & Greed, VIX, SKEW, Buffett) ───────────
+# ── Home page: market sentiment ──────────────────────────────────────────────
+# Mood: Fear & Greed, VIX, SKEW, Buffett.  Fundamentals: S&P 500 trend, breadth,
+# high-yield credit spreads (FRED), Sahm recession rule (FRED).
 
 GDP_FALLBACK_B = 31_000.0  # US nominal GDP, $bn SAAR — used only if FRED is unreachable
 
@@ -1046,6 +1132,54 @@ def _metric(pts):
             "series": pts[-260:]}
 
 
+def _fred_series(series_id, years=3):
+    """FRED observations as [[unix_ts, value]] (needs FRED_API_KEY)."""
+    if not FRED_API_KEY:
+        raise UpstreamError("FRED_API_KEY not set", 503)
+
+    def load():
+        start = (datetime.date.today() - datetime.timedelta(days=365 * years)).isoformat()
+        r = http.get("https://api.stlouisfed.org/fred/series/observations",
+                     params={"series_id": series_id, "api_key": FRED_API_KEY, "file_type": "json",
+                             "observation_start": start}, timeout=10)
+        if not r.ok:
+            raise UpstreamError(f"FRED {series_id} returned {r.status_code}", r.status_code)
+        pts = []
+        for o in r.json().get("observations") or []:
+            if o.get("value") in (None, "", "."):
+                continue
+            t = int(datetime.datetime.strptime(o["date"], "%Y-%m-%d")
+                    .replace(tzinfo=datetime.timezone.utc).timestamp())
+            pts.append([t, round(float(o["value"]), 2)])
+        return pts
+    return cached(f"fred:{series_id}:{years}", 6 * 3600, load)
+
+
+def _trend_vs_200d():
+    """S&P 500 distance from its 200-day moving average, in %, per day."""
+    pts = _daily_series("^GSPC", "2y")
+    out, run = [], 0.0
+    for i, (t, v) in enumerate(pts):
+        run += v
+        if i >= 200:
+            run -= pts[i - 200][1]
+        if i >= 199:
+            out.append([t, round((v / (run / 200) - 1) * 100, 2)])
+    return _metric(out)
+
+
+def _breadth():
+    """Share of S&P 500 stocks trading above their 50- and 200-day averages (live)."""
+    items = _sp500_map()["items"]
+    a200 = [it for it in items if it.get("p") and it.get("ma200")]
+    a50 = [it for it in items if it.get("p") and it.get("ma50")]
+    if len(a200) < 300:
+        return None
+    return {"value": round(sum(it["p"] > it["ma200"] for it in a200) / len(a200) * 100, 1),
+            "ma50": round(sum(it["p"] > it["ma50"] for it in a50) / len(a50) * 100, 1) if a50 else None,
+            "count": len(a200)}
+
+
 @app.route("/api/sentiment")
 def api_sentiment():
     def fg():
@@ -1075,7 +1209,10 @@ def api_sentiment():
 
     def load():
         jobs = {"fg": fg, "vix": lambda: _metric(_daily_series("^VIX")),
-                "skew": lambda: _metric(_daily_series("^SKEW")), "buffett": buffett}
+                "skew": lambda: _metric(_daily_series("^SKEW")), "buffett": buffett,
+                "trend": _trend_vs_200d, "breadth": _breadth,
+                "hy": lambda: _metric(_fred_series("BAMLH0A0HYM2")),           # ICE BofA US HY OAS, %
+                "sahm": lambda: _metric(_fred_series("SAHMREALTIME", 10))}     # Sahm rule, pp
         futs = {k: _pool.submit(_safe, f) for k, f in jobs.items()}
         out = {k: f.result() for k, f in futs.items()}
         if not any(out.values()):
