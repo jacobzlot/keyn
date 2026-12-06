@@ -22,6 +22,7 @@ app = Flask(__name__, static_folder=None)
 
 # ── Config from environment variables ────────────────────────────────────────
 RSS2JSON_KEY = os.environ.get("RSS2JSON_KEY", "")
+FRED_API_KEY = os.environ.get("FRED_API_KEY", "")
 YAHOO_BASE   = os.environ.get("YAHOO_BASE", "https://query1.finance.yahoo.com")
 PORT         = int(os.environ.get("PORT", 5000))
 DEBUG        = os.environ.get("DEBUG", "false").lower() == "true"
@@ -1005,16 +1006,36 @@ def _ago(pts, days):
 
 
 def _gdp_billions():
-    def load():
+    """Latest US nominal GDP ($bn, SAAR) from FRED: the API when FRED_API_KEY is set,
+    else the public CSV; a fixed fallback if both fail."""
+    def api():
+        r = http.get("https://api.stlouisfed.org/fred/series/observations",
+                     params={"series_id": "GDP", "api_key": FRED_API_KEY, "file_type": "json",
+                             "sort_order": "desc", "limit": 5}, timeout=8)
+        r.raise_for_status()
+        obs = [o for o in r.json().get("observations") or [] if o.get("value") not in (None, "", ".")]
+        return {"value": float(obs[0]["value"]), "date": obs[0]["date"], "source": "FRED"}
+
+    def csv():
         r = http.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": "GDP"},
                      headers={"User-Agent": UA}, timeout=8)
         r.raise_for_status()
         last = [l for l in r.text.strip().splitlines()[1:] if l.split(",")[-1] not in ("", ".")][-1]
         day, val = last.split(",")[:2]
         return {"value": float(val), "date": day, "source": "FRED"}
+
+    def load():
+        errors = []
+        for fn in ((api, csv) if FRED_API_KEY else (csv,)):
+            try:
+                return fn()
+            except Exception as e:
+                errors.append(f"{fn.__name__}: {type(e).__name__}: {e}")
+        raise UpstreamError("; ".join(errors), 502)
     try:
         return cached("gdp", 86400, load)
-    except Exception:
+    except Exception as e:
+        print(f"[gdp] using fallback: {str(e).replace(FRED_API_KEY or '<none>', '***')[:300]}", flush=True)
         return {"value": GDP_FALLBACK_B, "date": None, "source": "fallback"}
 
 
