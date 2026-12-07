@@ -793,18 +793,8 @@
   function renderPeers() {
     const peers = (stock && stock.peers) || [];
     if (!peers.length) return;
-    const q = stock.quote || {};
-    const self = { symbol: SYM, name: stock.name, price: (live && live.price) ?? q.price,
-                   change_pct: (live && live.changePct) ?? q.change_pct, market_cap: q.market_cap, pe_ttm: q.pe_ttm, self: true };
-    const rows = [self, ...peers];
-    let html = '<thead><tr><th>Company</th><th>Price</th><th>Today</th><th>Market Cap</th></tr></thead><tbody>';
-    html += rows.map(r => `<tr class="${r.self ? 'sk-self' : 'sk-click'}" ${r.self ? '' : `data-ticker="${esc(r.symbol)}"`}>
-      <td><b>${esc(r.symbol)}</b><div class="sk-peer-name" title="${esc(r.name)}">${esc(shortName(r.name))}</div></td>
-      <td>${money(r.price)}</td>
-      <td class="${dirCls(r.change_pct)}">${signed(r.change_pct, v => v.toFixed(2) + '%')}</td>
-      <td>${big(r.market_cap)}</td></tr>`).join('');
-    $('sk-peers').innerHTML = html + '</tbody>';
-    $('sk-peers-note').textContent = stock.industry ? `Similar size · ${stock.industry}` : 'Similar size';
+    $('sk-peers').innerHTML = peers.map(r => `<button type="button" class="sk-chip-btn" data-ticker="${esc(r.symbol)}" title="${esc(shortName(r.name))}"><b>${esc(r.symbol)}</b>${r.change_pct != null ? ` <span class="${dirCls(r.change_pct)}">${signed(r.change_pct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`).join('');
+    $('sk-peers-note').textContent = stock.industry ? `${niceIndustry(stock.industry)} · similar size` : 'Similar size';
     $('sk-peers-card').hidden = false;
   }
 
@@ -1400,10 +1390,10 @@
     if (!t) { $('sk-ai-target').innerHTML = ''; $('sk-ai-text').textContent = 'No price targets published.'; $('sk-fc-wrap').hidden = true; return; }
     const up = price ? (t / price - 1) * 100 : null;
     $('sk-ai-target').innerHTML = `<span class="sk-ai-tlbl">12-month price target</span>
-      <span class="sk-ai-tval ${dirCls(up)}">${money(t)}</span>
-      ${up != null ? `<span class="sk-ai-up ${dirCls(up)}">${up >= 0 ? '▲' : '▼'} ${Math.abs(up).toFixed(1)}% ${up >= 0 ? 'upside' : 'downside'}</span>` : ''}`;
+      <span class="sk-ai-tval">${money(t)}</span>
+      ${up != null ? `<span class="sk-ai-up">${up >= 0 ? '▲' : '▼'} ${Math.abs(up).toFixed(1)}% ${up >= 0 ? 'upside' : 'downside'}</span>` : ''}`;
     $('sk-ai-text').innerHTML = `The average of ${c.analysts ? c.analysts + ' analysts’' : 'Wall Street'} 12-month price targets is <b>${money(t)}</b>`
-      + (c.target_high != null ? `, with a high of <b class="sk-up">${money(c.target_high)}</b> and a low of <b class="sk-dn">${money(c.target_low)}</b>` : '')
+      + (c.target_high != null ? `, with a high of <b>${money(c.target_high)}</b> and a low of <b>${money(c.target_low)}</b>` : '')
       + (price ? `. That's a ${up >= 0 ? '+' : ''}${up.toFixed(1)}% move from the last price of <b>${money(price)}</b>.` : '.');
     // slider meter: low ── now ── avg ── high
     const lo = c.target_low, hi = c.target_high;
@@ -1416,9 +1406,9 @@
           ${price ? `<div class="sk-meter-pin sk-pin-now${edge(price)}" style="left:${pos(price)}"><span>Now ${money(price)}</span></div>` : ''}
           <div class="sk-meter-pin sk-pin-avg${edge(t)}" style="left:${pos(t)}"><span>Avg ${money(t)}</span></div>
         </div>
-        <div class="sk-meter-ends"><div><span>Low</span><b class="sk-dn">${money(lo)}</b></div>
+        <div class="sk-meter-ends"><div><span>Low</span><b>${money(lo)}</b></div>
           <div class="sk-meter-mid"><span>Median</span><b>${money(c.target_median)}</b></div>
-          <div><span>High</span><b class="sk-up">${money(hi)}</b></div></div>`;
+          <div><span>High</span><b>${money(hi)}</b></div></div>`;
     }
   }
 
@@ -1442,7 +1432,7 @@
     if (!pts.length) return;
     const LABW = 96, PADT = 28, PADB = 24, PADL = 48;
     const split = PADL + (W - PADL - LABW) * 0.55, right = W - LABW;
-    const tg = [[c.target_high, C.green, 'High'], [c.target_mean, C.blue, 'Average'], [c.target_low, C.red, 'Low']].filter(x => x[0] != null);
+    const tg = [[c.target_high, 'rgba(255,255,255,0.85)', 'High'], [c.target_mean, '#fff', 'Average'], [c.target_low, 'rgba(255,255,255,0.55)', 'Low']].filter(x => x[0] != null);
     const vals = pts.map(p => p.p).concat(tg.map(x => x[0]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
@@ -1486,7 +1476,7 @@
     tg.forEach(([v, col, l], i) => {
       const yy = Math.min(Math.max(ys[i], 18), H - 18);
       ctx.fillStyle = 'rgba(255,255,255,0.04)'; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = col; ctx.font = '12px Zain, sans-serif'; ctx.fillText(l, right + 8 + (LABW - 10) / 2, yy - 7);
       ctx.font = '700 14px Zain, sans-serif'; ctx.fillText(money(v), right + 8 + (LABW - 10) / 2, yy + 8);
@@ -1550,10 +1540,8 @@
     const has = !stock.is_etf && ofRows().length >= 2;
     $('sk-of-body').hidden = !has;
     $('sk-of-tabs').hidden = !has;
-    if (!has) $('sk-of-title').innerHTML = 'Key Statistics';
     if (has) renderHealth();
-    $('sk-ov-fin').hidden = !(has || !$('sk-stats-card').hidden);
-    if (!$('sk-stats-card').hidden && !has) $('sk-stats-card').querySelector('.sk-sub-title').hidden = true;
+    $('sk-ov-fin').hidden = !has;
     drawOvFin();
   }
 
