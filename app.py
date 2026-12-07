@@ -649,8 +649,9 @@ def _load_analysts(sym):
             "actions": acts, "history": hist}
 
 
-def _load_peers(sym, industry, sector, mcap, is_etf, n=8):
-    """Closest companies by market cap in the same industry (sector if too few)."""
+def _load_peers(sym, industry, sector, mcap, is_etf, n=10):
+    """~n companies like this one: same industry and similar size first, then the
+    same sector at similar size, then the rest of the sector by closeness in size."""
     if not mcap or is_etf:
         return []
     sql = """SELECT t.symbol, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
@@ -658,13 +659,17 @@ def _load_peers(sym, industry, sector, mcap, is_etf, n=8):
              WHERE t.active AND NOT t.is_etf AND t.{col} = %s AND t.symbol <> %s
                AND q.market_cap BETWEEN %s AND %s AND q.price IS NOT NULL
              ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s"""
-    band = (mcap / 20, mcap * 20)  # comparable size only
-    rows = _db_rows(sql.format(col="industry"), (industry, sym, *band, mcap, n)) if industry else []
-    if len(rows) < 4 and sector:
-        have = {r["symbol"] for r in rows}
-        more = _db_rows(sql.format(col="sector"), (sector, sym, *band, mcap, n * 2))
-        rows += [r for r in more if r["symbol"] not in have][:n - len(rows)]
-    rows.sort(key=lambda r: r["market_cap"], reverse=True)
+    rows, have = [], {sym}
+    tiers = [("industry", industry, (mcap / 20, mcap * 20)),
+             ("sector", sector, (mcap / 20, mcap * 20)),
+             ("sector", sector, (1e8, 1e16))]
+    for col, val, band in tiers:
+        if len(rows) >= n or not val:
+            continue
+        for r in _db_rows(sql.format(col=col), (val, sym, *band, mcap, n * 2)):
+            if r["symbol"] not in have and len(rows) < n:
+                have.add(r["symbol"])
+                rows.append(r)
     return [_jsonable(r) for r in rows]
 
 
