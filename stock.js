@@ -790,12 +790,23 @@
   }
 
   // ── Overview: peers + related ─────────────────────────────────────────────
-  function renderPeers() {
+  function peerChip(sym, pct, title) {
+    return `<button type="button" class="sk-chip-btn" data-ticker="${esc(sym)}"${title ? ` title="${esc(title)}"` : ''}><b>${esc(sym)}</b>${pct != null ? ` <span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`;
+  }
+
+  async function renderPeers() {
     const peers = (stock && stock.peers) || [];
     if (!peers.length) return;
-    $('sk-peers').innerHTML = peers.map(r => `<button type="button" class="sk-chip-btn" data-ticker="${esc(r.symbol)}" title="${esc(shortName(r.name))}"><b>${esc(r.symbol)}</b>${r.change_pct != null ? ` <span class="${dirCls(r.change_pct)}">${signed(r.change_pct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`).join('');
+    const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
+    paint();   // stored % first, then live quotes
     $('sk-peers-note').textContent = stock.industry ? `${niceIndustry(stock.industry)} · similar size` : 'Similar size';
+    $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar Companies';
     $('sk-peers-card').hidden = false;
+    try {
+      const q = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
+      peers.forEach(r => { const x = q[r.symbol]; if (x && x.changePct != null) r.change_pct = x.changePct; });
+      paint();
+    } catch (e) { /* keep stored % */ }
   }
 
   function shortName(s) {
@@ -809,11 +820,10 @@
     let quotes = {};
     try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }
     $('sk-related').innerHTML = syms.map(s => {
-      const q = quotes[s] || {};
-      return `<button type="button" class="sk-chip-btn" data-ticker="${esc(s)}"><b>${esc(s)}</b>${q.changePct != null ? ` <span class="${dirCls(q.changePct)}">${signed(q.changePct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`;
+      return peerChip(s, (quotes[s] || {}).changePct);
     }).join('');
     $('sk-related-wrap').hidden = false;
-    if ($('sk-peers-card').hidden) {     // no DB peers (ETF, index): show the card with chips only
+    if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): chips only
       $('sk-peers').innerHTML = '';
       $('sk-peers-note').textContent = '';
       $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Related';
