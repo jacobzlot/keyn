@@ -74,25 +74,101 @@
           <section class="sk-quick" id="sk-quick" aria-label="Key figures"></section>
         </div>
 
-        <section class="sk-card sk-about" id="sk-about-card" hidden>
+        <section class="sk-sec sk-about" id="sk-about-card" hidden>
           <h2 class="sk-card-title sk-about-title" id="sk-about-title">About</h2>
           <p class="sk-about-text" id="sk-about-text"></p>
           <div class="sk-facts" id="sk-facts"></div>
         </section>
 
-        <div class="sk-snaps" id="sk-snaps"></div>
-
-        <section class="sk-card" id="sk-stats-card" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Key Statistics</h2>
-            <span class="sk-card-note" id="sk-stats-note"></span>
+        <!-- ── Analyst insights ─────────────────────────────────────────── -->
+        <section class="sk-sec" id="sk-ai-sec" hidden>
+          <h2 class="sk-sec-title"><a href="#analysts" data-goto="analysts">Analyst Insights<span class="sk-chev">›</span></a></h2>
+          <div class="sk-ai-grid">
+            <div class="sk-ai-rating">
+              <div class="sk-ai-lbl" id="sk-ai-label"></div>
+              <div class="sk-donut" id="sk-ai-donut"></div>
+              <div class="sk-ai-legend" id="sk-ai-legend"></div>
+              <p class="sk-ai-note" id="sk-ai-note"></p>
+            </div>
+            <div class="sk-ai-target">
+              <div class="sk-ai-head">
+                <div class="sk-ai-big" id="sk-ai-target"></div>
+                <p class="sk-ai-text" id="sk-ai-text"></p>
+              </div>
+              <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
+              <div class="sk-meter" id="sk-ai-meter"></div>
+            </div>
           </div>
-          <div class="sk-stats" id="sk-stats"></div>
         </section>
 
-        <section class="sk-card" id="sk-peers-card" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Similar Companies</h2>
+        <!-- ── News ─────────────────────────────────────────────────────── -->
+        <section class="sk-sec" id="sk-news-preview" hidden>
+          <h2 class="sk-sec-title"><a href="#news" data-goto="news">News<span class="sk-chev">›</span></a></h2>
+          <div class="sk-news-list sk-news-grid" id="sk-news-preview-list"></div>
+        </section>
+
+        <!-- ── Earnings ─────────────────────────────────────────────────── -->
+        <section class="sk-sec" id="sk-ov-earn" hidden>
+          <h2 class="sk-sec-title"><a href="#earnings" data-goto="earnings">Earnings<span class="sk-chev">›</span></a></h2>
+          <div class="sk-oe-grid">
+            <div class="sk-oe-next" id="sk-oe-next"></div>
+            <div class="sk-oe-chart">
+              <div class="sk-sub-title">EPS: estimate vs actual</div>
+              <div class="sk-bars-wrap sk-oe-wrap" id="sk-oe-wrap"><canvas id="sk-oe-chart"></canvas></div>
+              <div class="sk-legend">
+                <span><i class="sk-ring"></i>Estimate</span><span><i class="sk-dot sk-dot-beat"></i>Beat</span><span><i class="sk-dot sk-dot-miss"></i>Missed</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Financials ───────────────────────────────────────────────── -->
+        <section class="sk-sec" id="sk-ov-fin" hidden>
+          <div class="sk-sec-hdr">
+            <h2 class="sk-sec-title" id="sk-of-title"><a href="#financials" data-goto="financials">Financials<span class="sk-chev">›</span></a></h2>
+            <div class="pp-time-tabs" id="sk-of-tabs">
+              <span class="pp-tab active" data-period="A">Annual</span>
+              <span class="pp-tab" data-period="Q">Quarterly</span>
+            </div>
+          </div>
+          <div id="sk-of-body">
+            <div class="sk-health" id="sk-health"></div>
+            <div class="sk-of-grid">
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Sales and profit each period, with the share of sales kept as profit (net margin, right axis)." tabindex="0">Performance</div>
+                <div class="sk-of-wrap" id="sk-of-perf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend"><span><i class="sk-dot" style="background:#98bcff"></i>Revenue</span><span><i class="sk-dot" style="background:#2bff00"></i>Net income</span><span><i class="sk-ln" style="background:#ffd15c"></i>Net margin %</span></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Where each dollar of revenue goes on its way to net income, for the latest period." tabindex="0">Revenue to profit</div>
+                <div class="sk-of-wrap" id="sk-of-wf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend" id="sk-of-wf-note"></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Debt next to the cash on hand and the free cash flow that can pay it down. Cash or FCF bars taller than debt are a good sign." tabindex="0">Debt and coverage</div>
+                <div class="sk-of-wrap" id="sk-of-debt"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend"><span><i class="sk-dot" style="background:#ff1a1a"></i>Debt</span><span><i class="sk-dot" style="background:#2bff00"></i>Free cash flow</span><span><i class="sk-dot" style="background:#98bcff"></i>Cash</span></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Share of revenue left after production costs (gross), running the business (operating) and everything (net). Rising lines mean improving efficiency." tabindex="0">Margins</div>
+                <div class="sk-of-wrap" id="sk-of-marg"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend"><span><i class="sk-ln" style="background:#98bcff"></i>Gross</span><span><i class="sk-ln" style="background:#ffd15c"></i>Operating</span><span><i class="sk-ln" style="background:#2bff00"></i>Net</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sk-stats-block" id="sk-stats-card" hidden>
+            <div class="sk-sec-hdr sk-stats-hdr">
+              <div class="sk-sub-title">Key Statistics</div>
+              <span class="sk-card-note" id="sk-stats-note"></span>
+            </div>
+            <div class="sk-stats" id="sk-stats"></div>
+          </div>
+        </section>
+
+        <!-- ── Similar companies ────────────────────────────────────────── -->
+        <section class="sk-sec" id="sk-peers-card" hidden>
+          <div class="sk-sec-hdr">
+            <h2 class="sk-sec-title sk-card-title">Similar Companies</h2>
             <span class="sk-card-note" id="sk-peers-note"></span>
           </div>
           <div class="sk-table-wrap"><table class="sk-table sk-peers" id="sk-peers"></table></div>
@@ -100,14 +176,6 @@
             <div class="sk-an-lbl sk-related-lbl">People also view</div>
             <div class="sk-chips" id="sk-related"></div>
           </div>
-        </section>
-
-        <section class="sk-card" id="sk-news-preview" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Latest News</h2>
-            <button class="sk-link-btn" type="button" data-goto="news">All news →</button>
-          </div>
-          <div class="sk-news-list sk-news-grid" id="sk-news-preview-list"></div>
         </section>
       </div>
 
