@@ -174,9 +174,39 @@
       return span;
     }
 
+    function setPct(el, item) {
+      el.className = 'sr-pct ' + item.dir;
+      if (item.pct === '')          el.textContent = '';
+      else if (item.dir === 'up')   el.textContent = '+' + item.pct + '%';
+      else                          el.textContent = item.pct + '%';
+    }
+
+    // The database % is from the last batch refresh; swap in live quotes for the rows shown
+    let liveTimer = null;
+    async function refreshLive(items) {
+      clearTimeout(liveTimer);
+      const syms = [...new Set(items.filter(i => !i.ticker.startsWith('^')).map(i => i.ticker))].slice(0, 20);
+      if (!syms.length) return;
+      try {
+        const res = await fetch('/api/quotes?symbols=' + encodeURIComponent(syms.join(',')));
+        const data = await res.json();
+        if (lastResults !== items) return;   // dropdown changed meanwhile
+        items.forEach(it => {
+          const q = data[it.ticker];
+          if (!q || q.changePct == null) return;
+          Object.assign(it, toItem({ symbol: it.ticker, name: it.name, change_pct: q.changePct }), { label: it.label });
+          dropdown.querySelectorAll('.search-result-row').forEach(r => {
+            if (r.dataset.ticker === it.ticker) setPct(r.querySelector('.sr-pct'), it);
+          });
+        });
+      } catch (e) { /* keep the stored % */ }
+      if (container.classList.contains('open') && lastResults === items) liveTimer = setTimeout(() => refreshLive(items), 15000);
+    }
+
     function makeRow(item, query) {
       const row = document.createElement('div');
       row.className = 'search-result-row';
+      row.dataset.ticker = item.ticker;
       row.addEventListener('click', e => { e.stopPropagation(); goTo(item.ticker); });
 
       const tickerEl = document.createElement('span');
@@ -188,11 +218,7 @@
       nameEl.appendChild(highlight(item.name, query));
 
       const pctEl = document.createElement('span');
-      pctEl.className = 'sr-pct ' + item.dir;
-      if (item.pct === '')          pctEl.textContent = '';
-      else if (item.dir === 'flat') pctEl.textContent = item.pct + '%';
-      else if (item.dir === 'up')   pctEl.textContent = (item.pct.startsWith('+') ? '' : '+') + item.pct + '%';
-      else                          pctEl.textContent = item.pct + '%';
+      setPct(pctEl, item);
 
       row.appendChild(tickerEl);
       row.appendChild(nameEl);
@@ -242,6 +268,7 @@
       lastResults = trending;
       const sec = makeSection('Most active', trending, '', 6);
       if (sec) dropdown.appendChild(sec);
+      refreshLive(trending);
     }
 
     function draw(query, stocks) {
@@ -260,6 +287,7 @@
           : 'No results';
         dropdown.appendChild(empty);
       }
+      refreshLive(stocks);
     }
 
     function renderFiltered(query) {
@@ -285,6 +313,7 @@
     }
 
     function closeSearch() {
+      clearTimeout(liveTimer);
       container.classList.remove('open');
       wrap.classList.remove('active');
       input.value = '';
