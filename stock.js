@@ -167,7 +167,7 @@
     }
     renderHeader();
     renderQuick();
-    if (range === '1D') renderRangePerf();
+    renderRangePerf();
     if (stock && stock.analysts && stock.analysts.consensus && !$('sk-ai-sec').hidden) { renderTarget(); drawForecast(); }
   }
 
@@ -240,20 +240,22 @@
       return;
     }
     $('sk-price').textContent = money(price);
-    $('sk-delta').innerHTML = price == null ? '' : deltaPair(chg, pct);
+    // a range other than 1D replaces the daily change; the status line names the range
+    $('sk-delta').innerHTML = price == null ? '' : rangePerf ? deltaPair(rangePerf.chg, rangePerf.pct) : deltaPair(chg, pct);
 
     const parts = [];
     const st = live && live.state;
-    if (st === 'REGULAR') parts.push('Live');
+    if (rangePerf) parts.push(esc(rangePerf.label));
+    else if (st === 'REGULAR') parts.push('Live');
     else if (live && live.time) parts.push('at ' + esc(etStamp(live.time)));
     else if (stock?.quote?.market_time) parts.push('as of ' + date(stock.quote.market_time, { month: 'numeric', day: 'numeric', year: 'numeric' }));
-    if (live && live.prePrice != null && /PRE/.test(st || '')) {
+    if (rangePerf) { /* pre/after-hours moves are daily; hide them for longer ranges */ }
+    else if (live && live.prePrice != null && /PRE/.test(st || '')) {
       parts.push(`Pre-market <b>${money(live.prePrice)}</b> ${deltaPair(live.preChange, live.prePct)}`);
     } else if (live && live.postPrice != null && /POST|CLOSED/.test(st || '') && live.postTime > (live.time || 0)) {
       parts.push(`After hours <b>${money(live.postPrice)}</b> ${deltaPair(live.postChange, live.postPct)}`);
     }
     if (stock && !stock.active) parts.push('No longer listed');
-    if (rangePerf) parts.push(rangePerf);
     $('sk-sub-line').innerHTML = parts.join('<span class="sk-sep">·</span>');
 
     $('sk-nav-mini').innerHTML = price == null ? ''
@@ -391,13 +393,14 @@
   }
 
   // Change over the selected range (shown under the price when it isn't 1D)
-  let rangePerf = '';
+  let rangePerf = null;   // change over the selected chart range (not 1D)
   function renderRangePerf() {
-    rangePerf = '';
+    rangePerf = null;
     if (chartData && range !== '1D') {
       const { pts, base } = chartData;
-      const chg = pts[pts.length - 1].p - base, pct = base ? chg / base * 100 : null;
-      rangePerf = `${deltaPair(chg, pct)} <span class="sk-rp-lbl">${RANGES[range][2].toLowerCase()}</span>`;
+      const last = headerQuote().price ?? pts[pts.length - 1].p;   // live price, so it ticks with the header
+      const chg = last - base, pct = base ? chg / base * 100 : null;
+      rangePerf = { chg, pct, label: RANGES[range][2] };
     }
     renderHeader();
   }
@@ -1593,14 +1596,96 @@
     if ($('sk-of-body').hidden || !$('sk-of-perf').offsetParent) return;
     const rows = ofRows();
     if (rows.length < 2) return;
-    drawGroupedBars($('sk-of-perf'), rows, [['revenue', C.blue, 'Revenue'], ['net_income', C.green, 'Net income']],
-      { line: ['Net margin', C.yellow, r => r.revenue ? r.net_income / r.revenue * 100 : null] });
+    drawRevProfit($('sk-of-perf'), rows);
     drawWaterfall($('sk-of-wf'), rows[rows.length - 1]);
     drawGroupedBars($('sk-of-debt'), rows, [['total_debt', C.red, 'Debt'], ['free_cash_flow', C.green, 'Free cash flow'], ['cash', C.blue, 'Cash']], {});
-    drawLines($('sk-of-marg'), rows, [
-      ['Gross', C.blue, r => r.revenue && r.gross_profit != null ? r.gross_profit / r.revenue * 100 : null],
-      ['Operating', C.yellow, r => r.revenue && r.operating_income != null ? r.operating_income / r.revenue * 100 : null],
-      ['Net', C.green, r => r.revenue && r.net_income != null ? r.net_income / r.revenue * 100 : null]]);
+    renderPeerMargins();
+  }
+
+  // Revenue bars with the profit kept drawn inside each one (one $ axis), YoY growth on top
+  function drawRevProfit(wrap, rows) {
+    const { ctx, W, H } = canvasIn(wrap);
+    const PADL = 12, PADR = 58, PADT = 22, PADB = 26;
+    const vals = rows.flatMap(r => [r.revenue, r.net_income]).filter(v => v != null);
+    if (!vals.length) return;
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    hi += (hi - lo) * 0.06; if (lo < 0) lo -= (hi - lo) * 0.06;
+    const ticks = niceTicks(lo, hi, 4);
+    lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+    const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
+    const n = rows.length, step = (W - PADL - PADR) / n, bw = Math.min(44, step * 0.62);
+    const hv = hoverIdx[wrap.id];
+    const lag = ofPeriod === 'A' ? 1 : 4;   // quarterly growth vs the same quarter last year
+    const growth = rows.map((r, i) => {
+      const p = rows[i - lag];
+      return p && p.revenue > 0 && r.revenue != null ? (r.revenue / p.revenue - 1) * 100 : null;
+    });
+    ctx.textBaseline = 'middle'; ctx.font = '13px Zain, sans-serif';
+    for (const v of ticks) {
+      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : grid;
+      ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
+      ctx.fillStyle = axisTxt; ctx.textAlign = 'left'; ctx.fillText(shortMoney(v), W - PADR + 8, y(v));
+    }
+    rows.forEach((r, i) => {
+      const cx = PADL + step * (i + 0.5), x = cx - bw / 2;
+      ctx.globalAlpha = hv == null || hv === i ? 1 : 0.45;
+      if (r.revenue != null) {
+        ctx.fillStyle = 'rgba(152,188,255,0.35)';
+        ctx.fillRect(x, y(Math.max(r.revenue, 0)), bw, Math.max(1, y(0) - y(Math.max(r.revenue, 0))));
+      }
+      if (r.net_income != null) {
+        const ni = r.net_income, top = y(Math.max(ni, 0)), bot = y(Math.min(ni, 0));
+        ctx.fillStyle = ni >= 0 ? C.green : C.red;
+        ctx.fillRect(x + 4, top, bw - 8, Math.max(1, bot - top));
+      }
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      if (growth[i] != null && step > 34) {
+        ctx.font = '700 12px Zain, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText((growth[i] >= 0 ? '+' : '') + growth[i].toFixed(0) + '%', cx, y(Math.max(r.revenue || 0, 0)) - 6);
+        ctx.font = '13px Zain, sans-serif';
+      }
+      ctx.fillStyle = axisTxt; ctx.fillText(r._lbl, cx, H - 6);
+    });
+    wrap._geom = { x0: PADL, step, n };
+    bindHover(wrap, drawOvFin);
+    if (hv != null) {
+      const r = rows[hv], kept = r.revenue && r.net_income != null ? r.net_income / r.revenue * 100 : null;
+      showMiniTip(wrap, `<div class="sk-mt-h">${esc(r._lbl)}</div>
+        <div><i style="background:rgba(152,188,255,0.6)"></i>Revenue <b>${shortMoney(r.revenue)}</b>${growth[hv] != null ? ` (${growth[hv] >= 0 ? '+' : ''}${growth[hv].toFixed(1)}% YoY)` : ''}</div>
+        <div><i style="background:${r.net_income >= 0 ? C.green : C.red}"></i>Net income <b>${shortMoney(r.net_income)}</b></div>`
+        + (kept != null ? `<div>${kept >= 0 ? 'Keeps' : 'Loses'} <b>${Math.abs(kept).toFixed(1)}¢</b> per $1 of sales</div>` : ''),
+      PADL + step * (hv + 0.5));
+    } else showMiniTip(wrap, null);
+  }
+
+  // Company vs industry median margins (TTM), with the change from the prior fiscal year
+  function renderPeerMargins() {
+    const f = (stock && stock.fundamentals) || {}, pm = stock && stock.peer_margins;
+    const ann = ((stock && stock.financials) || []).filter(r => r.period_type === 'A' && r.revenue > 0);
+    const m = (r, k) => r && r[k] != null ? r[k] / r.revenue : null;
+    const items = [
+      ['Gross margin', f.gross_margin, pm && pm.gross_margin, 'gross_profit'],
+      ['Operating margin', f.operating_margin, pm && pm.operating_margin, 'operating_income'],
+      ['Net margin', f.net_margin, pm && pm.net_margin, 'net_income'],
+    ].filter(x => x[1] != null);
+    if (!items.length) { $('sk-of-marg').closest('.sk-of-cell').hidden = true; return; }
+    const all = items.flatMap(x => [x[1], x[2]]).filter(v => v != null);
+    const lo = Math.min(0, ...all), hi = Math.max(0.01, ...all), span = hi - lo;
+    const zero = -lo / span * 100;
+    const bar = (v, cls) => {
+      if (v == null) return `<div class="sk-pm-row"><div class="sk-pm-track"></div><span class="sk-pm-v sk-na">—</span></div>`;
+      const w = Math.abs(v) / span * 100, left = v >= 0 ? zero : zero - w;
+      return `<div class="sk-pm-row"><div class="sk-pm-track">${lo < 0 ? `<i class="sk-pm-zero" style="left:${zero}%"></i>` : ''}<div class="sk-pm-bar ${cls}${v < 0 ? ' neg' : ''}" style="left:${left}%;width:${Math.max(w, 0.6)}%"></div></div><span class="sk-pm-v">${(v * 100).toFixed(1)}%</span></div>`;
+    };
+    $('sk-of-marg').innerHTML = items.map(([l, v, ind, k]) => {
+      const d = ann.length >= 2 && m(ann[0], k) != null && m(ann[1], k) != null ? (m(ann[0], k) - m(ann[1], k)) * 100 : null;
+      const chg = d != null && Math.abs(d) >= 0.5 ? `<span class="sk-pm-chg ${d > 0 ? 'sk-up' : 'sk-dn'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts vs last year</span>` : '';
+      return `<div class="sk-pm-item"><div class="sk-pm-lbl">${l}${chg}</div>${bar(v, 'self')}${bar(ind, 'ind')}</div>`;
+    }).join('');
+    $('sk-pm-legend').innerHTML = `<span><i class="sk-dot" style="background:var(--accent)"></i>${esc(SYM)}</span>`
+      + (pm ? `<span><i class="sk-dot" style="background:#4a4a51"></i>Median of ${pm.count} ${esc(pm.group)} ${pm.kind === 'sector' ? 'sector ' : ''}companies</span>` : '')
+      + '<span>Last 12 months</span>';
   }
 
   function drawGroupedBars(wrap, rows, series, opt) {
@@ -1666,45 +1751,6 @@
     } else showMiniTip(wrap, null);
   }
 
-  function drawLines(wrap, rows, series) {
-    const { ctx, W, H } = canvasIn(wrap);
-    const PADL = 12, PADR = 50, PADT = 12, PADB = 26;
-    const data = series.map(([l, col, fn]) => [l, col, rows.map(fn)]);
-    const vals = data.flatMap(d => d[2]).filter(v => v != null && isFinite(v));
-    if (!vals.length) return;
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    lo = Math.min(lo, 0); if (hi - lo < 5) hi = lo + 5;
-    hi += (hi - lo) * 0.06;
-    const ticks = niceTicks(lo, hi, 4);
-    lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
-    const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
-    const n = rows.length, step = (W - PADL - PADR) / n, x = i => PADL + step * (i + 0.5);
-    const hv = hoverIdx[wrap.id];
-    ctx.textBaseline = 'middle';
-    for (const v of ticks) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : grid;
-      ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
-      ctx.fillStyle = axisTxt; ctx.textAlign = 'left'; ctx.fillText(v + '%', W - PADR + 8, y(v));
-    }
-    if (hv != null) { ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(PADL + hv * step, PADT, step, H - PADT - PADB); }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = axisTxt;
-    rows.forEach((r, i) => ctx.fillText(r._lbl, x(i), H - 6));
-    for (const [, col, vs] of data) {
-      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
-      let started = false;
-      vs.forEach((v, i) => { if (v == null || !isFinite(v)) { started = false; return; } started ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); started = true; });
-      ctx.stroke(); ctx.lineWidth = 1;
-      vs.forEach((v, i) => { if (v == null || !isFinite(v)) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x(i), y(v), 3.5, 0, Math.PI * 2); ctx.fill(); });
-    }
-    wrap._geom = { x0: PADL, step, n };
-    bindHover(wrap, drawOvFin);
-    if (hv != null) {
-      showMiniTip(wrap, `<div class="sk-mt-h">${esc(rows[hv]._lbl)}</div>` + data.map(([l, col, vs]) =>
-        `<div><i style="background:${col}"></i>${l} <b>${vs[hv] == null ? NA : vs[hv].toFixed(1) + '%'}</b></div>`).join(''), x(hv));
-    } else showMiniTip(wrap, null);
-  }
-
-  // Revenue → net income for one period
   function drawWaterfall(wrap, r) {
     const { ctx, W, H } = canvasIn(wrap);
     const rev = r.revenue, gp = r.gross_profit, oi = r.operating_income, ni = r.net_income;

@@ -747,7 +747,28 @@ def api_stock(sym):
         return jsonify({"error": type(e).__name__}), 500
     if row is None:
         return jsonify({"error": "unknown symbol"}), 404
+    if not row.get("is_etf"):
+        row = dict(row, peer_margins=_safe(_peer_margins, sym, row.get("industry"), row.get("sector")))
     return json_response(row, 60)
+
+
+def _peer_margins(sym, industry, sector):
+    """Median gross / operating / net margin (TTM) of companies worth $300M+ in the
+    same industry, or the sector when the industry has fewer than 5 to compare."""
+    import statistics
+    u = _universe()["rows"]
+    for col, val, label in (("industry", industry, _nice_industry(industry) if industry else None),
+                            ("sector", sector, sector)):
+        if not val:
+            continue
+        grp = [r for r in u if r[col] == val and r["symbol"] != sym and r["market_cap"] >= 3e8]
+        out = {}
+        for k in ("gross_margin", "operating_margin", "net_margin"):
+            vals = [r[k] for r in grp if r[k] is not None and -5 < r[k] < 1.5]
+            out[k] = statistics.median(vals) if len(vals) >= 5 else None
+        if out["net_margin"] is not None:
+            return dict(out, group=label, kind=col, count=len(grp))
+    return None
 
 
 def _yraw(v):
@@ -992,6 +1013,7 @@ def _universe():
         rows = _db_rows("""SELECT t.symbol, t.name, t.sector, t.industry, q.price, q.change_pct,
                                   q.market_cap::float8 AS market_cap, q.pe_ttm, q.dividend_yield,
                                   q.high_52w, q.low_52w, f.revenue_growth, f.net_margin,
+                                  f.gross_margin, f.operating_margin,
                                   (im.symbol IS NOT NULL) AS sp500
                            FROM tickers t JOIN quotes q USING (symbol)
                            LEFT JOIN fundamentals f ON f.cik = t.cik
