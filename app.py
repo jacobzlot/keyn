@@ -320,12 +320,23 @@ QUOTE_TTL = int(os.environ.get("QUOTE_CACHE_SECONDS", "15"))
 
 def _fetch_quote(sym):
     data = yahoo_get(f"/v8/finance/chart/{sym}",
-                     {"interval": "1d", "range": "2d", "includePrePost": "false"})
-    meta       = ((data.get("chart") or {}).get("result") or [{}])[0].get("meta", {})
+                     {"interval": "1d", "range": "5d", "includePrePost": "false"})
+    res        = ((data.get("chart") or {}).get("result") or [{}])[0]
+    meta       = res.get("meta", {})
     price      = meta.get("regularMarketPrice")
-    prev_close = (meta.get("regularMarketPreviousClose")
-                  or meta.get("chartPreviousClose")
-                  or meta.get("previousClose"))
+    # chartPreviousClose is the close before the chart window, not yesterday's
+    # close, so take the last daily bar from before the current session.
+    prev_close = meta.get("regularMarketPreviousClose") or meta.get("previousClose")
+    if prev_close is None:
+        off = meta.get("gmtoffset") or 0
+        day = lambda t: (t + off) // 86400
+        now = meta.get("regularMarketTime")
+        closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+        for t, c in zip(reversed(res.get("timestamp") or []), reversed(closes)):
+            if c is not None and now and day(t) < day(now):
+                prev_close = c
+                break
+        prev_close = prev_close or meta.get("chartPreviousClose")
     change     = round(price - prev_close, 4) if price is not None and prev_close else None
     change_pct = round((change / prev_close) * 100, 4) if change is not None and prev_close else None
     return {
