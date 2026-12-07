@@ -583,3 +583,18 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-oe-ests { gap: 20px; }
 }
 .sk-peer-chips { margin: 4px 0 24px; }
+
+/* Profitability vs industry */
+.sk-pm { display: flex; flex-direction: column; gap: 18px; min-height: 240px; justify-content: center; }
+.sk-pm-lbl { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.sk-pm-chg { font-size: 13px; font-weight: 400; }
+.sk-pm-row { display: flex; align-items: center; gap: 10px; height: 18px; }
+.sk-pm-row + .sk-pm-row { margin-top: 4px; }
+.sk-pm-track { position: relative; flex: 1; height: 14px; }
+.sk-pm-zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: rgba(255, 255, 255, 0.25); }
+.sk-pm-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.sk-pm-bar.self { background: var(--accent); }
+.sk-pm-bar.ind { background: #4a4a51; }
+.sk-pm-bar.self.neg { background: var(--red); }
+.sk-pm-v { width: 56px; text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sk-pm-row:last-child .sk-pm-v { color: #86868b; font-weight: 400; }
