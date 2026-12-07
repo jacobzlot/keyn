@@ -475,7 +475,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 /* ══ Overview sections (About → Analysts → News → Earnings → Financials) ══ */
 .sk-sec { padding: 32px 0 36px; border-top: 1px dashed rgba(134, 134, 139, 0.35); }
 .sk-about { border-top: none; }
-.sk-ov-grid + .sk-sec { margin-top: 24px; }
+.sk-tab > .sk-sec:first-child { margin-top: 8px; }
 .sk-about .sk-facts { border-top: 1px dashed rgba(134, 134, 139, 0.35); padding-top: 24px; margin-top: 24px; }
 .sk-sec-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .sk-sec-hdr .sk-sec-title { margin-bottom: 0; }
@@ -598,3 +598,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-pm-bar.self.neg { background: var(--red); }
 .sk-pm-v { width: 56px; text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sk-pm-row:last-child .sk-pm-v { color: #86868b; font-weight: 400; }
+
+/* Chart sits above the section tabs on every tab */
+.sk-ov-grid { margin-bottom: 24px; }
+.sk-tab > .sk-sec:first-child { border-top: 0; }
