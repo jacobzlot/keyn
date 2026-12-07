@@ -702,6 +702,26 @@ function clearChart() {
   _portVals = []; _chartXOf = null;
 }
 
+// Smooth line through the points (monotone cubic: never overshoots real highs/lows) — same as stock.js
+function smoothPath(ctx, xs, ys) {
+  const n = xs.length;
+  ctx.moveTo(xs[0], ys[0]);
+  if (n < 3) { for (let i = 1; i < n; i++) ctx.lineTo(xs[i], ys[i]); return; }
+  const d = [], m = new Array(n);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-6));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const h = (xs[i + 1] - xs[i]) / 3;
+    ctx.bezierCurveTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1]);
+  }
+}
+
 function drawChart(hoverIdx = null) {
   const wrap = canvasEl.parentElement;
   const W = wrap.clientWidth, H = wrap.clientHeight;
@@ -756,43 +776,32 @@ function drawChart(hoverIdx = null) {
   const yOf = v => PT + (1 - (v - minV) / (maxV - minV)) * (H - PT - PB);
   _chartXOf = xOf;
 
-  // Reference dashed line
-  ctx.save();
-  ctx.setLineDash([4, 6]);
-  ctx.beginPath(); ctx.moveTo(PL, yOf(refVal)); ctx.lineTo(W - PR, yOf(refVal));
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.restore();
-
-  // Gradient fill
-  const fillGrad = ctx.createLinearGradient(0, 0, 0, H);
-  fillGrad.addColorStop(0,    isUp ? 'rgba(43,255,0,0.35)' : 'rgba(255,26,26,0.35)');
-  fillGrad.addColorStop(0.55, isUp ? 'rgba(43,255,0,0.08)' : 'rgba(255,26,26,0.08)');
-  fillGrad.addColorStop(1,    'rgba(0,0,0,0)');
-  ctx.beginPath(); ctx.moveTo(xOf(0), yOf(vals[0]));
-  for (let i = 1; i < n; i++) {
-    const m = (xOf(i-1)+xOf(i))/2;
-    ctx.bezierCurveTo(m, yOf(vals[i-1]), m, yOf(vals[i]), xOf(i), yOf(vals[i]));
-  }
-  ctx.lineTo(xOf(n-1), H); ctx.lineTo(PL, H); ctx.closePath();
-  ctx.fillStyle = fillGrad; ctx.fill();
-
-  // Line
+  // Same look as the stock page chart: dotted reference, thick smooth line, no fill,
+  // and the part after the cursor greyed out while hovering
   const lineColor = isUp ? '#2bff00' : '#ff1a1a';
-  ctx.beginPath(); ctx.moveTo(xOf(0), yOf(vals[0]));
-  for (let i = 1; i < n; i++) {
-    const m = (xOf(i-1)+xOf(i))/2;
-    ctx.bezierCurveTo(m, yOf(vals[i-1]), m, yOf(vals[i]), xOf(i), yOf(vals[i]));
+  const xs = vals.map((_, i) => xOf(i)), ys = vals.map(v => yOf(v));
+  ctx.save();
+  ctx.setLineDash([1, 3]);
+  ctx.beginPath(); ctx.moveTo(0, Math.round(yOf(refVal)) + 0.5); ctx.lineTo(W, Math.round(yOf(refVal)) + 0.5);
+  ctx.strokeStyle = 'rgba(134,134,139,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const cut = hoverIdx !== null && hoverIdx < n - 1 ? xs[hoverIdx] : W;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cut, H); ctx.clip();
+  ctx.strokeStyle = lineColor; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+  ctx.restore();
+  if (cut < W) {
+    ctx.save(); ctx.beginPath(); ctx.rect(cut, 0, W - cut, H); ctx.clip();
+    ctx.strokeStyle = 'rgba(134,134,139,0.55)'; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+    ctx.restore();
   }
-  ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.stroke();
+  ctx.lineWidth = 1;
 
   if (hoverIdx !== null) {
     const hx = xOf(hoverIdx), hy = yOf(vals[hoverIdx]);
-    ctx.save(); ctx.setLineDash([3, 5]);
-    ctx.beginPath(); ctx.moveTo(hx, PT); ctx.lineTo(hx, H - PB);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(Math.round(hx) + 0.5, PT); ctx.lineTo(Math.round(hx) + 0.5, H);
+    ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
-    ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fillStyle = '#0d0d17'; ctx.fill();
     const timeStr = _portTimes[hoverIdx] || '';
     if (timeStr) {
       ctx.font = 'bold 11px Zain, sans-serif';

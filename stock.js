@@ -435,7 +435,7 @@
   function fitChart() {
     const wrap = $('sk-chart-wrap'), ranges = $('sk-tabs'), quick = $('sk-quick');
     const vw = window.innerWidth, vh = window.innerHeight;
-    const maxH = vw <= 760 ? 280 : Math.min(486, Math.max(320, vw * 0.3214));
+    const maxH = Math.max(180, vh * 0.3);                  // about 30% of the window, like Robinhood
     const top = wrap.getBoundingClientRect().top + window.scrollY;
     const below = ranges.offsetHeight + 16 + 16;          // gap + buttons + breathing room
     const h = Math.round(Math.max(140, Math.min(maxH, vh - top - below)));
