@@ -66,11 +66,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-sub-line .sk-up, .sk-sub-line .sk-dn { margin-right: 4px; font-weight: 400; }
 .sk-sep { color: #4a4a51; }
 .sk-rp-lbl { color: #86868b; }
-.sk-live-dot {
-  display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green);
-  margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(43, 255, 0, 0.6); animation: skPulse 2s infinite;
-}
-@keyframes skPulse { 70% { box-shadow: 0 0 0 7px rgba(43, 255, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(43, 255, 0, 0); } }
 .sk-up { color: var(--green); }
 .sk-dn { color: var(--red); }
 .sk-flat { color: #86868b; }

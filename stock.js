@@ -244,7 +244,7 @@
 
     const parts = [];
     const st = live && live.state;
-    if (st === 'REGULAR') parts.push(`<span class="sk-live-dot"></span>Live${live.time ? ' · ' + esc(etStamp(live.time)) : ''}`);
+    if (st === 'REGULAR') parts.push('Live');
     else if (live && live.time) parts.push('at ' + esc(etStamp(live.time)));
     else if (stock?.quote?.market_time) parts.push('as of ' + date(stock.quote.market_time, { month: 'numeric', day: 'numeric', year: 'numeric' }));
     if (live && live.prePrice != null && /PRE/.test(st || '')) {
