@@ -1756,11 +1756,15 @@
     const rev = r.revenue, gp = r.gross_profit, oi = r.operating_income, ni = r.net_income;
     if (rev == null || ni == null) return;
     const steps = [['Revenue', rev, 'total', C.blue]];
-    if (gp != null) steps.push(['Cost of sales', -(rev - gp), 'delta'], ['Gross profit', gp, 'total', C.blue]);
-    if (oi != null) steps.push(['Operating costs', -((gp ?? rev) - oi), 'delta'], ['Operating income', oi, 'total', C.blue]);
+    const tot = v => v >= 0 ? C.blue : C.red;     // a subtotal below zero is a loss
+    if (gp != null) steps.push(['Cost of sales', -(rev - gp), 'delta'], ['Gross profit', gp, 'total', tot(gp)]);
+    if (oi != null) steps.push(['Operating costs', -((gp ?? rev) - oi), 'delta'], ['Operating income', oi, 'total', tot(oi)]);
     steps.push(['Taxes & other', -((oi ?? gp ?? rev) - ni), 'delta'], ['Net income', ni, 'total', ni >= 0 ? C.green : C.red]);
     const PADL = 8, PADR = 58, PADT = 22, PADB = 38;
-    let lo = Math.min(0, ni), hi = rev * 1.12;
+    // every running level must fit, not just revenue and net income
+    const levels = [rev, gp, oi, ni].filter(v => v != null);
+    let lo = Math.min(0, ...levels), hi = Math.max(0, ...levels);
+    const pad = (hi - lo) * 0.12; hi += pad; if (lo < 0) lo -= pad;
     const ticks = niceTicks(lo, hi, 4);
     lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
     const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
@@ -1788,7 +1792,14 @@
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '700 12px Zain, sans-serif';
-      if (step > 46) ctx.fillText(shortMoney(Math.abs(v)).replace('-', ''), cx, y(Math.max(a, b)) - 5);
+      if (step > 46) {
+        // subtotals keep their sign (−$3.6B is a loss); steps read as money added (+) or taken away (−)
+        const txt = kind === 'total' ? shortMoney(v) : (v > 0 ? '+' : v < 0 ? '−' : '') + shortMoney(Math.abs(v));
+        const below = kind === 'total' ? v < 0 : false;
+        ctx.textBaseline = below ? 'top' : 'alphabetic';
+        ctx.fillText(txt.replace(/^-/, '−'), cx, below ? y(Math.min(a, b)) + 5 : y(Math.max(a, b)) - 5);
+        ctx.textBaseline = 'alphabetic';
+      }
       ctx.font = '12px Zain, sans-serif'; ctx.fillStyle = axisTxt;
       const SHORT = { 'Cost of sales': 'Costs', 'Gross profit': 'Gross', 'Operating costs': 'OpEx',
         'Operating income': 'Op inc', 'Taxes & other': 'Tax', 'Net income': 'Net', Revenue: 'Rev' };
@@ -1798,7 +1809,9 @@
       else ctx.fillText(l, cx, H - 13);
       ctx.font = '13px Zain, sans-serif';
     });
-    $('sk-of-wf-note').textContent = `${r._lbl}${ofPeriod === 'A' ? ' fiscal year' : ''} · keeps ${(ni / rev * 100).toFixed(1)}¢ of every revenue dollar as profit`;
+    const cents = Math.abs(ni / rev * 100).toFixed(1);
+    $('sk-of-wf-note').textContent = `${r._lbl}${ofPeriod === 'A' ? ' fiscal year' : ''} · `
+      + (ni >= 0 ? `keeps ${cents}¢ of every revenue dollar as profit` : `loses ${cents}¢ for every dollar of revenue`);
     wrap._geom = { x0: PADL, step, n };
     bindHover(wrap, drawOvFin);
     if (hv != null) {
