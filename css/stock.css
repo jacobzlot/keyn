@@ -105,7 +105,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-tab { display: flex; flex-direction: column; }
 
 /* ── Overview: chart + stats column ────────────────────────────────────── */
-.sk-ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26.9vw, 407px); gap: 16px; padding-top: var(--gap-32); }
+.sk-ov-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 16px; padding-top: var(--gap-32); }   /* chart 75%, key stats 25%, at every width */
 .sk-chart-col { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .sk-chart-wrap { position: relative; height: clamp(320px, 32.14vw, 486px); }   /* JS fits it to the window height */
 #sk-chart { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: pan-y; }
@@ -126,7 +126,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-range:hover:not(.active) { color: var(--accent); }
 .sk-range.active { background: var(--panel); }
 
-.sk-quick { display: flex; flex-direction: column; gap: var(--gap-32); padding: 16px 8px; }
+.sk-quick { display: flex; flex-direction: column; gap: var(--gap-32); padding: 16px 8px; container-type: inline-size; min-width: 0; }
 .sk-q-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(130px, 10.5vw, 160px); align-items: center; gap: 12px; font-size: var(--fs-20); line-height: 1; }
 .sk-q-lbl { white-space: nowrap; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .sk-q-val { white-space: nowrap; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
@@ -369,9 +369,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-empty { color: rgba(255, 255, 255, 0.35); font-size: 15px; padding: 12px 0; }
 
 @media (max-width: 1100px) {
-  .sk-ov-grid { grid-template-columns: minmax(0, 1fr); }
-  .sk-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; padding: 8px 0 0; }
-  .sk-q-row { grid-template-columns: minmax(0, 1fr) minmax(0, 175px); }
 }
 @media (max-width: 760px) {
   .sk-hero { padding: 20px 0 16px; flex-direction: column; }
@@ -379,7 +376,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-chart-wrap { height: 280px; }
   .sk-ranges { gap: 4px; flex-wrap: nowrap; justify-content: space-between; }
   .sk-range { width: auto; flex: 1; height: 44px; }
-  .sk-quick { grid-template-columns: 1fr; gap: 22px; }
+  .sk-ov-grid { gap: 10px; }
+  .sk-quick { padding: 4px 0; }
   .sk-facts { grid-template-columns: 1fr; }
   .sk-news-grid { grid-template-columns: 1fr; }
   .sk-earn-top { grid-template-columns: minmax(0, 1fr); }
@@ -602,3 +600,21 @@ a.sk-q-tag:hover { text-decoration: underline; }
 /* Chart sits above the section tabs on every tab */
 .sk-ov-grid { margin-bottom: 24px; }
 .sk-tab > .sk-sec:first-child { border-top: 0; }
+
+/* Key stats column is 25% wide: narrow columns stack label over value */
+.sk-q-row { min-width: 0; }
+@container (max-width: 300px) {
+  .sk-q-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .sk-q-lbl { font-size: 15px; color: #86868b; line-height: 1.25; }
+  .sk-q-val { font-size: 18px; }
+}
+@container (max-width: 170px) {
+  .sk-q-lbl { font-size: 12px; }
+  .sk-q-lbl .sk-q-sub, .sk-q-lbl .sk-q-tag { display: none; }
+  .sk-q-val { font-size: 14px; flex-wrap: wrap; row-gap: 2px; }
+  .sk-q-val .sk-q-sub { font-size: 11px; }
+  .sk-q-val .sk-q-tag { margin-left: 0; }
+  .sk-slider { width: 100%; flex-wrap: wrap; justify-content: space-between; row-gap: 4px; }
+  .sk-slider .sk-sl-track { order: -1; flex: 1 0 100%; }
+  .sk-sl-lo, .sk-sl-hi { font-size: 10px; }
+}

@@ -444,7 +444,7 @@
     if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
     // side-by-side layout: spread the stat rows over the chart's height
     const rows = quick.children.length;
-    if (vw > 1100 && rows > 1) {
+    if (rows > 1) {   // stats always sit beside the chart
       const rowH = quick.children[0].offsetHeight;
       const gap = (h + below - 16 - 32 - rows * rowH) / (rows - 1);   // may use the space beside the buttons
       quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
