@@ -1511,21 +1511,14 @@
     const hist = (e.history || []).filter(x => x.actual != null && x.estimate != null);
     const parts = [];
     if (e.next_date && e.next_date * 1000 > Date.now() - 86400000) {
-      const d = new Date(e.next_date * 1000), days = Math.ceil((d - Date.now()) / 86400000);
+      const d = new Date(e.next_date * 1000);
       parts.push(`<div class="sk-oe-lbl">Next earnings</div>
-        <div class="sk-oe-date">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-        <div class="sk-oe-sub">${[days > 0 ? `In ${days} day${days === 1 ? '' : 's'}` : days === 0 ? 'Today' : '', e.next_is_estimate ? 'Estimated date' : 'Confirmed', e.next_quarter ? qLabelCal(e.next_quarter) : ''].filter(Boolean).join(' · ')}</div>`);
-      const est = [];
-      if (e.eps_est != null) est.push(`<div><span>EPS estimate</span><b>${epsFmt(e.eps_est)}</b></div>`);
-      if (e.rev_est != null) est.push(`<div><span>Revenue estimate</span><b>${shortMoney(e.rev_est)}</b></div>`);
-      if (est.length) parts.push(`<div class="sk-oe-ests">${est.join('')}</div>`);
+        <div class="sk-oe-date">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>`);
     }
     if (hist.length) {
       const beats = hist.filter(x => x.actual >= x.estimate).length;
-      const avgSurp = hist.reduce((s, x) => s + (x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) * 100 : 0), 0) / hist.length;
-      parts.push(`<div class="sk-oe-record">Beat estimates in <b>${beats} of the last ${hist.length}</b> quarters
-        <span class="sk-beat-dots">${hist.map(x => `<i class="sk-beat-dot ${x.actual >= x.estimate ? 'beat' : 'miss'}"></i>`).join('')}</span>
-        <div class="sk-oe-sub">Average surprise ${avgSurp >= 0 ? '+' : ''}${avgSurp.toFixed(1)}%</div></div>`);
+      parts.push(`<div class="sk-oe-record">Beat estimates in <b>${beats} of ${hist.length}</b> quarters
+        <span class="sk-beat-dots">${hist.map(x => `<i class="sk-beat-dot ${x.actual >= x.estimate ? 'beat' : 'miss'}"></i>`).join('')}</span></div>`);
     }
     if (!parts.length) return;
     $('sk-oe-next').innerHTML = parts.join('');
