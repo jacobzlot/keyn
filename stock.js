@@ -95,7 +95,8 @@
     document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = p.dataset.tab !== name; });
     history.replaceState(null, '', location.pathname + location.search + (name === 'overview' ? '' : '#' + name));
     if (scroll) {
-      const top = $('sk-hero').getBoundingClientRect().bottom + window.scrollY - headerH();
+      // keep the tab bar where it is (just under the chart) unless we're already past it
+      const top = $('sk-nav').previousElementSibling.getBoundingClientRect().bottom + window.scrollY - headerH();
       if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' });
     }
     const active = document.querySelector(`.sk-nav-tab[data-tab="${name}"]`);
@@ -104,7 +105,8 @@
   }
 
   function redrawVisible() {
-    if (tab === 'overview') { drawChart(); drawForecast(); drawEpsChart('sk-oe-wrap', 'sk-oe-chart'); drawOvFin(); }
+    drawChart();   // the price chart sits above the tabs, so it's on every tab
+    if (tab === 'overview') { drawForecast(); drawEpsChart('sk-oe-wrap', 'sk-oe-chart'); drawOvFin(); }
     if (tab === 'financials') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
   }
