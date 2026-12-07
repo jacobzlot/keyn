@@ -126,7 +126,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-range:hover:not(.active) { color: var(--accent); }
 .sk-range.active { background: var(--panel); }
 
-.sk-quick { display: flex; flex-direction: column; gap: var(--gap-32); padding: 16px 8px; container-type: inline-size; min-width: 0; }
+.sk-quick { display: flex; flex-direction: column; gap: var(--gap-32); padding: 0 8px; align-self: start; container-type: inline-size; min-width: 0; }
 .sk-q-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(130px, 10.5vw, 160px); align-items: center; gap: 12px; font-size: var(--fs-20); line-height: 1; }
 .sk-q-lbl { white-space: nowrap; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .sk-q-val { white-space: nowrap; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }

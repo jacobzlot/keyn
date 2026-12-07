@@ -446,7 +446,7 @@
     const rows = quick.children.length;
     if (rows > 1) {   // stats always sit beside the chart
       const rowH = quick.children[0].offsetHeight;
-      const gap = (h + below - 16 - 32 - rows * rowH) / (rows - 1);   // may use the space beside the buttons
+      const gap = (h - rows * rowH) / (rows - 1);   // stay within the chart's height
       quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
     } else quick.style.gap = '';
   }
