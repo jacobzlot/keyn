@@ -613,3 +613,5 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-slider .sk-sl-track { order: -1; flex: 1 0 100%; }
   .sk-sl-lo, .sk-sl-hi { font-size: 10px; }
 }
+.sk-meter-track.sk-meter-out { background: transparent; }
+.sk-meter-gap { position: absolute; top: 50%; height: 0; border-top: 2px dashed rgba(134, 134, 139, 0.8); transform: translateY(-1px); }
