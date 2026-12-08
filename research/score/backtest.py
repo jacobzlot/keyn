@@ -49,6 +49,9 @@ GROUPS = {
     "Institutions": ["inst_own", "inst_chg", "inst_holders_chg"],
 }
 FIRST_TEST = 2015
+# history too short (short interest from 2018) or no gain in tests (13F): kept out of the tree model
+NOT_IN_MODEL = ["si_pct", "si_dtc", "si_chg", "inst_own", "inst_chg", "inst_holders_chg"]
+SI_WEIGHT = 0.5   # final = rank(model) − 0.5 × rank(short interest % of shares)
 
 
 def ranks(df):
@@ -85,7 +88,7 @@ def main():
     X = ranks(df)
     df["target"] = df.groupby("date")["xret"].rank(pct=True)
     live = df["xret"].notna()
-    feats = list(X.columns)
+    feats = [c for c in X.columns if c not in NOT_IN_MODEL]  # short interest is added as a fixed tilt (export.py)
     signed = [f for f, s in FACTORS.items() if s]
     df["p_momentum"] = X["mom_12_1"]
     df["p_composite"] = sum(X[f] * FACTORS[f] for f in signed) / len(signed)

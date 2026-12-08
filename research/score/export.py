@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-from research.score.backtest import FACTORS, GROUPS, SECTOR_REL, ranks
+from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SECTOR_REL, SI_WEIGHT, ranks
 from research.score.fetch import path
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
@@ -29,6 +29,22 @@ GROUP_LABEL = {
 
 def r(v, n=4):
     return None if v is None or not np.isfinite(v) else round(float(v), n)
+
+
+def v2_backtest():
+    """Walk-forward results of the shipped score (model + short-interest tilt), 2019–2025:
+    the years with short-interest data."""
+    s = pd.read_parquet(path("scores_12m.parquet"))[["date", "ticker", "p_gbm", "xret"]]
+    p = pd.read_parquet(path("panel.parquet"))[["date", "ticker", "si_pct", "elig"]]
+    d = s.merge(p, on=["date", "ticker"])
+    d = d[d["xret"].notna() & d["p_gbm"].notna() & (d["date"].dt.year >= 2019) & d["elig"].fillna(True).astype(bool)]
+    d["c"] = d.groupby("date")["p_gbm"].rank(pct=True) - SI_WEIGHT * d.groupby("date")["si_pct"].rank(pct=True).fillna(0.5)
+    d["sc"] = d.groupby("date")["c"].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)
+    ic = d.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
+    beat = d.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
+    return {"period": "2019–2025", "stock_months": int(len(d)), "base_beat_rate": round(float((d["xret"] > 0).mean()), 4),
+            "ic": round(float(ic.mean()), 4), "ic_pos": round(float((ic > 0).mean()), 3),
+            "beat_rate": {str(k): round(float(v), 4) for k, v in beat.items()}}
 
 
 def main():
@@ -59,16 +75,22 @@ def main():
     live = df["xret"].notna()
     g = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.04, max_leaf_nodes=31,
                                       min_samples_leaf=500, l2_regularization=1.0, random_state=0)
-    g.fit(X.loc[live], df.loc[live, "target"])
+    feats = [c for c in X.columns if c not in NOT_IN_MODEL]
+    g.fit(X.loc[live, feats], df.loc[live, "target"])
 
-    pred = pd.Series(g.predict(X.loc[cur]), index=df.index[cur])
-    rp = np.sort(pred[df.loc[cur, "elig"]].values)  # deciles of the training-universe predictions
-    score = pd.Series(np.ceil(np.searchsorted(rp, pred.values, side="right") / len(rp) * 10), index=pred.index).clip(1, 10).astype(int)
+    pred = pd.Series(g.predict(X.loc[cur, feats]), index=df.index[cur])
+    el = df.loc[cur, "elig"]
+    rg = against(pred, pred[el])                       # model rank vs the training universe
+    comb = rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
+    rp = np.sort(comb[el].values)                      # deciles of the training-universe scores
+    score = pd.Series(np.ceil(np.searchsorted(rp, comb.values, side="right") / len(rp) * 10), index=comb.index).clip(1, 10).astype(int)
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
     sig = {}
     for grp, fs in GROUPS.items():
+        if grp == "Institutions":   # not used by the score
+            continue
         fs = [f for f in fs if FACTORS.get(f)]
         if fs:
             sig[grp] = sum((X.loc[cur, f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
@@ -93,11 +115,7 @@ def main():
     out = {
         "as_of": str(last.date()),
         "horizon_months": 12,
-        "backtest": {
-            "period": "2015–2025", "stock_months": bt["test_rows"], "base_beat_rate": bt["base_beat_rate"],
-            "ic": gb["ic_mean"], "ic_pos": gb["ic_pos"],
-            "beat_rate": {k: v["beat_rate"] for k, v in gb["deciles"].items()},
-        },
+        "backtest": v2_backtest(),
         "stocks": stocks,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

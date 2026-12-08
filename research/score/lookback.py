@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-from research.score.backtest import FACTORS, GROUPS, ranks
+from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SI_WEIGHT, ranks
 from research.score.fetch import path
 
 LABEL = {"Momentum & trend": "Momentum", "Risk & liquidity": "Low volatility", "Growth & surprises": "Growth",
@@ -30,7 +30,7 @@ def run(when=None, n=100):
     F = pd.Timestamp(when) if when else df.loc[live, "date"].max()
     F = df.loc[df["date"] <= F, "date"].max()
     X = ranks(df)
-    feats = list(X.columns)
+    feats = [c for c in X.columns if c not in NOT_IN_MODEL]
     df["target"] = df.groupby("date")["xret"].rank(pct=True)
     train = live & (df["date"] <= F - pd.DateOffset(months=12))   # outcome known by F
     g = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.04, max_leaf_nodes=31,
@@ -40,8 +40,11 @@ def run(when=None, n=100):
     cur = df["date"] == F
     d = df[cur].copy()
     d["pred"] = g.predict(X.loc[cur, feats])
+    d["pred"] = d["pred"].rank(pct=True) - SI_WEIGHT * X.loc[cur, "si_pct"].values   # same short-interest tilt as the live score
     d["score"] = np.ceil(d["pred"].rank(pct=True) * 10).clip(1, 10).astype(int)
     for grp, fs in GROUPS.items():
+        if grp == "Institutions":   # not used by the score
+            continue
         fs = [f for f in fs if FACTORS.get(f) and f in X]
         d["g_" + grp] = sum((X.loc[cur, f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
 
