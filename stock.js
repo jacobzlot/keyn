@@ -446,7 +446,7 @@
     const rows = quick.children.length;
     if (rows > 1) {   // stats always sit beside the chart
       const rowH = quick.children[0].offsetHeight;
-      const gap = (h + below - 16 - 32 - rows * rowH) / (rows - 1);   // may use the space beside the buttons
+      const gap = (h - rows * rowH) / (rows - 1);   // stay within the chart's height
       quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
     } else quick.style.gap = '';
   }
@@ -1373,7 +1373,6 @@
     let mean = c.rating_mean;
     if (mean == null && total) mean = ((c.strong_buy || 0) + 2 * (c.buy || 0) + 3 * hold + 4 * (c.sell || 0) + 5 * (c.strong_sell || 0)) / total;
     const lbl = ratingLabel(mean);
-    $('sk-ai-label').innerHTML = lbl ? `<span class="sk-r-${lbl[1]}">${lbl[0]}</span>` : '';
     // donut
     if (total) {
       const R = 60, CIRC = 2 * Math.PI * R;
@@ -1388,7 +1387,7 @@
       };
       $('sk-ai-donut').innerHTML = `<svg viewBox="0 0 160 160" role="img" aria-label="${buy} buy, ${hold} hold, ${sell} sell">
         ${seg(buy, C.green)}${seg(hold, C.grey)}${seg(sell, C.red)}</svg>
-        <div class="sk-donut-mid"><b>${total}</b><span>Ratings</span></div>`;
+        <div class="sk-donut-mid">${lbl ? `<b class="sk-r-${lbl[1]}">${lbl[0]}</b>` : `<b>${total}</b><span>Ratings</span>`}</div>`;
       $('sk-ai-legend').innerHTML = [[buy, 'Buy', C.green], [hold, 'Hold', C.grey], [sell, 'Sell', C.red]]
         .map(([n, l, col]) => `<span><i style="background:${col}"></i>${n} ${l}</span>`).join('');
       $('sk-ai-note').textContent = `Based on ${total} Wall Street analysts${a.as_of ? `, as of ${date(a.as_of)}` : ''}.`;
