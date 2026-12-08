@@ -396,8 +396,7 @@ def thirteenf():
             a = r["ACCESSION_NUMBER"]
             if a in sub and a not in seen_acc and (r.get("ISAMENDMENT") or "N").upper() != "Y":
                 period[a] = r.get("REPORTCALENDARORQUARTER")
-        agg = {}  # (period, cusip) → [shares, filers, last filing date]
-        seen = set()
+        per_acc = {}  # (accession, cusip) → [shares, value]
         for r in table("INFOTABLE.TSV"):
             a = r["ACCESSION_NUMBER"]
             if a not in period or r.get("PUTCALL") or (r.get("SSHPRNAMTTYPE") or "SH") != "SH":
@@ -406,15 +405,27 @@ def thirteenf():
             if cu not in want:
                 continue
             try:
-                sh = float(r.get("SSHPRNAMT") or 0)
+                sh, val = float(r.get("SSHPRNAMT") or 0), float(r.get("VALUE") or 0)
             except ValueError:
                 continue
+            v = per_acc.setdefault((a, cu), [0.0, 0.0])
+            v[0] += sh
+            v[1] += val
+        # drop filer typos (e.g. dollars typed as shares): implied price far from the median for that stock
+        prices = {}
+        for (a, cu), (sh, val) in per_acc.items():
+            if sh > 0 and val > 0:
+                prices.setdefault((period[a], cu), []).append(val / sh)
+        med = {k: sorted(v)[len(v) // 2] for k, v in prices.items()}
+        agg = {}  # (period, cusip) → [shares, filers, last filing date]
+        for (a, cu), (sh, val) in per_acc.items():
             k = (period[a], cu)
+            m = med.get(k)
+            if m and sh > 0 and val > 0 and not (m / 4 <= val / sh <= m * 4):
+                continue
             v = agg.setdefault(k, [0.0, 0, ""])
             v[0] += sh
-            if (a, cu) not in seen:
-                seen.add((a, cu))
-                v[1] += 1
+            v[1] += 1
             v[2] = max(v[2], sub[a] or "")
         save(p, [[pr, cu, sh, n, fd] for (pr, cu), (sh, n, fd) in agg.items()])
         seen_acc |= set(period)
