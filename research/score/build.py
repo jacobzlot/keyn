@@ -1,0 +1,355 @@
+"""
+Build the point-in-time monthly panel: one row per (month-end, stock) with
+factor values that only use data public on that date, plus the stock's
+next-12-month return and the S&P 500's (SPY) over the same window.
+
+  python -m research.score.build            → DATA/panel.parquet
+
+Point-in-time rules:
+  - prices: closes up to the month-end
+  - SEC facts: the first-filed value of each period, usable from its filing date
+    (later restatements are ignored, so the test never sees revised numbers early)
+  - analyst actions / insider filings: dated on announcement / SEC filing date
+Survivorship: the universe is today's listed stocks, so companies that were
+delisted are missing. That biases absolute returns up; the cross-sectional
+ranking test is less affected but not immune.
+"""
+import bisect
+import math
+import os
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from datetime import date, datetime, timezone
+
+import numpy as np
+import pandas as pd
+
+from jobs.sic import sector_for
+from research.score.fetch import DATA, load, path
+
+FIRST, LAST_FWD = "2010-12-31", None  # first formation month-end
+MIN_CAP = 300e6
+MIN_PRICE = 3.0
+
+REV = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
+       "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet"]
+COGS = ["CostOfRevenue", "CostOfGoodsAndServicesSold"]
+
+
+def _d(s):
+    return date.fromisoformat(s)
+
+
+def _days(a, b):
+    return (b - a).days
+
+
+# ── SEC facts → point-in-time series ─────────────────────────────────────────
+def _first_filed(rows):
+    """Keep the first-filed value for each (start, end)."""
+    best = {}
+    for start, end, val, filed, form in rows:
+        if val is None or filed is None:
+            continue
+        k = (start, end)
+        if k not in best or filed < best[k][1]:
+            best[k] = (val, filed)
+    return best
+
+
+def quarters(rows):
+    """Flow concept → {quarter_end: (value, known_date)} from direct quarters,
+    and from differences of year-to-date figures (Q4 = FY − 9M, cash flow YTD...)."""
+    best = _first_filed(rows)
+    q = {}
+    by_start = defaultdict(list)
+    for (start, end), (val, filed) in best.items():
+        if not start:
+            continue
+        s, e = _d(start), _d(end)
+        n = _days(s, e)
+        if 75 <= n <= 105:
+            if e not in q or _d(filed) < q[e][1]:
+                q[e] = (val, _d(filed))
+        if 75 <= n <= 380:
+            by_start[s].append((e, val, _d(filed)))
+    for s, lst in by_start.items():
+        lst.sort()
+        for (e1, v1, f1), (e2, v2, f2) in zip(lst, lst[1:]):
+            if 75 <= _days(e1, e2) <= 105 and e2 not in q:
+                q[e2] = (v2 - v1, max(f1, f2))
+    return q
+
+
+def instants(rows):
+    """Balance-sheet concept → sorted [(end, value, known_date)]."""
+    best = {}
+    for start, end, val, filed, form in rows:
+        if val is None or filed is None:
+            continue
+        if end not in best or filed < best[end][1]:
+            best[end] = (val, filed)
+    return sorted((_d(e), v, _d(f)) for e, (v, f) in best.items())
+
+
+def ttm_series(q):
+    """{quarter_end: (value, known)} → sorted [(end, ttm, known)] where four
+    consecutive quarters exist."""
+    ends = sorted(q)
+    out = []
+    for i in range(3, len(ends)):
+        win = ends[i - 3:i + 1]
+        if all(75 <= _days(a, b) <= 105 for a, b in zip(win, win[1:])):
+            out.append((win[-1], sum(q[e][0] for e in win), max(q[e][1] for e in win)))
+    return out
+
+
+def merged_flow(facts, names):
+    """First available concept wins per quarter (companies switch revenue tags)."""
+    q = {}
+    for n in names:
+        for e, v in quarters(facts.get(n, [])).items():
+            q.setdefault(e, v)
+    return q
+
+
+class PIT:
+    """Point-in-time lookup: latest record whose known date ≤ t."""
+
+    def __init__(self, recs, max_age=550):
+        # recs: [(end, value, known)]
+        self.recs = sorted(recs, key=lambda r: r[2])
+        self.known = [r[2] for r in self.recs]
+        self.max_age = max_age
+
+    def at(self, t, back=0):
+        """Value as of t; back=k → the record ending ~k quarters before the latest one."""
+        i = bisect.bisect_right(self.known, t)
+        if i == 0:
+            return None
+        avail = self.recs[:i]
+        latest = max(avail, key=lambda r: r[0])
+        if _days(latest[0], t) > self.max_age:
+            return None
+        if back == 0:
+            return latest[1]
+        target = latest[0].toordinal() - back * 91
+        cands = [r for r in avail if abs(r[0].toordinal() - target) <= 20]
+        return max(cands, key=lambda r: r[2])[1] if cands else None
+
+    def latest(self, t):
+        i = bisect.bisect_right(self.known, t)
+        if i == 0:
+            return None
+        r = max(self.recs[:i], key=lambda r: r[0])
+        return r if _days(r[0], t) <= self.max_age else None
+
+
+# ── per-stock panel ─────────────────────────────────────────────────────────
+def month_ends(ts):
+    """Indices of the last trading day of each month."""
+    d = pd.to_datetime(ts, unit="s")
+    key = d.year * 12 + d.month
+    return np.where(np.r_[key[1:] != key[:-1], True])[0]
+
+
+def build_one(args):
+    tick, meta = args
+    try:
+        return _build_one(tick, meta)
+    except Exception as e:  # one broken stock shouldn't kill the build
+        return f"{tick}: {e}"
+
+
+def _build_one(tick, meta):
+    pp = path("prices", tick + ".json.gz")
+    if not os.path.exists(pp):
+        return None
+    P = load(pp)
+    if P.get("missing") or P.get("type") not in ("EQUITY", None) or len(P["t"]) < 300:
+        return None
+    ts = np.array(P["t"], dtype=np.int64)
+    c = np.array([np.nan if x is None else x for x in P["c"]], dtype=float)
+    a = np.array([np.nan if x is None else x for x in P["a"]], dtype=float)
+    v = np.array([0 if x is None else x for x in P["v"]], dtype=float)
+    ok = ~np.isnan(c) & ~np.isnan(a) & (c > 0)
+    ts, c, a, v = ts[ok], c[ok], a[ok], v[ok]
+    if len(ts) < 300:
+        return None
+    splits = P.get("splits") or []
+    days = pd.to_datetime(ts, unit="s").date
+
+    def split_factor(d):
+        """Product of splits after date d (raw shares/price units → today's)."""
+        f = 1.0
+        for sd, r in splits:
+            if datetime.fromtimestamp(sd, timezone.utc).date() > d:
+                f *= r
+        return f
+
+    # SEC facts
+    F = load(path("facts", f"{meta['cik']}.json.gz")) if os.path.exists(path("facts", f"{meta['cik']}.json.gz")) else {}
+    rev_q = merged_flow(F, REV)
+    ni_q = quarters(F.get("NetIncomeLoss", []))
+    oi_q = quarters(F.get("OperatingIncomeLoss", []))
+    gp_q = quarters(F.get("GrossProfit", []))
+    if not gp_q:
+        cg = merged_flow(F, COGS)
+        gp_q = {e: (rev_q[e][0] - cg[e][0], max(rev_q[e][1], cg[e][1])) for e in rev_q if e in cg}
+    cfo_q = quarters(F.get("NetCashProvidedByUsedInOperatingActivities", []))
+    rd_q = quarters(F.get("ResearchAndDevelopmentExpense", []))
+    REVt, NIt, OIt, GPt, CFOt, RDt = (PIT(ttm_series(x)) for x in (rev_q, ni_q, oi_q, gp_q, cfo_q, rd_q))
+    NIq = PIT([(e, val, k) for e, (val, k) in ni_q.items()])
+    # SUE input: quarterly NI with its year-ago change history
+    ni_sorted = sorted(ni_q.items())
+    ASS = PIT(instants(F.get("Assets", [])))
+    EQ = PIT(instants(F.get("StockholdersEquity", [])))
+    DEBT = PIT(instants(F.get("LongTermDebt", []) or F.get("LongTermDebtNoncurrent", [])))
+    sh_rows = F.get("EntityCommonStockSharesOutstanding") or F.get("CommonStockSharesOutstanding") or []
+    # shares in today's split-adjusted units
+    SH = PIT([(e, val * split_factor(e), k) for e, val, k in instants(sh_rows)], max_age=400)
+
+    # analysts
+    A = load(path("analysts", tick + ".json.gz")) if os.path.exists(path("analysts", tick + ".json.gz")) else []
+    A = sorted(A, key=lambda r: r.get("epochGradeDate") or 0)
+    A_t = [r.get("epochGradeDate") or 0 for r in A]
+
+    # insiders (issuer CIK → [(filing date, buy, sell)])
+    INS = meta.get("ins") or []
+    INS_d = [r[0] for r in INS]
+
+    me = month_ends(ts)
+    rows = []
+    lr = np.diff(np.log(a))
+    for k, i in enumerate(me):
+        t = days[i]
+        if str(t) < FIRST or k < 12:
+            continue
+        raw_price = c[i] * split_factor(t)
+        sh = SH.at(t)
+        mcap = c[i] * sh if sh else None
+        if raw_price < MIN_PRICE or not mcap or mcap < MIN_CAP:
+            continue
+        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap}
+        # forward 12m total return (month-end to month-end)
+        r["fwd"] = a[me[k + 12]] / a[i] - 1 if k + 12 < len(me) else np.nan
+        r["fwd_end"] = days[me[k + 12]] if k + 12 < len(me) else None
+        # price factors
+        r["mom_12_1"] = a[me[k - 1]] / a[me[k - 12]] - 1
+        r["mom_6_1"] = a[me[k - 1]] / a[me[k - 6]] - 1
+        r["mom_3"] = a[i] / a[me[k - 3]] - 1
+        r["rev_1m"] = a[i] / a[me[k - 1]] - 1
+        lo = max(0, i - 252)
+        r["vol_1y"] = float(np.std(lr[lo:i])) * math.sqrt(252) if i - lo > 100 else np.nan
+        r["hi52"] = c[i] / np.max(c[lo:i + 1])
+        r["sma200"] = c[i] / np.mean(c[max(0, i - 199):i + 1]) - 1
+        r["dollar_vol"] = math.log1p(float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1])))
+        r["log_mcap"] = math.log(mcap)
+        # fundamentals
+        rev, ni, oi, gp, cfo, rd = (X.at(t) for X in (REVt, NIt, OIt, GPt, CFOt, RDt))
+        ass, eq, debt = ASS.at(t), EQ.at(t), DEBT.at(t)
+        rev4 = REVt.at(t, 4)
+        r["sales_g"] = rev / rev4 - 1 if rev and rev4 and rev4 > 0 else np.nan
+        ni4 = NIt.at(t, 4)
+        r["ni_g"] = (ni - ni4) / abs(ni4) if ni is not None and ni4 else np.nan
+        r["gross_m"] = gp / rev if gp is not None and rev and rev > 0 else np.nan
+        r["op_m"] = oi / rev if oi is not None and rev and rev > 0 else np.nan
+        r["gp_assets"] = gp / ass if gp is not None and ass else np.nan
+        r["roe"] = ni / eq if ni is not None and eq and eq > 0 else np.nan
+        r["accruals"] = (ni - cfo) / ass if ni is not None and cfo is not None and ass else np.nan
+        ass4 = ASS.at(t, 4)
+        r["asset_g"] = ass / ass4 - 1 if ass and ass4 else np.nan
+        sh4 = SH.at(t, 4)
+        r["share_g"] = sh / sh4 - 1 if sh and sh4 else np.nan
+        r["ey"] = ni / mcap if ni is not None else np.nan
+        r["sy"] = rev / mcap if rev else np.nan
+        r["bm"] = eq / mcap if eq is not None else np.nan
+        r["cfy"] = cfo / mcap if cfo is not None else np.nan
+        r["rd_cap"] = rd / mcap if rd else 0.0 if rev else np.nan
+        r["lev"] = debt / ass if debt is not None and ass else np.nan
+        # SUE: latest quarter's year-over-year NI change ÷ std of the last 8 such changes
+        lat = NIq.latest(t)
+        r["sue"] = np.nan
+        r["days_since_q"] = np.nan
+        if lat:
+            known = [(e, val) for e, (val, kd) in ni_sorted if kd <= t]
+            ch = []
+            for j in range(len(known)):
+                e, val = known[j]
+                prev = [vv for ee, vv in known if 350 <= _days(ee, e) <= 380]
+                if prev:
+                    ch.append((e, val - prev[0]))
+            ch = [x for x in ch if x[0] <= lat[0]][-9:]
+            if len(ch) >= 5 and ch[-1][0] == lat[0]:
+                sd = np.std([x[1] for x in ch[:-1]])
+                r["sue"] = ch[-1][1] / sd if sd > 0 else np.nan
+            r["days_since_q"] = _days(lat[2], t)
+        # analysts
+        tt = int(datetime(t.year, t.month, t.day, 23, 59, tzinfo=timezone.utc).timestamp())
+        j = bisect.bisect_right(A_t, tt)
+        w90 = [x for x in A[bisect.bisect_left(A_t, tt - 90 * 86400):j]]
+        w365 = A[bisect.bisect_left(A_t, tt - 365 * 86400):j]
+        up = sum(x.get("action") == "up" for x in w90)
+        dn = sum(x.get("action") == "down" for x in w90)
+        pr = sum(x.get("priceTargetAction") == "Raises" for x in w90)
+        pl = sum(x.get("priceTargetAction") == "Lowers" for x in w90)
+        r["an_net"] = (up - dn) / (len(w90) + 2)
+        r["an_pt_net"] = (pr - pl) / (len(w90) + 2)
+        r["an_cov"] = len({x.get("firm") for x in w365})
+        tg = {}
+        for x in w365:
+            if x.get("currentPriceTarget"):
+                tg[x.get("firm")] = x["currentPriceTarget"]
+        r["an_upside"] = (np.median(list(tg.values())) / raw_price - 1) if len(tg) >= 2 else np.nan
+        # insiders: last 180 days of open-market trades
+        ds = str(t)
+        lo_i = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 180)))
+        hi_i = bisect.bisect_right(INS_d, ds)
+        buys = [x for x in INS[lo_i:hi_i] if x[1] > 0]
+        sells = sum(x[2] for x in INS[lo_i:hi_i])
+        r["ins_buyers"] = len(buys)
+        r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap
+        rows.append(r)
+    return rows
+
+
+def main():
+    tick = load(path("tickers.json.gz"))
+    sic = load(path("sic.json.gz")) if os.path.exists(path("sic.json.gz")) else {}
+    ins = defaultdict(list)
+    idir = path("insiders", "x")[:-1]
+    for fn in sorted(os.listdir(idir)):
+        for cik, fdate, acc, buy, sell, rel in load(os.path.join(idir, fn)):
+            ins[cik].append((fdate, buy, sell))
+    for v in ins.values():
+        v.sort()
+    seen, jobs = set(), []
+    for t in tick:
+        if t["ticker"] in seen:
+            continue
+        seen.add(t["ticker"])
+        s = sic.get(str(t["cik"])) or [None, None]
+        sector = sector_for(int(s[0])) if s[0] else None
+        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "ins": ins.get(t["cik"], [])}))
+    rows, errs = [], []
+    with ProcessPoolExecutor(max(1, os.cpu_count() - 1)) as ex:
+        for res in ex.map(build_one, jobs, chunksize=20):
+            if isinstance(res, str):
+                errs.append(res)
+            elif res:
+                rows.extend(res)
+    df = pd.DataFrame(rows)
+    # benchmark: SPY forward 12m return over the same month-end window
+    S = load(path("prices", "SPY.json.gz"))
+    spy = pd.Series(S["a"], index=pd.to_datetime(S["t"], unit="s").date).dropna()
+    df["spy_fwd"] = [spy.get(e) / spy.get(d) - 1 if e is not None and spy.get(e) and spy.get(d) else np.nan
+                     for d, e in zip(df["date"], df["fwd_end"])]
+    df["xret"] = df["fwd"] - df["spy_fwd"]
+    df["date"] = pd.to_datetime(df["date"])
+    df.drop(columns=["fwd_end"]).to_parquet(path("panel.parquet"))
+    print(f"panel: {len(df)} rows, {df['ticker'].nunique()} stocks, {df['date'].nunique()} months; "
+          f"{len(errs)} errors {errs[:5]}")
+
+
+if __name__ == "__main__":
+    main()

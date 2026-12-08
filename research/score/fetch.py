@@ -1,0 +1,281 @@
+"""
+Download the raw history the score backtest needs. Resumable: each symbol/CIK
+is one file under DATA (default /var/tmp/keyn_research), skipped if present.
+
+  python -m research.score.fetch tickers     # SEC ticker list (NYSE/Nasdaq)
+  python -m research.score.fetch prices      # Yahoo daily prices + splits, 2009 →
+  python -m research.score.fetch facts       # SEC XBRL company facts (only the concepts we use)
+  python -m research.score.fetch sic         # SEC SIC code per company
+  python -m research.score.fetch analysts    # Yahoo upgrade/downgrade + price target history
+  python -m research.score.fetch insiders    # SEC Form 3/4/5 quarterly data sets → open-market buys/sells
+  python -m research.score.fetch all
+"""
+import csv
+import gzip
+import io
+import json
+import os
+import sys
+import threading
+import time
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+
+import requests
+
+from jobs.common import log, sec_get
+
+DATA = os.environ.get("SCORE_DATA", "/var/tmp/keyn_research")
+START = 1230768000  # 2009-01-01
+
+CONCEPTS = {
+    "us-gaap": [
+        "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
+        "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet", "SalesRevenueServicesNet",
+        "NetIncomeLoss", "OperatingIncomeLoss", "GrossProfit", "CostOfRevenue", "CostOfGoodsAndServicesSold",
+        "Assets", "StockholdersEquity", "NetCashProvidedByUsedInOperatingActivities",
+        "LongTermDebt", "LongTermDebtNoncurrent", "CommonStockSharesOutstanding",
+        "WeightedAverageNumberOfDilutedSharesOutstanding", "ResearchAndDevelopmentExpense",
+    ],
+    "dei": ["EntityCommonStockSharesOutstanding"],
+}
+
+
+def path(*p):
+    full = os.path.join(DATA, *p)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    return full
+
+
+def save(p, obj):
+    tmp = p + ".tmp"
+    with gzip.open(tmp, "wt") as f:
+        json.dump(obj, f)
+    os.replace(tmp, p)
+
+
+def load(p):
+    with gzip.open(p, "rt") as f:
+        return json.load(f)
+
+
+def tickers():
+    """Common stocks on NYSE/Nasdaq (plus NYSE American) with their CIK."""
+    d = sec_get("https://www.sec.gov/files/company_tickers_exchange.json").json()
+    rows = [dict(zip(d["fields"], r)) for r in d["data"]]
+    rows = [r for r in rows if r["exchange"] in ("Nasdaq", "NYSE") and r["ticker"]
+            and "-" not in r["ticker"] and len(r["ticker"]) <= 5]
+    save(path("tickers.json.gz"), rows)
+    log(f"tickers: {len(rows)}")
+    return rows
+
+
+def _tick():
+    return load(path("tickers.json.gz"))
+
+
+def _pool(fn, items, workers, label):
+    done = [0]
+    lock = threading.Lock()
+    errors = []
+
+    def run(x):
+        try:
+            fn(x)
+        except Exception as e:  # keep going; report at the end
+            errors.append((x, str(e)[:120]))
+        with lock:
+            done[0] += 1
+            if done[0] % 250 == 0:
+                log(f"{label}: {done[0]}/{len(items)} ({len(errors)} errors)")
+
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(run, items))
+    log(f"{label}: done {len(items)}, {len(errors)} errors {errors[:5]}")
+
+
+# ── Yahoo ──────────────────────────────────────────────────────────────────
+_ys = requests.Session()
+_ys.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
+_crumb = [None]
+_crumb_lock = threading.Lock()
+
+
+def _get_crumb(force=False):
+    with _crumb_lock:
+        if _crumb[0] and not force:
+            return _crumb[0]
+        _ys.cookies.clear()
+        _ys.get("https://fc.yahoo.com", timeout=10)
+        c = _ys.get("https://query2.finance.yahoo.com/v1/test/getcrumb", timeout=10).text.strip()
+        _crumb[0] = c if c and "<" not in c and " " not in c else None
+        return _crumb[0]
+
+
+def yahoo(url, params, crumb=False, tries=6):
+    for i in range(tries):
+        p = dict(params)
+        if crumb:
+            p["crumb"] = _get_crumb(force=i > 0)
+        try:
+            r = _ys.get(url, params=p, timeout=20)
+        except requests.RequestException:
+            time.sleep(2 ** i)
+            continue
+        if r.status_code == 404:
+            return None
+        if r.status_code in (401, 429) or r.status_code >= 500:
+            time.sleep(min(60, 2 ** i * 2))
+            continue
+        r.raise_for_status()
+        return r.json()
+    raise RuntimeError(f"yahoo gave up: {url}")
+
+
+def prices():
+    def one(t):
+        p = path("prices", t["ticker"] + ".json.gz")
+        if os.path.exists(p):
+            return
+        d = yahoo(f"https://query1.finance.yahoo.com/v8/finance/chart/{t['ticker']}",
+                  {"period1": START, "period2": int(time.time()), "interval": "1d", "events": "split,div"})
+        res = ((d or {}).get("chart") or {}).get("result") or [None]
+        res = res[0]
+        if not res or not res.get("timestamp"):
+            save(p, {"t": [], "missing": True})
+            return
+        q = res["indicators"]["quote"][0]
+        adj = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or q["close"]
+        splits = [[int(v["date"]), v["numerator"] / v["denominator"]]
+                  for v in ((res.get("events") or {}).get("splits") or {}).values() if v.get("denominator")]
+        save(p, {"t": res["timestamp"], "c": q["close"], "a": adj, "v": q["volume"],
+                 "splits": sorted(splits), "type": res["meta"].get("instrumentType")})
+    items = _tick() + [{"ticker": "SPY"}]
+    _pool(one, items, 6, "prices")
+
+
+def analysts():
+    def one(t):
+        p = path("analysts", t["ticker"] + ".json.gz")
+        if os.path.exists(p):
+            return
+        d = yahoo(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{t['ticker']}",
+                  {"modules": "upgradeDowngradeHistory"}, crumb=True)
+        res = (((d or {}).get("quoteSummary") or {}).get("result") or [{}])[0] or {}
+        save(p, ((res.get("upgradeDowngradeHistory") or {}).get("history")) or [])
+    _pool(one, _tick(), 4, "analysts")
+
+
+# ── SEC ────────────────────────────────────────────────────────────────────
+def facts():
+    def one(cik):
+        p = path("facts", f"{cik}.json.gz")
+        if os.path.exists(p):
+            return
+        try:
+            d = sec_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json").json()
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                save(p, {})
+                return
+            raise
+        out = {}
+        for ns, names in CONCEPTS.items():
+            for n in names:
+                c = ((d.get("facts") or {}).get(ns) or {}).get(n)
+                if not c:
+                    continue
+                for unit, rows in c["units"].items():
+                    out[n] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
+                    break
+        save(p, out)
+    ciks = sorted({t["cik"] for t in _tick()})
+    _pool(one, ciks, 8, "facts")
+
+
+def sic():
+    p = path("sic.json.gz")
+    have = load(p) if os.path.exists(p) else {}
+    lock = threading.Lock()
+
+    def one(cik):
+        if str(cik) in have:
+            return
+        d = sec_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").json()
+        with lock:
+            have[str(cik)] = [d.get("sic"), d.get("sicDescription")]
+    ciks = sorted({t["cik"] for t in _tick()})
+    _pool(one, ciks, 8, "sic")
+    save(p, have)
+
+
+def insiders():
+    """Open-market purchases (P) and sales (S) of non-derivative stock by insiders,
+    from SEC's quarterly Form 3/4/5 data sets. One row per filing:
+    issuer CIK, filing date, owner CIK, buy value, sell value, officer/director flag."""
+    ciks = {t["cik"] for t in _tick()}
+    today = date.today()
+    for y in range(2009, today.year + 1):
+        for q in range(1, 5):
+            if (y, q) >= (today.year, (today.month - 1) // 3 + 1):
+                break
+            p = path("insiders", f"{y}q{q}.json.gz")
+            if os.path.exists(p):
+                continue
+            url = f"https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/{y}q{q}_form345.zip"
+            try:
+                z = zipfile.ZipFile(io.BytesIO(sec_get(url, timeout=120).content))
+            except Exception as e:
+                log(f"insiders {y}q{q}: {e}")
+                continue
+
+            def table(name):
+                fn = next(n for n in z.namelist() if n.upper().endswith(name))
+                with z.open(fn) as f:
+                    yield from csv.DictReader(io.TextIOWrapper(f, "utf-8", errors="replace"), delimiter="\t")
+
+            sub = {}
+            for r in table("SUBMISSION.TSV"):
+                try:
+                    c = int(r["ISSUERCIK"])
+                except ValueError:
+                    continue
+                if c in ciks and r["DOCUMENT_TYPE"] in ("4", "4/A"):
+                    sub[r["ACCESSION_NUMBER"]] = [c, r["FILING_DATE"]]
+            rel = {}
+            for r in table("REPORTINGOWNER.TSV"):
+                if r["ACCESSION_NUMBER"] in sub:
+                    rel[r["ACCESSION_NUMBER"]] = r.get("RPTOWNER_RELATIONSHIP", "")
+            agg = {}
+            for r in table("NONDERIV_TRANS.TSV"):
+                a = r["ACCESSION_NUMBER"]
+                code = r.get("TRANS_CODE")
+                if a not in sub or code not in ("P", "S"):
+                    continue
+                try:
+                    v = float(r["TRANS_SHARES"] or 0) * float(r["TRANS_PRICEPERSHARE"] or 0)
+                except ValueError:
+                    continue
+                row = agg.setdefault(a, [0.0, 0.0])
+                row[0 if code == "P" else 1] += v
+            out = [[sub[a][0], sub[a][1], a, b, s, rel.get(a, "")] for a, (b, s) in agg.items()]
+            save(p, out)
+            log(f"insiders {y}q{q}: {len(out)} filings with open-market trades")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
+    steps = {"tickers": tickers, "prices": prices, "facts": facts, "sic": sic,
+             "analysts": analysts, "insiders": insiders}
+    if cmd == "all":
+        if not os.path.exists(path("tickers.json.gz")):
+            tickers()
+        for k in ("prices", "facts", "sic", "insiders", "analysts"):
+            steps[k]()
+    else:
+        steps[cmd]()
+
+
+if __name__ == "__main__":
+    main()
