@@ -801,7 +801,7 @@
     $('sk-about-title').textContent = `About ${SYM}`;
     const el = $('sk-about-text');
     el.hidden = !text;
-    const LIM = 420;
+    const LIM = 200;   // short preview so the sidebar fits one screen
     const paint = open => {
       if (text.length <= LIM + 60) { el.textContent = text; return; }
       const cut = text.slice(0, LIM).replace(/\s+\S*$/, '');
@@ -1888,6 +1888,13 @@
     }
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 80); });
+    // sidebar sticks only while it fits in the window; otherwise it scrolls with the page
+    if ('ResizeObserver' in window) {
+      const side = $('sk-side');
+      const fit = () => side.classList.toggle('sk-side-tall', side.offsetHeight > innerHeight - headerH() - 40);
+      new ResizeObserver(fit).observe(side);
+      window.addEventListener('resize', fit);
+    }
     // header height changes (fonts, tags, after-hours line) move the chart: refit
     if ('ResizeObserver' in window) {
       let lastH = 0;

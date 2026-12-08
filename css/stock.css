@@ -612,8 +612,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 48px; align-items: start; }
 .sk-main { min-width: 0; display: flex; flex-direction: column; }
 .sk-side {
-  grid-column: 1; grid-row: 1; position: sticky; top: calc(var(--kh-h, 64px) + 72px); align-self: start;
-  max-height: calc(100vh - var(--kh-h, 64px) - 96px); overflow-y: auto; scrollbar-width: thin;
+  grid-column: 1; grid-row: 1; position: sticky; top: calc(var(--kh-h, 64px) + 24px); align-self: start;
   padding-right: 32px; border-right: 1px solid rgba(134, 134, 139, 0.25);
 }
 .sk-main { grid-column: 2; grid-row: 1; }
@@ -745,3 +744,21 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-hero-actions { display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .sk-thesis-btn { text-decoration: none; }
 @media (max-width: 760px) { .sk-hero-actions { width: 100%; } .sk-hero-actions > * { flex: 1; justify-content: center; } }
+
+/* Score details collapse into a dropdown so the sidebar fits one screen */
+.sk-score { padding-bottom: 20px; margin-bottom: 24px; }
+.sk-score-bar { margin: 16px 0 12px; }
+.sk-score-more summary {
+  list-style: none; cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 14px; font-weight: 700; color: var(--accent);
+}
+.sk-score-more summary::-webkit-details-marker { display: none; }
+.sk-score-more summary:hover { text-decoration: underline; }
+.sk-score-caret { display: inline-block; transition: transform 0.15s; }
+.sk-score-more[open] .sk-score-caret { transform: rotate(180deg); }
+.sk-score-more[open] summary { margin-bottom: 14px; }
+/* taller than the window (score details open): scroll with the page instead of sticking */
+.sk-side.sk-side-tall { position: static; }
+.sk-side .sk-fact { padding: 9px 0 7px; }
+.sk-side .sk-facts { margin-top: 16px; }
+.sk-side-title { margin-bottom: 10px; }
