@@ -291,63 +291,96 @@
   }
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
 
+  // Daily closes for the past year, for the Performance panel's returns
+  let perfHist = null;
+  async function loadPerfHistory() {
+    try {
+      const r = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1d&range=1y`))?.chart?.result?.[0];
+      const close = r?.indicators?.quote?.[0]?.close || [];
+      perfHist = (r?.timestamp || []).map((t, i) => ({ t, p: close[i] })).filter(x => x.p != null);
+    } catch (e) { perfHist = []; }
+    renderQuick();
+  }
+  // % change from the last close on or before `sec` to `price`
+  function retSince(sec, price) {
+    if (!perfHist || !perfHist.length || price == null) return null;
+    let base = null;
+    for (const x of perfHist) { if (x.t <= sec) base = x.p; else break; }
+    return base ? (price / base - 1) * 100 : null;
+  }
+
+  // Stat panels under the chart: Trading · Market stats · Performance
   function renderQuick() {
     const q = (stock && stock.quote) || {};
     const L = live || {};
     const st = (prof && prof.stats) || {};
     const price = L.price ?? q.price;
-    const rows = [];
-    // label html, value html
-    const row = (lbl, val) => { if (val != null && val !== '' && val !== NA) rows.push(`<div class="sk-q-row"><div class="sk-q-lbl">${lbl}</div><div class="sk-q-val">${val}</div></div>`); };
     const lab = (text, tip) => `<span class="sk-q-name${tip ? ' sk-dotted' : ''}"${tipAttr(tip)}>${text}</span>`;
     const sub = (text, tip) => `<span class="sk-q-sub${tip ? ' sk-dotted' : ''}"${tipAttr(tip)}>${text}</span>`;
+    const pctTxt = v => `<span class="${dirCls(v)}">${v > 0 ? '↗ ' : v < 0 ? '↘ ' : ''}${Math.abs(v).toFixed(2)}%</span>`;
+    const panels = [];
+    const panel = (title, items) => {
+      const html = items.filter(([, v]) => v != null && v !== '' && v !== NA)
+        .map(([l, v, wide]) => `<div class="sk-q-row${wide ? ' sk-q-wide' : ''}"><div class="sk-q-lbl">${l}</div><div class="sk-q-val">${v}</div></div>`).join('');
+      if (html) panels.push(`<div class="sk-panel"><h3 class="sk-panel-title">${title}</h3><div class="sk-panel-grid">${html}</div></div>`);
+    };
 
+    // Trading
+    const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m;
+    const trade = [
+      [lab('Volume'), vol != null ? big(vol, false) : null],
+      [lab('RVOL', 'Relative volume: today’s volume ÷ 3-month average daily volume'), vol != null && avg ? (vol / avg).toFixed(2) + '×' : null],
+      [lab('Avg Volume', 'Average daily volume over 3 months'), avg ? big(avg, false) : null],
+    ];
     if (!isIndex) {
+      const si = extras && extras.short_interest;
+      if (si) {
+        const rel = si.rel_pct;
+        const tip = `Shares sold short as a % of float, FINRA settlement ${date(si.as_of)}. The change is vs. the 12-month average of ${si.avg_pct.toFixed(2)}%.`;
+        trade.push([lab('Short Interest', tip), si.current_pct.toFixed(2) + '%' + (rel != null ? ' ' + sub((rel > 0 ? '+' : '') + rel.toFixed(1) + '% vs avg') : '')]);
+      } else if (st.short_pct_float != null) trade.push([lab('Short Interest', 'Shares sold short as a % of float'), pctFrac(st.short_pct_float)]);
+      const pc = extras && extras.put_call;
+      if (pc && pc.oi_ratio != null) trade.push([lab('Put / Call', `Open interest in puts ÷ calls across the next ${pc.expirations} expirations. Above 1 leans bearish, below 0.7 bullish.`), ratio(pc.oi_ratio)]);
+    }
+    trade.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price), true]);
+    panel('Trading', trade);
+
+    // Market stats
+    if (!isIndex) {
+      const ms = [];
       if (stock && stock.is_etf) {
-        row(lab('Net Assets'), st.net_assets ? big(st.net_assets) : null);
-        row(lab('Expense Ratio', 'Yearly fund fee as a share of assets'), st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
+        ms.push([lab('Net Assets'), st.net_assets ? big(st.net_assets) : null]);
+        ms.push([lab('Expense Ratio', 'Yearly fund fee as a share of assets'), st.expense_ratio != null ? pctFrac(st.expense_ratio) : null]);
       } else {
         const mc = L.marketCap ?? q.market_cap;
         const sz = extras && extras.size;
         const capUrl = sz ? `list.html?cap=${encodeURIComponent(sz.key || '')}` : '';
-        row(lab('Market Cap') + (sz ? ` <a class="sk-q-tag" href="${capUrl}" data-tip="#${num(sz.rank, 0)} by market cap among US-listed stocks. See the ranking">#${num(sz.rank, 0)}</a>` : ''),
-          mc ? big(mc) + (sz ? ` <a class="sk-q-tag sk-q-pill" href="${capUrl}" data-tip="See all ${esc(sz.class.toLowerCase())} stocks">${esc(sz.class.toUpperCase())}</a>` : '') : null);
-        row(lab('P/E', 'Price ÷ earnings per share over the trailing twelve months') + ' ' + sub('TTM'),
-          q.pe_ttm != null ? ratio(q.pe_ttm) : null);
+        ms.push([lab('Market Cap') + (sz ? ` <a class="sk-q-tag" href="${capUrl}" data-tip="#${num(sz.rank, 0)} by market cap among US-listed stocks. See the ranking">#${num(sz.rank, 0)}</a>` : ''),
+          mc ? big(mc) + (sz ? ` <a class="sk-q-tag sk-q-pill" href="${capUrl}" data-tip="See all ${esc(sz.class.toLowerCase())} stocks">${esc(sz.class.toUpperCase())}</a>` : '') : null]);
+        ms.push([lab('P/E', 'Price ÷ earnings per share over the trailing twelve months'), q.pe_ttm != null ? ratio(q.pe_ttm) : null]);
+        ms.push([lab('Forward P/E', 'Price ÷ expected earnings per share over the next year'), q.pe_fwd != null && q.pe_fwd > 0 ? ratio(q.pe_fwd) : null]);
+        ms.push([lab('EPS', 'Earnings per share, trailing twelve months'), q.eps_ttm != null ? money(q.eps_ttm) : null]);
       }
-    }
-    const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m;
-    row(lab('Volume') + (avg ? ' ' + sub('RVOL', 'Relative volume: today’s volume ÷ 3-month average daily volume (' + big(avg, false) + ')') : ''),
-      vol != null ? big(vol, false) + (avg ? ' ' + sub((vol / avg).toFixed(2)) : '') : null);
-    row(lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price));
-    row(lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price));
-    if (!isIndex) {
       const dy = q.dividend_yield;
-      row(lab('Div Yield', 'Yearly dividend ÷ share price' + (st.dividend_rate ? ` (${money(st.dividend_rate)} per share)` : '')),
-        dy ? pctPts(dy) : (stock && !stock.is_etf && q.price ? '0.00%' : null));
-      const si = extras && extras.short_interest;
-      if (si) {
-        const rel = si.rel_pct;
-        const relTxt = rel == null ? 'N/A' : (rel > 0 ? '+' : rel < 0 ? '-' : '') + Math.abs(rel).toFixed(1) + '%';
-        const n = si.samples < 24 ? ` (only ${si.samples} reports available)` : ` (${si.samples} reports)`;
-        const tip = `Shares sold short as a % of float, FINRA settlement ${date(si.as_of)}. `
-          + `REL compares it with the 12-month average of ${si.avg_pct.toFixed(2)}%${n}.`;
-        row(lab('Short Interest', tip) + ' ' + sub('REL', 'SI vs. 12M Avg = (current SI% − 12M avg SI%) ÷ 12M avg SI%'),
-          si.current_pct.toFixed(2) + '% ' + sub(relTxt));
-      } else if (st.short_pct_float != null) {
-        row(lab('Short Interest', 'Shares sold short as a % of float'), pctFrac(st.short_pct_float));
-      }
-      const pc = extras && extras.put_call;
-      if (pc && pc.oi_ratio != null) {
-        row(lab('Put-Call Ratio', `Open interest in puts ÷ calls across the next ${pc.expirations} expirations. Above 1 leans bearish, below 0.7 bullish.`),
-          ratio(pc.oi_ratio));
-      }
+      ms.push([lab('Div Yield', 'Yearly dividend ÷ share price' + (st.dividend_rate ? ` (${money(st.dividend_rate)} per share)` : '')),
+        dy ? pctPts(dy) : (stock && !stock.is_etf && q.price ? '0.00%' : null)]);
       const ne = prof && prof.earnings && prof.earnings.next_date;
-      row(lab('Next Earnings'), ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
+      ms.push([lab('Next Earnings'), ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null]);
+      panel('Market Stats', ms);
     }
-    $('sk-quick').innerHTML = rows.join('');
-    $('sk-quick').hidden = !rows.length;
-    if ($('sk-chart-wrap').offsetParent) drawChart();
+
+    // Performance
+    const now = Date.now() / 1000, D = 86400;
+    const ytd = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000 - 1;
+    const perf = [['1 Week', 7], ['1 Month', 30], ['3 Months', 91], ['YTD', null], ['1 Year', 365]]
+      .map(([l, d]) => { const v = retSince(d == null ? ytd : now - d * D, price); return [lab(l), v != null ? pctTxt(v) : null]; });
+    const hi52 = L.high52 ?? q.high_52w, lo52 = L.low52 ?? q.low_52w;
+    perf.push([lab('From 52W High'), hi52 && price ? pctTxt((price / hi52 - 1) * 100) : null]);
+    perf.push([lab('52 Week Range'), rangeBar(lo52, hi52, price), true]);
+    panel('Performance', perf);
+
+    $('sk-quick').innerHTML = panels.join('');
+    $('sk-quick').hidden = !panels.length;
   }
 
   // ── Price chart ───────────────────────────────────────────────────────────
@@ -432,23 +465,11 @@
     }
   }
 
-  // Size the chart so it and the range buttons fit in the window (no scrolling
-  // needed to reach them); the stats column's row spacing follows the chart.
+  // Chart height: about 30% of the window (like Robinhood), at least 180px
   function fitChart() {
-    const wrap = $('sk-chart-wrap'), ranges = $('sk-tabs'), quick = $('sk-quick');
-    const vw = window.innerWidth, vh = window.innerHeight;
-    const maxH = Math.max(180, vh * 0.3);                  // about 30% of the window, like Robinhood
-    const top = wrap.getBoundingClientRect().top + window.scrollY;
-    const below = ranges.offsetHeight + 16 + 16;          // gap + buttons + breathing room
-    const h = Math.round(Math.max(140, Math.min(maxH, vh - top - below)));
+    const wrap = $('sk-chart-wrap');
+    const h = Math.round(Math.max(180, window.innerHeight * 0.3));
     if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
-    // side-by-side layout: spread the stat rows over the chart's height
-    const rows = quick.children.length;
-    if (rows > 1) {   // stats always sit beside the chart
-      const rowH = quick.children[0].offsetHeight;
-      const gap = (h - rows * rowH) / (rows - 1);   // stay within the chart's height
-      quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
-    } else quick.style.gap = '';
   }
 
   function drawChart() {
@@ -499,6 +520,18 @@
 
     // the line (dimmed past the hover point, Robinhood-style)
     const hv = hoverI != null && hoverI < n && a == null ? hoverI : null;
+    // light fill under the line, fading to nothing at the bottom
+    const top = Math.min(...ys);
+    const grad = ctx.createLinearGradient(0, top, 0, H);
+    grad.addColorStop(0, up ? 'rgba(43,255,0,0.14)' : 'rgba(255,26,26,0.14)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    if (hv != null && hv < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hv], H); ctx.clip(); }
+    ctx.beginPath(); smoothPath(ctx, xs, ys);
+    ctx.lineTo(xs[n - 1], H); ctx.lineTo(xs[0], H); ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.restore();
+
     ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.strokeStyle = color;
     ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
@@ -1822,6 +1855,7 @@
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 
     const livePromise = loadLive();
+    loadPerfHistory();
     loadStock(livePromise);
     loadChart();
     loadProfile();

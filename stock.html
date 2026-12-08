@@ -15,48 +15,59 @@
     <div id="keyn-topbar-host"></div>
     <div class="sk-content" id="sk-content">
 
-      <!-- ── Header ─────────────────────────────────────────────────────── -->
+      <!-- ── Title row ──────────────────────────────────────────────────── -->
       <header class="sk-hero" id="sk-hero">
-        <div class="sk-hero-main">
-          <h1 class="sk-title"><span class="sk-name" id="sk-name">Loading…</span> <span class="sk-symbol" id="sk-symbol"></span></h1>
-          <div class="sk-price-line">
-            <span class="sk-price" id="sk-price">—</span>
-            <span class="sk-delta" id="sk-delta"></span>
-          </div>
-          <div class="sk-sub-line" id="sk-sub-line"></div>
-          <div class="sk-tags" id="sk-tags" hidden></div>
-        </div>
+        <h1 class="sk-title"><span class="sk-name" id="sk-name">Loading…</span> <span class="sk-symbol" id="sk-symbol"></span></h1>
         <button class="sk-shortlist-btn" id="sk-shortlist-btn" type="button" hidden>
           <span class="sk-star">☆</span><span class="sk-shortlist-lbl">Add to Shortlist</span>
         </button>
       </header>
 
-      <!-- Not-found / no-data notice -->
-      <section class="sk-card sk-notice" id="sk-notice" hidden></section>
+      <div class="sk-layout">
+        <!-- ── Left column: about the company (sticky) ─────────────────── -->
+        <aside class="sk-side" id="sk-side">
+          <section class="sk-about" id="sk-about-card" hidden>
+            <h2 class="sk-side-title" id="sk-about-title">About</h2>
+            <p class="sk-about-text" id="sk-about-text"></p>
+            <div class="sk-facts" id="sk-facts"></div>
+          </section>
+        </aside>
 
-      <!-- ── Price chart (shown on every tab, above the section tabs) ── -->
-      <div class="sk-ov-grid">
-        <div class="sk-chart-col">
+        <!-- ── Right column: price, chart, stats, then the section tabs ── -->
+        <div class="sk-main">
+          <div class="sk-price-row">
+            <div class="sk-price-block">
+              <div class="sk-price-line">
+                <span class="sk-price" id="sk-price">—</span>
+                <span class="sk-delta" id="sk-delta"></span>
+              </div>
+              <div class="sk-sub-line" id="sk-sub-line"></div>
+            </div>
+            <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
+              <button type="button" class="sk-range active" data-range="1D">1D</button>
+              <button type="button" class="sk-range" data-range="5D">5D</button>
+              <button type="button" class="sk-range" data-range="1M">1M</button>
+              <button type="button" class="sk-range" data-range="3M">3M</button>
+              <button type="button" class="sk-range" data-range="6M">6M</button>
+              <button type="button" class="sk-range" data-range="YTD">YTD</button>
+              <button type="button" class="sk-range" data-range="1Y">1Y</button>
+              <button type="button" class="sk-range" data-range="5Y">5Y</button>
+              <button type="button" class="sk-range" data-range="ALL">ALL</button>
+            </div>
+          </div>
+          <div class="sk-tags" id="sk-tags" hidden></div>
+
+          <!-- Not-found / no-data notice -->
+          <section class="sk-card sk-notice" id="sk-notice" hidden></section>
+
           <div class="sk-chart-wrap" id="sk-chart-wrap">
             <canvas id="sk-chart"></canvas>
             <div class="sk-chart-label" id="sk-chart-label" hidden></div>
             <div class="sk-chart-msg" id="sk-chart-msg">Loading chart…</div>
           </div>
-          <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
-            <button type="button" class="sk-range active" data-range="1D">1D</button>
-            <button type="button" class="sk-range" data-range="5D">5D</button>
-            <button type="button" class="sk-range" data-range="1M">1M</button>
-            <button type="button" class="sk-range" data-range="3M">3M</button>
-            <button type="button" class="sk-range" data-range="6M">6M</button>
-            <button type="button" class="sk-range" data-range="YTD">YTD</button>
-            <button type="button" class="sk-range" data-range="1Y">1Y</button>
-            <button type="button" class="sk-range" data-range="5Y">5Y</button>
-            <button type="button" class="sk-range" data-range="ALL">ALL</button>
-          </div>
-        </div>
 
-        <section class="sk-quick" id="sk-quick" aria-label="Key figures"></section>
-      </div>
+          <!-- Stat panels: Trading · Market stats · Performance -->
+          <section class="sk-panels" id="sk-quick" aria-label="Key figures" hidden></section>
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
       <nav class="sk-nav" id="sk-nav">
@@ -77,11 +88,6 @@
 
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="overview">
-        <section class="sk-sec sk-about" id="sk-about-card" hidden>
-          <h2 class="sk-card-title sk-about-title" id="sk-about-title">About</h2>
-          <p class="sk-about-text" id="sk-about-text"></p>
-          <div class="sk-facts" id="sk-facts"></div>
-        </section>
 
         <!-- ── Analyst insights ─────────────────────────────────────────── -->
         <section class="sk-sec" id="sk-ai-sec" hidden>
@@ -300,6 +306,9 @@
           <p class="sk-empty-big">Discussion for <b class="sk-sym-fill"></b> is coming soon.</p>
         </section>
       </div>
+
+        </div><!-- /sk-main -->
+      </div><!-- /sk-layout -->
 
     </div>
   </div>
