@@ -767,6 +767,7 @@
     $('sk-score-num').className = 'sk-score-num sk-score-' + tone;
     $('sk-score-lbl').textContent = tone === 'lo' ? 'Likely to underperform' : tone === 'hi' ? 'Likely to outperform' : 'Likely to match the market';
     $('sk-score-lbl').className = 'sk-score-lbl sk-score-' + tone;
+    if (d.cov != null && d.cov < 0.5) $('sk-score-sub').insertAdjacentHTML('beforeend', ' · <span data-tip="Fewer than half of the factors are available (new listing, no analyst coverage or no US financial filings), so this score leans on price data." tabindex="0" class="sk-dotted">limited data</span>');
     $('sk-score-bar').innerHTML = Array.from({ length: 10 }, (_, i) =>
       `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
     const g = Object.entries(d.g || {});

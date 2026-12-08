@@ -40,6 +40,14 @@ CONCEPTS = {
     ],
     "dei": ["EntityCommonStockSharesOutstanding"],
 }
+# foreign (20-F) filers report under IFRS: stored under the matching US-GAAP key
+IFRS = {
+    "Revenue": "Revenues", "ProfitLossAttributableToOwnersOfParent": "NetIncomeLoss", "ProfitLoss": "NetIncomeLoss",
+    "ProfitLossFromOperatingActivities": "OperatingIncomeLoss", "GrossProfit": "GrossProfit", "Assets": "Assets",
+    "EquityAttributableToOwnersOfParent": "StockholdersEquity", "Equity": "StockholdersEquity",
+    "CashFlowsFromUsedInOperatingActivities": "NetCashProvidedByUsedInOperatingActivities",
+    "ResearchAndDevelopmentExpense": "ResearchAndDevelopmentExpense",
+}
 
 
 def path(*p):
@@ -65,7 +73,8 @@ def tickers():
     d = sec_get("https://www.sec.gov/files/company_tickers_exchange.json").json()
     rows = [dict(zip(d["fields"], r)) for r in d["data"]]
     rows = [r for r in rows if r["exchange"] in ("Nasdaq", "NYSE") and r["ticker"]
-            and "-" not in r["ticker"] and len(r["ticker"]) <= 5]
+            and len(r["ticker"]) <= 6
+            and ("-" not in r["ticker"] or r["ticker"].split("-")[1] in ("A", "B", "C"))]  # keep class shares (BRK-B)
     save(path("tickers.json.gz"), rows)
     log(f"tickers: {len(rows)}")
     return rows
@@ -189,8 +198,21 @@ def facts():
                 for unit, rows in c["units"].items():
                     out[n] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
                     break
+        ifrs = (d.get("facts") or {}).get("ifrs-full") or {}
+        for n, key in IFRS.items():
+            c = ifrs.get(n)
+            if c and key not in out:
+                unit, rows = next(iter(c["units"].items()))
+                out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
+                if unit not in ("USD", "shares"):
+                    out["_ccy"] = unit
         save(p, out)
     ciks = sorted({t["cik"] for t in _tick()})
+    if os.environ.get("REFETCH_EMPTY"):  # re-download companies saved without any income data
+        for cik in ciks:
+            p = path("facts", f"{cik}.json.gz")
+            if os.path.exists(p) and "NetIncomeLoss" not in load(p):
+                os.remove(p)
     _pool(one, ciks, 8, "facts")
 
 

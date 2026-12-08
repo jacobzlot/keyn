@@ -92,16 +92,40 @@ def instants(rows):
     return sorted((_d(e), v, _d(f)) for e, (v, f) in best.items())
 
 
-def ttm_series(q):
+def annuals(rows):
+    """Flow concept → {fiscal_year_end: (value, known_date)} for full-year periods."""
+    out = {}
+    for (start, end), (val, filed) in _first_filed(rows).items():
+        if start and 350 <= _days(_d(start), _d(end)) <= 380:
+            e = _d(end)
+            if e not in out or _d(filed) < out[e][1]:
+                out[e] = (val, _d(filed))
+    return out
+
+
+def ttm_series(q, annual=None):
     """{quarter_end: (value, known)} → sorted [(end, ttm, known)] where four
-    consecutive quarters exist."""
+    consecutive quarters exist; full-year figures fill in where quarters don't
+    (foreign filers report only annually)."""
     ends = sorted(q)
     out = []
     for i in range(3, len(ends)):
         win = ends[i - 3:i + 1]
         if all(75 <= _days(a, b) <= 105 for a, b in zip(win, win[1:])):
             out.append((win[-1], sum(q[e][0] for e in win), max(q[e][1] for e in win)))
-    return out
+    have = {e for e, _, _ in out}
+    for e, (v, k) in (annual or {}).items():
+        if not any(abs(_days(e, h)) <= 20 for h in have):
+            out.append((e, v, k))
+    return sorted(out)
+
+
+def merged_annual(facts, names):
+    a = {}
+    for n in names:
+        for e, v in annuals(facts.get(n, [])).items():
+            a.setdefault(e, v)
+    return a
 
 
 def merged_flow(facts, names):
@@ -166,7 +190,7 @@ def _build_one(tick, meta):
     if not os.path.exists(pp):
         return None
     P = load(pp)
-    if P.get("missing") or P.get("type") not in ("EQUITY", None) or len(P["t"]) < 300:
+    if P.get("missing") or P.get("type") not in ("EQUITY", None) or len(P["t"]) < 25:
         return None
     ts = np.array(P["t"], dtype=np.int64)
     c = np.array([np.nan if x is None else x for x in P["c"]], dtype=float)
@@ -174,7 +198,7 @@ def _build_one(tick, meta):
     v = np.array([0 if x is None else x for x in P["v"]], dtype=float)
     ok = ~np.isnan(c) & ~np.isnan(a) & (c > 0)
     ts, c, a, v = ts[ok], c[ok], a[ok], v[ok]
-    if len(ts) < 300:
+    if len(ts) < 25:
         return None
     splits = P.get("splits") or []
     days = pd.to_datetime(ts, unit="s").date
@@ -198,7 +222,14 @@ def _build_one(tick, meta):
         gp_q = {e: (rev_q[e][0] - cg[e][0], max(rev_q[e][1], cg[e][1])) for e in rev_q if e in cg}
     cfo_q = quarters(F.get("NetCashProvidedByUsedInOperatingActivities", []))
     rd_q = quarters(F.get("ResearchAndDevelopmentExpense", []))
-    REVt, NIt, OIt, GPt, CFOt, RDt = (PIT(ttm_series(x)) for x in (rev_q, ni_q, oi_q, gp_q, cfo_q, rd_q))
+    ann = lambda n: annuals(F.get(n, []))
+    REVt = PIT(ttm_series(rev_q, merged_annual(F, REV)))
+    NIt = PIT(ttm_series(ni_q, ann("NetIncomeLoss")))
+    OIt = PIT(ttm_series(oi_q, ann("OperatingIncomeLoss")))
+    GPt = PIT(ttm_series(gp_q, ann("GrossProfit")))
+    CFOt = PIT(ttm_series(cfo_q, ann("NetCashProvidedByUsedInOperatingActivities")))
+    RDt = PIT(ttm_series(rd_q, ann("ResearchAndDevelopmentExpense")))
+    foreign = bool(F.get("_ccy"))  # financials not in USD: skip price-based ratios
     NIq = PIT([(e, val, k) for e, (val, k) in ni_q.items()])
     # SUE input: quarterly NI with its year-ago change history
     ni_sorted = sorted(ni_q.items())
@@ -208,6 +239,9 @@ def _build_one(tick, meta):
     sh_rows = F.get("EntityCommonStockSharesOutstanding") or F.get("CommonStockSharesOutstanding") or []
     # shares in today's split-adjusted units
     SH = PIT([(e, val * split_factor(e), k) for e, val, k in instants(sh_rows)], max_age=400)
+    # multi-class companies (META, V, MA…) have no single cover-page count: use diluted weighted shares
+    SHd = PIT([(e, val * split_factor(e), k) for e, (val, k) in
+               quarters(F.get("WeightedAverageNumberOfDilutedSharesOutstanding", [])).items()], max_age=400)
 
     # analysts
     A = load(path("analysts", tick + ".json.gz")) if os.path.exists(path("analysts", tick + ".json.gz")) else []
@@ -223,14 +257,17 @@ def _build_one(tick, meta):
     lr = np.diff(np.log(np.where(a > 0, a, np.nan)))
     for k, i in enumerate(me):
         t = days[i]
-        if str(t) < FIRST or k < 12:
+        is_live = k == len(me) - 1  # latest month: score every stock, not just the training universe
+        if str(t) < FIRST or (k < 12 and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
-        sh = SH.at(t)
-        mcap = c[i] * sh if sh else None
-        if raw_price < MIN_PRICE or not mcap or mcap < MIN_CAP:
+        sh = SH.at(t) or SHd.at(t)
+        mcap = c[i] * sh if sh and sh > 0 else None
+        elig = k >= 12 and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
+        if not elig and not is_live:
             continue
-        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap}
+        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap, "elig": elig}
+        ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 else np.nan
         # forward 12m total return (month-end to month-end)
         r["fwd"] = a[me[k + 12]] / a[i] - 1 if k + 12 < len(me) else np.nan
         r["fwd_end"] = days[me[k + 12]] if k + 12 < len(me) else None
@@ -238,17 +275,18 @@ def _build_one(tick, meta):
             r[f"fwd{h}"] = a[me[k + h]] / a[i] - 1 if k + h < len(me) else np.nan
             r[f"fwd_end{h}"] = days[me[k + h]] if k + h < len(me) else None
         # price factors
-        r["mom_12_1"] = a[me[k - 1]] / a[me[k - 12]] - 1
-        r["mom_6_1"] = a[me[k - 1]] / a[me[k - 6]] - 1
-        r["mom_3"] = a[i] / a[me[k - 3]] - 1
-        r["rev_1m"] = a[i] / a[me[k - 1]] - 1
+        r["mom_12_1"] = ret(k - 1, k - 12)
+        r["mom_6_1"] = ret(k - 1, k - 6)
+        r["mom_3"] = ret(k, k - 3)
+        r["rev_1m"] = ret(k, k - 1)
         lo = max(0, i - 252)
         r["vol_1y"] = float(np.std(lr[lo:i])) * math.sqrt(252) if i - lo > 100 else np.nan
         r["hi52"] = c[i] / np.max(c[lo:i + 1])
         r["sma200"] = c[i] / np.mean(c[max(0, i - 199):i + 1]) - 1
         r["sma20_200"] = np.mean(c[max(0, i - 19):i + 1]) / np.mean(c[max(0, i - 199):i + 1]) - 1
-        r["dollar_vol"] = math.log1p(float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1])))
-        r["log_mcap"] = math.log(mcap)
+        r["dollar_vol"] = math.log1p(max(0.0, float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1]))))
+        r["log_mcap"] = math.log(mcap) if mcap and mcap > 0 else np.nan
+        mc = mcap if mcap and not foreign else None  # denominator for price-based ratios
         # fundamentals
         rev, ni, oi, gp, cfo, rd = (X.at(t) for X in (REVt, NIt, OIt, GPt, CFOt, RDt))
         ass, eq, debt = ASS.at(t), EQ.at(t), DEBT.at(t)
@@ -265,11 +303,11 @@ def _build_one(tick, meta):
         r["asset_g"] = ass / ass4 - 1 if ass and ass4 else np.nan
         sh4 = SH.at(t, 4)
         r["share_g"] = sh / sh4 - 1 if sh and sh4 else np.nan
-        r["ey"] = ni / mcap if ni is not None else np.nan
-        r["sy"] = rev / mcap if rev else np.nan
-        r["bm"] = eq / mcap if eq is not None else np.nan
-        r["cfy"] = cfo / mcap if cfo is not None else np.nan
-        r["rd_cap"] = rd / mcap if rd else 0.0 if rev else np.nan
+        r["ey"] = ni / mc if ni is not None and mc else np.nan
+        r["sy"] = rev / mc if rev and mc else np.nan
+        r["bm"] = eq / mc if eq is not None and mc else np.nan
+        r["cfy"] = cfo / mc if cfo is not None and mc else np.nan
+        r["rd_cap"] = (rd / mc if rd else 0.0 if rev else np.nan) if mc else np.nan
         r["lev"] = debt / ass if debt is not None and ass else np.nan
         # SUE: latest quarter's year-over-year NI change ÷ std of the last 8 such changes
         lat = NIq.latest(t)
@@ -312,9 +350,9 @@ def _build_one(tick, meta):
         buys = [x for x in INS[lo_i:hi_i] if x[1] > 0]
         sells = sum(x[2] for x in INS[lo_i:hi_i])
         r["ins_buyers"] = len(buys)
-        r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap
+        r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap if mcap else np.nan
         lo90 = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 90)))
-        r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i]) / mcap
+        r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i]) / mcap if mcap else np.nan
         rows.append(r)
     return rows
 
