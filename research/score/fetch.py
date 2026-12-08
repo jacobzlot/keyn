@@ -192,7 +192,14 @@ def estimates():
             if ests:
                 with lock:
                     out[t["ticker"]] = {e["period"]: {k: v for k, v in e.items() if k != "period"} for e in ests}
-    _pool(one, _tick(), 6, "estimates")
+    import pandas as pd
+    pn = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "an_cov"])
+    pn = pn[pn["date"] >= pn["date"].max() - pd.Timedelta(days=10)]
+    cov = set(pn.loc[pn["an_cov"] > 0, "ticker"])           # stocks with analyst coverage
+    items = [t for t in _tick() if t["ticker"] in cov]
+    if len(sys.argv) > 2:
+        items = items[:int(sys.argv[2])]
+    _pool(one, items, 8, "estimates")
     save(path("estimates", f"{date.today()}.json.gz"), out)
 
 
