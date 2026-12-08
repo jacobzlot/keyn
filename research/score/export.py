@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SECTOR_REL, SI_WEIGHT, ranks
-from research.score.fetch import path
+from research.score.fetch import load, path
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
 GROUP_LABEL = {
@@ -43,6 +43,47 @@ CUTS = np.array([0.02, 0.07, 0.17, 0.335, 0.5, 0.665, 0.83, 0.93, 0.98])
 
 def to_score(pct):
     return 1 + np.searchsorted(CUTS, np.asarray(pct, dtype=float), side="left")
+
+
+# Analyst estimate revisions: Yahoo keeps no history, so they cannot be backtested here; added as a
+# fixed tilt, the same size as short interest, on the strength of published research
+# (stocks whose EPS estimates are being raised have tended to beat the market).
+EST_WEIGHT = 0.5
+
+
+def estimate_revisions(tickers):
+    """Per ticker: 90-day EPS estimate change (current and next fiscal year, scaled by price)
+    and the share of analysts revising up minus down in 30 days. None where not covered."""
+    import glob
+    files = sorted(glob.glob(path("estimates", "*.json.gz")))
+    if not files:
+        return pd.DataFrame(index=tickers, columns=["rev90", "breadth"], dtype=float)
+    E = load(files[-1])
+    rows = {}
+    for t in tickers:
+        e = E.get(t)
+        if not e:
+            continue
+        pr = load_price(t)
+        rv, br = [], []
+        for per in ("0y", "+1y"):
+            x = e.get(per) or {}
+            if pr and x.get("eps_avg") is not None and x.get("eps_90d_ago") is not None:
+                rv.append((x["eps_avg"] - x["eps_90d_ago"]) / pr)
+            n = x.get("eps_analysts") or 0
+            if n and x.get("up_30d") is not None and x.get("down_30d") is not None:
+                br.append((x["up_30d"] - x["down_30d"]) / n)
+        rows[t] = {"rev90": np.mean(rv) if rv else np.nan, "breadth": np.mean(br) if br else np.nan,
+                   "eps_chg": ((e.get("+1y") or {}).get("eps_avg") or np.nan) / ((e.get("+1y") or {}).get("eps_90d_ago") or np.nan) - 1}
+    return pd.DataFrame.from_dict(rows, orient="index").reindex(tickers)
+
+
+def load_price(t):
+    try:
+        c = [v for v in load(path("prices", t + ".json.gz")).get("c") or [] if v]
+        return c[-1] if c else None
+    except Exception:
+        return None
 
 
 LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
@@ -134,7 +175,11 @@ def main():
     pred = pd.Series(g.predict(X.loc[cur, feats]), index=df.index[cur])
     el = df.loc[cur, "elig"]
     rg = against(pred, pred[el])                       # model rank vs the training universe
-    comb = rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
+    er = estimate_revisions(df.loc[cur, "ticker"].tolist())
+    er.index = df.index[cur]
+    est = (against(er["rev90"], er.loc[el, "rev90"]) + against(er["breadth"], er.loc[el, "breadth"])) / 2
+    comb = (rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
+            + EST_WEIGHT * (est - 0.5))                  # rising earnings estimates pushed up
     rp = np.sort(comb[el].values)                      # deciles of the training-universe scores
     score = pd.Series(to_score(np.searchsorted(rp, comb.values, side="right") / len(rp)), index=comb.index)
     mc = df.loc[cur, "mcap"].where(df.loc[cur, "mcap"] > 0)
@@ -144,6 +189,7 @@ def main():
     # groups' effects add up to the stock's score; scaled to percentile points of the score
     contrib = shapley(g, X.loc[cur, feats], feats, pred, rg, pred[el])
     contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5)
+    contrib["Estimate Revisions"] = EST_WEIGHT * (est - 0.5)
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
@@ -171,7 +217,7 @@ def main():
                 "ins_net_90": r(row["ins_net_90"] * row["mcap"], 0), "ins_buyers": int(row["ins_buyers"]),
                 "sma20_200": r(row["sma20_200"]), "mom_12_1": r(row["mom_12_1"]),
                 "roe": r(row["roe"]), "asset_g": r(row["asset_g"]), "sales_g": r(row["sales_g"]),
-                "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]), "si_pct": r(row["si_pct"]),
+                "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]), "si_pct": r(row["si_pct"]), "eps_rev": r(er.loc[i, "eps_chg"]),
             },
         }
     out = {
