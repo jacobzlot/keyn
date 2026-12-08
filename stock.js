@@ -784,6 +784,7 @@
     const rows = [
       ['Analyst Upside', k.an_upside != null ? pc(k.an_upside) + ` <span class="sk-flat">· ${k.an_cov} firms</span>` : null, 'Median 12-month price target vs. the current price'],
       ['Insiders (90d)', ins == null ? null : ins === 0 ? '<span class="sk-flat">No trades</span>' : `<span class="${dirCls(ins)}">${ins > 0 ? 'Net buy ' : 'Net sell '}${big(Math.abs(ins))}</span>`, 'Open-market insider purchases minus sales, last 90 days'],
+      ['Short Interest', k.si_pct == null ? null : `<span class="${k.si_pct >= 0.1 ? 'sk-dn' : k.si_pct < 0.03 ? 'sk-up' : ''}">${(k.si_pct * 100).toFixed(1)}%</span> <span class="sk-flat">of shares</span>`, 'Shares sold short ÷ shares outstanding. Heavily shorted stocks have tended to lag the market'],
       ['SMA 20 / 200', pc(k.sma20_200), '20-day average price vs. the 200-day average'],
       ['12-Month Momentum', pc(k.mom_12_1), 'Return over the past 12 months, excluding the last month'],
       ['Return on Equity', pc(k.roe, false), 'Net income ÷ shareholders’ equity, trailing 12 months'],

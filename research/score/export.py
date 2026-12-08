@@ -141,7 +141,7 @@ def main():
                 "ins_net_90": r(row["ins_net_90"] * row["mcap"], 0), "ins_buyers": int(row["ins_buyers"]),
                 "sma20_200": r(row["sma20_200"]), "mom_12_1": r(row["mom_12_1"]),
                 "roe": r(row["roe"]), "asset_g": r(row["asset_g"]), "sales_g": r(row["sales_g"]),
-                "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]),
+                "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]), "si_pct": r(row["si_pct"]),
             },
         }
     out = {
