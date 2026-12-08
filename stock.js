@@ -804,7 +804,6 @@
     if (!peers.length) return;
     const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
     paint();   // stored % first, then live quotes
-    $('sk-peers-note').textContent = stock.industry ? `${niceIndustry(stock.industry)} · similar size` : 'Similar size';
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar Companies';
     $('sk-peers-card').hidden = false;
     try {
@@ -830,7 +829,6 @@
     $('sk-related-wrap').hidden = false;
     if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): chips only
       $('sk-peers').innerHTML = '';
-      $('sk-peers-note').textContent = '';
       $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Related';
       $('sk-peers-card').hidden = false;
     }
@@ -1854,10 +1852,10 @@
     });
     window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'overview', false));
 
-    // sticky tab bar: show the mini price once the header scrolls away
+    // sticky tab bar: once the chart above it scrolls away the bar is stuck, so turn it into the pill
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(([en]) => $('sk-nav').classList.toggle('stuck', !en.isIntersecting),
-        { threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` }).observe($('sk-hero'));
+        { threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` }).observe($('sk-nav').previousElementSibling);
     }
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 80); });
