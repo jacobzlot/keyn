@@ -18,14 +18,33 @@
       <!-- ── Title row ──────────────────────────────────────────────────── -->
       <header class="sk-hero" id="sk-hero">
         <h1 class="sk-title"><span class="sk-name" id="sk-name">Loading…</span> <span class="sk-symbol" id="sk-symbol"></span></h1>
-        <button class="sk-shortlist-btn" id="sk-shortlist-btn" type="button" hidden>
-          <span class="sk-star">☆</span><span class="sk-shortlist-lbl">Add to Shortlist</span>
-        </button>
+        <div class="sk-hero-actions">
+          <a class="sk-shortlist-btn sk-thesis-btn" id="sk-thesis-btn" href="thesis.html" hidden>
+            <span class="sk-star">✎</span><span>Make a Thesis</span>
+          </a>
+          <button class="sk-shortlist-btn" id="sk-shortlist-btn" type="button" hidden>
+            <span class="sk-star">☆</span><span class="sk-shortlist-lbl">Add to Shortlist</span>
+          </button>
+        </div>
       </header>
 
       <div class="sk-layout">
         <!-- ── Left column: about the company (sticky) ─────────────────── -->
         <aside class="sk-side" id="sk-side">
+          <section class="sk-score" id="sk-score" hidden>
+            <h2 class="sk-side-title">KEYN Score</h2>
+            <div class="sk-score-top">
+              <div class="sk-score-num" id="sk-score-num"></div>
+              <div class="sk-score-head">
+                <div class="sk-score-lbl" id="sk-score-lbl"></div>
+                <div class="sk-score-sub">vs. the S&amp;P 500 over the next 12 months</div>
+              </div>
+            </div>
+            <div class="sk-score-bar" id="sk-score-bar"></div>
+            <div class="sk-score-factors" id="sk-score-factors"></div>
+            <div class="sk-facts sk-score-keys" id="sk-score-keys"></div>
+            <p class="sk-score-note" id="sk-score-note"></p>
+          </section>
           <section class="sk-about" id="sk-about-card" hidden>
             <h2 class="sk-side-title" id="sk-about-title">About</h2>
             <p class="sk-about-text" id="sk-about-text"></p>

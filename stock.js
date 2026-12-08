@@ -743,6 +743,41 @@
   }
 
   // ── Overview: about ───────────────────────────────────────────────────────
+  // ── KEYN Score: 1–10 prediction vs the S&P 500 (research/score) ──────────
+  async function loadScore() {
+    let d;
+    try { d = await getJSON(`/api/score/${encodeURIComponent(SYM)}`); } catch (e) { return; }
+    if (!d || !d.s) return;
+    const s = d.s, tone = s <= 3 ? 'lo' : s >= 8 ? 'hi' : 'mid';
+    $('sk-score-num').textContent = s;
+    $('sk-score-num').className = 'sk-score-num sk-score-' + tone;
+    $('sk-score-lbl').textContent = tone === 'lo' ? 'Likely to underperform' : tone === 'hi' ? 'Likely to outperform' : 'Likely to match the market';
+    $('sk-score-lbl').className = 'sk-score-lbl sk-score-' + tone;
+    $('sk-score-bar').innerHTML = Array.from({ length: 10 }, (_, i) =>
+      `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
+    const g = Object.entries(d.g || {});
+    const pos = g.filter(([, v]) => v >= 0.15).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    const neg = g.filter(([, v]) => v <= -0.15).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    const list = (arr) => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="sk-flat">None</li>';
+    $('sk-score-factors').innerHTML = `<div><h3><span class="sk-up">▲</span> Positive</h3><ul>${list(pos)}</ul></div>
+      <div><h3><span class="sk-dn">▼</span> Negative</h3><ul>${list(neg)}</ul></div>`;
+    const k = d.k || {};
+    const pc = (v, plus = true) => v == null ? null : `<span class="${dirCls(v)}">${plus && v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
+    const ins = k.ins_net_90;
+    const rows = [
+      ['Analyst Upside', k.an_upside != null ? pc(k.an_upside) + ` <span class="sk-flat">· ${k.an_cov} firms</span>` : null, 'Median 12-month price target vs. the current price'],
+      ['Insiders (90d)', ins == null ? null : ins === 0 ? '<span class="sk-flat">No trades</span>' : `<span class="${dirCls(ins)}">${ins > 0 ? 'Net buy ' : 'Net sell '}${big(Math.abs(ins))}</span>`, 'Open-market insider purchases minus sales, last 90 days'],
+      ['SMA 20 / 200', pc(k.sma20_200), '20-day average price vs. the 200-day average'],
+      ['12-Month Momentum', pc(k.mom_12_1), 'Return over the past 12 months, excluding the last month'],
+      ['Return on Equity', pc(k.roe, false), 'Net income ÷ shareholders’ equity, trailing 12 months'],
+      ['Asset Growth', k.asset_g == null ? null : `${k.asset_g > 0 ? '+' : ''}${(k.asset_g * 100).toFixed(1)}%`, 'Total assets vs. a year ago. Fast growth tends to precede weaker returns'],
+    ].filter(r => r[1] != null);
+    $('sk-score-keys').innerHTML = rows.map(([l, v, tip]) => `<div class="sk-fact"><b${tipAttr(tip)} class="sk-dotted">${l}</b><span>${v}</span></div>`).join('');
+    const b = d.backtest, br = b.beat_rate || {};
+    $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%). Updated ${date(d.as_of)}.`;
+    $('sk-score').hidden = false;
+  }
+
   function renderAbout() {
     const p = prof && prof.profile;
     if (!p && !stock) return;
@@ -1809,6 +1844,8 @@
       return;
     }
     document.title = `KEYN – ${SYM}`;
+    $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
+    $('sk-thesis-btn').hidden = false;
     $('sk-symbol').textContent = (CUR || '') + SYM;
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 
@@ -1817,6 +1854,7 @@
     loadChart();
     loadProfile();
     loadNews();
+    loadScore();
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 

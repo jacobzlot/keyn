@@ -711,3 +711,37 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-price-row .sk-range { flex: 1; padding: 4px 0 0; }
   .sk-side .sk-facts { grid-template-columns: 1fr; }
 }
+
+/* ── KEYN Score (sidebar) ─────────────────────────────────────────────── */
+.sk-score { padding-bottom: 28px; margin-bottom: 28px; border-bottom: 1px solid rgba(134, 134, 139, 0.25); }
+.sk-score-top { display: flex; align-items: center; gap: 14px; }
+.sk-score-num {
+  width: 56px; height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 30px; font-weight: 800; padding-top: 4px; border-radius: 12px; border: 2px solid currentColor;
+}
+.sk-score-lo { color: var(--red); }
+.sk-score-mid { color: #c9c9cf; }
+.sk-score-hi { color: var(--green); }
+.sk-score-lbl { font-size: 18px; font-weight: 800; line-height: 1.15; }
+.sk-score-sub { font-size: 13px; color: #86868b; margin-top: 3px; }
+.sk-score-bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin: 18px 0 20px; }
+.sk-seg { font-size: 11px; font-weight: 700; text-align: center; padding: 4px 0 2px; border-radius: 3px; color: rgba(255, 255, 255, 0.35); }
+.sk-seg-lo { background: rgba(255, 26, 26, 0.16); }
+.sk-seg-mid { background: rgba(134, 134, 139, 0.18); }
+.sk-seg-hi { background: rgba(43, 255, 0, 0.13); }
+.sk-seg.on { color: #0d0d17; transform: scaleY(1.25); }
+.sk-seg-lo.on { background: var(--red); color: #fff; }
+.sk-seg-mid.on { background: #c9c9cf; }
+.sk-seg-hi.on { background: var(--green); }
+.sk-score-factors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sk-score-factors h3 { font-size: 14px; font-weight: 800; margin-bottom: 6px; }
+.sk-score-factors ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.6; color: rgba(255, 255, 255, 0.85); }
+.sk-side .sk-score-keys { margin-top: 14px; }
+.sk-score-keys .sk-dotted { text-underline-offset: 4px; text-decoration-color: rgba(134, 134, 139, 0.6); }
+.sk-score-note { font-size: 12px; line-height: 1.5; color: #86868b; margin-top: 14px; }
+.sk-score-note b { color: rgba(255, 255, 255, 0.85); }
+
+/* Title-row buttons: Make a Thesis + Add to Shortlist */
+.sk-hero-actions { display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
+.sk-thesis-btn { text-decoration: none; }
+@media (max-width: 760px) { .sk-hero-actions { width: 100%; } .sk-hero-actions > * { flex: 1; justify-content: center; } }
