@@ -61,6 +61,7 @@
   let newsItems = null;      // /api/stock/<sym>/news
   let range = '1D';
   let chartData = null;
+  let lastShape = null, morph = null;   // range change: slide the old line into the new one
   let finPeriod = 'Q';
   let tab = 'overview';
   const isIndex = SYM.startsWith('^');
@@ -350,7 +351,7 @@
   async function loadChart(silent) {
     const id = ++chartReq;
     const [interval, r] = RANGES[range];
-    if (!silent) { $('sk-chart-msg').textContent = 'Loading chart…'; $('sk-chart-msg').hidden = false; }
+    if (!silent && !chartData) { $('sk-chart-msg').textContent = 'Loading chart…'; $('sk-chart-msg').hidden = false; }
     try {
       const result = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}`))?.chart?.result?.[0];
       if (id !== chartReq) return;
@@ -371,6 +372,7 @@
         session = { start, end: start + 390 * 60 };
       }
       const base = range === '1D' ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p;
+      if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       chartData = { pts, base, session, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
       $('sk-chart-msg').hidden = true;
@@ -446,14 +448,26 @@
     const n = pts.length;
     const PADX = 16, PADT = 40, PADB = 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
-    const xs = session
+    let xs = session
       ? pts.map(p => PADX + (p.t - session.start) / (session.end - session.start) * plotW)
       : pts.map((p, i) => PADX + i / (n - 1) * plotW);
     const vals = pts.map(p => p.p).concat(base != null ? [base] : []);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (hi === lo) { hi += 1; lo -= 1; }
     const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
-    const ys = pts.map(p => y(p.p));
+    let ys = pts.map(p => y(p.p));
+    let baseY = base != null ? y(base) : null;
+    // morph: resample the previous line to this one's length and ease each point into place
+    if (morph) {
+      const k = Math.min(1, (performance.now() - morph.t0) / 450), e = 1 - Math.pow(1 - k, 3);
+      const f = morph.from, m = f.xs.length;
+      const at = (arr, i) => { const u = i / (n - 1 || 1) * (m - 1), j = Math.floor(u), r = u - j; return j + 1 < m ? arr[j] + (arr[j + 1] - arr[j]) * r : arr[m - 1]; };
+      xs = xs.map((x, i) => at(f.xs, i) + (x - at(f.xs, i)) * e);
+      ys = ys.map((v, i) => at(f.ys, i) + (v - at(f.ys, i)) * e);
+      if (baseY != null && f.baseY != null) baseY = f.baseY + (baseY - f.baseY) * e;
+      if (k < 1) requestAnimationFrame(drawChart); else morph = null;
+    }
+    lastShape = { xs: xs.slice(), ys: ys.slice(), baseY };
     const last = pts[n - 1].p;
     const up = last >= base;
     const color = up ? '#2bff00' : '#ff1a1a';
@@ -463,7 +477,7 @@
       ctx.strokeStyle = 'rgba(134,134,139,0.7)';
       ctx.lineWidth = 1;
       ctx.setLineDash([1, 3]);
-      ctx.beginPath(); ctx.moveTo(0, Math.round(y(base)) + 0.5); ctx.lineTo(W, Math.round(y(base)) + 0.5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, Math.round(baseY) + 0.5); ctx.lineTo(W, Math.round(baseY) + 0.5); ctx.stroke();
       ctx.setLineDash([]);
     }
 
