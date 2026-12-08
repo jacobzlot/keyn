@@ -40,6 +40,15 @@ def _d(s):
     return date.fromisoformat(s)
 
 
+def _pdate(s):
+    for fmt in ("%d-%b-%Y", "%m-%d-%Y", "%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
 def _days(a, b):
     return (b - a).days
 
@@ -252,6 +261,13 @@ def _build_one(tick, meta):
     INS = meta.get("ins") or []
     INS_d = [r[0] for r in INS]
 
+    # FINRA short interest, usable ~2 weeks after the settlement date
+    SI = [(_d(d), q * split_factor(_d(d)), adv * split_factor(_d(d))) for d, q, adv in meta.get("si") or []]
+    SI_k = [date.fromordinal(d.toordinal() + 14) for d, _, _ in SI]
+    # 13F institutional holdings, usable 50 days after quarter end (filing deadline is 45)
+    INST = [(d, sh * split_factor(d), n) for d, (sh, n) in meta.get("inst") or []]
+    INST_k = [date.fromordinal(d.toordinal() + 50) for d, _, _ in INST]
+
     me = month_ends(ts)
     rows = []
     lr = np.diff(np.log(np.where(a > 0, a, np.nan)))
@@ -353,6 +369,23 @@ def _build_one(tick, meta):
         r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap if mcap else np.nan
         lo90 = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 90)))
         r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i]) / mcap if mcap else np.nan
+        # short interest: % of shares, days to cover, change vs ~3 months earlier
+        j = bisect.bisect_right(SI_k, t) - 1
+        r["si_pct"] = r["si_dtc"] = r["si_chg"] = np.nan
+        if j >= 0 and _days(SI[j][0], t) <= 60:
+            q = SI[j][1]
+            r["si_pct"] = q / sh if sh else np.nan
+            r["si_dtc"] = q / SI[j][2] if SI[j][2] else np.nan
+            if j >= 6 and SI[j - 6][1]:
+                r["si_chg"] = q / SI[j - 6][1] - 1
+        # institutions: ownership % of shares and its change over the last quarter
+        j = bisect.bisect_right(INST_k, t) - 1
+        r["inst_own"] = r["inst_chg"] = r["inst_holders_chg"] = np.nan
+        if j >= 0 and _days(INST[j][0], t) <= 200 and sh:
+            r["inst_own"] = INST[j][1] / sh
+            if j >= 1 and 80 <= _days(INST[j - 1][0], INST[j][0]) <= 100:
+                r["inst_chg"] = (INST[j][1] - INST[j - 1][1]) / sh
+                r["inst_holders_chg"] = INST[j][2] / INST[j - 1][2] - 1 if INST[j - 1][2] else np.nan
         rows.append(r)
     return rows
 
@@ -371,6 +404,29 @@ def main():
             ins[cik].append((fdate, buy, sell))
     for v in ins.values():
         v.sort()
+    # institutional holdings: (ticker) → {period_end: [shares, holders]}
+    inst = defaultdict(dict)
+    cm_p = path("cusip_map.json.gz")
+    cmap = load(cm_p) if os.path.exists(cm_p) else {}
+    fdir = path("13f", "x")[:-1]
+    for fn in sorted(os.listdir(fdir)) if os.path.isdir(fdir) else []:
+        for per, cu, sh, n, fd in load(os.path.join(fdir, fn)):
+            sym = (cmap.get(cu) or "").replace(".", "-")
+            d = _pdate(per)
+            if not sym or not d:
+                continue
+            v = inst[sym].setdefault(d, [0.0, 0])
+            v[0] += sh
+            v[1] += n
+    # FINRA short interest: per-date files → per-ticker [(date, short, adv)]
+    si = defaultdict(list)
+    sdir = path("shortint", "x")[:-1]
+    for fn in sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []:
+        if not fn[:4].isdigit():
+            continue
+        d = fn[:10]
+        for sym, (q, adv) in load(os.path.join(sdir, fn)).items():
+            si[sym].append((d, q, adv))
     seen, jobs = set(), []
     for t in tick:
         if t["ticker"] in seen:
@@ -378,7 +434,8 @@ def main():
         seen.add(t["ticker"])
         s = sic.get(str(t["cik"])) or [None, None]
         sector = sector_for(int(s[0])) if s[0] else None
-        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "ins": ins.get(t["cik"], [])}))
+        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "ins": ins.get(t["cik"], []),
+                                   "inst": sorted(inst.get(t["ticker"], {}).items()), "si": si.get(t["ticker"], [])}))
     rows, errs = [], []
     with ProcessPoolExecutor(max(1, os.cpu_count() - 1)) as ex:
         for res in ex.map(build_one, jobs, chunksize=20):

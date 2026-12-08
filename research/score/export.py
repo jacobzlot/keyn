@@ -23,6 +23,7 @@ GROUP_LABEL = {
     "Growth & surprises": "Growth & Earnings", "Quality": "Profitability",
     "Dilution & investment": "Share Dilution", "Valuation": "Valuation",
     "Analysts": "Analyst Activity", "Insiders": "Insider Trading",
+    "Short interest": "Short Interest", "Institutions": "Hedge Fund & Institutional Trend",
 }
 
 

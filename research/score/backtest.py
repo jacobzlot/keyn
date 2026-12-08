@@ -32,6 +32,8 @@ FACTORS = {
     "ey": 1, "sy": 1, "bm": 1, "cfy": 1, "rd_cap": 1,
     "an_net": 1, "an_pt_net": 1, "an_upside": 1, "an_cov": 0,
     "ins_buyers": 1, "ins_net": 1, "ins_net_90": 1,
+    "si_pct": -1, "si_dtc": -1, "si_chg": -1,
+    "inst_own": 1, "inst_chg": 1, "inst_holders_chg": 1,
 }
 SECTOR_REL = ["ey", "sy", "bm", "cfy", "gross_m", "op_m", "roe", "sales_g", "gp_assets"]
 GROUPS = {
@@ -43,6 +45,8 @@ GROUPS = {
     "Valuation": ["ey", "sy", "bm", "cfy", "rd_cap"],
     "Analysts": ["an_net", "an_pt_net", "an_upside", "an_cov"],
     "Insiders": ["ins_buyers", "ins_net", "ins_net_90"],
+    "Short interest": ["si_pct", "si_dtc", "si_chg"],
+    "Institutions": ["inst_own", "inst_chg", "inst_holders_chg"],
 }
 FIRST_TEST = 2015
 
@@ -52,7 +56,7 @@ def ranks(df):
     X = pd.DataFrame(index=df.index)
     g = df.groupby("date")
     for f in FACTORS:
-        X[f] = g[f].rank(pct=True)
+        X[f] = g[f].rank(pct=True) if f in df else np.nan   # factor not in this panel → neutral
     gs = df.groupby(["date", "sector"])
     for f in SECTOR_REL:
         X[f + "_sec"] = gs[f].rank(pct=True)

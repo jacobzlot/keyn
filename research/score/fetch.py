@@ -286,10 +286,141 @@ def insiders():
             log(f"insiders {y}q{q}: {len(out)} filings with open-market trades")
 
 
+# ── FINRA short interest (bi-monthly, Dec 2017 →), fetched per settlement date ──
+FINRA_SI = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"
+
+
+def _finra(body):
+    for i in range(6):
+        try:
+            r = requests.post(FINRA_SI, json=body, timeout=60, headers={"Content-Type": "application/json", "Accept": "application/json"})
+        except requests.RequestException:
+            time.sleep(2 ** i)
+            continue
+        if r.status_code == 429 or r.status_code >= 500:
+            time.sleep(min(60, 2 ** i * 2))
+            continue
+        return r.json() if r.status_code == 200 and r.text.strip() else []
+    raise RuntimeError("finra gave up")
+
+
+def shortint():
+    """One file per settlement date: {symbol: [short shares, avg daily volume]}."""
+    dates = sorted({x["settlementDate"] for x in _finra({
+        "limit": 5000, "fields": ["settlementDate"],
+        "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": "AAPL"}],
+        "dateRangeFilters": [{"fieldName": "settlementDate", "startDate": "2009-01-01", "endDate": "2030-01-01"}]})})
+    want = {t["ticker"].replace("-", ".") for t in _tick()}
+
+    def one(d):
+        p = path("shortint", d + ".json.gz")
+        if os.path.exists(p):
+            return
+        out, off = {}, 0
+        while True:
+            rows = _finra({"limit": 5000, "offset": off,
+                           "fields": ["symbolCode", "currentShortPositionQuantity", "averageDailyVolumeQuantity"],
+                           "compareFilters": [{"compareType": "EQUAL", "fieldName": "settlementDate", "fieldValue": d}]})
+            for x in rows:
+                sym = x.get("symbolCode")
+                if sym in want and x.get("currentShortPositionQuantity") is not None:
+                    v = out.setdefault(sym.replace(".", "-"), [0.0, 0.0])
+                    v[0] += float(x["currentShortPositionQuantity"])
+                    v[1] += float(x.get("averageDailyVolumeQuantity") or 0)
+            if len(rows) < 5000:
+                break
+            off += 5000
+        save(p, out)
+    _pool(one, dates, 4, "shortint")
+
+
+# ── SEC fails-to-deliver: CUSIP → ticker map ─────────────────────────────────
+def cusips():
+    import re
+    p = path("cusip_map.json.gz")
+    page = sec_get("https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data").text
+    links = sorted(set(re.findall(r'href="([^"]+cnsfails[^"]*\.zip)"', page, re.I)))
+    m = load(p) if os.path.exists(p) else {}
+    done = set(m.pop("_files", []))
+    for ln in links:
+        if ln in done:
+            continue
+        try:
+            z = zipfile.ZipFile(io.BytesIO(sec_get("https://www.sec.gov" + ln, timeout=120).content))
+            with z.open(z.namelist()[0]) as f:
+                for line in io.TextIOWrapper(f, "latin-1"):
+                    parts = line.rstrip("\n").split("|")
+                    if len(parts) >= 4 and len(parts[1]) == 9 and parts[2] and parts[2] != "SYMBOL":
+                        m[parts[1]] = parts[2]  # later files win (ticker changes)
+            done.add(ln)
+        except Exception as e:
+            log(f"ftd {ln}: {e}")
+    m["_files"] = sorted(done)
+    save(p, m)
+    log(f"cusip map: {len(m) - 1} CUSIPs from {len(done)} files")
+
+
+# ── SEC 13F data sets: institutional shares held per CUSIP per quarter ──────
+def thirteenf():
+    import re
+    page = sec_get("https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets").text
+    links = sorted(set(re.findall(r'href="([^"]+13f[^"]*\.zip)"', page, re.I)))
+    cm = load(path("cusip_map.json.gz"))
+    want = set(cm) - {"_files"}
+    for ln in links:
+        name = ln.rsplit("/", 1)[1].replace(".zip", "")
+        p = path("13f", name + ".json.gz")
+        if os.path.exists(p):
+            continue
+        try:
+            z = zipfile.ZipFile(io.BytesIO(sec_get("https://www.sec.gov" + ln, timeout=300).content))
+        except Exception as e:
+            log(f"13f {name}: {e}")
+            continue
+
+        def table(nm):
+            fn = next(n for n in z.namelist() if n.upper().endswith(nm))
+            with z.open(fn) as f:
+                yield from csv.DictReader(io.TextIOWrapper(f, "utf-8", errors="replace"), delimiter="\t")
+
+        sub = {}
+        for r in table("SUBMISSION.TSV"):
+            if r.get("SUBMISSIONTYPE") == "13F-HR":
+                sub[r["ACCESSION_NUMBER"]] = r.get("FILING_DATE")
+        period = {}
+        for r in table("COVERPAGE.TSV"):
+            a = r["ACCESSION_NUMBER"]
+            if a in sub and (r.get("ISAMENDMENT") or "N").upper() != "Y":
+                period[a] = r.get("REPORTCALENDARORQUARTER")
+        agg = {}  # (period, cusip) → [shares, filers, last filing date]
+        seen = set()
+        for r in table("INFOTABLE.TSV"):
+            a = r["ACCESSION_NUMBER"]
+            if a not in period or r.get("PUTCALL") or (r.get("SSHPRNAMTTYPE") or "SH") != "SH":
+                continue
+            cu = (r.get("CUSIP") or "").upper()
+            if cu not in want:
+                continue
+            try:
+                sh = float(r.get("SSHPRNAMT") or 0)
+            except ValueError:
+                continue
+            k = (period[a], cu)
+            v = agg.setdefault(k, [0.0, 0, ""])
+            v[0] += sh
+            if (a, cu) not in seen:
+                seen.add((a, cu))
+                v[1] += 1
+            v[2] = max(v[2], sub[a] or "")
+        save(p, [[pr, cu, sh, n, fd] for (pr, cu), (sh, n, fd) in agg.items()])
+        log(f"13f {name}: {len(agg)} holdings rows from {len(period)} filings")
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
     steps = {"tickers": tickers, "prices": prices, "facts": facts, "sic": sic,
-             "analysts": analysts, "insiders": insiders}
+             "analysts": analysts, "insiders": insiders, "shortint": shortint, "cusips": cusips,
+             "thirteenf": thirteenf}
     if cmd == "all":
         if not os.path.exists(path("tickers.json.gz")):
             tickers()
