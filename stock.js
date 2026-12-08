@@ -770,9 +770,11 @@
     if (d.cov != null && d.cov < 0.5) $('sk-score-sub').insertAdjacentHTML('beforeend', ' · <span data-tip="Fewer than half of the factors are available (new listing, no analyst coverage or no US financial filings), so this score leans on price data." tabindex="0" class="sk-dotted">limited data</span>');
     $('sk-score-bar').innerHTML = Array.from({ length: 10 }, (_, i) =>
       `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
-    const g = Object.entries(d.g || {});
-    const pos = g.filter(([, v]) => v >= 0.15).sort((a, b) => b[1] - a[1]).map(([k]) => k);
-    const neg = g.filter(([, v]) => v <= -0.15).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    // what moved this stock's score: each group's effect on the model, in score standard deviations
+    const g = Object.entries(d.c || d.g || {});
+    const cut = d.c ? 0.25 : 0.15;
+    const pos = g.filter(([, v]) => v >= cut).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    const neg = g.filter(([, v]) => v <= -cut).sort((a, b) => a[1] - b[1]).map(([k]) => k);
     const list = (arr) => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="sk-flat">None</li>';
     $('sk-score-factors').innerHTML = `<div><h3><span class="sk-up">▲</span> Positive</h3><ul>${list(pos)}</ul></div>
       <div><h3><span class="sk-dn">▼</span> Negative</h3><ul>${list(neg)}</ul></div>`;

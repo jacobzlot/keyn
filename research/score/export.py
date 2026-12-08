@@ -25,6 +25,12 @@ GROUP_LABEL = {
     "Analysts": "Analyst Activity", "Insiders": "Insider Trading",
     "Short interest": "Short Interest", "Institutions": "Hedge Fund & Institutional Trend",
 }
+# groups as the model sees them (for explaining a score)
+EXPLAIN = {
+    "Price Momentum": GROUPS["Momentum & trend"], "Low Volatility": ["vol_1y"], "Growth & Earnings": GROUPS["Growth & surprises"],
+    "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
+    "Valuation": GROUPS["Valuation"], "Analyst Activity": GROUPS["Analysts"], "Insider Trading": GROUPS["Insiders"],
+}
 
 
 def r(v, n=4):
@@ -98,6 +104,16 @@ def main():
     mc = df.loc[cur, "mcap"].where(df.loc[cur, "mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
     lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
+    # why: each group's effect = prediction − prediction with that group's inputs set to neutral,
+    # in standard deviations of the score (raw predictions: ranks saturate at the top)
+    sd = float(pred[el].std())
+    contrib = {}
+    for lbl, fs in EXPLAIN.items():
+        cols = [c for c in feats if c in fs or (c.endswith("_sec") and c[:-4] in fs)]
+        Xn = X.loc[cur, feats].copy()
+        Xn[cols] = 0.5
+        contrib[lbl] = (pred - g.predict(Xn)) / sd
+    contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5) / float(rg[el].std())
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
@@ -119,6 +135,7 @@ def main():
             "cov": round(float(have[i]), 2),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
             "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
+            "c": {k: round(float(v[i]), 3) for k, v in contrib.items()},   # effect on the score (rank points)
             "k": {
                 "an_upside": r(row["an_upside"]), "an_net": r(row["an_net"], 3), "an_cov": int(row["an_cov"]),
                 "ins_net_90": r(row["ins_net_90"] * row["mcap"], 0), "ins_buyers": int(row["ins_buyers"]),

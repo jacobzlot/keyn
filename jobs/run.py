@@ -8,6 +8,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run insiders      # F-5, nightly (new Form 4 filings)
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
+  python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
   python -m jobs.run check         # alert on jobs that have not succeeded recently
@@ -19,17 +20,18 @@ import sys
 import traceback
 
 import db
-from jobs import analysts, financials, insiders, institutions, prices, sp500, universe
+from jobs import analysts, financials, insiders, institutions, news, prices, sp500, universe
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run,
         "financials": financials.run, "insiders": insiders.run,
-        "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run}
+        "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
+        "news": news.run}
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
-                 "analysts": 24 * 4, "sp500": 24 * 8}
+                 "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4}
 
 
 def alert(text):
@@ -102,6 +104,7 @@ def nightly():
         ok = run_job("sp500") and ok
     ok = run_job("prices") and ok
     ok = run_job("analysts") and ok
+    ok = run_job("news") and ok
     ok = run_job("financials") and ok
     ok = run_job("insiders") and ok
     ok = run_job("institutions") and ok

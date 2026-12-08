@@ -6,6 +6,7 @@
 | `prices` | F-3 | Yahoo v7 quote, 250 symbols/request | nightly, after the close |
 | `financials` | F-4 | SEC XBRL company facts → statements, TTM, ratios | nightly: companies that filed a 10-K/10-Q (SEC daily index) + backfill |
 | `insiders` | F-5 | SEC Form 4 filings (daily index) | nightly; first run backfills `INSIDER_BACKFILL_DAYS` (30) |
+| `news` | — | Yahoo search headlines per stock + headline sentiment (`news_headlines`) | nightly; history starts at the first run |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
 
 ```bash
