@@ -220,7 +220,7 @@ def _build_one(tick, meta):
 
     me = month_ends(ts)
     rows = []
-    lr = np.diff(np.log(a))
+    lr = np.diff(np.log(np.where(a > 0, a, np.nan)))
     for k, i in enumerate(me):
         t = days[i]
         if str(t) < FIRST or k < 12:
@@ -234,6 +234,9 @@ def _build_one(tick, meta):
         # forward 12m total return (month-end to month-end)
         r["fwd"] = a[me[k + 12]] / a[i] - 1 if k + 12 < len(me) else np.nan
         r["fwd_end"] = days[me[k + 12]] if k + 12 < len(me) else None
+        for h in (3, 6):
+            r[f"fwd{h}"] = a[me[k + h]] / a[i] - 1 if k + h < len(me) else np.nan
+            r[f"fwd_end{h}"] = days[me[k + h]] if k + h < len(me) else None
         # price factors
         r["mom_12_1"] = a[me[k - 1]] / a[me[k - 12]] - 1
         r["mom_6_1"] = a[me[k - 1]] / a[me[k - 6]] - 1
@@ -323,6 +326,10 @@ def main():
     idir = path("insiders", "x")[:-1]
     for fn in sorted(os.listdir(idir)):
         for cik, fdate, acc, buy, sell, rel in load(os.path.join(idir, fn)):
+            try:
+                fdate = datetime.strptime(fdate, "%d-%b-%Y").date().isoformat() if "-" in fdate and not fdate[:4].isdigit() else fdate
+            except ValueError:
+                continue
             ins[cik].append((fdate, buy, sell))
     for v in ins.values():
         v.sort()
@@ -348,8 +355,12 @@ def main():
     df["spy_fwd"] = [spy.get(e) / spy.get(d) - 1 if e is not None and spy.get(e) and spy.get(d) else np.nan
                      for d, e in zip(df["date"], df["fwd_end"])]
     df["xret"] = df["fwd"] - df["spy_fwd"]
+    for h in (3, 6):
+        sp = [spy.get(e) / spy.get(d) - 1 if e is not None and spy.get(e) and spy.get(d) else np.nan
+              for d, e in zip(df["date"], df[f"fwd_end{h}"])]
+        df[f"xret{h}"] = df[f"fwd{h}"] - np.array(sp, dtype=float)
     df["date"] = pd.to_datetime(df["date"])
-    df.drop(columns=["fwd_end"]).to_parquet(path("panel.parquet"))
+    df.drop(columns=["fwd_end", "fwd_end3", "fwd_end6"]).to_parquet(path("panel.parquet"))
     print(f"panel: {len(df)} rows, {df['ticker'].nunique()} stocks, {df['date'].nunique()} months; "
           f"{len(errs)} errors {errs[:5]}")
 

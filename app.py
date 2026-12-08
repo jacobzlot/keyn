@@ -806,6 +806,37 @@ def api_stock_live(sym):
         return error_response(e)
 
 
+# ── KEYN Score (research/score → data/score.json) ───────────────────────────
+_score = {"mtime": 0, "data": None}
+_score_lock = threading.Lock()
+
+
+def _score_data():
+    fp = os.path.join(ROOT, "data", "score.json")
+    try:
+        mt = os.path.getmtime(fp)
+    except OSError:
+        return None
+    with _score_lock:
+        if mt != _score["mtime"]:
+            import json
+            with open(fp) as f:
+                _score.update(mtime=mt, data=json.load(f))
+        return _score["data"]
+
+
+@app.route("/api/score/<sym>")
+def api_score(sym):
+    sym = valid_symbol(sym).upper()
+    d = _score_data()
+    st = d and d["stocks"].get(sym)
+    if not st:
+        return jsonify({"error": "no score"}), 404
+    out = {k: v for k, v in d.items() if k != "stocks"}
+    out.update(st)
+    return json_response(out, 3600)
+
+
 @app.route("/api/stock/<sym>/profile")
 def api_stock_profile(sym):
     """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""

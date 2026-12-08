@@ -18,7 +18,7 @@ import os
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 
 from research.score.fetch import path
@@ -75,6 +75,9 @@ def deciles(df, col):
 def main():
     df = pd.read_parquet(path("panel.parquet"))
     df = df[df["sector"].notna()].reset_index(drop=True)
+    H = int(os.environ.get("HORIZON", "12"))  # months ahead: 3, 6 or 12
+    if H != 12:
+        df["xret"] = df[f"xret{H}"]
     X = ranks(df)
     df["target"] = df.groupby("date")["xret"].rank(pct=True)
     live = df["xret"].notna()
@@ -84,14 +87,14 @@ def main():
     df["p_composite"] = sum(X[f] * FACTORS[f] for f in signed) / len(signed)
 
     years = sorted(df.loc[live, "date"].dt.year.unique())
-    for m in ("ridge", "gbm"):
+    for m in ("ridge", "gbm", "cls"):
         df["p_" + m] = np.nan
     imp = {}
     for Y in [y for y in years if y >= FIRST_TEST] + [max(df["date"].dt.year)]:
         test = (df["date"].dt.year == Y)
         if Y == max(df["date"].dt.year):
             test = df["date"] >= df.loc[live, "date"].max() + pd.offsets.MonthEnd(1)  # months with no outcome yet → live scores
-        train = live & (df["date"] < pd.Timestamp(Y - 1, 1, 1))
+        train = live & (df["date"] < pd.Timestamp(Y, 1, 1) - pd.DateOffset(months=H))  # outcome known before Y
         if Y == max(df["date"].dt.year):
             train = live  # live scores: learn from every month with a known outcome
         if not test.any() or train.sum() < 10000:
@@ -102,6 +105,10 @@ def main():
                                           min_samples_leaf=500, l2_regularization=1.0, random_state=0)
         g.fit(X.loc[train, feats], df.loc[train, "target"])
         df.loc[test, "p_gbm"] = g.predict(X.loc[test, feats])
+        k = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.04, max_leaf_nodes=31,
+                                           min_samples_leaf=500, l2_regularization=1.0, random_state=0)
+        k.fit(X.loc[train, feats], (df.loc[train, "xret"] > 0).astype(int))
+        df.loc[test, "p_cls"] = k.predict_proba(X.loc[test, feats])[:, 1]
         if Y == years[-1]:
             imp["ridge_coef"] = dict(zip(feats, map(float, r.coef_)))
         print(f"year {Y}: trained on {train.sum():,} rows, scored {test.sum():,}", flush=True)
@@ -112,7 +119,7 @@ def main():
            "months": [str(df["date"].min().date()), str(df["date"].max().date())],
            "test_rows": int(len(ev)), "base_beat_rate": round(float((ev["xret"] > 0).mean()), 4),
            "models": {}}
-    for m in ("momentum", "composite", "ridge", "gbm", "blend"):
+    for m in ("momentum", "composite", "ridge", "gbm", "cls", "blend"):
         col = "p_" + m
         ic = monthly_ic(ev, col)
         d, dec = deciles(ev, col)
@@ -141,9 +148,9 @@ def main():
     cur["score"] = np.ceil(cur["p_blend"].rank(pct=True) * 10).clip(1, 10)
     res["live_date"] = str(last.date())
     res["live_scores"] = {t: int(s) for t, s in zip(cur["ticker"], cur["score"]) if pd.notna(s)}
-    with open(path("results.json"), "w") as f:
+    with open(path(f"results_{H}m.json"), "w") as f:
         json.dump(res, f)
-    df[["date", "ticker", "sector", "xret", "p_momentum", "p_composite", "p_ridge", "p_gbm", "p_blend"]].to_parquet(path("scores.parquet"))
+    df[["date", "ticker", "sector", "xret", "p_momentum", "p_composite", "p_ridge", "p_gbm", "p_cls", "p_blend"]].to_parquet(path(f"scores_{H}m.parquet"))
 
     print(f"\n{res['stocks']} stocks, {res['months']}, test rows {res['test_rows']:,}, base beat rate {res['base_beat_rate']:.1%}")
     print(f"{'model':10} {'IC':>6} {'IC>0':>6} {'t':>5} {'D1 xret':>8} {'D10 xret':>9} {'D1 beat':>8} {'D10 beat':>9}")
