@@ -181,7 +181,8 @@ def estimates():
     Yahoo keeps no older history, so this is a snapshot: estimates/<YYYY-MM-DD>.json.gz."""
     from datetime import date
     from jobs.analysts import parse
-    out, lock = {}, threading.Lock()
+    dest = path("estimates", f"{date.today()}.json.gz")
+    out, lock = (load(dest) if os.path.exists(dest) else {}), threading.Lock()   # re-run: only the missing
 
     def one(t):
         d = yahoo(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{t['ticker']}",
@@ -196,11 +197,11 @@ def estimates():
     pn = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "an_cov"])
     pn = pn[pn["date"] >= pn["date"].max() - pd.Timedelta(days=10)]
     cov = set(pn.loc[pn["an_cov"] > 0, "ticker"])           # stocks with analyst coverage
-    items = [t for t in _tick() if t["ticker"] in cov]
+    items = [t for t in _tick() if t["ticker"] in cov and t["ticker"] not in out]
     if len(sys.argv) > 2:
         items = items[:int(sys.argv[2])]
     _pool(one, items, 8, "estimates")
-    save(path("estimates", f"{date.today()}.json.gz"), out)
+    save(dest, out)
 
 
 # ── SEC ────────────────────────────────────────────────────────────────────

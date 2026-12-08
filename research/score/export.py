@@ -74,8 +74,13 @@ def estimate_revisions(tickers):
             if n and x.get("up_30d") is not None and x.get("down_30d") is not None:
                 br.append((x["up_30d"] - x["down_30d"]) / n)
         rows[t] = {"rev90": np.mean(rv) if rv else np.nan, "breadth": np.mean(br) if br else np.nan,
-                   "eps_chg": ((e.get("+1y") or {}).get("eps_avg") or np.nan) / ((e.get("+1y") or {}).get("eps_90d_ago") or np.nan) - 1}
+                   "eps_chg": eps_chg(e.get("+1y") or {})}
     return pd.DataFrame.from_dict(rows, orient="index").reindex(tickers)
+
+
+def eps_chg(x):
+    a, b = x.get("eps_avg"), x.get("eps_90d_ago")
+    return (a - b) / abs(b) if a is not None and b else np.nan
 
 
 def load_price(t):
