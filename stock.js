@@ -772,7 +772,7 @@
       `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
     // what moved this stock's score: each group's effect on the model, in score standard deviations
     const g = Object.entries(d.c || d.g || {});
-    const cut = d.c ? 0.1 : 0.15;
+    const cut = d.c ? 0.25 : 0.15;
     const pos = g.filter(([, v]) => v >= cut).sort((a, b) => b[1] - a[1]).map(([k]) => k);
     const neg = g.filter(([, v]) => v <= -cut).sort((a, b) => a[1] - b[1]).map(([k]) => k);
     const list = (arr) => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="sk-flat">None</li>';
