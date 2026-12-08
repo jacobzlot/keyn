@@ -37,6 +37,14 @@ def r(v, n=4):
     return None if v is None or not np.isfinite(v) else round(float(v), n)
 
 
+# score scale: bell-shaped, so 1s and 10s are rare (2% each); upper percentile bound of scores 1–9
+CUTS = np.array([0.02, 0.07, 0.17, 0.335, 0.5, 0.665, 0.83, 0.93, 0.98])
+
+
+def to_score(pct):
+    return 1 + np.searchsorted(CUTS, np.asarray(pct, dtype=float), side="left")
+
+
 LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
 
 
@@ -48,7 +56,7 @@ def v2_backtest():
     d = s.merge(p, on=["date", "ticker"])
     d = d[d["xret"].notna() & d["p_gbm"].notna() & (d["date"].dt.year >= 2019) & d["elig"].fillna(True).astype(bool)]
     d["c"] = d.groupby("date")["p_gbm"].rank(pct=True) - SI_WEIGHT * d.groupby("date")["si_pct"].rank(pct=True).fillna(0.5)
-    d["sc"] = d.groupby("date")["c"].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)
+    d["sc"] = to_score(d.groupby("date")["c"].rank(pct=True))
     ic = d.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
     beat = d.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
     # large-cap ranking: the same score, re-ranked among the 500 largest that month
@@ -62,6 +70,34 @@ def v2_backtest():
     return {"period": "2019–2025", "large": large, "stock_months": int(len(d)), "base_beat_rate": round(float((d["xret"] > 0).mean()), 4),
             "ic": round(float(ic.mean()), 4), "ic_pos": round(float((ic > 0).mean()), 3),
             "beat_rate": {str(k): round(float(v), 4) for k, v in beat.items()}}
+
+
+def shapley(model, Xc, feats, pred, rg, ref):
+    from math import factorial
+    names = list(EXPLAIN)
+    cols = [[feats.index(c) for c in feats if c in fs or (c.endswith("_sec") and c[:-4] in fs)] for fs in EXPLAIN.values()]
+    n, A = len(names), Xc.values
+    v = {}
+    for m in range(1 << n):                     # value of every coalition of groups
+        Z = np.full_like(A, 0.5)
+        for i in range(n):
+            if m >> i & 1:
+                Z[:, cols[i]] = A[:, cols[i]]
+        v[m] = model.predict(Z)
+    w = [factorial(k) * factorial(n - k - 1) / factorial(n) for k in range(n)]
+    phi = {}
+    for i, lbl in enumerate(names):
+        t = np.zeros(len(A))
+        for m in range(1 << n):
+            if not m >> i & 1:
+                t += w[bin(m).count("1")] * (v[m | 1 << i] - v[m])
+        phi[lbl] = t
+    # prediction units → percentile points: share the stock's rank gap vs an all-neutral stock
+    rv = np.sort(ref.values)
+    r0 = np.searchsorted(rv, v[0], side="right") / len(rv)
+    gap = pred.values - v[0]
+    scale = np.where(np.abs(gap) > 1e-9, (rg.values - r0) / np.where(np.abs(gap) > 1e-9, gap, 1), 0.0)
+    return {k: pd.Series(p * scale, index=pred.index) for k, p in phi.items()}
 
 
 def main():
@@ -100,20 +136,14 @@ def main():
     rg = against(pred, pred[el])                       # model rank vs the training universe
     comb = rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
     rp = np.sort(comb[el].values)                      # deciles of the training-universe scores
-    score = pd.Series(np.ceil(np.searchsorted(rp, comb.values, side="right") / len(rp) * 10), index=comb.index).clip(1, 10).astype(int)
+    score = pd.Series(to_score(np.searchsorted(rp, comb.values, side="right") / len(rp)), index=comb.index)
     mc = df.loc[cur, "mcap"].where(df.loc[cur, "mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
     lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
-    # why: each group's effect = prediction − prediction with that group's inputs set to neutral,
-    # in standard deviations of the score (raw predictions: ranks saturate at the top)
-    sd = float(pred[el].std())
-    contrib = {}
-    for lbl, fs in EXPLAIN.items():
-        cols = [c for c in feats if c in fs or (c.endswith("_sec") and c[:-4] in fs)]
-        Xn = X.loc[cur, feats].copy()
-        Xn[cols] = 0.5
-        contrib[lbl] = (pred - g.predict(Xn)) / sd
-    contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5) / float(rg[el].std())
+    # why: exact Shapley values over the factor groups (inputs absent = neutral 0.5), so the
+    # groups' effects add up to the stock's score; scaled to percentile points of the score
+    contrib = shapley(g, X.loc[cur, feats], feats, pred, rg, pred[el])
+    contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5)
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)

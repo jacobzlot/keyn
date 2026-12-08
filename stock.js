@@ -772,10 +772,11 @@
       `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
     // what moved this stock's score: each group's effect on the model, in score standard deviations
     const g = Object.entries(d.c || d.g || {});
-    const cut = d.c ? 0.25 : 0.15;
-    const pos = g.filter(([, v]) => v >= cut).sort((a, b) => b[1] - a[1]).map(([k]) => k);
-    const neg = g.filter(([, v]) => v <= -cut).sort((a, b) => a[1] - b[1]).map(([k]) => k);
-    const list = (arr) => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="sk-flat">None</li>';
+    const cut = d.c ? 0.03 : 0.15;
+    const pos = g.filter(([, v]) => v >= cut).sort((a, b) => b[1] - a[1]);
+    const neg = g.filter(([, v]) => v <= -cut).sort((a, b) => a[1] - b[1]);
+    const pts = v => d.c ? ` <span class="sk-flat">${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}</span>` : '';
+    const list = (arr) => arr.length ? arr.map(([k, v]) => `<li>${esc(k)}${pts(v)}</li>`).join('') : '<li class="sk-flat">None</li>';
     $('sk-score-factors').innerHTML = `<div><h3><span class="sk-up">▲</span> Positive</h3><ul>${list(pos)}</ul></div>
       <div><h3><span class="sk-dn">▼</span> Negative</h3><ul>${list(neg)}</ul></div>`;
     const k = d.k || {};
@@ -800,7 +801,7 @@
       $('sk-score-lc').innerHTML = `<b${tipAttr(tip)} class="sk-dotted">Large-Cap Rank</b><span><span class="${ltone}">#${d.L}</span> <span class="sk-flat">of ${lg.n}</span></span>`;
       $('sk-score-lc').hidden = false;
     }
-    $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%). Updated ${date(d.as_of)}.`;
+    $('sk-score-note').innerHTML = `Combines ${g.length} factor groups${d.c ? '; numbers are each group’s effect in percentile points' : ''}. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%). Updated ${date(d.as_of)}.`;
     $('sk-score').hidden = false;
   }
 

@@ -732,9 +732,12 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-seg-lo.on { background: var(--red); color: #fff; }
 .sk-seg-mid.on { background: #c9c9cf; }
 .sk-seg-hi.on { background: var(--green); }
-.sk-score-factors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sk-score-factors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
 .sk-score-factors h3 { font-size: 14px; font-weight: 800; margin-bottom: 6px; }
 .sk-score-factors ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.6; color: rgba(255, 255, 255, 0.85); }
+.sk-score-factors li { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.sk-score-factors li span { font-variant-numeric: tabular-nums; }
+.sk-score-factors { column-gap: 20px; }
 .sk-side .sk-score-keys { margin-top: 14px; }
 .sk-score-keys .sk-dotted { text-underline-offset: 4px; text-decoration-color: rgba(134, 134, 139, 0.6); }
 .sk-score-note { font-size: 12px; line-height: 1.5; color: #86868b; margin-top: 14px; }
