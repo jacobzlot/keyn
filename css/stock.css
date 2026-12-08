@@ -557,19 +557,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-oe-wrap { height: 240px; }
 
 /* Financials (overview) */
-.sk-health { margin-bottom: 28px; }
-.sk-health:empty { display: none; }
-.sk-health-sum { font-size: 16px; color: #86868b; margin-bottom: 10px; }
-.sk-health-sum b { color: #fff; }
-.sk-health-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.sk-hc {
-  display: inline-flex; align-items: center; gap: 8px; font-size: 15px; padding: 7px 12px 5px; border-radius: 8px;
-  background: var(--panel); border: 1px solid transparent; cursor: help;
-}
-.sk-hc i { font-style: normal; font-weight: 900; }
-.sk-hc.ok i { color: var(--green); }
-.sk-hc.bad i { color: var(--red); }
-.sk-hc.bad { border-color: rgba(255, 26, 26, 0.35); }
 .sk-of-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 48px; }
 .sk-of-wrap { position: relative; height: 240px; }
 .sk-of-wrap canvas { width: 100%; height: 100%; display: block; }

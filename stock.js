@@ -61,7 +61,7 @@
   let newsItems = null;      // /api/stock/<sym>/news
   let range = '1D';
   let chartData = null;
-  let finPeriod = 'A';
+  let finPeriod = 'Q';
   let tab = 'overview';
   const isIndex = SYM.startsWith('^');
   const isOther = isIndex || SYM.includes('=') || SYM.endsWith('-USD');
@@ -1531,7 +1531,7 @@
   }
 
   // ── Financials (overview) ─────────────────────────────────────────────────
-  let ofPeriod = 'A';
+  let ofPeriod = 'Q';
   function ofRows() {
     const all = (stock && stock.financials) || [];
     return all.filter(r => r.period_type === ofPeriod && r.revenue != null).slice(0, ofPeriod === 'A' ? 5 : 8).reverse()
@@ -1547,50 +1547,8 @@
     const has = !stock.is_etf && ofRows().length >= 2;
     $('sk-of-body').hidden = !has;
     $('sk-of-tabs').hidden = !has;
-    if (has) renderHealth();
     $('sk-ov-fin').hidden = !has;
     drawOvFin();
-  }
-
-  // Plain-language pass/fail checks on financial health
-  function renderHealth() {
-    const A = ((stock && stock.financials) || []).filter(r => r.period_type === 'A' && r.revenue != null);   // newest first
-    const f = stock.fundamentals || {};
-    const out = [];
-    const chk = (ok, text, tip) => out.push({ ok, text, tip });
-    const pc = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
-    if (A.length >= 2 && A[1].revenue > 0) {
-      const g = (A[0].revenue / A[1].revenue - 1) * 100;
-      chk(g > 0, g > 0 ? `Revenue up ${pc(g)} last year` : `Revenue down ${pc(g)} last year`, 'Latest fiscal year vs the year before');
-    }
-    const ni = f.net_income_ttm ?? (A[0] && A[0].net_income);
-    if (ni != null) chk(ni > 0, ni > 0 ? `Profitable · ${shortMoney(ni)} net income` : `Losing money · ${shortMoney(ni)}`, 'Net income over the last twelve months');
-    const fcf = f.fcf_ttm ?? (A[0] && A[0].free_cash_flow);
-    if (fcf != null) chk(fcf > 0, fcf > 0 ? `Generates cash · ${shortMoney(fcf)} free cash flow` : `Burning cash · ${shortMoney(fcf)} free cash flow`,
-      'Cash from operations minus capital spending, last twelve months');
-    const debt = f.total_debt ?? (A[0] && A[0].total_debt), cash = f.cash ?? (A[0] && A[0].cash);
-    if (debt != null && cash != null) {
-      if (debt <= cash) chk(true, 'More cash than debt', `Cash ${shortMoney(cash)} vs debt ${shortMoney(debt)}`);
-      else if (fcf > 0) {
-        const yrs = (debt - cash) / fcf;
-        chk(yrs <= 3, `Net debt = ${yrs.toFixed(1)} years of free cash flow`, `(Debt ${shortMoney(debt)} − cash ${shortMoney(cash)}) ÷ yearly FCF. Under 3 years is comfortable.`);
-      } else chk(false, `Debt of ${shortMoney(debt)} with no free cash flow to repay it`, `Cash on hand ${shortMoney(cash)}`);
-    }
-    const nm = r => r && r.revenue ? r.net_income / r.revenue * 100 : null;
-    if (A.length >= 2 && nm(A[0]) != null && nm(A[1]) != null) {
-      const d = nm(A[0]) - nm(A[1]);
-      if (Math.abs(d) >= 0.5) chk(d > 0, d > 0 ? `Net margin expanding · ${nm(A[1]).toFixed(1)}% → ${nm(A[0]).toFixed(1)}%` : `Net margin shrinking · ${nm(A[1]).toFixed(1)}% → ${nm(A[0]).toFixed(1)}%`, 'Share of revenue kept as profit, last two fiscal years');
-    }
-    const old = A[Math.min(3, A.length - 1)];
-    if (A.length >= 3 && A[0].shares_out && old.shares_out) {
-      const ch = (A[0].shares_out / old.shares_out - 1) * 100, yrs = A.indexOf(old);
-      if (ch > 50 || ch < -35) { /* jump this large is a stock split, not dilution/buybacks */ }
-      else if (ch <= -1) chk(true, `Buying back shares · ${pc(ch)} in ${yrs} yrs`, 'Fewer shares means each one owns more of the company');
-      else if (ch >= 5) chk(false, `Share count up ${pc(ch)} in ${yrs} yrs`, 'New shares dilute existing shareholders');
-    }
-    const passed = out.filter(x => x.ok).length;
-    $('sk-health').innerHTML = out.length ? `<div class="sk-health-sum"><b>${passed} of ${out.length}</b> health checks passed</div>
-      <div class="sk-health-list">${out.map(x => `<span class="sk-hc ${x.ok ? 'ok' : 'bad'}" data-tip="${esc(x.tip)}" tabindex="0"><i>${x.ok ? '✓' : '✕'}</i>${esc(x.text)}</span>`).join('')}</div>` : '';
   }
 
   function drawOvFin() {
