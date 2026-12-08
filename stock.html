@@ -66,8 +66,29 @@
             <div class="sk-chart-msg" id="sk-chart-msg">Loading chart…</div>
           </div>
 
-          <!-- Stat panels: Trading · Market stats · Performance -->
-          <section class="sk-panels" id="sk-quick" aria-label="Key figures" hidden></section>
+          <!-- Key stats · Analyst insights -->
+          <section class="sk-panels" id="sk-panels">
+            <div class="sk-panel" id="sk-quick" hidden></div>
+          <!-- ── Analyst insights ─────────────────────────────────────────── -->
+          <div class="sk-panel sk-panel-ai" id="sk-ai-sec" hidden>
+            <h3 class="sk-panel-title"><a href="#analysts" data-goto="analysts">Analyst Insights<span class="sk-chev">›</span></a></h3>
+            <div class="sk-ai-grid">
+              <div class="sk-ai-rating">
+                <div class="sk-donut" id="sk-ai-donut"></div>
+                <div class="sk-ai-legend" id="sk-ai-legend"></div>
+                <p class="sk-ai-note" id="sk-ai-note"></p>
+              </div>
+              <div class="sk-ai-target">
+                <div class="sk-ai-head">
+                  <div class="sk-ai-big" id="sk-ai-target"></div>
+                  <p class="sk-ai-text" id="sk-ai-text"></p>
+                </div>
+                <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
+                <div class="sk-meter" id="sk-ai-meter"></div>
+              </div>
+            </div>
+          </div>
+          </section>
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
       <nav class="sk-nav" id="sk-nav">
@@ -88,26 +109,6 @@
 
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="overview">
-
-        <!-- ── Analyst insights ─────────────────────────────────────────── -->
-        <section class="sk-sec" id="sk-ai-sec" hidden>
-          <h2 class="sk-sec-title"><a href="#analysts" data-goto="analysts">Analyst Insights<span class="sk-chev">›</span></a></h2>
-          <div class="sk-ai-grid">
-            <div class="sk-ai-rating">
-              <div class="sk-donut" id="sk-ai-donut"></div>
-              <div class="sk-ai-legend" id="sk-ai-legend"></div>
-              <p class="sk-ai-note" id="sk-ai-note"></p>
-            </div>
-            <div class="sk-ai-target">
-              <div class="sk-ai-head">
-                <div class="sk-ai-big" id="sk-ai-target"></div>
-                <p class="sk-ai-text" id="sk-ai-text"></p>
-              </div>
-              <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
-              <div class="sk-meter" id="sk-ai-meter"></div>
-            </div>
-          </div>
-        </section>
 
         <!-- ── News ─────────────────────────────────────────────────────── -->
         <section class="sk-sec" id="sk-news-preview" hidden>
