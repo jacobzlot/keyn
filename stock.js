@@ -286,7 +286,7 @@
     if (lo == null || hi == null || hi <= lo) return null;
     const pos = cur == null ? null : Math.min(100, Math.max(0, (cur - lo) / (hi - lo) * 100));
     return `<span class="sk-slider"><span class="sk-sl-lo">${money(lo)}</span>
-      <span class="sk-sl-track">${pos == null ? '' : `<i style="left:${pos}%"></i>`}</span>
+      <span class="sk-sl-track">${pos == null ? '' : `<b style="width:${pos}%"></b><i style="left:${pos}%"></i>`}</span>
       <span class="sk-sl-hi">${money(hi)}</span></span>`;
   }
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
@@ -346,7 +346,7 @@
       row(lab('Next Earnings'), ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
     }
     $('sk-quick').innerHTML = rows.join('');
-    $('sk-quick').hidden = !rows.length;
+    $('sk-quick-sec').hidden = !rows.length;
     if ($('sk-chart-wrap').offsetParent) drawChart();
   }
 
@@ -435,20 +435,13 @@
   // Size the chart so it and the range buttons fit in the window (no scrolling
   // needed to reach them); the stats column's row spacing follows the chart.
   function fitChart() {
-    const wrap = $('sk-chart-wrap'), ranges = $('sk-tabs'), quick = $('sk-quick');
+    const wrap = $('sk-chart-wrap'), ranges = $('sk-tabs');
     const vw = window.innerWidth, vh = window.innerHeight;
     const maxH = Math.max(180, vh * 0.3);                  // about 30% of the window, like Robinhood
     const top = wrap.getBoundingClientRect().top + window.scrollY;
     const below = ranges.offsetHeight + 16 + 16;          // gap + buttons + breathing room
     const h = Math.round(Math.max(140, Math.min(maxH, vh - top - below)));
     if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
-    // side-by-side layout: spread the stat rows over the chart's height
-    const rows = quick.children.length;
-    if (rows > 1) {   // stats always sit beside the chart
-      const rowH = quick.children[0].offsetHeight;
-      const gap = (h - rows * rowH) / (rows - 1);   // stay within the chart's height
-      quick.style.gap = Math.max(8, Math.min(32, gap)) + 'px';
-    } else quick.style.gap = '';
   }
 
   function drawChart() {
