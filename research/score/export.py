@@ -27,7 +27,7 @@ GROUP_LABEL = {
 }
 # groups as the model sees them (for explaining a score)
 EXPLAIN = {
-    "Price Momentum": GROUPS["Momentum & trend"], "Low Volatility": ["vol_1y"], "Growth & Earnings": GROUPS["Growth & surprises"],
+    "Price Momentum": GROUPS["Momentum & trend"], "Growth & Earnings": GROUPS["Growth & surprises"],
     "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
     "Valuation": GROUPS["Valuation"], "Analyst Activity": GROUPS["Analysts"], "Insider Trading": GROUPS["Insiders"],
 }

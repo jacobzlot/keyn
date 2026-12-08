@@ -52,7 +52,9 @@ FIRST_TEST = 2015
 # history too short (short interest from 2018) or no gain in tests (13F): kept out of the tree model
 NOT_IN_MODEL = ["si_pct", "si_dtc", "si_chg", "inst_own", "inst_chg", "inst_holders_chg",
                 # size: no gain in tests (IC 0.086 without vs 0.083 with), but it made every mega cap a 10
-                "log_mcap", "dollar_vol"]
+                "log_mcap", "dollar_vol",
+                # volatility: slightly better without it (2019–25 IC 0.089 vs 0.086; top 500 0.043 vs 0.037)
+                "vol_1y"]
 SI_WEIGHT = 0.5   # final = rank(model) − 0.5 × rank(short interest % of shares)
 
 
