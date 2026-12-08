@@ -339,9 +339,11 @@ def cusips():
     import re
     p = path("cusip_map.json.gz")
     page = sec_get("https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data").text
-    links = sorted(set(re.findall(r'href="([^"]+cnsfails[^"]*\.zip)"', page, re.I)))
-    m = load(p) if os.path.exists(p) else {}
-    done = set(m.pop("_files", []))
+    # oldest → newest so the latest ticker for a CUSIP wins (FB → META)
+    links = sorted(set(re.findall(r'href="([^"]+cnsfails[^"]*\.zip)"', page, re.I)),
+                   key=lambda u: re.search(r"cnsfails(\d{6}[ab]?)", u).group(1))
+    m = {}
+    done = set()
     for ln in links:
         if ln in done:
             continue
@@ -367,6 +369,8 @@ def thirteenf():
     links = sorted(set(re.findall(r'href="([^"]+13f[^"]*\.zip)"', page, re.I)))
     cm = load(path("cusip_map.json.gz"))
     want = set(cm) - {"_files"}
+    sp = path("13f_seen.json.gz")       # accessions already counted (SEC file windows overlap)
+    seen_acc = set(load(sp)) if os.path.exists(sp) else set()
     for ln in links:
         name = ln.rsplit("/", 1)[1].replace(".zip", "")
         p = path("13f", name + ".json.gz")
@@ -390,7 +394,7 @@ def thirteenf():
         period = {}
         for r in table("COVERPAGE.TSV"):
             a = r["ACCESSION_NUMBER"]
-            if a in sub and (r.get("ISAMENDMENT") or "N").upper() != "Y":
+            if a in sub and a not in seen_acc and (r.get("ISAMENDMENT") or "N").upper() != "Y":
                 period[a] = r.get("REPORTCALENDARORQUARTER")
         agg = {}  # (period, cusip) → [shares, filers, last filing date]
         seen = set()
@@ -413,6 +417,8 @@ def thirteenf():
                 v[1] += 1
             v[2] = max(v[2], sub[a] or "")
         save(p, [[pr, cu, sh, n, fd] for (pr, cu), (sh, n, fd) in agg.items()])
+        seen_acc |= set(period)
+        save(sp, sorted(seen_acc))
         log(f"13f {name}: {len(agg)} holdings rows from {len(period)} filings")
 
 
