@@ -1414,9 +1414,12 @@
     if (lo != null && hi != null && hi > lo) {
       const L = Math.min(lo, price || lo), H = Math.max(hi, price || hi);
       const pos = v => ((v - L) / (H - L) * 100).toFixed(2) + '%';
+      // price outside every analyst target: the stretch between it and the nearest target is dashed
+      const outside = price && (price < lo || price > hi);
       const edge = v => { const f = (v - L) / (H - L); return f < 0.15 ? ' sk-pin-l' : f > 0.85 ? ' sk-pin-r' : ''; };
       $('sk-ai-meter').innerHTML = `
-        <div class="sk-meter-track"><div class="sk-meter-band" style="left:${pos(lo)};right:calc(100% - ${pos(hi)})"></div>
+        <div class="sk-meter-track${outside ? ' sk-meter-out' : ''}"><div class="sk-meter-band" style="left:${pos(lo)};right:calc(100% - ${pos(hi)})"></div>
+          ${outside ? `<div class="sk-meter-gap" style="left:${pos(Math.min(price, hi))};right:calc(100% - ${pos(Math.max(price, lo))})"></div>` : ''}
           ${price ? `<div class="sk-meter-pin sk-pin-now${edge(price)}" style="left:${pos(price)}"><span>Now ${money(price)}</span></div>` : ''}
           <div class="sk-meter-pin sk-pin-avg${edge(t)}" style="left:${pos(t)}"><span>Avg ${money(t)}</span></div>
         </div>
