@@ -325,15 +325,14 @@
       const pc = extras && extras.put_call;
       items.push([lab('Put / Call', pc ? `Open interest in puts ÷ calls across the next ${pc.expirations} expirations. Above 1 leans bearish, below 0.7 bullish.` : ''), pc && pc.oi_ratio != null ? ratio(pc.oi_ratio) : null]);
       if (isEtf) items.push([lab('Expense Ratio', 'Yearly fund fee as a share of assets'), st.expense_ratio != null ? pctFrac(st.expense_ratio) : null]);
-      else items.push([lab('EPS', 'Earnings per share, trailing twelve months'), q.eps_ttm != null ? money(q.eps_ttm) : null]);
       const dy = q.dividend_yield;
       items.push([lab('Div Yield', 'Yearly dividend ÷ share price' + (st.dividend_rate ? ` (${money(st.dividend_rate)} per share)` : '')),
         dy ? pctPts(dy) : (stock && !isEtf && q.price ? '0.00%' : null)]);
       const ne = prof && prof.earnings && prof.earnings.next_date;
       items.push([lab('Next Earnings'), ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null]);
     }
-    items.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price), true]);
-    items.push([lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price), true]);
+    items.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price)]);
+    items.push([lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price)]);
 
     const html = items.filter(([, v]) => v != null && v !== '' && v !== NA)
       .map(([l, v, wide]) => `<div class="sk-q-row${wide ? ' sk-q-wide' : ''}"><div class="sk-q-lbl">${l}</div><div class="sk-q-val">${v}</div></div>`).join('');
@@ -1427,6 +1426,7 @@
     drawForecast();
   }
 
+  if (window.ResizeObserver) new ResizeObserver(() => drawForecast()).observe($('sk-fc-wrap'));
   function drawForecast() {
     const wrap = $('sk-fc-wrap');
     const c = stock && stock.analysts && stock.analysts.consensus;
