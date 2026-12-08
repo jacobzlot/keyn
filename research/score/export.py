@@ -31,18 +31,29 @@ def r(v, n=4):
     return None if v is None or not np.isfinite(v) else round(float(v), n)
 
 
+LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
+
+
 def v2_backtest():
     """Walk-forward results of the shipped score (model + short-interest tilt), 2019–2025:
     the years with short-interest data."""
     s = pd.read_parquet(path("scores_12m.parquet"))[["date", "ticker", "p_gbm", "xret"]]
-    p = pd.read_parquet(path("panel.parquet"))[["date", "ticker", "si_pct", "elig"]]
+    p = pd.read_parquet(path("panel.parquet"))[["date", "ticker", "si_pct", "elig", "mcap"]]
     d = s.merge(p, on=["date", "ticker"])
     d = d[d["xret"].notna() & d["p_gbm"].notna() & (d["date"].dt.year >= 2019) & d["elig"].fillna(True).astype(bool)]
     d["c"] = d.groupby("date")["p_gbm"].rank(pct=True) - SI_WEIGHT * d.groupby("date")["si_pct"].rank(pct=True).fillna(0.5)
     d["sc"] = d.groupby("date")["c"].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)
     ic = d.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
     beat = d.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
-    return {"period": "2019–2025", "stock_months": int(len(d)), "base_beat_rate": round(float((d["xret"] > 0).mean()), 4),
+    # large-cap ranking: the same score, re-ranked among the 500 largest that month
+    big = d[d.groupby("date")["mcap"].rank(ascending=False) <= LARGE].copy()
+    big["sc"] = big.groupby("date")["c"].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)
+    lic = big.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
+    lbeat = big.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
+    large = {"n": LARGE, "ic": round(float(lic.mean()), 4), "ic_pos": round(float((lic > 0).mean()), 3),
+             "base_beat_rate": round(float((big["xret"] > 0).mean()), 4),
+             "beat_rate": {str(k): round(float(v), 4) for k, v in lbeat.items()}}
+    return {"period": "2019–2025", "large": large, "stock_months": int(len(d)), "base_beat_rate": round(float((d["xret"] > 0).mean()), 4),
             "ic": round(float(ic.mean()), 4), "ic_pos": round(float((ic > 0).mean()), 3),
             "beat_rate": {str(k): round(float(v), 4) for k, v in beat.items()}}
 
@@ -84,6 +95,9 @@ def main():
     comb = rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
     rp = np.sort(comb[el].values)                      # deciles of the training-universe scores
     score = pd.Series(np.ceil(np.searchsorted(rp, comb.values, side="right") / len(rp) * 10), index=comb.index).clip(1, 10).astype(int)
+    mc = df.loc[cur, "mcap"].where(df.loc[cur, "mcap"] > 0)
+    big = mc.rank(ascending=False) <= LARGE
+    lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
@@ -103,6 +117,7 @@ def main():
         stocks[row["ticker"]] = {
             "s": int(score[i]),
             "cov": round(float(have[i]), 2),
+            **({"L": int(lrank[i])} if i in lrank.index else {}),
             "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
             "k": {
                 "an_upside": r(row["an_upside"]), "an_net": r(row["an_net"], 3), "an_cov": int(row["an_cov"]),

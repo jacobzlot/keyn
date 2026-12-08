@@ -789,6 +789,14 @@
     ].filter(r => r[1] != null);
     $('sk-score-keys').innerHTML = rows.map(([l, v, tip]) => `<div class="sk-fact"><b${tipAttr(tip)} class="sk-dotted">${l}</b><span>${v}</span></div>`).join('');
     const b = d.backtest, br = b.beat_rate || {};
+    const lg = b.large;
+    if (d.L && lg) {
+      const lb = lg.beat_rate, avg = (ks) => Math.round(ks.reduce((t, x) => t + lb[x], 0) / ks.length * 100);
+      const tip = `The same score, re-ranked among the ${lg.n} largest US stocks (#1 = best). Most large caps score high on the full 1–10 scale, so this tells them apart. In ${b.period} tests the top 30% of large caps beat the S&P 500 ${avg(['8', '9', '10'])}% of the time vs. ${avg(['1', '2', '3'])}% for the bottom 30%: a weaker edge than the main score.`;
+      const ltone = d.L <= lg.n * 0.3 ? 'sk-up' : d.L > lg.n * 0.7 ? 'sk-dn' : 'sk-flat';
+      $('sk-score-lc').innerHTML = `<b${tipAttr(tip)} class="sk-dotted">Large-Cap Rank</b><span><span class="${ltone}">#${d.L}</span> <span class="sk-flat">of ${lg.n}</span></span>`;
+      $('sk-score-lc').hidden = false;
+    }
     $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%). Updated ${date(d.as_of)}.`;
     $('sk-score').hidden = false;
   }
