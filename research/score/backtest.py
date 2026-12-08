@@ -25,24 +25,24 @@ from research.score.fetch import path
 
 # factor → expected direction (+1 higher is better, -1 lower is better, 0 no prior)
 FACTORS = {
-    "mom_12_1": 1, "mom_6_1": 1, "mom_3": 1, "rev_1m": -1, "vol_1y": -1, "hi52": 1, "sma200": 1,
+    "mom_12_1": 1, "mom_6_1": 1, "mom_3": 1, "rev_1m": -1, "vol_1y": -1, "hi52": 1, "sma200": 1, "sma20_200": 1,
     "dollar_vol": 0, "log_mcap": 0,
     "sales_g": 1, "ni_g": 1, "sue": 1, "days_since_q": 0,
     "gross_m": 1, "op_m": 1, "gp_assets": 1, "roe": 1, "accruals": -1, "asset_g": -1, "share_g": -1, "lev": -1,
     "ey": 1, "sy": 1, "bm": 1, "cfy": 1, "rd_cap": 1,
     "an_net": 1, "an_pt_net": 1, "an_upside": 1, "an_cov": 0,
-    "ins_buyers": 1, "ins_net": 1,
+    "ins_buyers": 1, "ins_net": 1, "ins_net_90": 1,
 }
 SECTOR_REL = ["ey", "sy", "bm", "cfy", "gross_m", "op_m", "roe", "sales_g", "gp_assets"]
 GROUPS = {
-    "Momentum & trend": ["mom_12_1", "mom_6_1", "mom_3", "hi52", "sma200", "rev_1m"],
+    "Momentum & trend": ["mom_12_1", "mom_6_1", "mom_3", "hi52", "sma200", "sma20_200", "rev_1m"],
     "Risk & liquidity": ["vol_1y", "dollar_vol", "log_mcap"],
     "Growth & surprises": ["sales_g", "ni_g", "sue", "days_since_q"],
     "Quality": ["gross_m", "op_m", "gp_assets", "roe", "accruals", "lev"],
     "Dilution & investment": ["asset_g", "share_g"],
     "Valuation": ["ey", "sy", "bm", "cfy", "rd_cap"],
     "Analysts": ["an_net", "an_pt_net", "an_upside", "an_cov"],
-    "Insiders": ["ins_buyers", "ins_net"],
+    "Insiders": ["ins_buyers", "ins_net", "ins_net_90"],
 }
 FIRST_TEST = 2015
 

@@ -243,6 +243,7 @@ def _build_one(tick, meta):
         r["vol_1y"] = float(np.std(lr[lo:i])) * math.sqrt(252) if i - lo > 100 else np.nan
         r["hi52"] = c[i] / np.max(c[lo:i + 1])
         r["sma200"] = c[i] / np.mean(c[max(0, i - 199):i + 1]) - 1
+        r["sma20_200"] = np.mean(c[max(0, i - 19):i + 1]) / np.mean(c[max(0, i - 199):i + 1]) - 1
         r["dollar_vol"] = math.log1p(float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1])))
         r["log_mcap"] = math.log(mcap)
         # fundamentals
@@ -309,6 +310,8 @@ def _build_one(tick, meta):
         sells = sum(x[2] for x in INS[lo_i:hi_i])
         r["ins_buyers"] = len(buys)
         r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap
+        lo90 = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 90)))
+        r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i]) / mcap
         rows.append(r)
     return rows
 
