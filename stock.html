@@ -60,17 +60,19 @@
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
       <nav class="sk-nav" id="sk-nav">
-        <div class="sk-nav-tabs" id="sk-nav-tabs">
-          <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
-          <button type="button" class="sk-nav-tab" data-tab="financials" hidden>Financials</button>
-          <button type="button" class="sk-nav-tab" data-tab="earnings" hidden>Earnings</button>
-          <button type="button" class="sk-nav-tab" data-tab="analysts" hidden>Analysts</button>
-          <button type="button" class="sk-nav-tab" data-tab="ownership" hidden>Ownership</button>
-          <button type="button" class="sk-nav-tab" data-tab="insiders" hidden>Insiders</button>
-          <button type="button" class="sk-nav-tab" data-tab="news" hidden>News</button>
-          <button type="button" class="sk-nav-tab" data-tab="comments">Comments</button>
+        <div class="sk-nav-in">
+          <div class="sk-nav-tabs" id="sk-nav-tabs">
+            <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="sk-nav-tab" data-tab="financials" hidden>Financials</button>
+            <button type="button" class="sk-nav-tab" data-tab="earnings" hidden>Earnings</button>
+            <button type="button" class="sk-nav-tab" data-tab="analysts" hidden>Analysts</button>
+            <button type="button" class="sk-nav-tab" data-tab="ownership" hidden>Ownership</button>
+            <button type="button" class="sk-nav-tab" data-tab="insiders" hidden>Insiders</button>
+            <button type="button" class="sk-nav-tab" data-tab="news" hidden>News</button>
+            <button type="button" class="sk-nav-tab" data-tab="comments">Comments</button>
+          </div>
+          <div class="sk-nav-mini" id="sk-nav-mini"></div>
         </div>
-        <div class="sk-nav-mini" id="sk-nav-mini"></div>
       </nav>
 
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
@@ -161,7 +163,6 @@
         <section class="sk-sec" id="sk-peers-card" hidden>
           <div class="sk-sec-hdr">
             <h2 class="sk-sec-title sk-card-title">Similar Companies</h2>
-            <span class="sk-card-note" id="sk-peers-note"></span>
           </div>
           <div class="sk-chips sk-peer-chips" id="sk-peers"></div>
           <div id="sk-related-wrap" hidden>
