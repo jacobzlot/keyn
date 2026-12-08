@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN — Thesis</title>
+<link href="https://fonts.googleapis.com/css2?family=Zain:wght@200;300;400;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-simple.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="sp-main">
+  <section class="sp-card">
+    <div class="sp-eyebrow">Coming soon</div>
+    <h1 class="sp-title">Make a Thesis<span id="th-sym"></span></h1>
+    <p class="sp-text">Write down why you would buy or sell a stock, the price you expect and what would prove you wrong. Then track how it plays out.</p>
+    <div class="sp-actions"><a class="sp-btn" href="/">Back to dashboard</a></div>
+  </section>
+</main>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('');
+  (function () {
+    var s = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9.^-]/g, '');
+    if (s) {
+      document.getElementById('th-sym').textContent = ' for $' + s;
+      var a = document.querySelector('.sp-btn'); a.href = 'stock.html?s=' + encodeURIComponent(s); a.textContent = 'Back to ' + s;
+    }
+  })();
+</script>
+</body>
+</html>

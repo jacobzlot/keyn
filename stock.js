@@ -1844,6 +1844,8 @@
       return;
     }
     document.title = `KEYN – ${SYM}`;
+    $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
+    $('sk-thesis-btn').hidden = false;
     $('sk-symbol').textContent = (CUR || '') + SYM;
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 

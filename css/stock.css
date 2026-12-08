@@ -740,3 +740,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-score-keys .sk-dotted { text-underline-offset: 4px; text-decoration-color: rgba(134, 134, 139, 0.6); }
 .sk-score-note { font-size: 12px; line-height: 1.5; color: #86868b; margin-top: 14px; }
 .sk-score-note b { color: rgba(255, 255, 255, 0.85); }
+
+/* Title-row buttons: Make a Thesis + Add to Shortlist */
+.sk-hero-actions { display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
+.sk-thesis-btn { text-decoration: none; }
+@media (max-width: 760px) { .sk-hero-actions { width: 100%; } .sk-hero-actions > * { flex: 1; justify-content: center; } }
