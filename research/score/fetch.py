@@ -176,6 +176,34 @@ def analysts():
     _pool(one, _tick(), 4, "analysts")
 
 
+def estimates():
+    """Today's analyst EPS estimates with their 7/30/90-day-ago values (Yahoo earningsTrend).
+    Yahoo keeps no older history, so this is a snapshot: estimates/<YYYY-MM-DD>.json.gz."""
+    from datetime import date
+    from jobs.analysts import parse
+    dest = path("estimates", f"{date.today()}.json.gz")
+    out, lock = (load(dest) if os.path.exists(dest) else {}), threading.Lock()   # re-run: only the missing
+
+    def one(t):
+        d = yahoo(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{t['ticker']}",
+                  {"modules": "earningsTrend"}, crumb=True)
+        res = (((d or {}).get("quoteSummary") or {}).get("result") or [None])[0]
+        if res:
+            _, ests, _ = parse(res)
+            if ests:
+                with lock:
+                    out[t["ticker"]] = {e["period"]: {k: v for k, v in e.items() if k != "period"} for e in ests}
+    import pandas as pd
+    pn = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "an_cov"])
+    pn = pn[pn["date"] >= pn["date"].max() - pd.Timedelta(days=10)]
+    cov = set(pn.loc[pn["an_cov"] > 0, "ticker"])           # stocks with analyst coverage
+    items = [t for t in _tick() if t["ticker"] in cov and t["ticker"] not in out]
+    if len(sys.argv) > 2:
+        items = items[:int(sys.argv[2])]
+    _pool(one, items, 8, "estimates")
+    save(dest, out)
+
+
 # ── SEC ────────────────────────────────────────────────────────────────────
 def facts():
     def one(cik):
@@ -437,7 +465,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
     steps = {"tickers": tickers, "prices": prices, "facts": facts, "sic": sic,
              "analysts": analysts, "insiders": insiders, "shortint": shortint, "cusips": cusips,
-             "thirteenf": thirteenf}
+             "thirteenf": thirteenf, "estimates": estimates}
     if cmd == "all":
         if not os.path.exists(path("tickers.json.gz")):
             tickers()
