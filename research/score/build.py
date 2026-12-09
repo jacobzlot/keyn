@@ -402,6 +402,13 @@ def main():
             except ValueError:
                 continue
             ins[cik].append((fdate, buy, sell))
+    # daily Form 4 files cover the months after the newest quarterly set (skip any it now covers)
+    seen = {acc for fn in sorted(os.listdir(idir)) for _, _, acc, *_ in load(os.path.join(idir, fn))}
+    ddir = path("insiders_daily", "x")[:-1]
+    for fn in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
+        for cik, fdate, acc, buy, sell, rel in load(os.path.join(ddir, fn)):
+            if acc not in seen:
+                ins[cik].append((fdate, buy, sell))
     for v in ins.values():
         v.sort()
     # institutional holdings: (ticker) → {period_end: [shares, holders]}

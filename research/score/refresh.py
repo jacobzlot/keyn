@@ -9,7 +9,8 @@ Steps (each skips work that is already current):
   prices      new daily bars appended per stock (full re-download after a split)
   facts       SEC XBRL facts re-downloaded for companies that filed a 10-K/10-Q/20-F/40-F since the last run
   analysts    upgrade/downgrade history re-downloaded for covered stocks (all stocks on Sundays)
-  insiders    new SEC quarterly Form 4 data set, when one is published
+  insiders    new SEC quarterly Form 4 data set, when one is published, plus daily Form 4
+              filings since the newest set (SEC publishes the quarterly sets months late)
   shortint    new FINRA settlement dates
   estimates   today's analyst EPS estimate snapshot
   news        GDELT daily news files since the last run
@@ -130,7 +131,7 @@ def bootstrap():
     Every fetcher skips files it already has, so a run that times out resumes next time."""
     if not os.path.exists(path("tickers.json.gz")):
         fetch.tickers()
-    for fn in (fetch.prices, fetch.sic, fetch.facts, fetch.insiders, fetch.analysts, fetch.shortint, news.fetch):
+    for fn in (fetch.prices, fetch.sic, fetch.facts, fetch.insiders, fetch.analysts, fetch.shortint, fetch.insiders_daily, news.fetch):
         fn()
     build.main()
     save(path(STATE), {"tickers": str(date.today()), "facts": str(date.today() - timedelta(days=1))})
@@ -145,7 +146,7 @@ def main():
         backtest.main()
     st = state()
     steps = [("tickers", lambda: tickers(st)), ("prices", prices), ("facts", lambda: facts(st)),
-             ("analysts", analysts), ("insiders", fetch.insiders), ("shortint", fetch.shortint),
+             ("analysts", analysts), ("insiders", fetch.insiders), ("insiders_daily", fetch.insiders_daily), ("shortint", fetch.shortint),
              ("estimates", fetch.estimates), ("news", news.fetch)]
     for name, fn in steps:
         t = time.time()

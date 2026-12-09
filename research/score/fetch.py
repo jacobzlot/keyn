@@ -314,6 +314,48 @@ def insiders():
             log(f"insiders {y}q{q}: {len(out)} filings with open-market trades")
 
 
+def insiders_daily():
+    """Form 4 filings after the newest SEC quarterly data set (SEC publishes those months late),
+    read one day at a time from the EDGAR daily index. Same rows as insiders(), one file per day
+    under insiders_daily/; build.py drops them once a quarterly set covers the same filings."""
+    from datetime import timedelta
+    from jobs import sec_index
+    from jobs.insiders import fetch as form4
+    qs = sorted(f[:6] for f in os.listdir(path("insiders", "x")[:-1]) if f.endswith(".json.gz"))
+    y, q = int(qs[-1][:4]), int(qs[-1][5])
+    d = date(y + (q == 4), q % 4 * 3 + 1, 1)          # first day after the newest quarterly set
+    ours = {t["cik"] for t in _tick()}
+    while d < date.today():
+        p = path("insiders_daily", f"{d}.json.gz")
+        if os.path.exists(p):
+            d += timedelta(days=1)
+            continue
+        idx = sec_index.filings(d)
+        if idx is None:                                # weekend/holiday, or not published yet
+            if d < date.today() - timedelta(days=4):
+                save(p, [])
+            d += timedelta(days=1)
+            continue
+        items = {fn: (fn.rsplit("/", 1)[-1].removesuffix(".txt"), fn, d) for form, cik, fn in idx
+                 if form in ("4", "4/A") and cik in ours}
+        out, failed = [], 0
+        with ThreadPoolExecutor(32) as ex:            # slow responses; sec_get keeps us under SEC's rate limit
+            for acc, rows, err in ex.map(form4, items.values()):
+                if err is not None or rows is None:
+                    failed += 1
+                    continue
+                buy = sum(r[13] or 0 for r in rows if r[9] == "P")
+                sell = sum(r[13] or 0 for r in rows if r[9] == "S")
+                if (buy or sell) and rows[0][2] in ours:
+                    out.append([rows[0][2], str(d), acc, buy, sell, rows[0][6] or ""])
+        if failed > len(items) / 10:
+            log(f"insiders {d}: {failed} of {len(items)} failed; will retry next run")
+        else:
+            save(p, out)
+            log(f"insiders {d}: {len(items)} Form 4s, {len(out)} with open-market trades")
+        d += timedelta(days=1)
+
+
 # ── FINRA short interest (bi-monthly, Dec 2017 →), fetched per settlement date ──
 FINRA_SI = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"
 
@@ -465,7 +507,8 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
     steps = {"tickers": tickers, "prices": prices, "facts": facts, "sic": sic,
              "analysts": analysts, "insiders": insiders, "shortint": shortint, "cusips": cusips,
-             "thirteenf": thirteenf, "estimates": estimates}
+             "thirteenf": thirteenf, "estimates": estimates,
+             "insiders_daily": insiders_daily}
     if cmd == "all":
         if not os.path.exists(path("tickers.json.gz")):
             tickers()
