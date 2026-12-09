@@ -40,6 +40,7 @@ def data():
     df = df[df["sector"].notna()].reset_index(drop=True)
     if os.path.exists(path("extra_panel.parquet")):
         ex = pd.read_parquet(path("extra_panel.parquet"))
+        ex = ex[["date", "ticker"] + [c for c in ex.columns if c not in df.columns]]
         df = df.merge(ex, on=["date", "ticker"], how="left")
     X = ranks(df)
     g = df.groupby("date")

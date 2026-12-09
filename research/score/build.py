@@ -194,6 +194,53 @@ def build_one(args):
         return f"{tick}: {e}"
 
 
+_SPY = {}
+
+
+def _spy():
+    """SPY adjusted closes by day (once per worker process), for beta and correlation."""
+    if not _SPY:
+        P = load(path("prices", "SPY.json.gz"))
+        for t, x in zip(P["t"], P["a"]):
+            if x:
+                _SPY[datetime.fromtimestamp(t, timezone.utc).date()] = float(x)
+    return _SPY
+
+
+def price_behavior(i, a, c, v, ra, rs):
+    """Trading-behaviour features over the past year at day i (ra/rs: stock and SPY daily returns,
+    ra[j] = return into day j+1). Same definitions as research/score/extra.py, used by the lab tests."""
+    out = dict.fromkeys(PRICE_BEHAVIOR, np.nan)
+    lo = max(0, i - 252)
+    x, m = ra[lo:i], rs[lo:i]
+    ok = ~np.isnan(x) & ~np.isnan(m)
+    x, m = x[ok], m[ok]
+    if len(x) < 60:
+        return out
+    vm = m.var(ddof=1)
+    beta = np.cov(x, m)[0, 1] / vm if vm > 0 else np.nan
+    res = x - beta * m
+    n, d = len(x), x - x.mean()
+    m2, m3 = (d ** 2).mean(), (d ** 3).mean()
+    out.update(beta=beta, idio_vol=float(np.std(res, ddof=1)) * math.sqrt(252),
+               max_ret=float(np.nanmax(ra[max(0, i - 21):i])) if i > 0 else np.nan,
+               skew=math.sqrt(n * (n - 1)) / (n - 2) * m3 / m2 ** 1.5 if m2 > 0 else np.nan,
+               corr_spy=beta * math.sqrt(vm) / x.std(ddof=1) if x.std(ddof=1) > 0 else np.nan,
+               log_price=math.log(c[i]) if c[i] > 0 else np.nan,
+               dd_52w=a[i] / np.max(a[lo:i + 1]) - 1)
+    j = max(0, i - 63)
+    dv = c[j + 1:i + 1] * v[j + 1:i + 1]
+    am = np.abs(ra[j:i]) / np.where(dv > 0, dv, np.nan)
+    am = np.nanmean(am) if np.isfinite(am).any() else np.nan
+    out["amihud"] = math.log(am * 1e6) if am and am > 0 else np.nan
+    v21, v252 = v[max(0, i - 20):i + 1].mean(), v[max(0, i - 251):i + 1].mean()
+    out["vol_chg"] = math.log(v21 / v252) if v21 > 0 and v252 > 0 else np.nan
+    return out
+
+
+PRICE_BEHAVIOR = ["beta", "idio_vol", "max_ret", "skew", "corr_spy", "amihud", "vol_chg", "log_price", "dd_52w"]
+
+
 def _build_one(tick, meta):
     pp = path("prices", tick + ".json.gz")
     if not os.path.exists(pp):
@@ -271,6 +318,11 @@ def _build_one(tick, meta):
     me = month_ends(ts)
     rows = []
     lr = np.diff(np.log(np.where(a > 0, a, np.nan)))
+    ra = a[1:] / a[:-1] - 1
+    spy = _spy()
+    sa = np.array([spy.get(d, np.nan) for d in days], dtype=float)
+    sa = pd.Series(sa).ffill().values
+    rs = sa[1:] / sa[:-1] - 1
     for k, i in enumerate(me):
         t = days[i]
         is_live = k == len(me) - 1  # latest month: score every stock, not just the training universe
@@ -302,6 +354,7 @@ def _build_one(tick, meta):
         r["sma20_200"] = np.mean(c[max(0, i - 19):i + 1]) / np.mean(c[max(0, i - 199):i + 1]) - 1
         r["dollar_vol"] = math.log1p(max(0.0, float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1]))))
         r["log_mcap"] = math.log(mcap) if mcap and mcap > 0 else np.nan
+        r.update(price_behavior(i, a, c, v, ra, rs))
         mc = mcap if mcap and not foreign else None  # denominator for price-based ratios
         # fundamentals
         rev, ni, oi, gp, cfo, rd = (X.at(t) for X in (REVt, NIt, OIt, GPt, CFOt, RDt))
