@@ -767,7 +767,7 @@
     $('sk-score-num').className = 'sk-score-num sk-score-' + tone;
     $('sk-score-lbl').textContent = tone === 'lo' ? 'Likely to underperform' : tone === 'hi' ? 'Likely to outperform' : 'Likely to match the market';
     $('sk-score-lbl').className = 'sk-score-lbl sk-score-' + tone;
-    if (d.cov != null && d.cov < 0.5) $('sk-score-sub').insertAdjacentHTML('beforeend', ' · <span data-tip="Fewer than half of the factors are available (new listing, no analyst coverage or no US financial filings), so this score leans on price data." tabindex="0" class="sk-dotted">limited data</span>');
+    if (d.cov != null && d.cov < 0.5) $('sk-score-sub').insertAdjacentHTML('beforeend', '<br><span data-tip="Fewer than half of the factors are available (new listing, no analyst coverage or no US financial filings), so this score leans on price data." tabindex="0" class="sk-dotted">limited data</span>');
     $('sk-score-bar').innerHTML = Array.from({ length: 10 }, (_, i) =>
       `<span class="sk-seg sk-seg-${i < 3 ? 'lo' : i >= 7 ? 'hi' : 'mid'}${i + 1 === s ? ' on' : ''}">${i + 1}</span>`).join('');
     // what moved this stock's score: each group's effect on the model, in score standard deviations
@@ -782,11 +782,11 @@
     const pc = (v, plus = true) => v == null ? null : `<span class="${dirCls(v)}">${plus && v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
     const ins = k.ins_net_90;
     const rows = [
-      ['Analyst Upside', k.an_upside != null ? pc(k.an_upside) + ` <span class="sk-flat">· ${k.an_cov} firms</span>` : null, 'Median 12-month price target vs. the current price'],
+      ['Analyst Upside', k.an_upside != null ? pc(k.an_upside) : null, `Median 12-month price target vs. the current price${k.an_cov ? ` (${k.an_cov} firms)` : ''}`],
       ['Insiders (90d)', ins == null ? null : ins === 0 ? '<span class="sk-flat">No trades</span>' : `<span class="${dirCls(ins)}">${ins > 0 ? 'Net buy ' : 'Net sell '}${big(Math.abs(ins))}</span>`, 'Open-market insider purchases minus sales, last 90 days'],
       ['Short Interest', k.si_pct == null ? null : `<span class="${k.si_pct >= 0.1 ? 'sk-dn' : k.si_pct < 0.03 ? 'sk-up' : ''}">${(k.si_pct * 100).toFixed(1)}%</span> <span class="sk-flat">of shares</span>`, 'Shares sold short ÷ shares outstanding. Heavily shorted stocks have tended to lag the market'],
       ['EPS Estimate (90d)', pc(k.eps_rev), 'Change in the consensus EPS estimate for next fiscal year over the last 90 days'],
-      ['News Tone (30d)', k.news ? `<span class="${k.news.p >= 0.7 ? 'sk-up' : k.news.p <= 0.3 ? 'sk-dn' : ''}">${k.news.p >= 0.7 ? 'Positive' : k.news.p <= 0.3 ? 'Negative' : 'Neutral'}</span> <span class="sk-flat">· ${Intl.NumberFormat('en', { notation: 'compact' }).format(k.news.n)} stories</span>` : null, 'Tone of news articles naming the company in the last 30 days, compared with its usual coverage over the 6 months before (GDELT). For information only: in 2017–2025 tests news tone did not predict returns, so it is not part of the score'],
+      ['News Tone (30d)', k.news ? `<span class="${k.news.p >= 0.7 ? 'sk-up' : k.news.p <= 0.3 ? 'sk-dn' : ''}">${k.news.p >= 0.7 ? 'Positive' : k.news.p <= 0.3 ? 'Negative' : 'Neutral'}</span>` : null, 'Tone of news articles naming the company in the last 30 days, compared with its usual coverage over the 6 months before (GDELT). For information only: in 2017–2025 tests news tone did not predict returns, so it is not part of the score'],
       ['SMA 20 / 200', pc(k.sma20_200), '20-day average price vs. the 200-day average'],
       ['12-Month Momentum', pc(k.mom_12_1), 'Return over the past 12 months, excluding the last month'],
       ['Return on Equity', pc(k.roe, false), 'Net income ÷ shareholders’ equity, trailing 12 months'],

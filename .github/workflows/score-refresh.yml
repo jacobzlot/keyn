@@ -1,0 +1,66 @@
+# Nightly KEYN Score refresh: updates the research data, rebuilds the scores and commits
+# data/score.json only when it changed (Railway then redeploys). Runs Tuesday–Saturday
+# mornings, after each US trading day; can also be started by hand from the Actions tab.
+name: Score refresh
+
+on:
+  schedule:
+    - cron: "23 8 * * 2-6"   # 08:23 UTC, after the previous US trading day's data is out
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: score-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SCORE_DATA: ${{ github.workspace }}/../score-data
+      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'KEYN Dashboard keyn-admin@example.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -q requests pandas==3.1.1 numpy==2.5.5 scikit-learn==1.9.1 pyarrow==26.0.1
+
+      # research data (~500 MB) carried between runs in the Actions cache. With no cache (first run)
+      # the refresh downloads the full history; if that runs out of time, the next run resumes it.
+      - name: Restore research data
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ../score-data
+          key: score-data-${{ github.run_id }}
+          restore-keys: score-data-
+
+      - name: Refresh
+        timeout-minutes: 320   # leaves time to save what was downloaded, so the next run resumes
+        run: python -m research.score.refresh
+
+      - name: Save research data
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ../score-data
+          key: score-data-${{ github.run_id }}
+
+      - name: Commit scores if changed
+        run: |
+          git config user.name "keyn-score-bot"
+          git config user.email "keyn-score-bot@users.noreply.github.com"
+          git add data/score.json
+          if git diff --cached --quiet; then
+            echo "No change in scores."
+          else
+            git commit -m "Nightly KEYN Score refresh"
+            git push
+          fi

@@ -130,7 +130,8 @@ def fetch():
         months[d.strftime("%Y-%m")].append(d)
         d += timedelta(days=1)
     todo = [(m, ds) for m, ds in sorted(months.items())
-            if not os.path.exists(path("gdelt", m + ".json.gz")) or m >= end.strftime("%Y-%m")]
+            # the last ~5 weeks are always re-read: a month file written mid-month is incomplete
+            if not os.path.exists(path("gdelt", m + ".json.gz")) or m >= (end - timedelta(days=35)).strftime("%Y-%m")]
     with ProcessPoolExecutor(6) as ex:
         for m, ds in todo:
             res, bad = {}, 0
