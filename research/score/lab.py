@@ -5,7 +5,7 @@ Walk-forward: a test year Y is scored by a model trained only on months whose 12
 known before Y began. Variants are compared on the tuning years (DEV, 2015–2021); the hold-out
 years (2022–2025) are only scored for the finalists, so the reported results are not tuned on them.
 
-  python -m research.score.lab <variant> [dev|hold|all]
+  python -m research.score.lab dev|hold|all <variant> [<variant> ...]
 """
 import json
 import os
@@ -167,12 +167,12 @@ def line(r):
 
 
 if __name__ == "__main__":
-    name = sys.argv[1]
-    which = sys.argv[2] if len(sys.argv) > 2 else "dev"
+    # python -m research.score.lab dev|hold|all <variant> [<variant> ...]
+    which, names = sys.argv[1], sys.argv[2:]
     yrs = DEV if which == "dev" else HOLD if which == "hold" else DEV + HOLD
-    pred = run(name, yrs)
-    r = evaluate(pred, yrs, label=name)
-    print(line(r), flush=True)
-    os.makedirs(path("lab"), exist_ok=True)
-    with open(path("lab", "results.jsonl"), "a") as f:
-        f.write(json.dumps(r) + "\n")
+    for name in names:
+        pred = run(name, yrs)
+        r = evaluate(pred, yrs, label=name)
+        print(line(r), flush=True)
+        with open(path("lab", "results.jsonl"), "a") as f:
+            f.write(json.dumps(r) + "\n")
