@@ -66,7 +66,8 @@ def base_feats(X):
 
 
 def variant(name):
-    """name → (features, model kind, extra params)"""
+    """name → (features, model kind). Options after '@' (e.g. '@leaf2000,seeds3') only change the model."""
+    name = name.split("@")[0]
     df, X = data()
     base = [c for c in base_feats(X) if c not in NOT_IN_MODEL]
     V = {
@@ -100,14 +101,23 @@ def variant(name):
     raise KeyError(name)
 
 
-def model(kind, seed=0):
-    kw = dict(max_iter=300, learning_rate=0.04, max_leaf_nodes=31, min_samples_leaf=500,
-              l2_regularization=1.0, random_state=seed)
+def opts(name):
+    o = {}
+    for t in (name.split("@")[1].split(",") if "@" in name else []):
+        k = t.rstrip("0123456789.")
+        o[k] = float(t[len(k):])
+    return o
+
+
+def model(kind, seed=0, o=None):
+    o = o or {}
+    kw = dict(max_iter=int(o.get("iter", 300)), learning_rate=o.get("lr", 0.04), max_leaf_nodes=int(o.get("leaves", 31)),
+              min_samples_leaf=int(o.get("leaf", 500)), l2_regularization=o.get("l2", 1.0), random_state=seed)
     return HistGradientBoostingClassifier(**kw) if kind == "cls" else HistGradientBoostingRegressor(**kw)
 
 
 def run(name, years):
-    out_p = path("lab", f"{name.replace(':', '_').replace(',', '+')}.parquet")
+    out_p = path("lab", f"{name.replace(':', '_').replace(',', '+').replace('@', '__')}.parquet")
     have = pd.read_parquet(out_p) if os.path.exists(out_p) else None
     done = set(have["date"].dt.year.unique()) if have is not None else set()
     df, X = data()
@@ -119,13 +129,16 @@ def run(name, years):
             continue
         test = live & (df["date"].dt.year == Y)
         train = live & (df["date"] < pd.Timestamp(Y - 1, 1, 1))
-        m = model(kind)
-        if kind == "cls":
-            m.fit(X.loc[train, feats], df.loc[train, "beat"])
-            p = m.predict_proba(X.loc[test, feats])[:, 1]
-        else:
-            m.fit(X.loc[train, feats], df.loc[train, "target"])
-            p = m.predict(X.loc[test, feats])
+        o = opts(name)
+        p = 0
+        for seed in range(int(o.get("seeds", 1))):
+            m = model(kind, seed, o)
+            if kind == "cls":
+                m.fit(X.loc[train, feats], df.loc[train, "beat"])
+                p = p + m.predict_proba(X.loc[test, feats])[:, 1]
+            else:
+                m.fit(X.loc[train, feats], df.loc[train, "target"])
+                p = p + m.predict(X.loc[test, feats])
         parts.append(pd.DataFrame({"date": df.loc[test, "date"].values, "ticker": df.loc[test, "ticker"].values, "pred": p}))
         log(f"lab {name}: {Y} ({len(feats)} features)")
     res = pd.concat(parts, ignore_index=True)
@@ -172,7 +185,7 @@ if __name__ == "__main__":
     yrs = DEV if which == "dev" else HOLD if which == "hold" else DEV + HOLD
     for name in names:
         pred = run(name, yrs)
-        r = evaluate(pred, yrs, label=name)
+        r = evaluate(pred, yrs, si=float(os.environ.get("LAB_SI", SI_WEIGHT)), label=name)
         print(line(r), flush=True)
         with open(path("lab", "results.jsonl"), "a") as f:
             f.write(json.dumps(r) + "\n")
