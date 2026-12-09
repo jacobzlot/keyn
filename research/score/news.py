@@ -180,5 +180,26 @@ def panel():
     log(f"news panel: {len(out):,} stock-months, {out['ticker'].nunique()} stocks")
 
 
+def latest(days=30, prior=180):
+    """Per ticker: articles and article-weighted tone in the last `days` days, and that tone minus
+    the stock's own tone over the `prior` days before (so famous, often-criticised companies
+    are judged against their usual coverage, not against other stocks)."""
+    import pandas as pd
+    fs = sorted(f for f in os.listdir(path("gdelt")) if f.endswith(".json.gz"))[-8:]
+    rows = [(d, t, a, tone) for f in fs for d, v in load(path("gdelt", f)).items() for t, (a, tone) in v.items()]
+    df = pd.DataFrame(rows, columns=["day", "ticker", "arts", "tone"])
+    df["day"] = pd.to_datetime(df["day"])
+    df["ts"] = df["arts"] * df["tone"]
+    end = df["day"].max()
+    now = df[df["day"] > end - pd.Timedelta(days=days)].groupby("ticker")[["arts", "ts"]].sum()
+    old = df[(df["day"] <= end - pd.Timedelta(days=days))
+             & (df["day"] > end - pd.Timedelta(days=days + prior))].groupby("ticker")[["arts", "ts"]].sum()
+    out = now.join(old, rsuffix="_old", how="inner")
+    out = out[out["arts_old"] >= 10]
+    out["tone"] = out["ts"] / out["arts"]
+    out["chg"] = out["tone"] - out["ts_old"] / out["arts_old"]
+    return out[["arts", "tone", "chg"]]
+
+
 if __name__ == "__main__":
     {"fetch": fetch, "panel": panel}[sys.argv[1]]()
