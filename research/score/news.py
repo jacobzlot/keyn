@@ -130,7 +130,8 @@ def fetch():
         months[d.strftime("%Y-%m")].append(d)
         d += timedelta(days=1)
     todo = [(m, ds) for m, ds in sorted(months.items())
-            if not os.path.exists(path("gdelt", m + ".json.gz")) or m >= end.strftime("%Y-%m")]
+            # the last ~5 weeks are always re-read: a month file written mid-month is incomplete
+            if not os.path.exists(path("gdelt", m + ".json.gz")) or m >= (end - timedelta(days=35)).strftime("%Y-%m")]
     with ProcessPoolExecutor(6) as ex:
         for m, ds in todo:
             res, bad = {}, 0
@@ -178,6 +179,27 @@ def panel():
     out.columns = ["date", "ticker", "news_tone", "news_tone_chg", "news_attn"]
     out.to_parquet(path("news_panel.parquet"))
     log(f"news panel: {len(out):,} stock-months, {out['ticker'].nunique()} stocks")
+
+
+def latest(days=30, prior=180):
+    """Per ticker: articles and article-weighted tone in the last `days` days, and that tone minus
+    the stock's own tone over the `prior` days before (so famous, often-criticised companies
+    are judged against their usual coverage, not against other stocks)."""
+    import pandas as pd
+    fs = sorted(f for f in os.listdir(path("gdelt")) if f.endswith(".json.gz"))[-8:]
+    rows = [(d, t, a, tone) for f in fs for d, v in load(path("gdelt", f)).items() for t, (a, tone) in v.items()]
+    df = pd.DataFrame(rows, columns=["day", "ticker", "arts", "tone"])
+    df["day"] = pd.to_datetime(df["day"])
+    df["ts"] = df["arts"] * df["tone"]
+    end = df["day"].max()
+    now = df[df["day"] > end - pd.Timedelta(days=days)].groupby("ticker")[["arts", "ts"]].sum()
+    old = df[(df["day"] <= end - pd.Timedelta(days=days))
+             & (df["day"] > end - pd.Timedelta(days=days + prior))].groupby("ticker")[["arts", "ts"]].sum()
+    out = now.join(old, rsuffix="_old", how="inner")
+    out = out[out["arts_old"] >= 10]
+    out["tone"] = out["ts"] / out["arts"]
+    out["chg"] = out["tone"] - out["ts_old"] / out["arts_old"]
+    return out[["arts", "tone", "chg"]]
 
 
 if __name__ == "__main__":

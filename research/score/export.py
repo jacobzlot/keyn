@@ -195,6 +195,11 @@ def main():
     contrib = shapley(g, X.loc[cur, feats], feats, pred, rg, pred[el])
     contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5)
     contrib["Estimate Revisions"] = EST_WEIGHT * (est - 0.5)
+    # news sentiment: shown on the card for information only (no predictive value in tests)
+    from research.score.news import latest
+    nw = latest()
+    nw = nw[nw["arts"] >= 3]
+    nw["pct"] = nw["chg"].rank(pct=True)
     have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
@@ -223,6 +228,8 @@ def main():
                 "sma20_200": r(row["sma20_200"]), "mom_12_1": r(row["mom_12_1"]),
                 "roe": r(row["roe"]), "asset_g": r(row["asset_g"]), "sales_g": r(row["sales_g"]),
                 "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]), "si_pct": r(row["si_pct"]), "eps_rev": r(er.loc[i, "eps_chg"]),
+                **({"news": {"n": int(nw.at[row["ticker"], "arts"]), "p": round(float(nw.at[row["ticker"], "pct"]), 2)}}
+                   if row["ticker"] in nw.index else {}),
             },
         }
     out = {
