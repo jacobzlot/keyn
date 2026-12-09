@@ -339,7 +339,7 @@ def insiders_daily():
         items = {fn: (fn.rsplit("/", 1)[-1].removesuffix(".txt"), fn, d) for form, cik, fn in idx
                  if form in ("4", "4/A") and cik in ours}
         out, failed = [], 0
-        with ThreadPoolExecutor(8) as ex:
+        with ThreadPoolExecutor(32) as ex:            # slow responses; sec_get keeps us under SEC's rate limit
             for acc, rows, err in ex.map(form4, items.values()):
                 if err is not None or rows is None:
                     failed += 1
