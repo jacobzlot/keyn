@@ -228,6 +228,7 @@ def main():
                 "sma20_200": r(row["sma20_200"]), "mom_12_1": r(row["mom_12_1"]),
                 "roe": r(row["roe"]), "asset_g": r(row["asset_g"]), "sales_g": r(row["sales_g"]),
                 "share_g": r(row["share_g"]), "vol_1y": r(row["vol_1y"]), "si_pct": r(row["si_pct"]), "eps_rev": r(er.loc[i, "eps_chg"]),
+                **({"est": round(float(est[i]), 2)} if pd.notna(er.loc[i, "rev90"]) or pd.notna(er.loc[i, "breadth"]) else {}),
                 **({"news": {"n": int(nw.at[row["ticker"], "arts"]), "p": round(float(nw.at[row["ticker"], "pct"]), 2)}}
                    if row["ticker"] in nw.index else {}),
             },
