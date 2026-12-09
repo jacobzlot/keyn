@@ -34,6 +34,8 @@ FACTORS = {
     "ins_buyers": 1, "ins_net": 1, "ins_net_90": 1,
     "si_pct": -1, "si_dtc": -1, "si_chg": -1,
     "inst_own": 1, "inst_chg": 1, "inst_holders_chg": 1,
+    # trading behaviour over the past year (no assumed direction; the model learns it)
+    "beta": 0, "idio_vol": 0, "max_ret": 0, "skew": 0, "corr_spy": 0, "amihud": 0, "vol_chg": 0, "log_price": 0, "dd_52w": 0,
 }
 SECTOR_REL = ["ey", "sy", "bm", "cfy", "gross_m", "op_m", "roe", "sales_g", "gp_assets"]
 GROUPS = {
@@ -47,6 +49,7 @@ GROUPS = {
     "Insiders": ["ins_buyers", "ins_net", "ins_net_90"],
     "Short interest": ["si_pct", "si_dtc", "si_chg"],
     "Institutions": ["inst_own", "inst_chg", "inst_holders_chg"],
+    "Trading behaviour": ["beta", "idio_vol", "max_ret", "skew", "corr_spy", "amihud", "vol_chg", "log_price", "dd_52w"],
 }
 FIRST_TEST = 2015
 # history too short (short interest from 2018) or no gain in tests (13F): kept out of the tree model

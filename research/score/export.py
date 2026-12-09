@@ -24,12 +24,14 @@ GROUP_LABEL = {
     "Dilution & investment": "Share Dilution", "Valuation": "Valuation",
     "Analysts": "Analyst Activity", "Insiders": "Insider Trading",
     "Short interest": "Short Interest", "Institutions": "Hedge Fund & Institutional Trend",
+    "Trading behaviour": "Trading Behavior",
 }
 # groups as the model sees them (for explaining a score)
 EXPLAIN = {
     "Price Momentum": GROUPS["Momentum & trend"], "Growth & Earnings": GROUPS["Growth & surprises"],
     "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
     "Valuation": GROUPS["Valuation"], "Analyst Activity": GROUPS["Analysts"], "Insider Trading": GROUPS["Insiders"],
+    "Trading Behavior": GROUPS["Trading behaviour"],
 }
 
 
