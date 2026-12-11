@@ -402,7 +402,7 @@
   const canvas = $('sk-chart');
   const chartLabel = $('sk-chart-label');
   let geom = null, hoverI = null, sel = null, dragging = false;
-  const BG = '#0d0d17';
+  const BG = '#ffffff';
 
   // Smooth line through the points (monotone cubic: no overshoot past real highs/lows)
   function smoothPath(ctx, xs, ys) {
@@ -470,7 +470,7 @@
     lastShape = { xs: xs.slice(), ys: ys.slice(), baseY };
     const last = pts[n - 1].p;
     const up = last >= base;
-    const color = up ? '#2bff00' : '#ff1a1a';
+    const color = up ? '#0a9f3c' : '#d92d20';
 
     // previous close / range start: dotted line
     if (base != null) {
@@ -485,7 +485,7 @@
     let a = null, b = null;
     if (sel && sel.b != null && sel.a !== sel.b) {
       [a, b] = sel.a < sel.b ? [sel.a, sel.b] : [sel.b, sel.a];
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillStyle = 'rgba(16,24,40,0.05)';
       ctx.fillRect(xs[a], PADT - 8, xs[b] - xs[a], H - PADT + 8);
     }
 
@@ -494,8 +494,8 @@
     // light fill under the line, fading to nothing at the bottom
     const top = Math.min(...ys);
     const grad = ctx.createLinearGradient(0, top, 0, H);
-    grad.addColorStop(0, up ? 'rgba(43,255,0,0.14)' : 'rgba(255,26,26,0.14)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    grad.addColorStop(0, up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)');
+    grad.addColorStop(1, 'rgba(16,24,40,0.0)');
     ctx.save();
     if (hv != null && hv < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hv], H); ctx.clip(); }
     ctx.beginPath(); smoothPath(ctx, xs, ys);
@@ -525,10 +525,10 @@
     // edge fades
     const fade = Math.min(48, W * 0.06);
     let g = ctx.createLinearGradient(0, 0, fade, 0);
-    g.addColorStop(0, BG); g.addColorStop(1, 'rgba(13,13,23,0)');
+    g.addColorStop(0, BG); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, fade, H);
     g = ctx.createLinearGradient(W - fade, 0, W, 0);
-    g.addColorStop(0, 'rgba(13,13,23,0)'); g.addColorStop(1, BG);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, BG);
     ctx.fillStyle = g; ctx.fillRect(W - fade, 0, fade, H);
 
     geom = { xs, ys, W, H, pts };
@@ -977,36 +977,36 @@
     ctx.font = '13px Zain, sans-serif';
     ctx.textBaseline = 'middle';
     for (const v of niceTicks(lo, hi, 4)) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)';
+      ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.15)' : 'rgba(16,24,40,0.05)';
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillStyle = 'rgba(16,24,40,0.35)';
       ctx.textAlign = 'right'; ctx.fillText(epsFmt(v), PADL - 10, y(v));
     }
     ctx.textAlign = 'center';
     pts.forEach((p, i) => {
       const xx = x(i);
-      ctx.fillStyle = p.next ? 'rgba(152,188,255,0.9)' : 'rgba(255,255,255,0.45)';
+      ctx.fillStyle = p.next ? 'rgba(47,107,220,0.9)' : 'rgba(16,24,40,0.45)';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(p.lbl, xx, H - 22);
-      if (p.next) { ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillText('Upcoming', xx, H - 6); }
+      if (p.next) { ctx.fillStyle = 'rgba(16,24,40,0.3)'; ctx.fillText('Upcoming', xx, H - 6); }
       if (p.est != null) {
-        ctx.strokeStyle = p.next ? '#98bcff' : 'rgba(255,255,255,0.55)';
+        ctx.strokeStyle = p.next ? '#2f6bdc' : 'rgba(16,24,40,0.55)';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(xx, y(p.est), 9, 0, Math.PI * 2); ctx.stroke();
         ctx.lineWidth = 1;
       }
       if (p.act != null) {
         const beat = p.est == null || p.act >= p.est;
-        ctx.fillStyle = beat ? '#2bff00' : '#ff3b3b';
+        ctx.fillStyle = beat ? '#0a9f3c' : '#d92d20';
         ctx.beginPath(); ctx.arc(xx, y(p.act), 7, 0, Math.PI * 2); ctx.fill();
         const top = Math.min(y(p.act), p.est != null ? y(p.est) : Infinity) - 16;
         ctx.font = '700 14px Zain, sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillStyle = 'rgba(16,24,40,0.9)';
         ctx.fillText(epsFmt(p.act), xx, top);
         ctx.font = '13px Zain, sans-serif';
       } else if (p.est != null) {
         ctx.font = '700 14px Zain, sans-serif';
-        ctx.fillStyle = '#98bcff';
+        ctx.fillStyle = '#2f6bdc';
         ctx.fillText(epsFmt(p.est), xx, y(p.est) - 16);
         ctx.font = '13px Zain, sans-serif';
       }
@@ -1044,7 +1044,7 @@
     const ctx = finCanvas.getContext('2d');
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const series = [['revenue', '#98bcff'], ['net_income', '#2bff00'], ['free_cash_flow', '#ffd15c']];
+    const series = [['revenue', '#2f6bdc'], ['net_income', '#0a9f3c'], ['free_cash_flow', '#c78a00']];
     const vals = finRows.flatMap(r => series.map(([k]) => r[k])).filter(v => v != null);
     if (!vals.length) return;
     let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
@@ -1054,9 +1054,9 @@
     ctx.font = '13px Zain, sans-serif';
     ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
     for (const v of niceTicks(lo, hi, 4)) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)';
+      ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : 'rgba(16,24,40,0.05)';
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillStyle = 'rgba(16,24,40,0.35)';
       ctx.fillText(big(v).replace('.00', ''), PADL - 8, y(v));
     }
     const group = (W - PADL - PADR) / finRows.length;
@@ -1064,18 +1064,18 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     finRows.forEach((r, i) => {
       const gx = PADL + group * i + group / 2;
-      if (hoverIdx === i) { ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(PADL + group * i, PADT, group, H - PADT - PADB); }
+      if (hoverIdx === i) { ctx.fillStyle = 'rgba(16,24,40,0.04)'; ctx.fillRect(PADL + group * i, PADT, group, H - PADT - PADB); }
       series.forEach(([k, col], j) => {
         const v = r[k];
         if (v == null) return;
         const x0 = gx + (j - series.length / 2) * bw;
         const y0 = y(Math.max(v, 0)), y1 = y(Math.min(v, 0));
-        ctx.fillStyle = v < 0 ? '#ff3b3b' : col;
+        ctx.fillStyle = v < 0 ? '#d92d20' : col;
         ctx.globalAlpha = hoverIdx == null || hoverIdx === i ? 0.9 : 0.45;
         roundRect(ctx, x0 + 1, y0, bw - 2, Math.max(1, y1 - y0), 3); ctx.fill();
         ctx.globalAlpha = 1;
       });
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.fillStyle = 'rgba(16,24,40,0.4)';
       ctx.fillText(r._lbl, gx, H - 8);
     });
     ctx.textAlign = 'left';
@@ -1370,9 +1370,9 @@
   }
 
   // ══ Overview sections below About ═════════════════════════════════════════
-  const C = { blue: '#98bcff', green: '#2bff00', red: '#ff1a1a', yellow: '#ffd15c', grey: '#86868b', dim: '#4a4a51' };
-  const grid = 'rgba(255,255,255,0.06)';
-  const axisTxt = 'rgba(255,255,255,0.4)';
+  const C = { blue: '#2f6bdc', green: '#0a9f3c', red: '#d92d20', yellow: '#c78a00', grey: '#86868b', dim: '#a3a3ad' };
+  const grid = 'rgba(16,24,40,0.06)';
+  const axisTxt = 'rgba(16,24,40,0.4)';
   function shortMoney(v) {
     if (v == null || !isFinite(v)) return NA;
     const a = Math.abs(v), s = v < 0 ? '-' : '';
@@ -1501,7 +1501,7 @@
     if (!pts.length) return;
     const LABW = 96, PADT = 28, PADB = 24, PADL = 48;
     const split = PADL + (W - PADL - LABW) * 0.55, right = W - LABW;
-    const tg = [[c.target_high, 'rgba(255,255,255,0.85)', 'High'], [c.target_mean, '#fff', 'Average'], [c.target_low, 'rgba(255,255,255,0.55)', 'Low']].filter(x => x[0] != null);
+    const tg = [[c.target_high, 'rgba(16,24,40,0.85)', 'High'], [c.target_mean, '#111827', 'Average'], [c.target_low, 'rgba(16,24,40,0.55)', 'Low']].filter(x => x[0] != null);
     const vals = pts.map(p => p.p).concat(tg.map(x => x[0]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
@@ -1513,7 +1513,7 @@
       ctx.fillStyle = axisTxt; ctx.fillText('$' + fmtAxis(v).replace(/\.00$/, ''), PADL - 8, y(v));
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '700 14px Zain, sans-serif';
+    ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.font = '700 14px Zain, sans-serif';
     const narrow = split - PADL < 200;
     if (narrow) ctx.font = '700 12px Zain, sans-serif';
     ctx.fillText(narrow ? 'Past year' : 'Past 12 months', (PADL + split) / 2, 16);
@@ -1536,16 +1536,16 @@
     for (const [v, col] of tg) { ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(right, y(v)); ctx.stroke(); }
     ctx.setLineDash([]);
     // history line
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
     ctx.beginPath(); smoothPath(ctx, xs, pts.map(p => y(p.p))); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(x0, y0, 4, 0, Math.PI * 2); ctx.fill();
     // right-side labels (nudged apart so they never overlap)
     const ys = tg.map(([v]) => y(v));
     for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < 36) ys[i] = ys[i - 1] + 36;
     tg.forEach(([v, col, l], i) => {
       const yy = Math.min(Math.max(ys[i], 18), H - 18);
-      ctx.fillStyle = 'rgba(255,255,255,0.04)'; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
+      ctx.fillStyle = 'rgba(16,24,40,0.04)'; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(16,24,40,0.3)'; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = col; ctx.font = '12px Zain, sans-serif'; ctx.fillText(l, right + 8 + (LABW - 10) / 2, yy - 7);
       ctx.font = '700 14px Zain, sans-serif'; ctx.fillText(money(v), right + 8 + (LABW - 10) / 2, yy + 8);
@@ -1558,7 +1558,7 @@
     if (hi_ != null) {
       ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(xs[hi_], PADT); ctx.lineTo(xs[hi_], H - PADB); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xs[hi_], y(pts[hi_].p), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(xs[hi_], y(pts[hi_].p), 4, 0, Math.PI * 2); ctx.fill();
       showMiniTip(wrap, `<b>${money(pts[hi_].p)}</b> <span>${date(new Date(pts[hi_].t * 1000).toISOString())}</span>`, xs[hi_]);
     } else showMiniTip(wrap, null);
   }
@@ -1636,7 +1636,7 @@
     });
     ctx.textBaseline = 'middle'; ctx.font = '13px Zain, sans-serif';
     for (const v of ticks) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : grid;
+      ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : grid;
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
       ctx.fillStyle = axisTxt; ctx.textAlign = 'left'; ctx.fillText(shortMoney(v), W - PADR + 8, y(v));
     }
@@ -1644,7 +1644,7 @@
       const cx = PADL + step * (i + 0.5), x = cx - bw / 2;
       ctx.globalAlpha = hv == null || hv === i ? 1 : 0.45;
       if (r.revenue != null) {
-        ctx.fillStyle = 'rgba(152,188,255,0.35)';
+        ctx.fillStyle = 'rgba(47,107,220,0.35)';
         ctx.fillRect(x, y(Math.max(r.revenue, 0)), bw, Math.max(1, y(0) - y(Math.max(r.revenue, 0))));
       }
       if (r.net_income != null) {
@@ -1655,7 +1655,7 @@
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       if (growth[i] != null && step > 34) {
-        ctx.font = '700 12px Zain, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.font = '700 12px Zain, sans-serif'; ctx.fillStyle = 'rgba(16,24,40,0.85)';
         ctx.fillText((growth[i] >= 0 ? '+' : '') + growth[i].toFixed(0) + '%', cx, y(Math.max(r.revenue || 0, 0)) - 6);
         ctx.font = '13px Zain, sans-serif';
       }
@@ -1666,7 +1666,7 @@
     if (hv != null) {
       const r = rows[hv], kept = r.revenue && r.net_income != null ? r.net_income / r.revenue * 100 : null;
       showMiniTip(wrap, `<div class="sk-mt-h">${esc(r._lbl)}</div>
-        <div><i style="background:rgba(152,188,255,0.6)"></i>Revenue <b>${shortMoney(r.revenue)}</b>${growth[hv] != null ? ` (${growth[hv] >= 0 ? '+' : ''}${growth[hv].toFixed(1)}% YoY)` : ''}</div>
+        <div><i style="background:rgba(47,107,220,0.6)"></i>Revenue <b>${shortMoney(r.revenue)}</b>${growth[hv] != null ? ` (${growth[hv] >= 0 ? '+' : ''}${growth[hv].toFixed(1)}% YoY)` : ''}</div>
         <div><i style="background:${r.net_income >= 0 ? C.green : C.red}"></i>Net income <b>${shortMoney(r.net_income)}</b></div>`
         + (kept != null ? `<div>${kept >= 0 ? 'Keeps' : 'Loses'} <b>${Math.abs(kept).toFixed(1)}¢</b> per $1 of sales</div>` : ''),
       PADL + step * (hv + 0.5));
@@ -1698,7 +1698,7 @@
       return `<div class="sk-pm-item"><div class="sk-pm-lbl">${l}${chg}</div>${bar(v, 'self')}${bar(ind, 'ind')}</div>`;
     }).join('');
     $('sk-pm-legend').innerHTML = `<span><i class="sk-dot" style="background:var(--accent)"></i>${esc(SYM)}</span>`
-      + (pm ? `<span><i class="sk-dot" style="background:#4a4a51"></i>Median of ${pm.count} ${esc(pm.group)} ${pm.kind === 'sector' ? 'sector ' : ''}companies</span>` : '')
+      + (pm ? `<span><i class="sk-dot" style="background:#a3a3ad"></i>Median of ${pm.count} ${esc(pm.group)} ${pm.kind === 'sector' ? 'sector ' : ''}companies</span>` : '')
       + '<span>Last 12 months</span>';
   }
 
@@ -1717,11 +1717,11 @@
     const hv = hoverIdx[wrap.id];
     ctx.textBaseline = 'middle';
     for (const v of ticks) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : grid;
+      ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : grid;
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
       ctx.fillStyle = axisTxt; ctx.textAlign = 'left'; ctx.fillText(shortMoney(v), W - PADR + 8, y(v));
     }
-    if (hv != null) { ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(PADL + hv * step, PADT, step, H - PADT - PADB); }
+    if (hv != null) { ctx.fillStyle = 'rgba(16,24,40,0.04)'; ctx.fillRect(PADL + hv * step, PADT, step, H - PADT - PADB); }
     const bw = Math.min(28, step * 0.8 / series.length);
     rows.forEach((r, i) => {
       const cx = PADL + step * (i + 0.5), x0 = cx - bw * series.length / 2;
@@ -1786,7 +1786,7 @@
     const hv = hoverIdx[wrap.id];
     ctx.textBaseline = 'middle';
     for (const v of ticks) {
-      ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,0.18)' : grid;
+      ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : grid;
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
       ctx.fillStyle = axisTxt; ctx.textAlign = 'left'; ctx.fillText(shortMoney(v), W - PADR + 8, y(v));
     }
@@ -1801,11 +1801,11 @@
       ctx.fillRect(cx - bw / 2, y(Math.max(a, b)), bw, Math.max(1, Math.abs(y(a) - y(b))));
       ctx.globalAlpha = 1;
       if (i < n - 1) {     // connector to the next bar
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.setLineDash([2, 3]);
+        ctx.strokeStyle = 'rgba(16,24,40,0.25)'; ctx.setLineDash([2, 3]);
         ctx.beginPath(); ctx.moveTo(cx + bw / 2, y(level)); ctx.lineTo(cx + step - bw / 2, y(level)); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '700 12px Zain, sans-serif';
+      ctx.fillStyle = 'rgba(16,24,40,0.85)'; ctx.font = '700 12px Zain, sans-serif';
       if (step > 46) {
         // subtotals keep their sign (−$3.6B is a loss); steps read as money added (+) or taken away (−)
         const txt = kind === 'total' ? shortMoney(v) : (v > 0 ? '+' : v < 0 ? '−' : '') + shortMoney(Math.abs(v));
