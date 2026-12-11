@@ -384,11 +384,6 @@
     if (Math.abs(v) >= 1) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return '$' + v.toFixed(4);
   }
-  function hueOf(sym) {
-    let h = 0;
-    for (const c of sym) h = (h * 31 + c.charCodeAt(0)) % 360;
-    return h;
-  }
   function stockCard(d) {
     const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
     const sc = d.score, tone = sc == null ? '' : sc <= 3 ? 'lo' : sc >= 8 ? 'hi' : 'mid';
@@ -397,9 +392,8 @@
       : '<div class="kc-spark kc-spark-none"></div>';
     return `<div class="kc" data-ticker="${esc(sym)}" role="link" tabindex="0">
       <div class="kc-head">
-        <span class="kc-mono" style="--h:${hueOf(sym)}">${esc(sym.charAt(0))}</span>
         <div class="kc-id"><div class="kc-tk">${esc(sym)}</div><div class="kc-name">${esc(d.name || sym)}</div></div>
-        ${sc != null ? `<span class="kc-score kc-score-${tone}" title="KEYN Score ${sc} of 10">${sc}</span>` : ''}
+        ${sc != null ? `<span class="kc-score" title="KEYN Score ${sc} of 10">Score <b class="kc-score-${tone}">${sc}</b></span>` : ''}
       </div>
       ${spark}
       <div class="kc-foot"><span class="kc-price">${cardPrice(d.price)}</span><span class="kc-chg ${dir}">${cardPct(pct)}</span></div>
@@ -418,18 +412,10 @@
       const lo = Math.min(...pts, ref ?? Infinity), hi = Math.max(...pts, ref ?? -Infinity);
       const span = hi - lo || 1, pad = 3;
       const x = i => (i / (pts.length - 1)) * w, y = v => pad + (1 - (v - lo) / span) * (h - pad * 2);
-      const color = cv.dataset.dir === 'dn' ? '#ff4d4d' : cv.dataset.dir === 'up' ? '#2bff00' : '#c9c9cf';
-      if (ref != null) {                      // previous close: faint dashed baseline
-        ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(0, y(ref)); ctx.lineTo(w, y(ref)); ctx.stroke(); ctx.setLineDash([]);
-      }
+      const color = cv.dataset.dir === 'dn' ? '#ff4d4d' : cv.dataset.dir === 'up' ? '#3ddc5a' : '#8e8e93';
       ctx.beginPath();
       pts.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p)) : ctx.moveTo(x(i), y(p))));
-      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
-      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, color + '40'); g.addColorStop(1, color + '00');
-      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 1.25; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.85; ctx.stroke();
     });
   }
   async function loadCards(symbols) {
