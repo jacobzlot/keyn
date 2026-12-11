@@ -371,7 +371,7 @@ def api_quotes():
     return json_response(results, QUOTE_TTL)
 
 
-# ── API: stock cards (name, price, % change, 1-day sparkline, KEYN score) ────────
+# ── API: stock cards (name, price, % change, KEYN score) ───────────────────────
 
 def _sparks(symbols):
     """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
@@ -415,7 +415,7 @@ def api_cards():
                 chg = (price / sp["prevClose"] - 1) * 100 if sp.get("prevClose") else None
             out[s] = {"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
                       "price": price, "changePct": chg,
-                      "prevClose": sp.get("prevClose"), "spark": sp.get("spark") or [],
+                      "prevClose": sp.get("prevClose"),
                       "score": (scores.get(s) or {}).get("s")}
         return out
     try:

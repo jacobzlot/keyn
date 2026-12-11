@@ -663,7 +663,6 @@
         x.name && cards[x.symbol].name === x.symbol ? { name: x.name } : {},
         x.changePct !== undefined ? { changePct: x.changePct } : {}, x.note ? { note: x.note } : {})).filter(Boolean);
       box.innerHTML = list.length ? list.map(KEYN.stockCard).join('') : '<div class="hm-empty">Nothing to show right now.</div>';
-      KEYN.drawCards(box);
     }
     $('hm-mover-tabs').addEventListener('click', e => {
       const b = e.target.closest('[data-set]');
@@ -692,8 +691,6 @@
     }
     let n = 0;
     every(120000, () => refresh(n++ % 8 === 0));   // IPO list every ~16 minutes
-    let rt = null;
-    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => KEYN.drawCards(box), 150); });
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────────
