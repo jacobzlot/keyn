@@ -447,6 +447,7 @@
           const showTk = fs >= 8 && t.h >= 13;
           const showPct = showTk && t.h > fs * 2.6 + 6 && t.w > 38;
           html += `<div class="hm-tile" data-ticker="${esc(it.s)}" data-i="${t.it.i}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${mapColor(it.ch * 3 / scale)}">` +
+            (showTk && t.w >= 84 && t.h >= 84 && window.KEYN && KEYN.logo ? KEYN.logo(it.s, 'hm-tile-logo', Math.round(Math.min(40, t.h * 0.22))) : '') +
             (showTk ? `<span class="hm-tile-tk" style="font-size:${fs.toFixed(1)}px">${esc(name)}</span>` : '') +
             (showPct ? `<span class="hm-tile-pct" style="font-size:${Math.max(9, fs * 0.6).toFixed(1)}px">${fmtPct(it.ch)}</span>` : '') +
             '</div>';
@@ -555,8 +556,52 @@
   ];
   const zoneOf = (g, v) => g.cuts.filter(c => v >= c).length;
 
+  // Two headline dials. Each indicator is scored -1 (bearish) .. +1 (bullish)
+  // from where it sits across its five zones; a dial is the average.
+  const DIALS = [
+    { key: 'short', name: 'Short term', sub: 'Investor mood and volatility', keys: ['fg', 'vix', 'skew', 'breadth'] },
+    { key: 'long', name: 'Long term', sub: 'Trend, credit, jobs and valuation', keys: ['trend', 'hy', 'sahm', 'buffett'] },
+  ];
+  const DIAL_LABELS = ['Strong bearish', 'Bearish', 'Neutral', 'Bullish', 'Strong bullish'];
+  const DIAL_COLORS = ['#d92d20', '#f0857a', '#b4b8c0', '#5cc480', '#0a9f3c'];
+  const dialZone = s => s < -0.6 ? 0 : s < -0.2 ? 1 : s <= 0.2 ? 2 : s <= 0.6 ? 3 : 4;
+  function scoreOf(g, v) {
+    const e = [g.min, ...g.cuts, g.max], z = zoneOf(g, v);
+    const pos = Math.max(0, Math.min(5, z + (v - e[z]) / ((e[z + 1] - e[z]) || 1)));
+    const dir = g.tones[4] === 'good' ? 1 : -1;
+    return dir * (pos - 2.5) / 2.5;
+  }
+  function dialSVG() {
+    const cx = 120, cy = 112, r = 88, pt = (t, rr) => [cx - rr * Math.cos(t), cy - rr * Math.sin(t)];
+    const gap = 0.025, seg = Math.PI / 5;
+    let arcs = '', labels = '';
+    DIAL_COLORS.forEach((c, i) => {
+      const [x1, y1] = pt(i * seg + gap, r), [x2, y2] = pt((i + 1) * seg - gap, r);
+      arcs += `<path class="hm-dial-seg" data-z="${i}" d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c}"/>`;
+      const [lx, ly] = pt((i + 0.5) * seg, r + 18);
+      const anchor = i < 2 ? 'end' : i > 2 ? 'start' : 'middle';
+      labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" data-z="${i}">${DIAL_LABELS[i]}</text>`;
+    });
+    return `<svg class="hm-dial-svg" viewBox="-62 -6 364 126" aria-hidden="true">${arcs}${labels}
+      <g class="hm-dial-needle" style="transform:rotate(0deg)"><path d="M${cx - 4} ${cy} L${cx} ${cy - r + 20} L${cx + 4} ${cy} Z"/><circle cx="${cx}" cy="${cy}" r="7"/></g></svg>`;
+  }
+
   function initSentiment() {
-    const grid = $('hm-sent-grid');
+    const grid = $('hm-sent-grid'), dials = $('hm-dials'), detail = $('hm-sent-detail');
+    let open = null;
+    dials.innerHTML = DIALS.map(d => `<button type="button" class="hm-dial na" id="d-${d.key}" data-dial="${d.key}" aria-expanded="false">
+      <div class="hm-dial-head"><span class="hm-dial-name">${d.name}</span><span class="hm-dial-more">Details<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="hm-dial-sub">${d.sub}</div>
+      ${dialSVG()}
+      <div class="hm-dial-label">&nbsp;</div>
+      <div class="hm-dial-count">&nbsp;</div></button>`).join('');
+    dials.appendChild(detail);
+    dials.addEventListener('click', e => {
+      const b = e.target.closest('.hm-dial');
+      if (!b) return;
+      open = open === b.dataset.dial ? null : b.dataset.dial;
+      render();
+    });
     grid.innerHTML = GAUGES.map(g => {
       const span = g.max - g.min, edges = [g.min, ...g.cuts, g.max];
       const segs = g.colors.map((c, i) => `<i style="flex:${(edges[i + 1] - edges[i]) / span};background:${c}"></i>`).join('');
@@ -580,12 +625,43 @@
     });
 
     let data = null;
+    function renderDials() {
+      DIALS.forEach(d => {
+        const el = $('d-' + d.key);
+        const scores = d.keys.map(k => {
+          const g = GAUGES.find(x => x.key === k), m = data[k];
+          return m && m.value != null ? scoreOf(g, m.value) : null;
+        }).filter(v => v != null);
+        el.classList.toggle('open', open === d.key);
+        el.setAttribute('aria-expanded', open === d.key);
+        if (!scores.length) return;
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length, z = dialZone(avg);
+        el.classList.remove('na');
+        el.querySelector('.hm-dial-needle').style.transform = `rotate(${(avg * 90).toFixed(1)}deg)`;
+        el.querySelectorAll('.hm-dial-seg').forEach(p => p.classList.toggle('on', +p.dataset.z === z));
+        el.querySelectorAll('text').forEach(t => t.classList.toggle('on', +t.dataset.z === z));
+        const lab = el.querySelector('.hm-dial-label');
+        lab.textContent = DIAL_LABELS[z]; lab.style.color = z === 2 ? 'var(--muted)' : DIAL_COLORS[z === 1 ? 0 : z === 3 ? 4 : z];
+        const up = scores.filter(v => v > 0.2).length, dn = scores.filter(v => v < -0.2).length, mid = scores.length - up - dn;
+        el.querySelector('.hm-dial-count').innerHTML =
+          `<span class="up">${up} bullish</span><span>${mid} neutral</span><span class="dn">${dn} bearish</span>`;
+      });
+      detail.hidden = !open;
+      dials.dataset.open = open || '';
+      if (open) {
+        const d = DIALS.find(x => x.key === open);
+        $('hm-sent-why').textContent = `What drives the ${d.name.toLowerCase()} reading`;
+      }
+    }
     function render() {
       if (!data) return;
+      renderDials();
+      const want = open ? DIALS.find(x => x.key === open).keys : [];
       GAUGES.forEach(g => {
         const el = $('g-' + g.key), m = data[g.key];
-        if (!m || m.value == null) { el.hidden = true; return; }
+        if (!m || m.value == null || !want.includes(g.key)) { el.hidden = true; return; }
         el.hidden = false;
+        el.style.order = want.indexOf(g.key);
         const z = zoneOf(g, m.value), color = g.colors[z];
         el.classList.remove('na');
         const val = el.querySelector('.hm-gauge-val');
@@ -612,7 +688,7 @@
     }
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }
-      catch (e) { if (!data) $('hm-sent-grid').innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
+      catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
     });
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });

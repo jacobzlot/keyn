@@ -220,6 +220,8 @@
       const pctEl = document.createElement('span');
       setPct(pctEl, item);
 
+      const lg = logo(item.ticker, 'sr-logo');
+      if (lg) row.insertAdjacentHTML('beforeend', lg);
       row.appendChild(tickerEl);
       row.appendChild(nameEl);
       row.appendChild(pctEl);
@@ -383,13 +385,24 @@
     if (Math.abs(v) >= 1) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return '$' + v.toFixed(4);
   }
+  // KEYN.logo(sym, cls) → <img> for a stock/ETF/crypto logo. Hidden until it
+  // loads and removed if the source has none, so a missing logo shows nothing.
+  function logoURL(sym) {
+    if (!sym || /[\^=]/.test(sym)) return null;            // indices, futures, FX
+    const s = /^[A-Z0-9]+-USD$/.test(sym) ? sym.replace('-', '') : sym;  // BTC-USD → BTCUSD
+    return 'https://financialmodelingprep.com/image-stock/' + encodeURIComponent(s) + '.png';
+  }
+  function logo(sym, cls, px) {
+    const u = logoURL(sym), sz = px ? ` style="width:${px}px;height:${px}px"` : '';
+    return u ? `<img class="klogo ${cls || ''}"${sz} src="${u}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ok')" onerror="this.remove()">` : '';
+  }
   function stockCard(d) {
     const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
     return `<div class="kc" data-ticker="${esc(sym)}" role="link" tabindex="0"${d.note ? ` title="${esc(d.note)}"` : ''}>
-      <div class="kc-l">
+      <div class="kc-id">${logo(sym, 'kc-logo')}<div class="kc-l">
         <div class="kc-tk">${esc(sym)}</div>
         <div class="kc-name">${esc(d.name || sym)}</div>
-      </div>
+      </div></div>
       <div class="kc-r">
         <div class="kc-price">${cardPrice(d.price)}</div>
         <div class="kc-chg ${dir}">${cardPct(pct)}</div>
@@ -426,6 +439,7 @@
 
     auth: auth,
     stockCard: stockCard,
+    logo: logo,
     drawCards: drawCards,
     loadCards: loadCards,
   };

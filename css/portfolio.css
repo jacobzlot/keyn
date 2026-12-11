@@ -35,13 +35,13 @@ html, body { overflow: hidden; height: 100%; }
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 24px 28px 12px;
+  padding: 24px 28px 12px;;
   flex-shrink: 0;
 }
 
 .pp-total-label {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: rgba(16,24,40,0.3);
@@ -49,15 +49,15 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-total-val {
-  font-size: 52px;
-  font-weight: 700;
+  font-size: 46px;
+  font-weight: 600;
   color: var(--text);
   line-height: 1;
   letter-spacing: -1px;
 }
 
 .pp-day-delta {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 400;
   margin-top: 8px;
   color: rgba(16,24,40,0.3);
@@ -77,8 +77,8 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-tab {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   color: rgba(16,24,40,0.35);
   padding: 5px 10px;
   border-radius: 6px;
@@ -136,7 +136,7 @@ html, body { overflow: hidden; height: 100%; }
 .pp-empty-ring svg { opacity: 0.25; }
 
 .pp-empty-msg {
-  font-size: 16px;
+  font-size: 14px;
   color: rgba(16,24,40,0.28);
   text-align: center;
   line-height: 1.5;
@@ -146,9 +146,9 @@ html, body { overflow: hidden; height: 100%; }
   pointer-events: all;
   background: var(--accent);
   color: #ffffff;
-  font-family: 'Zain', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
   border: none;
   border-radius: 8px;
   padding: 10px 28px;
@@ -177,8 +177,8 @@ html, body { overflow: hidden; height: 100%; }
 .pp-stat-cell:last-child { border-right: none; }
 
 .pp-stat-lbl {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   color: rgba(16,24,40,0.3);
@@ -186,7 +186,7 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-stat-num {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 400;
   color: var(--text);
   white-space: nowrap;
@@ -209,7 +209,7 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-pos-hdr {
-  padding: 20px 20px 16px;
+  padding: 20px 20px 16px;;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -217,8 +217,8 @@ html, body { overflow: hidden; height: 100%; }
   border-bottom: 1px solid rgba(16,24,40,0.06);
 }
 
-.pp-pos-title { font-size: 22px; font-weight: 700; color: var(--text); }
-.pp-pos-meta  { font-size: 13px; color: rgba(16,24,40,0.3); margin-top: 2px; }
+.pp-pos-title { font-size: 19px; font-weight: 600; color: var(--text); }
+.pp-pos-meta  { font-size: 11px; color: rgba(16,24,40,0.3); margin-top: 2px; }
 .pp-hdr-right { display: flex; align-items: center; gap: 10px; }
 
 .pp-hdr-right { display: flex; align-items: center; gap: 10px; }
@@ -235,8 +235,8 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-col-lbl {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: rgba(16,24,40,0.22);
@@ -248,7 +248,7 @@ html, body { overflow: hidden; height: 100%; }
 .pp-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: 4px 8px 12px;;
 }
 
 .pp-list::-webkit-scrollbar       { width: 4px; }
@@ -266,7 +266,7 @@ html, body { overflow: hidden; height: 100%; }
   padding: 40px 20px;
   color: rgba(16,24,40,0.2);
   text-align: center;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -274,7 +274,7 @@ html, body { overflow: hidden; height: 100%; }
 
 .pp-list-empty strong {
   color: var(--accent);
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -295,9 +295,9 @@ html, body { overflow: hidden; height: 100%; }
 .pp-row + .pp-row          { border-top: 1px solid rgba(16,24,40,0.04); }
 
 .pp-row-info               { min-width: 0; }
-.pp-row-ticker             { font-size: 15px; font-weight: 700; color: var(--text); }
+.pp-row-ticker             { font-size: 13px; font-weight: 600; color: var(--text); }
 .pp-row-sub {
-  font-size: 10px;
+  font-size: 11px;
   color: rgba(16,24,40,0.35);
   margin-top: 1px;
   white-space: nowrap;
@@ -306,8 +306,8 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-row-nums               { text-align: right; min-width: 80px; flex-shrink: 0; }
-.pp-row-val                { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; }
-.pp-row-pnl                { font-size: 11px; font-weight: 700; margin-top: 2px; white-space: nowrap; }
+.pp-row-val                { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.pp-row-pnl                { font-size: 11px; font-weight: 600; margin-top: 2px; white-space: nowrap; }
 .pp-row-pnl.up             { color: var(--green); }
 .pp-row-pnl.dn             { color: var(--red); }
 
@@ -350,14 +350,14 @@ html, body { overflow: hidden; height: 100%; }
   justify-content: space-between;
 }
 
-.pp-modal-title               { font-size: 30px; font-weight: 700; color: var(--text); }
-.pp-modal-sub                 { font-size: 14px; color: rgba(16,24,40,0.3); margin-top: 4px; }
+.pp-modal-title               { font-size: 26px; font-weight: 600; color: var(--text); }
+.pp-modal-sub                 { font-size: 12px; color: rgba(16,24,40,0.3); margin-top: 4px; }
 
 .pp-modal-close {
   background: none;
   border: none;
   color: rgba(16,24,40,0.3);
-  font-size: 20px;
+  font-size: 18px;
   cursor: pointer;
   padding: 4px;
   line-height: 1;
@@ -375,7 +375,7 @@ html, body { overflow: hidden; height: 100%; }
 
 .pp-field-lbl {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   color: rgba(16,24,40,0.4);
@@ -386,8 +386,8 @@ html, body { overflow: hidden; height: 100%; }
   border: 1px solid rgba(16,24,40,0.09);
   border-radius: 8px;
   padding: 12px 16px;
-  font-family: 'Zain', sans-serif;
-  font-size: 20px;
+  font-family: var(--font);
+  font-size: 18px;
   font-weight: 400;
   color: var(--text);
   outline: none;
@@ -401,7 +401,7 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-field-inp::placeholder    { color: rgba(16,24,40,0.18); }
-.pp-field-hint                { font-size: 12px; color: rgba(16,24,40,0.25); }
+.pp-field-hint                { font-size: 11px; color: rgba(16,24,40,0.25); }
 
 .pp-field-inp[readonly] {
   opacity: 0.45;
@@ -410,7 +410,7 @@ html, body { overflow: hidden; height: 100%; }
 }
 
 .pp-modal-err {
-  font-size: 14px;
+  font-size: 12px;
   color: var(--red);
   min-height: 16px;
   display: flex;
@@ -426,9 +426,9 @@ html, body { overflow: hidden; height: 100%; }
   border: 1px solid rgba(16,24,40,0.09);
   border-radius: 8px;
   padding: 13px 16px;
-  font-family: 'Zain', sans-serif;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
   color: rgba(16,24,40,0.45);
   cursor: pointer;
   transition: background 0.15s;
@@ -442,9 +442,9 @@ html, body { overflow: hidden; height: 100%; }
   border: 1px solid rgba(168, 13, 13, 0.3);
   border-radius: 8px;
   padding: 13px 16px;
-  font-family: 'Zain', sans-serif;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
   color: var(--red);
   cursor: pointer;
   transition: background 0.15s;
@@ -459,9 +459,9 @@ html, body { overflow: hidden; height: 100%; }
   border: none;
   border-radius: 8px;
   padding: 13px 16px;
-  font-family: 'Zain', sans-serif;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
   color: #ffffff;
   cursor: pointer;
   transition: opacity 0.15s;
@@ -487,9 +487,9 @@ html, body { overflow: hidden; height: 100%; }
   border: none;
   background: transparent;
   color: rgba(16,24,40,0.45);
-  font-family: 'Zain', sans-serif;
-  font-size: 14px;
-  font-weight: 700;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
@@ -503,7 +503,7 @@ html, body { overflow: hidden; height: 100%; }
 .pp-sell-section { display: none; margin-top: 4px; }
 .pp-sell-divider {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgba(16,24,40,0.3);
@@ -515,7 +515,7 @@ html, body { overflow: hidden; height: 100%; }
 /* ── Responsive — layout never stacks, positions always right ────────────── */
 @media (max-width: 1400px) {
   html, body { overflow: auto; }
-  .pp-total-val { font-size: 40px; }
+  .pp-total-val { font-size: 35px; }
 }
 
 /* Hide whole stat cells (not just content) at breakpoints */
@@ -533,18 +533,18 @@ html, body { overflow: hidden; height: 100%; }
 @media (max-width: 1000px) {
   .pp-positions { width: 300px; }
   /* Shrink row value font so price+% always fit */
-  .pp-row-val  { font-size: 13px; }
-  .pp-row-pnl  { font-size: 10px; }
+  .pp-row-val  { font-size: 11px; }
+  .pp-row-pnl  { font-size: 11px; }
   .pp-row-nums { min-width: 70px; }
   /* Shrink tabs so they always fit */
   .pp-tab      { font-size: 11px; padding: 4px 7px; }
-  .pp-chart-top { padding: 16px 16px 10px; }
-  .pp-total-val { font-size: 34px; }
+  .pp-chart-top { padding: 16px 16px 10px;; }
+  .pp-total-val { font-size: 30px; }
 }
 @media (max-width: 900px) {
   .pp-positions { width: 240px; }
-  .pp-row-val   { font-size: 12px; }
-  .pp-tab       { font-size: 10px; padding: 3px 5px; }
+  .pp-row-val   { font-size: 11px; }
+  .pp-tab       { font-size: 11px; padding: 3px 5px; }
 }
 
 /* Below 800px — allow horizontal scroll */
@@ -555,7 +555,7 @@ html, body { overflow: hidden; height: 100%; }
 
 @media (max-width: 1024px) {
   .pp-content   { padding-bottom: 20px; gap: 12px; }
-  .pp-chart-top { padding: 18px 18px 10px; }
+  .pp-chart-top { padding: 18px 18px 10px;; }
   .pp-stat-cell { padding: 12px 16px; }
 }
 
