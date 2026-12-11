@@ -385,10 +385,9 @@
   }
   function stockCard(d) {
     const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
-    const sc = d.score, tone = sc == null ? '' : sc <= 3 ? 'lo' : sc >= 8 ? 'hi' : 'mid';
     return `<div class="kc" data-ticker="${esc(sym)}" role="link" tabindex="0"${d.note ? ` title="${esc(d.note)}"` : ''}>
       <div class="kc-l">
-        <div class="kc-tk">${esc(sym)}${sc != null ? `<span class="kc-score" title="KEYN Score ${sc} of 10">Score <b class="kc-score-${tone}">${sc}</b></span>` : ''}</div>
+        <div class="kc-tk">${esc(sym)}</div>
         <div class="kc-name">${esc(d.name || sym)}</div>
       </div>
       <div class="kc-r">
