@@ -162,7 +162,9 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 }
 .hm-map-legend span:first-child { border-radius: 4px 0 0 4px; }
 .hm-map-legend span:last-child { border-radius: 0 4px 4px 0; }
-.hm-map-breadth { font-size: 16px; color: rgba(255, 255, 255, 0.6); }
+.hm-map-info { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; text-align: right; }
+.hm-map-breadth { font-size: 16px; color: rgba(255, 255, 255, 0.6); display: flex; gap: 14px; }
+.hm-map-key { font-size: 13px; color: rgba(255, 255, 255, 0.4); }
 .hm-map-breadth b { font-weight: 700; }
 
 /* Sentiment */
@@ -198,7 +200,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 }
 .hm-bar-ends { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255, 255, 255, 0.45); }
 .hm-gauge-spark { width: 100%; height: 38px; display: block; margin-top: 12px; }
-.hm-gauge-trend { font-size: 14px; color: rgba(255, 255, 255, 0.55); margin-top: 6px; }
+.hm-gauge-trend { font-size: 14px; color: rgba(255, 255, 255, 0.55); margin-top: 6px; display: flex; flex-wrap: wrap; column-gap: 12px; }
 .hm-gauge-trend b { font-weight: 700; color: rgba(255, 255, 255, 0.85); }
 .hm-gauge.na .hm-gauge-val { color: rgba(255, 255, 255, 0.3); }
 
@@ -221,7 +223,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-story.lead .hm-story-body { padding: 0 14px; }
 .hm-story.lead .hm-story-title { font-size: 21px; }
 .hm-story-title { font-size: 17px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.hm-story-meta { font-size: 14px; color: rgba(255, 255, 255, 0.45); margin-top: 5px; }
+.hm-story-meta { font-size: 14px; color: rgba(255, 255, 255, 0.45); margin-top: 5px; display: flex; gap: 10px; }
 .hm-story-img { width: 76px; height: 76px; border-radius: 6px; object-fit: cover; background: #151a22; }
 .hm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .hm-chip {
@@ -305,4 +307,17 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 }
 .hm-map-tab:hover { color: #fff; }
 .hm-map-tab.active { background: rgba(152, 188, 255, 0.16); color: var(--accent); }
-.hm-map-sub { flex-basis: 100%; }
+
+/* Signed out (no portfolio row): match the space above the index strip to the space below it */
+.hm-top[hidden] + .hm-indexes { margin-top: 18px; }
+
+/* Trending Stocks: 8 cards in two even rows */
+.hm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hm-mover-tabs { align-self: center; }
+@media (max-width: 1100px) { .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px)  { .hm-cards { grid-template-columns: minmax(0, 1fr); } }
+.hm-mover-tabs .hm-map-tab { white-space: nowrap; }
+@media (max-width: 760px) {
+  .hm-mover-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .hm-mover-tabs::-webkit-scrollbar { display: none; }
+}

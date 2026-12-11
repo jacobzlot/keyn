@@ -73,12 +73,11 @@
         <div class="hm-block-head">
           <h2 class="hm-h2">Market Map</h2>
           <div class="hm-map-tabs" id="hm-map-tabs" role="tablist" aria-label="Map"></div>
-          <span class="hm-sub hm-map-sub" id="hm-map-sub"></span>
         </div>
         <div class="hm-map" id="hm-map"><div class="hm-loading">Loading the S&amp;P 500…</div></div>
         <div class="hm-map-foot">
           <div class="hm-map-legend" id="hm-map-legend"></div>
-          <div class="hm-map-breadth" id="hm-map-breadth"></div>
+          <div class="hm-map-info"><div class="hm-map-breadth" id="hm-map-breadth"></div><div class="hm-map-key" id="hm-map-key"></div></div>
         </div>
       </div>
 
@@ -86,7 +85,6 @@
         <div class="hm-block-head">
           <h2 class="hm-h2">Market Sentiment</h2>
         </div>
-        <p class="hm-sent-summary" id="hm-sent-summary">Reading the market…</p>
         <div class="hm-sent-grid" id="hm-sent-grid"></div>
       </div>
     </div>
@@ -103,13 +101,14 @@
   <section class="hm-block hm-movers-block">
     <div class="hm-block-head">
       <h2 class="hm-h2">Trending Stocks</h2>
+      <div class="hm-map-tabs hm-mover-tabs" id="hm-mover-tabs" role="tablist" aria-label="Trending stocks">
+        <button class="hm-map-tab active" data-set="gainers" role="tab">Way up today</button>
+        <button class="hm-map-tab" data-set="losers" role="tab">Way down today</button>
+        <button class="hm-map-tab" data-set="searched" role="tab">Most searched</button>
+        <button class="hm-map-tab" data-set="ipos" role="tab">Recent IPOs</button>
+      </div>
     </div>
-    <div class="hm-movers">
-      <div class="hm-mover-col"><h3 class="hm-h3"><span class="hm-dot up"></span>Way up today</h3><div id="hm-gainers" class="hm-mover-list"></div></div>
-      <div class="hm-mover-col"><h3 class="hm-h3"><span class="hm-dot dn"></span>Way down today</h3><div id="hm-losers" class="hm-mover-list"></div></div>
-      <div class="hm-mover-col"><h3 class="hm-h3"><span class="hm-dot hot"></span>Most searched</h3><div id="hm-searched" class="hm-mover-list"></div></div>
-      <div class="hm-mover-col"><h3 class="hm-h3"><span class="hm-dot ipo"></span>Recent IPOs</h3><div id="hm-ipos" class="hm-mover-list"></div></div>
-    </div>
+    <div class="kc-grid hm-cards" id="hm-cards"><div class="hm-loading">Loading…</div></div>
   </section>
 
 </main>
