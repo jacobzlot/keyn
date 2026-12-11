@@ -259,7 +259,7 @@
       parts.push(`After hours <b>${money(live.postPrice)}</b> ${deltaPair(live.postChange, live.postPct)}`);
     }
     if (stock && !stock.active) parts.push('No longer listed');
-    $('sk-sub-line').innerHTML = parts.join('<span class="sk-sep">·</span>');
+    $('sk-sub-line').innerHTML = parts.join('<span class="sk-sep"></span>');
 
     $('sk-nav-mini').innerHTML = price == null ? ''
       : `<b>${esc(SYM)}</b> <span>${money(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
@@ -557,7 +557,7 @@
     } else if (hv != null) {
       cursor(hv, tipLabel(pts[hv].t));
       const chg = pts[hv].p - base, pct = base ? chg / base * 100 : null;
-      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? ` · Vol ${big(pts[hv].v, false)}` : '') });
+      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') });
     } else {
       setHover(null);
     }
@@ -702,7 +702,7 @@
     const notes = [];
     if (f.period_end) notes.push(`Financials through ${date(f.period_end)}`);
     if (q.updated_at) notes.push(`market data ${date(q.updated_at, { month: 'short', day: 'numeric' })}`);
-    $('sk-stats-note').textContent = notes.join(' · ');
+    $('sk-stats-note').textContent = notes.join('. ');
     $('sk-stats-card').hidden = false;
   }
 
@@ -901,7 +901,7 @@
       ${n.thumb ? `<img class="sk-news-thumb" src="${esc(n.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '<div class="sk-news-thumb sk-news-ph"></div>'}
       <div class="sk-news-body">
         <div class="sk-news-title">${esc(n.title)}</div>
-        <div class="sk-news-meta">${esc(n.publisher || '')}${n.time ? ' · ' + ago(n.time) : ''}</div>
+        <div class="sk-news-meta">${esc(n.publisher || '')}${n.time ? '<span class="sk-sep"></span>' + ago(n.time) : ''}</div>
       </div></a>`;
   }
   function renderNews() {
@@ -927,7 +927,7 @@
       const days = Math.ceil((d - Date.now()) / 86400000);
       $('sk-next-date').textContent = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
       $('sk-next-sub').textContent = [days > 0 ? `In ${days} day${days === 1 ? '' : 's'}` : days === 0 ? 'Today' : '',
-        e.next_is_estimate ? 'Estimated date' : 'Confirmed', e.next_quarter ? `for ${qLabelCal(e.next_quarter)}` : ''].filter(Boolean).join(' · ');
+        e.next_is_estimate ? 'Estimated date' : 'Confirmed', e.next_quarter ? `for ${qLabelCal(e.next_quarter)}` : ''].filter(Boolean).join(', ');
       const est = [];
       if (e.eps_est != null) est.push(`<div><div class="sk-ins-sum-lbl">EPS estimate</div><b>${epsFmt(e.eps_est)}</b>${e.eps_low != null ? `<div class="sk-q-sub">${epsFmt(e.eps_low)} – ${epsFmt(e.eps_high)}</div>` : ''}</div>`);
       if (e.rev_est != null) est.push(`<div><div class="sk-ins-sum-lbl">Revenue estimate</div><b>${big(e.rev_est)}</b></div>`);
@@ -974,7 +974,7 @@
     const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
     const step = (W - PADL - PADR) / pts.length;
     const x = i => PADL + step * (i + 0.5);
-    ctx.font = '13px Zain, sans-serif';
+    ctx.font = '11px Inter, sans-serif';
     ctx.textBaseline = 'middle';
     for (const v of niceTicks(lo, hi, 4)) {
       ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.15)' : 'rgba(16,24,40,0.05)';
@@ -1000,15 +1000,15 @@
         ctx.fillStyle = beat ? '#0a9f3c' : '#d92d20';
         ctx.beginPath(); ctx.arc(xx, y(p.act), 7, 0, Math.PI * 2); ctx.fill();
         const top = Math.min(y(p.act), p.est != null ? y(p.est) : Infinity) - 16;
-        ctx.font = '700 14px Zain, sans-serif';
+        ctx.font = '600 12px Inter, sans-serif';
         ctx.fillStyle = 'rgba(16,24,40,0.9)';
         ctx.fillText(epsFmt(p.act), xx, top);
-        ctx.font = '13px Zain, sans-serif';
+        ctx.font = '11px Inter, sans-serif';
       } else if (p.est != null) {
-        ctx.font = '700 14px Zain, sans-serif';
+        ctx.font = '600 12px Inter, sans-serif';
         ctx.fillStyle = '#2f6bdc';
         ctx.fillText(epsFmt(p.est), xx, y(p.est) - 16);
-        ctx.font = '13px Zain, sans-serif';
+        ctx.font = '11px Inter, sans-serif';
       }
     });
     ctx.textAlign = 'left';
@@ -1051,7 +1051,7 @@
     if (hi === lo) hi = lo + 1;
     const PADL = 64, PADR = 8, PADT = 12, PADB = 28;
     const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
-    ctx.font = '13px Zain, sans-serif';
+    ctx.font = '11px Inter, sans-serif';
     ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
     for (const v of niceTicks(lo, hi, 4)) {
       ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : 'rgba(16,24,40,0.05)';
@@ -1083,7 +1083,7 @@
     const tipEl = $('sk-fin-tip');
     if (hoverIdx != null && finRows[hoverIdx]) {
       const r = finRows[hoverIdx];
-      tipEl.innerHTML = `<b>${esc(r._lbl)}</b><div class="sk-tip-sub">Revenue ${big(r.revenue)} · Net income <span class="${dirCls(r.net_income)}">${big(r.net_income)}</span>${r.free_cash_flow != null ? ` · FCF ${big(r.free_cash_flow)}` : ''}${r.revenue && r.net_income != null ? ` · Margin ${(r.net_income / r.revenue * 100).toFixed(1)}%` : ''}</div>`;
+      tipEl.innerHTML = `<b>${esc(r._lbl)}</b><div class="sk-tip-sub">Revenue ${big(r.revenue)}<br>Net income <span class="${dirCls(r.net_income)}">${big(r.net_income)}</span>${r.free_cash_flow != null ? `<br>FCF ${big(r.free_cash_flow)}` : ''}${r.revenue && r.net_income != null ? `<br>Margin ${(r.net_income / r.revenue * 100).toFixed(1)}%` : ''}</div>`;
       tipEl.hidden = false;
       const w = tipEl.offsetWidth;
       tipEl.style.left = Math.min(Math.max(PADL + group * (hoverIdx + 0.5), w / 2), W - w / 2) + 'px';
@@ -1118,7 +1118,7 @@
     }
     $('sk-inst-summary').innerHTML = cells.map(([l, v, c]) =>
       `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
-    $('sk-inst-note').textContent = `As of ${qLabel(d.period)}` + (d.prev_period ? ` · changes vs ${qLabel(d.prev_period)}` : '');
+    $('sk-inst-note').textContent = `As of ${qLabel(d.period)}` + (d.prev_period ? `, changes vs ${qLabel(d.prev_period)}` : '');
 
     let html = `<thead><tr><th>Holder</th><th>Shares</th><th>Value</th><th>% of Shares Out</th><th>Change (shares)</th><th>Change</th></tr></thead><tbody>`;
     html += d.top.map(h => {
@@ -1183,7 +1183,7 @@
       const pos = Math.min(100, Math.max(0, (mean - 1) / 4 * 100));
       h += `<div class="sk-an-lbl">Consensus</div>
         <div class="sk-an-rating sk-r-${lbl[1]}">${lbl[0]}</div>
-        <div class="sk-an-meta">${mean.toFixed(2)} on a 1–5 scale${nAnalysts ? ` · ${nAnalysts} analyst${nAnalysts === 1 ? '' : 's'}` : ''}</div>
+        <div class="sk-an-meta">${mean.toFixed(2)} on a 1–5 scale${nAnalysts ? `, ${nAnalysts} analyst${nAnalysts === 1 ? '' : 's'}` : ''}</div>
         <div class="sk-an-scale"><div class="sk-an-marker" style="left:${pos}%"></div></div>
         <div class="sk-an-scale-lbls"><span>Strong Buy</span><span>Hold</span><span>Strong Sell</span></div>`;
     }
@@ -1216,7 +1216,7 @@
       const up = price ? (c.target_mean / price - 1) * 100 : null;
       t += `<div class="sk-an-lbl">Average price target</div>
         <div class="sk-an-rating">${money(c.target_mean)}</div>
-        <div class="sk-an-meta">${up != null ? `<span class="${dirCls(up)}">${signed(up, v => v.toFixed(1) + '%')}</span> ${up >= 0 ? 'upside' : 'downside'} from ${money(price)}` : ''}${nTargets ? ` · ${nTargets} target${nTargets === 1 ? '' : 's'}` : ''}</div>`;
+        <div class="sk-an-meta">${up != null ? `<span class="${dirCls(up)}">${signed(up, v => v.toFixed(1) + '%')}</span> ${up >= 0 ? 'upside' : 'downside'} from ${money(price)}` : ''}${nTargets ? `, ${nTargets} target${nTargets === 1 ? '' : 's'}` : ''}</div>`;
       const lo = Math.min(c.target_low ?? c.target_mean, price ?? Infinity);
       const hi = Math.max(c.target_high ?? c.target_mean, price ?? -Infinity);
       const at = v => hi > lo ? (v - lo) / (hi - lo) * 100 : 50;
@@ -1276,7 +1276,7 @@
     const nMax = Math.max(nAnalysts || 0, nTargets || 0);
     if (nMax) nm.push(`${nMax} analyst${nMax === 1 ? '' : 's'}`);
     if (a.as_of) nm.push(`as of ${date(a.as_of)}`);
-    $('sk-an-note').textContent = nm.join(' · ');
+    $('sk-an-note').textContent = nm.join('. ');
     $('sk-an-card').hidden = false;
   }
 
@@ -1386,7 +1386,7 @@
     const ctx = cv.getContext('2d');
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '13px Zain, sans-serif';
+    ctx.font = '11px Inter, sans-serif';
     return { ctx, W, H };
   }
   function showMiniTip(wrap, html, x) {
@@ -1513,12 +1513,12 @@
       ctx.fillStyle = axisTxt; ctx.fillText('$' + fmtAxis(v).replace(/\.00$/, ''), PADL - 8, y(v));
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.font = '700 14px Zain, sans-serif';
+    ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.font = '600 12px Inter, sans-serif';
     const narrow = split - PADL < 200;
-    if (narrow) ctx.font = '700 12px Zain, sans-serif';
+    if (narrow) ctx.font = '600 10px Inter, sans-serif';
     ctx.fillText(narrow ? 'Past year' : 'Past 12 months', (PADL + split) / 2, 16);
     ctx.fillText(narrow ? 'Forecast' : '12-month forecast', (split + right) / 2, 16);
-    ctx.font = '13px Zain, sans-serif';
+    ctx.font = '11px Inter, sans-serif';
     ctx.strokeStyle = 'rgba(134,134,139,0.5)'; ctx.setLineDash([2, 4]);
     ctx.beginPath(); ctx.moveTo(split, PADT - 4); ctx.lineTo(split, H - PADB); ctx.stroke(); ctx.setLineDash([]);
     // month labels on the past side
@@ -1547,9 +1547,9 @@
       ctx.fillStyle = 'rgba(16,24,40,0.04)'; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.fill();
       ctx.strokeStyle = 'rgba(16,24,40,0.3)'; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = col; ctx.font = '12px Zain, sans-serif'; ctx.fillText(l, right + 8 + (LABW - 10) / 2, yy - 7);
-      ctx.font = '700 14px Zain, sans-serif'; ctx.fillText(money(v), right + 8 + (LABW - 10) / 2, yy + 8);
-      ctx.font = '13px Zain, sans-serif';
+      ctx.fillStyle = col; ctx.font = '10px Inter, sans-serif'; ctx.fillText(l, right + 8 + (LABW - 10) / 2, yy - 7);
+      ctx.font = '600 12px Inter, sans-serif'; ctx.fillText(money(v), right + 8 + (LABW - 10) / 2, yy + 8);
+      ctx.font = '11px Inter, sans-serif';
     });
     // hover on the history
     wrap._geom = { x0: PADL - (split - PADL) / (pts.length - 1) / 2, step: (split - PADL) / (pts.length - 1 || 1), n: pts.length };
@@ -1634,7 +1634,7 @@
       const p = rows[i - lag];
       return p && p.revenue > 0 && r.revenue != null ? (r.revenue / p.revenue - 1) * 100 : null;
     });
-    ctx.textBaseline = 'middle'; ctx.font = '13px Zain, sans-serif';
+    ctx.textBaseline = 'middle'; ctx.font = '11px Inter, sans-serif';
     for (const v of ticks) {
       ctx.strokeStyle = v === 0 ? 'rgba(16,24,40,0.18)' : grid;
       ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(W - PADR, y(v)); ctx.stroke();
@@ -1655,9 +1655,9 @@
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       if (growth[i] != null && step > 34) {
-        ctx.font = '700 12px Zain, sans-serif'; ctx.fillStyle = 'rgba(16,24,40,0.85)';
+        ctx.font = '600 10px Inter, sans-serif'; ctx.fillStyle = 'rgba(16,24,40,0.85)';
         ctx.fillText((growth[i] >= 0 ? '+' : '') + growth[i].toFixed(0) + '%', cx, y(Math.max(r.revenue || 0, 0)) - 6);
-        ctx.font = '13px Zain, sans-serif';
+        ctx.font = '11px Inter, sans-serif';
       }
       ctx.fillStyle = axisTxt; ctx.fillText(r._lbl, cx, H - 6);
     });
@@ -1805,7 +1805,7 @@
         ctx.beginPath(); ctx.moveTo(cx + bw / 2, y(level)); ctx.lineTo(cx + step - bw / 2, y(level)); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = 'rgba(16,24,40,0.85)'; ctx.font = '700 12px Zain, sans-serif';
+      ctx.fillStyle = 'rgba(16,24,40,0.85)'; ctx.font = '600 10px Inter, sans-serif';
       if (step > 46) {
         // subtotals keep their sign (−$3.6B is a loss); steps read as money added (+) or taken away (−)
         const txt = kind === 'total' ? shortMoney(v) : (v > 0 ? '+' : v < 0 ? '−' : '') + shortMoney(Math.abs(v));
@@ -1814,23 +1814,23 @@
         ctx.fillText(txt.replace(/^-/, '−'), cx, below ? y(Math.min(a, b)) + 5 : y(Math.max(a, b)) - 5);
         ctx.textBaseline = 'alphabetic';
       }
-      ctx.font = '12px Zain, sans-serif'; ctx.fillStyle = axisTxt;
+      ctx.font = '10px Inter, sans-serif'; ctx.fillStyle = axisTxt;
       const SHORT = { 'Cost of sales': 'Costs', 'Gross profit': 'Gross', 'Operating costs': 'OpEx',
         'Operating income': 'Op inc', 'Taxes & other': 'Tax', 'Net income': 'Net', Revenue: 'Rev' };
       if (step < 56) l = SHORT[l] || l;
       const words = l.split(' ');
       if (step < 90 && words.length > 1) { ctx.fillText(words[0], cx, H - 20); ctx.fillText(words.slice(1).join(' '), cx, H - 6); }
       else ctx.fillText(l, cx, H - 13);
-      ctx.font = '13px Zain, sans-serif';
+      ctx.font = '11px Inter, sans-serif';
     });
     const cents = Math.abs(ni / rev * 100).toFixed(1);
-    $('sk-of-wf-note').textContent = `${r._lbl}${ofPeriod === 'A' ? ' fiscal year' : ''} · `
+    $('sk-of-wf-note').textContent = `${r._lbl}${ofPeriod === 'A' ? ' fiscal year' : ''}, `
       + (ni >= 0 ? `keeps ${cents}¢ of every revenue dollar as profit` : `loses ${cents}¢ for every dollar of revenue`);
     wrap._geom = { x0: PADL, step, n };
     bindHover(wrap, drawOvFin);
     if (hv != null) {
       const [l, v] = steps[hv];
-      showMiniTip(wrap, `<div class="sk-mt-h">${esc(l)}</div><div><b>${shortMoney(v)}</b> · ${(Math.abs(v) / rev * 100).toFixed(1)}% of revenue</div>`, PADL + step * (hv + 0.5));
+      showMiniTip(wrap, `<div class="sk-mt-h">${esc(l)}</div><div><b>${shortMoney(v)}</b>, ${(Math.abs(v) / rev * 100).toFixed(1)}% of revenue</div>`, PADL + step * (hv + 0.5));
     } else showMiniTip(wrap, null);
   }
 
@@ -1872,6 +1872,8 @@
       return;
     }
     document.title = `KEYN – ${SYM}`;
+    const h1 = document.querySelector('.sk-title');
+    if (h1 && KEYN.logo) h1.insertAdjacentHTML('afterbegin', KEYN.logo(SYM, 'sk-logo'));
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
     $('sk-thesis-btn').hidden = false;
     $('sk-symbol').textContent = (CUR || '') + SYM;

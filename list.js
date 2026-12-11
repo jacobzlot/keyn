@@ -23,7 +23,7 @@
   fetch('/api/list?' + qs.toString()).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     document.title = `KEYN – ${d.title}`;
     $('cp-title').textContent = d.title;
-    $('cp-sub').textContent = [d.subtitle, `${d.count.toLocaleString()} companies`, `${big(d.total_cap)} combined`].filter(Boolean).join(' · ');
+    $('cp-sub').textContent = [d.subtitle, `${d.count.toLocaleString()} companies`, `${big(d.total_cap)} combined`].filter(Boolean).join(', ');
     $('cp-tabs').innerHTML = (d.nav || []).map(n =>
       `<a class="cp-tab${n.active ? ' active' : ''}" href="${esc(n.url)}">${esc(n.label)}</a>`).join('');
     $('cp-tabs').hidden = !(d.nav || []).length;

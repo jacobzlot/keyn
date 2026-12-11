@@ -804,7 +804,7 @@ function drawChart(hoverIdx = null) {
     ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
     const timeStr = _portTimes[hoverIdx] || '';
     if (timeStr) {
-      ctx.font = 'bold 11px Zain, sans-serif';
+      ctx.font = 'bold 10px Inter, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       const lx = Math.max(28, Math.min(W - 28, hx));
       const tw = ctx.measureText(timeStr).width;
