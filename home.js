@@ -395,10 +395,10 @@
   }
 
   const MAP_SETS = {
-    sp500:   { label: 'S&P 500', sub: 'S&P 500 · size = market cap', size: 'Market cap', avg: 'cap-weighted' },
-    etf:     { label: 'ETFs',    sub: 'Largest ETFs · size = assets', size: 'Net assets', avg: 'asset-weighted' },
-    futures: { label: 'Futures', sub: 'Front-month futures · equal size', size: null, avg: 'average' },
-    crypto:  { label: 'Crypto',  sub: 'Top cryptocurrencies · size = market cap', size: 'Market cap', avg: 'cap-weighted' },
+    sp500:   { label: 'S&P 500', sub: 'Size: market cap', size: 'Market cap', avg: 'cap-weighted' },
+    etf:     { label: 'ETFs',    sub: 'Size: net assets', size: 'Net assets', avg: 'asset-weighted' },
+    futures: { label: 'Futures', sub: 'Front-month contracts, equal size', size: null, avg: 'average' },
+    crypto:  { label: 'Crypto',  sub: 'Size: market cap', size: 'Market cap', avg: 'cap-weighted' },
   };
 
   function initMarketMap() {
@@ -460,7 +460,7 @@
       items.forEach(it => { if (it.ch > 0) up++; else if (it.ch < 0) dn++; wTot += it.mc; wSum += it.mc * it.ch; });
       const avg = wTot ? wSum / wTot : 0;
       $('hm-map-breadth').innerHTML =
-        `<b class="up">${up}</b> up · <b class="dn">${dn}</b> down · ${MAP_SETS[set].avg} <b class="${dirOf(avg)}">${fmtPct(avg)}</b>`;
+        `<span><b class="up">${up}</b> up</span><span><b class="dn">${dn}</b> down</span><span>${MAP_SETS[set].avg} <b class="${dirOf(avg)}">${fmtPct(avg)}</b></span>`;
     }
 
     box.addEventListener('mousemove', e => {
@@ -489,7 +489,7 @@
         legend();
         const when = d.state === 'REGULAR' ? 'live' : d.state === 'PRE' || d.state === 'PREPRE' ? 'pre-market'
           : which === 'crypto' ? 'last 24h' : 'last session';
-        $('hm-map-sub').textContent = `${MAP_SETS[which].sub} · colour = % change (${when})`;
+        $('hm-map-key').textContent = `${MAP_SETS[which].sub}, color: % change ${when}`;
         render();
       } catch (e) {
         if (id === reqId && !items.length) box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
@@ -524,12 +524,12 @@
       phrase: ['investors are in extreme fear', 'investors are fearful', 'investor mood is neutral', 'investors are greedy', 'investors are extremely greedy'],
       fmt: v => Math.round(v),
       info: "CNN's Fear & Greed Index (0–100) blends seven signals: momentum, breadth, new highs vs lows, put/call ratio, junk-bond demand, volatility and safe-haven demand." },
-    { key: 'vix', name: 'Volatility · VIX', min: 10, max: 45, cuts: [13, 20, 28, 40], colors: C5R, tones: UP_BAD,
+    { key: 'vix', name: 'Volatility (VIX)', min: 10, max: 45, cuts: [13, 20, 28, 40], colors: C5R, tones: UP_BAD,
       labels: ['Very calm', 'Calm', 'Nervous', 'Fearful', 'Panic'], ends: ['Calm', 'Panic'],
       phrase: ['volatility is very low', 'volatility is normal', 'volatility is elevated', 'volatility is high', 'volatility is at panic levels'],
       fmt: v => v.toFixed(1),
       info: 'The VIX is the S&P 500 move options traders expect over the next 30 days (annualised %). Its long-run average is about 19; above 30 means real fear.' },
-    { key: 'skew', name: 'Crash hedging · SKEW', min: 100, max: 175, cuts: [125, 140, 155, 165], colors: C5R, tones: UP_BAD,
+    { key: 'skew', name: 'Crash hedging (SKEW)', min: 100, max: 175, cuts: [125, 140, 155, 165], colors: C5R, tones: UP_BAD,
       labels: ['Low', 'Normal', 'Elevated', 'High', 'Extreme'], ends: ['Relaxed', 'Worried'],
       phrase: ['few are hedging against a crash', 'crash hedging is normal', 'crash hedging is elevated', 'crash hedging is high', 'crash hedging is extreme'],
       fmt: v => Math.round(v),
@@ -539,7 +539,7 @@
       phrase: ['credit markets are very calm', 'credit markets are calm', 'credit markets are normal', 'credit markets are stressed', 'credit markets are in crisis'],
       fmt: v => v.toFixed(2) + '%',
       info: 'Extra yield investors demand to hold US junk bonds over Treasuries (ICE BofA High Yield spread, via FRED). Bond investors usually spot trouble first: spreads blow out above ~6% in downturns.' },
-    { key: 'sahm', name: 'Recession signal · Sahm', min: 0, max: 1.5, cuts: [0.2, 0.35, 0.5, 0.8], colors: C5R, tones: UP_BAD,
+    { key: 'sahm', name: 'Recession signal (Sahm)', min: 0, max: 1.5, cuts: [0.2, 0.35, 0.5, 0.8], colors: C5R, tones: UP_BAD,
       labels: ['No signal', 'Low', 'Watch', 'Triggered', 'Recession'], ends: ['No signal', 'Recession'],
       phrase: ['the job market shows no recession signal', 'the job market shows a low recession risk', 'the job market is worth watching',
                'the Sahm recession rule has triggered', 'the job market signals a recession'],
@@ -582,7 +582,6 @@
     let data = null;
     function render() {
       if (!data) return;
-      const byTone = { good: [], neutral: [], bad: [] };
       GAUGES.forEach(g => {
         const el = $('g-' + g.key), m = data[g.key];
         if (!m || m.value == null) { el.hidden = true; return; }
@@ -608,19 +607,12 @@
           const vals = g.sparkN ? [m.month, m.year] : [m.week, m.month, m.year];
           vals.forEach((v, i) => { if (v != null) trend.push(`${ago[i]} <b>${g.fmt(v)}</b>`); });
         }
-        el.querySelector('.hm-gauge-trend').innerHTML = trend.join(' · ') || '&nbsp;';
-        byTone[g.tones[z]].push(g.phrase[z]);
+        el.querySelector('.hm-gauge-trend').innerHTML = trend.map(t => `<span>${t}</span>`).join('') || '&nbsp;';
       });
-      const LINES = [['good', 'Supportive'], ['neutral', 'Neutral'], ['bad', 'Cautionary']];
-      const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-      const list = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
-      const html = LINES.filter(([t]) => byTone[t].length).map(([t, label]) =>
-        `<div class="hm-sent-line"><span class="hm-tone ${t}">${label} · ${byTone[t].length}</span><span>${esc(cap(list(byTone[t])))}.</span></div>`).join('');
-      if (html) $('hm-sent-summary').innerHTML = html;
     }
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }
-      catch (e) { if (!data) $('hm-sent-summary').textContent = 'Sentiment data is unavailable right now.'; }
+      catch (e) { if (!data) $('hm-sent-grid').innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
     });
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
@@ -650,7 +642,7 @@
             .map(t => `<span class="hm-chip" data-ticker="${esc(t)}">${esc(t)}</span>`).join('');
           return `<a class="hm-story${lead ? ' lead' : ''}" href="${esc(n.link)}" target="_blank" rel="noopener">
             <div class="hm-story-body"><div class="hm-story-title">${esc(n.title)}</div>
-            <div class="hm-story-meta">${esc(n.publisher || '')}${n.time ? ' · ' + timeAgo(n.time) : ''}</div>
+            <div class="hm-story-meta"><span>${esc(n.publisher || '')}</span>${n.time ? `<span>${timeAgo(n.time)}</span>` : ''}</div>
             ${chips ? `<div class="hm-chips">${chips}</div>` : ''}</div>${img}</a>`;
         }).join('');
       } catch (e) {
@@ -662,34 +654,46 @@
   // ══════════════════════════════════════════════════════════════════════════
   // Trending stocks: way up, way down, most searched, IPOs
   // ══════════════════════════════════════════════════════════════════════════
-  function moverRow(sym, name, pct, sub) {
-    return `<div class="hm-mover" data-ticker="${esc(sym)}">
-      <span class="hm-mover-tk">${esc(sym)}</span><span class="hm-mover-pct ${dirOf(pct)}">${fmtPct(pct)}</span>
-      <span class="hm-mover-name">${esc(name)}</span><span class="hm-mover-price">${sub}</span></div>`;
-  }
-  function fill(id, rows) {
-    $(id).innerHTML = rows.length ? rows.join('') : '<div class="hm-empty">Nothing to show right now.</div>';
-  }
   function initMovers() {
-    const screener = async (scr, id) => {
-      try {
-        const d = await getJSON(`/api/screener?id=${scr}&count=8`);
-        const qs = d?.finance?.result?.[0]?.quotes || [];
-        fill(id, qs.map(q => moverRow(q.symbol, q.shortName || q.longName || q.symbol,
-          q.regularMarketChangePercent, '$' + fmtPrice(q.regularMarketPrice))));
-      } catch (e) { if (!$(id).children.length) fill(id, []); }
-    };
-    every(120000, () => {
-      screener('day_gainers', 'hm-gainers');
-      screener('day_losers', 'hm-losers');
-      getJSON('/api/trending/tickers').then(d => fill('hm-searched', (d.tickers || []).slice(0, 8)
-        .map(t => moverRow(t.symbol, t.name, t.changePct, '$' + fmtPrice(t.price)))))
-        .catch(() => { if (!$('hm-searched').children.length) fill('hm-searched', []); });
+    const box = $('hm-cards');
+    const sets = { gainers: [], losers: [], searched: [], ipos: [] };   // [{symbol, changePct?, note?}]
+    let cards = {}, active = 'gainers';
+    function render() {
+      const list = sets[active].map(x => cards[x.symbol] && Object.assign({}, cards[x.symbol],
+        x.name && cards[x.symbol].name === x.symbol ? { name: x.name } : {},
+        x.changePct !== undefined ? { changePct: x.changePct } : {}, x.note ? { note: x.note } : {})).filter(Boolean);
+      box.innerHTML = list.length ? list.map(KEYN.stockCard).join('') : '<div class="hm-empty">Nothing to show right now.</div>';
+      KEYN.drawCards(box);
+    }
+    $('hm-mover-tabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-set]');
+      if (!b) return;
+      active = b.dataset.set;
+      $('hm-mover-tabs').querySelectorAll('[data-set]').forEach(x => x.classList.toggle('active', x === b));
+      render();
     });
-    every(900000, () => getJSON('/api/trending/ipos').then(d => fill('hm-ipos', (d.ipos || []).slice(0, 8)
-      .map(i => moverRow(i.symbol, i.name, i.sinceIpo,
-        `IPO $${fmtPrice(i.ipoPrice)}${i.date ? ' · ' + new Date(i.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}`))))
-      .catch(() => { if (!$('hm-ipos').children.length) fill('hm-ipos', []); }));
+    const screener = scr => getJSON(`/api/screener?id=${scr}&count=8`)
+      .then(d => (d?.finance?.result?.[0]?.quotes || []).map(q => ({ symbol: q.symbol, name: q.shortName || q.longName })));
+    async function refresh(withIpos) {
+      const jobs = [screener('day_gainers'), screener('day_losers'),
+        getJSON('/api/trending/tickers').then(d => (d.tickers || []).slice(0, 8).map(t => ({ symbol: t.symbol, name: t.name })))];
+      if (withIpos) jobs.push(getJSON('/api/trending/ipos').then(d => (d.ipos || []).slice(0, 8).map(i => ({
+        symbol: i.symbol, name: i.name, changePct: i.sinceIpo,
+        note: `Since IPO at $${fmtPrice(i.ipoPrice)}${i.date ? ' on ' + new Date(i.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}`,
+      }))));
+      const res = await Promise.allSettled(jobs);
+      ['gainers', 'losers', 'searched', 'ipos'].forEach((k, i) => { if (res[i] && res[i].status === 'fulfilled') sets[k] = res[i].value; });
+      try {
+        cards = await KEYN.loadCards(Object.values(sets).flat().map(x => x.symbol));
+      } catch (e) {
+        if (!Object.keys(cards).length) { box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>'; return; }
+      }
+      render();
+    }
+    let n = 0;
+    every(120000, () => refresh(n++ % 8 === 0));   // IPO list every ~16 minutes
+    let rt = null;
+    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => KEYN.drawCards(box), 150); });
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────────

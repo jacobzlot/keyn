@@ -367,6 +367,77 @@
     const style = document.createElement('style');
     style.textContent = '[data-ticker]{cursor:pointer}[data-ticker]:hover .ticker-hover,[data-ticker].ticker-hover:hover{text-decoration:underline}';
     document.head.appendChild(style);
+    // stock cards are focusable: Enter opens them like a click
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('kc')) e.target.click();
+    });
+  }
+
+  // ── Stock card (reusable) ─────────────────────────────────────────────────
+  // KEYN.stockCard(d) → HTML for one card; d = an entry from /api/cards plus
+  // optional overrides: { changePct, note }. KEYN.drawCards(root) draws the
+  // sparklines after the HTML is in the page. KEYN.loadCards(symbols) fetches.
+  const cardPct = v => (v == null ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%');
+  const cardDir = v => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'dn');
+  function cardPrice(v) {
+    if (v == null) return '';
+    if (Math.abs(v) >= 1) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '$' + v.toFixed(4);
+  }
+  function hueOf(sym) {
+    let h = 0;
+    for (const c of sym) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return h;
+  }
+  function stockCard(d) {
+    const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
+    const sc = d.score, tone = sc == null ? '' : sc <= 3 ? 'lo' : sc >= 8 ? 'hi' : 'mid';
+    const spark = (d.spark || []).length > 1
+      ? `<canvas class="kc-spark" data-spark="${esc(JSON.stringify(d.spark))}" data-ref="${d.prevClose ?? ''}" data-dir="${dir}"></canvas>`
+      : '<div class="kc-spark kc-spark-none"></div>';
+    return `<div class="kc" data-ticker="${esc(sym)}" role="link" tabindex="0">
+      <div class="kc-head">
+        <span class="kc-mono" style="--h:${hueOf(sym)}">${esc(sym.charAt(0))}</span>
+        <div class="kc-id"><div class="kc-tk">${esc(sym)}</div><div class="kc-name">${esc(d.name || sym)}</div></div>
+        ${sc != null ? `<span class="kc-score kc-score-${tone}" title="KEYN Score ${sc} of 10">${sc}</span>` : ''}
+      </div>
+      ${spark}
+      <div class="kc-foot"><span class="kc-price">${cardPrice(d.price)}</span><span class="kc-chg ${dir}">${cardPct(pct)}</span></div>
+      ${d.note ? `<div class="kc-note">${esc(d.note)}</div>` : ''}
+    </div>`;
+  }
+  function drawCards(root) {
+    (root || document).querySelectorAll('canvas.kc-spark').forEach(cv => {
+      const pts = JSON.parse(cv.dataset.spark || '[]');
+      const ref = cv.dataset.ref === '' ? null : +cv.dataset.ref;
+      const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      if (!r.width || pts.length < 2) return;
+      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+      const ctx = cv.getContext('2d'), w = r.width, h = r.height;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const lo = Math.min(...pts, ref ?? Infinity), hi = Math.max(...pts, ref ?? -Infinity);
+      const span = hi - lo || 1, pad = 3;
+      const x = i => (i / (pts.length - 1)) * w, y = v => pad + (1 - (v - lo) / span) * (h - pad * 2);
+      const color = cv.dataset.dir === 'dn' ? '#ff4d4d' : cv.dataset.dir === 'up' ? '#2bff00' : '#c9c9cf';
+      if (ref != null) {                      // previous close: faint dashed baseline
+        ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, y(ref)); ctx.lineTo(w, y(ref)); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p)) : ctx.moveTo(x(i), y(p))));
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, color + '40'); g.addColorStop(1, color + '00');
+      ctx.fillStyle = g; ctx.fill();
+    });
+  }
+  async function loadCards(symbols) {
+    const syms = [...new Set(symbols.filter(Boolean))].slice(0, 40);
+    if (!syms.length) return {};
+    const r = await fetch('/api/cards?symbols=' + encodeURIComponent(syms.join(',')));
+    if (!r.ok) throw new Error('cards → HTTP ' + r.status);
+    return r.json();
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
@@ -388,6 +459,9 @@
     },
 
     auth: auth,
+    stockCard: stockCard,
+    drawCards: drawCards,
+    loadCards: loadCards,
   };
 
 })();

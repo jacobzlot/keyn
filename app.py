@@ -371,6 +371,59 @@ def api_quotes():
     return json_response(results, QUOTE_TTL)
 
 
+# ── API: stock cards (name, price, % change, 1-day sparkline, KEYN score) ────────
+
+def _sparks(symbols):
+    """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
+    out = {}
+
+    def one(batch):
+        return yahoo_get("/v8/finance/spark", {"symbols": ",".join(batch), "range": "1d", "interval": "5m"},
+                         timeout=8)
+    for res in _pool.map(lambda b: _safe(one, b), [symbols[i:i + 20] for i in range(0, len(symbols), 20)]):
+        for sym, v in (res or {}).items():
+            if isinstance(v, dict):
+                closes = [c for c in (v.get("close") or []) if c is not None]
+                step = max(1, len(closes) // 60)          # ~60 points is plenty for a card
+                pts = closes[::step]
+                if closes and (len(closes) - 1) % step:
+                    pts.append(closes[-1])                # always end on the latest price
+                out[sym] = {"spark": [round(c, 4) for c in pts], "last": closes[-1] if closes else None,
+                            "prevClose": v.get("chartPreviousClose") or v.get("previousClose")}
+    return out
+
+
+@app.route("/api/cards")
+def api_cards():
+    syms = list(dict.fromkeys(s.strip().upper() for s in request.args.get("symbols", "").split(",") if s.strip()))
+    if not syms:
+        return jsonify({"error": "symbols param required"}), 400
+    if len(syms) > 40:
+        return jsonify({"error": "max 40 symbols"}), 400
+    for s in syms:
+        valid_symbol(s)
+
+    def load():
+        quotes, sparks = _pool.map(lambda f: f(syms), (_live_quotes, _sparks))
+        scores = (_score_data() or {}).get("stocks") or {}
+        out = {}
+        for s in syms:
+            q, sp = quotes.get(s) or {}, sparks.get(s) or {}
+            price, chg = q.get("regularMarketPrice"), q.get("regularMarketChangePercent")
+            if price is None and sp.get("last"):          # quote call failed: use the intraday bars
+                price = sp["last"]
+                chg = (price / sp["prevClose"] - 1) * 100 if sp.get("prevClose") else None
+            out[s] = {"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
+                      "price": price, "changePct": chg,
+                      "prevClose": sp.get("prevClose"), "spark": sp.get("spark") or [],
+                      "score": (scores.get(s) or {}).get("s")}
+        return out
+    try:
+        return json_response(cached("cards:" + ",".join(sorted(syms)), 120, load), 120)
+    except Exception as e:
+        return error_response(e)
+
+
 # ── API: Yahoo Finance chart ──────────────────────────────────────────────────
 
 @app.route("/api/chart")
