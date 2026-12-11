@@ -6,13 +6,13 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sp-card { background: var(--panel); border-radius: 12px; padding: 36px 36px 32px; }
 .sp-eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }
 .sp-title { font-size: 40px; font-weight: 800; line-height: 1.1; margin: 8px 0 12px; }
-.sp-text { font-size: 19px; line-height: 1.45; color: rgba(255,255,255,0.75); }
+.sp-text { font-size: 19px; line-height: 1.45; color: rgba(16,24,40,0.75); }
 .sp-text + .sp-text { margin-top: 10px; }
-.sp-list { margin: 18px 0 0 20px; font-size: 18px; line-height: 1.6; color: rgba(255,255,255,0.8); }
+.sp-list { margin: 18px 0 0 20px; font-size: 18px; line-height: 1.6; color: rgba(16,24,40,0.8); }
 .sp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .sp-btn { font-family: 'Zain', sans-serif; font-size: 19px; font-weight: 700; border-radius: 8px; padding: 11px 22px 8px;
-  cursor: pointer; text-decoration: none; border: 1.5px solid #fff; color: #fff; background: none; }
-.sp-btn.primary { background: var(--accent); border-color: var(--accent); color: #0d0d17; }
+  cursor: pointer; text-decoration: none; border: 1.5px solid var(--text); color: var(--text); background: none; }
+.sp-btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
 .sp-btn:hover { opacity: 0.85; }
-.sp-note { margin-top: 18px; font-size: 15px; color: rgba(255,255,255,0.45); }
+.sp-note { margin-top: 18px; font-size: 15px; color: rgba(16,24,40,0.45); }
 @media (max-width: 600px) { .sp-card { padding: 26px 20px; } .sp-title { font-size: 32px; } .sp-main { margin-top: 24px; } }

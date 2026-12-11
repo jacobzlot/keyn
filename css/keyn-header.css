@@ -16,7 +16,7 @@
   flex-shrink: 0;
   transition: box-shadow 0.2s ease;
 }
-.kh.scrolled { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45); }
+.kh.scrolled { box-shadow: 0 1px 0 rgba(16,24,40,0.06), 0 8px 24px rgba(16,24,40,0.158); }
 .kh-inner {
   display: grid;
   grid-template-columns: auto minmax(0, 450px) 1fr;
@@ -55,7 +55,7 @@
 .kh .search-container {
   width: 100%;
   max-height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(16,24,40,0.22);
   border-radius: 8px;
 }
 .kh .search-container.open { border-color: transparent; max-height: 520px; }
@@ -63,7 +63,7 @@
 .kh .search-icon { width: 13px; height: 13px; }
 .kh .search-input { font-size: 14px; padding-top: 2px; }
 .kh .search-dropdown { padding: 2px 12px 12px; gap: 10px; }
-.kh .search-section-label { font-size: 13px; color: rgba(255, 255, 255, 0.6); margin-top: 6px; margin-bottom: 2px; }
+.kh .search-section-label { font-size: 13px; color: rgba(16,24,40,0.6); margin-top: 6px; margin-bottom: 2px; }
 .kh .search-result-row { height: 20px; }
 .kh .sr-ticker, .kh .sr-name, .kh .sr-pct { font-size: 14px; }
 
@@ -77,7 +77,7 @@
   font-family: 'Zain', sans-serif;
   font-size: 14px;
   font-weight: 400;
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
   white-space: nowrap;
   position: relative;
@@ -94,7 +94,7 @@
   background: var(--accent);
 }
 .kh-link.kh-cta {
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(16,24,40,0.6);
   border-radius: 8px;
   padding: 4px 11px 2px;
 }
@@ -111,7 +111,7 @@
   align-items: center;
   gap: 5px;
 }
-.kh-menu-btn span { display: block; width: 22px; height: 2px; background: #fff; border-radius: 1px; }
+.kh-menu-btn span { display: block; width: 22px; height: 2px; background: var(--text); border-radius: 1px; }
 
 /* Medium widths: tighter spacing */
 @media (max-width: 1180px) {
@@ -143,12 +143,12 @@
     padding: 8px;
     background: var(--panel);
     border-radius: 10px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 8px 32px rgba(16,24,40,0.193);
     z-index: 600;
   }
   .kh.menu-open .kh-nav { display: flex; }
   .kh-link { padding: 10px 12px; border-radius: 6px; }
-  .kh-link:hover { background: rgba(255, 255, 255, 0.06); }
+  .kh-link:hover { background: rgba(16,24,40,0.06); }
   .kh-link.active::after { display: none; }
   .kh-link.kh-cta { border: none; padding: 10px 12px; color: var(--accent); }
 }

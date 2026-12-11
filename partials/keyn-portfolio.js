@@ -499,7 +499,7 @@ function sparkline(canvas, prices, dir, refPrice) {
   const pad  = span * 0.2;
   const minV = lo - pad, maxV = hi + pad;
 
-  const color = isUp ? '#2bff00' : '#ff1a1a';
+  const color = isUp ? '#0a9f3c' : '#d92d20';
   const xOf = i => (i / (n - 1)) * W;
   const yOf = v => H - ((v - minV) / (maxV - minV)) * H;
 
@@ -515,8 +515,8 @@ function sparkline(canvas, prices, dir, refPrice) {
 
   // Gradient fill
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, isUp ? 'rgba(43,255,0,0.28)'  : 'rgba(255,26,26,0.28)');
-  grad.addColorStop(1, isUp ? 'rgba(43,255,0,0)'     : 'rgba(255,26,26,0)');
+  grad.addColorStop(0, isUp ? 'rgba(10,159,60,0.28)'  : 'rgba(217,45,32,0.28)');
+  grad.addColorStop(1, isUp ? 'rgba(10,159,60,0)'     : 'rgba(217,45,32,0)');
   ctx.beginPath();
   ctx.moveTo(xOf(0), yOf(prices[0]));
   for (let i = 1; i < n; i++) {
@@ -778,7 +778,7 @@ function drawChart(hoverIdx = null) {
 
   // Same look as the stock page chart: dotted reference, thick smooth line, no fill,
   // and the part after the cursor greyed out while hovering
-  const lineColor = isUp ? '#2bff00' : '#ff1a1a';
+  const lineColor = isUp ? '#0a9f3c' : '#d92d20';
   const xs = vals.map((_, i) => xOf(i)), ys = vals.map(v => yOf(v));
   ctx.save();
   ctx.setLineDash([1, 3]);
@@ -808,9 +808,9 @@ function drawChart(hoverIdx = null) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       const lx = Math.max(28, Math.min(W - 28, hx));
       const tw = ctx.measureText(timeStr).width;
-      ctx.fillStyle = 'rgba(32,41,49,0.85)';
+      ctx.fillStyle = 'rgba(243,244,246,0.85)';
       ctx.beginPath(); ctx.roundRect(lx - tw/2 - 6, H - PB - 18, tw + 12, 16, 4); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillStyle = 'rgba(16,24,40,0.55)';
       ctx.fillText(timeStr, lx, H - PB - 3);
     }
   } else {

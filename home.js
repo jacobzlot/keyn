@@ -69,7 +69,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { ctx, w: r.width, h: r.height };
   }
-  const GREEN = '#2bff00', RED = '#ff1a1a';
+  const GREEN = '#0a9f3c', RED = '#d92d20';
 
   // Small filled sparkline, coloured against a reference price
   function drawSpark(canvas, prices, ref, color) {
@@ -184,7 +184,7 @@
       const y = v => PT + (1 - (v - lo) / span) * (h - PT - PB);
       const color = vals[vals.length - 1] >= ref ? GREEN : RED;
       // reference line
-      ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(16,24,40,0.18)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(0, y(ref)); ctx.lineTo(w, y(ref)); ctx.stroke(); ctx.setLineDash([]);
       // area
       ctx.beginPath();
@@ -196,10 +196,10 @@
       ctx.fillStyle = g; ctx.fill();
       if (hi != null) {
         const hx = x(hi), hy = y(vals[hi]);
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(16,24,40,0.55)'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(hx, 22); ctx.lineTo(hx, h); ctx.stroke();
         ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
-        ctx.strokeStyle = '#0d0d17'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
       }
     }
 
@@ -501,7 +501,7 @@
   // ══════════════════════════════════════════════════════════════════════════
   // Market sentiment
   // ══════════════════════════════════════════════════════════════════════════
-  const C5 = ['#ff3b3b', '#ff8a2a', '#c9c9c9', '#8fdc5a', '#2bff00'];   // bad → good
+  const C5 = ['#d92d20', '#e46a12', '#8a8a94', '#6cbf4a', '#0a9f3c'];   // bad → good
   const C5R = C5.slice().reverse();                                       // good → bad
   // Gauges are ordered: market health, investor mood, economy & valuation.
   // tones: how each zone reads for the market (good / neutral / bad).
