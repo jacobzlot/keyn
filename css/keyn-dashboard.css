@@ -1897,11 +1897,6 @@
 .kc-r { flex-shrink: 0; text-align: right; }
 .kc-tk { font-size: 16px; font-weight: 700; line-height: 1.2; display: flex; align-items: baseline; gap: 8px; }
 .kc-name { font-size: 13px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
-.kc-score { font-size: 12px; font-weight: 400; color: rgba(255, 255, 255, 0.4); white-space: nowrap; }
-.kc-score b { font-weight: 700; }
-.kc-score-lo { color: #ff4d4d; }
-.kc-score-mid { color: rgba(255, 255, 255, 0.75); }
-.kc-score-hi { color: #3ddc5a; }
 .kc-price { font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.9); }
 .kc-chg { font-size: 13px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .kc-chg.up { color: #3ddc5a; }
