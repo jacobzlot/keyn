@@ -766,3 +766,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-side .sk-facts { margin-top: 16px; }
 .sk-side-title { margin-bottom: 10px; }
 .sk-side .sk-score-lc { margin-top: 12px; }
+
+/* No divider between the tab bar and the first visible section */
+.sk-tab > .sk-sec { border-top: 0; }
+.sk-tab > .sk-sec:not([hidden]) ~ .sk-sec { border-top: 1px dashed rgba(134, 134, 139, 0.35); }
