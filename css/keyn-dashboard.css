@@ -1885,29 +1885,25 @@
 /* ═══════════════════════════════════════════════════
    STOCK CARD — reusable (KEYN.stockCard in keyn-partials.js)
    ═══════════════════════════════════════════════════ */
-.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .kc {
-  display: flex; flex-direction: column; gap: 8px; min-width: 0;
-  padding: 12px 14px 11px; border-radius: 10px; cursor: pointer; outline: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0;
+  padding: 12px 14px 10px; border-radius: 10px; cursor: pointer; outline: none;
   background: rgba(255, 255, 255, 0.035);
   transition: background 0.15s ease;
 }
 .kc:hover, .kc:focus-visible { background: rgba(255, 255, 255, 0.07); }
-.kc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; }
-.kc-id { min-width: 0; }
-.kc-tk { font-size: 16px; font-weight: 700; line-height: 1.15; }
-.kc-name { font-size: 13px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kc-score { flex-shrink: 0; font-size: 12px; color: rgba(255, 255, 255, 0.4); white-space: nowrap; padding-top: 2px; }
-.kc-score b { font-weight: 700; font-size: 13px; }
+.kc-l { min-width: 0; }
+.kc-r { flex-shrink: 0; text-align: right; }
+.kc-tk { font-size: 16px; font-weight: 700; line-height: 1.2; display: flex; align-items: baseline; gap: 8px; }
+.kc-name { font-size: 13px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.kc-score { font-size: 12px; font-weight: 400; color: rgba(255, 255, 255, 0.4); white-space: nowrap; }
+.kc-score b { font-weight: 700; }
 .kc-score-lo { color: #ff4d4d; }
 .kc-score-mid { color: rgba(255, 255, 255, 0.75); }
 .kc-score-hi { color: #3ddc5a; }
-.kc-spark { width: 100%; height: 30px; display: block; }
-.kc-spark-none { height: 30px; }
-.kc-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.kc-price { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.9); }
-.kc-chg { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kc-price { font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.9); }
+.kc-chg { font-size: 13px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .kc-chg.up { color: #3ddc5a; }
 .kc-chg.dn { color: #ff4d4d; }
 .kc-chg.flat { color: rgba(255, 255, 255, 0.5); }
-.kc-note { font-size: 12px; color: rgba(255, 255, 255, 0.4); margin-top: -2px; }
