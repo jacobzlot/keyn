@@ -1902,7 +1902,7 @@
 .kc-chg.flat { color: rgba(16,24,40,0.5); }
 
 /* Logos (KEYN.logo) — invisible until loaded, removed on error */
-.klogo { display: block; flex-shrink: 0; border-radius: 50%; background: #fff; object-fit: contain;
+.klogo { display: block; flex-shrink: 0; border-radius: 22%; background: #fff; object-fit: contain;
   box-shadow: 0 0 0 1px rgba(16,24,40,0.08); opacity: 0; transition: opacity 0.2s ease; }
 .klogo.ok { opacity: 1; }
 .kc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1910,5 +1910,5 @@
 .sr-logo { width: 18px; height: 18px; margin-right: 8px; }
 
 /* Numbers line up in columns (tabular figures) */
-.hm-idx, .hm-tile, .sk-price-block, .sk-stat-val, .sk-stats, .kc-price, .kc-chg, .hm-gauge-val, .hm-gauge-trend, .hm-map-breadth, .sk-price, .sk-sub-line, .sk-q, .sk-stat,
+.hm-idx, .hm-tile, .sk-price-block, .sk-stat-val, .sk-stats, .kc-price, .kc-chg, .hm-map-breadth, .sk-price, .sk-sub-line, .sk-q, .sk-stat,
 .sr-pct, table td, table th, .kc-r { font-variant-numeric: tabular-nums; }

@@ -16,7 +16,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_from_directory
+
+import sentiment_model
 
 app = Flask(__name__, static_folder=None)
 
@@ -391,6 +393,29 @@ def _sparks(symbols):
                 out[sym] = {"spark": [round(c, 4) for c in pts], "last": closes[-1] if closes else None,
                             "prevClose": v.get("chartPreviousClose") or v.get("previousClose")}
     return out
+
+
+LOGO_DEV_TOKEN = os.environ.get("LOGO_DEV_TOKEN", "")   # logo.dev publishable key (pk_...)
+_LOGO_SYM = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
+
+
+@app.route("/logo/<sym>")
+def logo(sym):
+    """Redirect to a company/ETF/crypto logo. logo.dev when LOGO_DEV_TOKEN is set
+    (sharper, wider coverage), else Financial Modeling Prep's free images.
+    A missing logo returns an error so the page hides the <img>."""
+    sym = sym.upper()
+    if not _LOGO_SYM.match(sym):
+        abort(404)
+    crypto = sym.endswith("-USD")
+    if LOGO_DEV_TOKEN:
+        path = f"crypto/{sym[:-4].lower()}" if crypto else f"ticker/{sym}"
+        url = f"https://img.logo.dev/{path}?token={LOGO_DEV_TOKEN}&size=128&format=png&fallback=404"
+    else:
+        url = f"https://financialmodelingprep.com/image-stock/{sym.replace('-', '') if crypto else sym}.png"
+    resp = redirect(url, 302)
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/api/cards")
@@ -1495,164 +1520,98 @@ def api_marketmap():
 
 
 # ── Home page: market sentiment ──────────────────────────────────────────────
-# Mood: Fear & Greed, VIX, SKEW, Buffett.  Fundamentals: S&P 500 trend, breadth,
-# high-yield credit spreads (FRED), Sahm recession rule (FRED).
-
-GDP_FALLBACK_B = 31_000.0  # US nominal GDP, $bn SAAR — used only if FRED is unreachable
-
-
-def _daily_series(sym, rng="1y"):
-    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "range": rng})
-    r = ((d.get("chart") or {}).get("result") or [{}])[0]
-    ts = r.get("timestamp") or []
-    cl = ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    pts = [[t, round(c, 2)] for t, c in zip(ts, cl) if c is not None]
-    price = (r.get("meta") or {}).get("regularMarketPrice")
-    if pts and price is not None:
-        pts[-1][1] = round(price, 2)
-    return pts
-
-
-def _ago(pts, days):
-    """Value about `days` calendar days before the last point."""
-    if not pts:
-        return None
-    cut = pts[-1][0] - days * 86400
-    for t, v in reversed(pts):
-        if t <= cut:
-            return v
-    return pts[0][1]
-
-
-def _gdp_billions():
-    """Latest US nominal GDP ($bn, SAAR) from FRED: the API when FRED_API_KEY is set,
-    else the public CSV; a fixed fallback if both fail."""
-    def api():
-        r = http.get("https://api.stlouisfed.org/fred/series/observations",
-                     params={"series_id": "GDP", "api_key": FRED_API_KEY, "file_type": "json",
-                             "sort_order": "desc", "limit": 5}, timeout=8)
-        r.raise_for_status()
-        obs = [o for o in r.json().get("observations") or [] if o.get("value") not in (None, "", ".")]
-        return {"value": float(obs[0]["value"]), "date": obs[0]["date"], "source": "FRED"}
-
-    def csv():
-        r = http.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": "GDP"},
-                     headers={"User-Agent": UA}, timeout=8)
-        r.raise_for_status()
-        last = [l for l in r.text.strip().splitlines()[1:] if l.split(",")[-1] not in ("", ".")][-1]
-        day, val = last.split(",")[:2]
-        return {"value": float(val), "date": day, "source": "FRED"}
-
-    def load():
-        errors = []
-        for fn in ((api, csv) if FRED_API_KEY else (csv,)):
-            try:
-                return fn()
-            except Exception as e:
-                errors.append(f"{fn.__name__}: {type(e).__name__}: {e}")
-        raise UpstreamError("; ".join(errors), 502)
-    try:
-        return cached("gdp", 86400, load)
-    except Exception as e:
-        print(f"[gdp] using fallback: {str(e).replace(FRED_API_KEY or '<none>', '***')[:300]}", flush=True)
-        return {"value": GDP_FALLBACK_B, "date": None, "source": "fallback"}
-
-
-def _metric(pts):
-    if not pts:
-        return None
-    return {"value": pts[-1][1], "week": _ago(pts, 7), "month": _ago(pts, 30), "year": _ago(pts, 365),
-            "series": pts[-260:]}
-
+# Short- and long-term sentiment composites: sentiment_model.py (method + validation notes).
 
 def _fred_series(series_id, years=3):
-    """FRED observations as [[unix_ts, value]] (needs FRED_API_KEY)."""
-    if not FRED_API_KEY:
-        raise UpstreamError("FRED_API_KEY not set", 503)
+    """FRED observations as [[unix_ts, value]]: the API when FRED_API_KEY is set,
+    otherwise the public CSV download."""
+    def ts(day):
+        return int(datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp())
 
     def load():
         start = (datetime.date.today() - datetime.timedelta(days=365 * years)).isoformat()
-        r = http.get("https://api.stlouisfed.org/fred/series/observations",
-                     params={"series_id": series_id, "api_key": FRED_API_KEY, "file_type": "json",
-                             "observation_start": start}, timeout=10)
-        if not r.ok:
-            raise UpstreamError(f"FRED {series_id} returned {r.status_code}", r.status_code)
         pts = []
-        for o in r.json().get("observations") or []:
-            if o.get("value") in (None, "", "."):
+        if FRED_API_KEY:
+            r = http.get("https://api.stlouisfed.org/fred/series/observations",
+                         params={"series_id": series_id, "api_key": FRED_API_KEY, "file_type": "json",
+                                 "observation_start": start}, timeout=10)
+            if not r.ok:
+                raise UpstreamError(f"FRED {series_id} returned {r.status_code}", r.status_code)
+            rows = [(o.get("date"), o.get("value")) for o in r.json().get("observations") or []]
+        else:
+            r = http.get("https://fred.stlouisfed.org/graph/fredgraph.csv",
+                         params={"id": series_id, "cosd": start}, timeout=30)
+            if not r.ok:
+                raise UpstreamError(f"FRED {series_id} CSV returned {r.status_code}", r.status_code)
+            rows = [ln.split(",", 1) for ln in r.text.strip().splitlines()[1:] if "," in ln]
+        for day, val in rows:
+            try:
+                pts.append([ts(day), round(float(val), 4)])
+            except (TypeError, ValueError):
                 continue
-            t = int(datetime.datetime.strptime(o["date"], "%Y-%m-%d")
-                    .replace(tzinfo=datetime.timezone.utc).timestamp())
-            pts.append([t, round(float(o["value"]), 2)])
         return pts
     return cached(f"fred:{series_id}:{years}", 6 * 3600, load)
 
 
-def _trend_vs_200d():
-    """S&P 500 distance from its 200-day moving average, in %, per day."""
-    pts = _daily_series("^GSPC", "2y")
-    out, run = [], 0.0
-    for i, (t, v) in enumerate(pts):
-        run += v
-        if i >= 200:
-            run -= pts[i - 200][1]
-        if i >= 199:
-            out.append([t, round((v / (run / 200) - 1) * 100, 2)])
-    return _metric(out)
-
-
-def _breadth():
-    """Share of S&P 500 stocks trading above their 50- and 200-day averages (live)."""
-    items = _sp500_map()["items"]
-    a200 = [it for it in items if it.get("p") and it.get("ma200")]
-    a50 = [it for it in items if it.get("p") and it.get("ma50")]
-    if len(a200) < 300:
-        return None
-    return {"value": round(sum(it["p"] > it["ma200"] for it in a200) / len(a200) * 100, 1),
-            "ma50": round(sum(it["p"] > it["ma50"] for it in a50) / len(a50) * 100, 1) if a50 else None,
-            "count": len(a200)}
+def _yahoo_hist(sym, years, adj=False):
+    """Daily closes for `years` years as [[day_ts, close]] (adjusted for dividends if adj)."""
+    now = int(time.time())
+    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "period1": now - int(years * 365.25 * 86400), "period2": now})
+    r = ((d.get("chart") or {}).get("result") or [{}])[0]
+    ts = r.get("timestamp") or []
+    ind = r.get("indicators") or {}
+    cl = None
+    if adj:
+        cl = ((ind.get("adjclose") or [{}])[0]).get("adjclose")
+    if not cl:
+        cl = ((ind.get("quote") or [{}])[0]).get("close") or []
+    out = {}
+    for t, c in zip(ts, cl):
+        if c is not None:
+            out[t - t % 86400] = c          # one point per calendar day
+    if not out:
+        raise UpstreamError(f"no history for {sym}", 502)
+    return sorted(out.items())
 
 
 @app.route("/api/sentiment")
 def api_sentiment():
-    def fg():
-        r = http.get("https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
-                     headers={"User-Agent": UA}, timeout=8)
-        r.raise_for_status()
-        d = r.json()
-        cur = d.get("fear_and_greed") or {}
-        hist = (d.get("fear_and_greed_historical") or {}).get("data") or []
-        pts = [[int(p["x"] / 1000), round(p["y"], 1)] for p in hist if p.get("y") is not None]
-        if cur.get("score") is not None:
-            pts.append([int(time.time()), round(cur["score"], 1)])
-        m = _metric(pts)
-        if m:
-            m["rating"] = cur.get("rating")
-        return m
-
-    def buffett():
-        # Wilshire 5000 full-cap level (by design ≈ $1bn of US market value per point)
-        # over nominal GDP in $bn — the standard market-cap-to-GDP approximation.
-        pts = _daily_series("^W5000")
-        gdp = _gdp_billions()
-        m = _metric([[t, round(v / gdp["value"] * 100, 1)] for t, v in pts])
-        if m:
-            m["gdp"] = gdp
-        return m
-
+    """Short- and long-term sentiment composites (see sentiment_model.py)."""
     def load():
-        jobs = {"fg": fg, "vix": lambda: _metric(_daily_series("^VIX")),
-                "skew": lambda: _metric(_daily_series("^SKEW")), "buffett": buffett,
-                "trend": _trend_vs_200d, "breadth": _breadth,
-                "hy": lambda: _metric(_fred_series("BAMLH0A0HYM2")),           # ICE BofA US HY OAS, %
-                "sahm": lambda: _metric(_fred_series("SAHMREALTIME", 10))}     # Sahm rule, pp
-        futs = {k: _pool.submit(_safe, f) for k, f in jobs.items()}
-        out = {k: f.result() for k, f in futs.items()}
-        if not any(out.values()):
-            raise UpstreamError("no sentiment sources available", 502)
+        yjobs = {"spx": ("^GSPC", 12, False), "vix": ("^VIX", 7, False), "vix3m": ("^VIX3M", 7, False),
+                 "spy": ("SPY", 7, True), "tlt": ("TLT", 7, True), "hyg": ("HYG", 7, True), "ief": ("IEF", 7, True),
+                 "xly": ("XLY", 7, True), "xlp": ("XLP", 7, True)}
+        fjobs = {"nfci": "NFCI", "stlfsi": "STLFSI4", "baa": "BAA10Y", "icsa": "ICSA", "sahm": "SAHMREALTIME"}
+        futs = {k: _pool.submit(_yahoo_hist, *a) for k, a in yjobs.items()}
+        futs.update({k: _pool.submit(_fred_series, sid, 12) for k, sid in fjobs.items()})
+        # A slow or failed source drops out of its group; the result is then kept
+        # only briefly so the next request picks it up once it has loaded.
+        deadline, partial = time.time() + 20, False
+        raw = {}
+        for k, f in futs.items():
+            try:
+                raw[k] = f.result(timeout=max(0.1, deadline - time.time()))
+            except Exception as e:
+                print(f"[sentiment] {k} unavailable: {type(e).__name__}: {e}"[:300], flush=True)
+                raw[k], partial = None, True
+        if not raw["spx"]:
+            raise UpstreamError("S&P 500 history unavailable", 502)
+        days = [t for t, _ in raw["spx"]]
+        icsa = raw.pop("icsa") or []
+        avg4 = [[icsa[i][0], sum(v for _, v in icsa[i - 3:i + 1]) / 4] for i in range(3, len(icsa))]
+        raw["claims_yoy"] = [[avg4[i][0], avg4[i][1] / avg4[i - 52][1] - 1] for i in range(52, len(avg4))]
+        raw = {k: v or [] for k, v in raw.items()}
+        series = {k: sentiment_model.align(days, pts) for k, pts in raw.items()}
+        out = sentiment_model.build(days, series)
+        out["partial"] = partial
         return out
     try:
-        return json_response(cached("sentiment", 300, load), 300)
+        key = "sentiment:v2"
+        out = cached(key, 600, load)
+        hit = _cache.get(key)
+        if out.get("partial") and hit and hit[0] > time.time() + 60:
+            _cache[key] = (time.time() + 60, hit[1])
+        return json_response(out, 60 if out.get("partial") else 300)
     except Exception as e:
         return error_response(e)
 

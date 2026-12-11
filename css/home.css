@@ -193,47 +193,38 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-dial-needle { fill: #131722; transform-box: view-box; transform-origin: 120px 112px; transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hm-dial.na .hm-dial-needle { opacity: 0; }
 .hm-dial-label { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; margin-top: 8px; }
-.hm-dial-count { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 4px; }
-.hm-dial-count .up { color: var(--green); }
-.hm-dial-count .dn { color: var(--red); }
+.hm-dial-count { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.hm-dial-count b { font-weight: 600; color: var(--text); }
 .hm-sent-detail { grid-column: 1 / -1; order: 3; margin-top: 4px; }
 .hm-dial[data-dial="long"] { order: 2; }
-.hm-sent-why { font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
-.hm-sent-summary { font-size: 17px; line-height: 1.35; color: rgba(16,24,40,0.85); margin: -2px 0 16px; display: flex; flex-direction: column; gap: 8px; }
-.hm-sent-line { display: flex; gap: 12px; align-items: baseline; }
-.hm-tone { flex-shrink: 0; width: 132px; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
-  border-radius: 4px; padding: 2px 8px; text-align: center; }
-.hm-tone.good { color: #0a9f3c; background: rgba(10,159,60,0.1); }
-.hm-tone.neutral { color: #8a8a94; background: rgba(16,24,40,0.08); }
-.hm-tone.bad { color: #e46a12; background: rgba(255, 138, 42, 0.12); }
-.hm-gauge-stat { font-size: 13px; line-height: 1.3; color: rgba(16,24,40,0.7); margin-top: 12px; min-height: 38px; }
-.hm-gauge-stat b { font-weight: 600; color: var(--text); margin-left: 4px; }
-.hm-sent-summary b { font-weight: 600; }
-.hm-sent-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.hm-gauge { background: var(--panel); border-radius: 8px; padding: 16px 16px 14px;; display: flex; flex-direction: column; min-width: 0; }
-.hm-gauge-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.hm-gauge-name { font-size: 15px; font-weight: 600; color: rgba(16,24,40,0.75); }
-.hm-gauge-info {
-  width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(16,24,40,0.4);
-  font-size: 11px; font-weight: 600; color: rgba(16,24,40,0.6); display: flex; align-items: center; justify-content: center;
-  cursor: help; flex-shrink: 0;
+.hm-sent-detail { border: 1px solid #e5e7eb; border-radius: 12px; padding: 22px 24px 18px; background: #fff; }
+.hm-sd-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; }
+.hm-sd-title { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
+.hm-sd-lede { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 8px 0 0; max-width: 520px; }
+.hm-sd-lede b { color: var(--text); font-weight: 600; }
+.hm-sd-ago { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
+.hm-sd-ago b { font-weight: 600; }
+.hm-sd-chart { min-width: 0; }
+.hm-sd-canvas { width: 100%; height: 110px; display: block; border-radius: 6px; }
+.hm-sd-axis { display: flex; justify-content: space-between; font-size: 11px; color: #9096a1; margin-top: 4px; }
+.hm-sd-groups { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+.hm-sg { background: var(--panel); border-radius: 10px; padding: 14px 14px 4px; min-width: 0; }
+.hm-sg-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.hm-sg-score { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.hm-si { padding: 10px 0; border-top: 1px solid rgba(16,24,40,0.07); }
+.hm-sg-head + .hm-si { border-top: 0; }
+.hm-si-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.hm-si-top b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hm-si-name { color: rgba(16,24,40,0.8); display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.hm-si-info {
+  width: 15px; height: 15px; border-radius: 50%; border: 1.2px solid rgba(16,24,40,0.35); flex-shrink: 0;
+  font-size: 10px; font-weight: 600; color: rgba(16,24,40,0.55); display: inline-flex; align-items: center; justify-content: center; cursor: help;
 }
-.hm-gauge-val { font-size: 38px; font-weight: 700; line-height: 1; margin-top: 12px; }
-.hm-gauge-label { font-size: 17px; font-weight: 600; margin-top: 2px; }
-.hm-bar { position: relative; height: 8px; margin: 16px 0 6px; display: flex; gap: 2px; }
-.hm-bar i { flex: 1; height: 100%; opacity: 0.35; }
-.hm-bar i:first-child { border-radius: 4px 0 0 4px; }
-.hm-bar i:last-child { border-radius: 0 4px 4px 0; }
-.hm-bar i.on { opacity: 1; }
-.hm-bar-marker {
-  position: absolute; top: -5px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px;
-  background: var(--text); box-shadow: 0 0 0 2px #f3f4f6; transition: left 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.hm-bar-ends { display: flex; justify-content: space-between; font-size: 11px; color: rgba(16,24,40,0.45); }
-.hm-gauge-spark { width: 100%; height: 38px; display: block; margin-top: 12px; }
-.hm-gauge-trend { font-size: 12px; color: rgba(16,24,40,0.55); margin-top: 6px; display: flex; flex-wrap: wrap; column-gap: 12px; }
-.hm-gauge-trend b { font-weight: 600; color: rgba(16,24,40,0.85); }
-.hm-gauge.na .hm-gauge-val { color: rgba(16,24,40,0.3); }
+.hm-si-bar { position: relative; height: 4px; border-radius: 2px; margin: 9px 0 7px;
+  background: linear-gradient(90deg, #f3b4ae, #e3e5e8 50%, #b3e2c3); }
+.hm-si-bar i { position: absolute; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px #f3f4f6; }
+.hm-si-note { font-size: 12px; color: var(--muted); }
+.hm-sd-src { font-size: 12px; color: #9096a1; margin: 14px 0 0; line-height: 1.5; }
 
 /* Trending news */
 .hm-trending { display: flex; flex-direction: column; min-height: 0; }
@@ -292,10 +283,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-tip-muted { color: rgba(16,24,40,0.5); font-size: 12px; }
 
 /* ── Responsive ───────────────────────────────────────────────────────────── */
-@media (max-width: 1280px) {
-  .hm-sent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 1100px) {
+  .hm-sd-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hm-main { grid-template-columns: minmax(0, 1fr); }
   .hm-news { flex: none; max-height: 640px; }
   .hm-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -305,6 +294,9 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-dials { grid-template-columns: minmax(0, 1fr); }
   .hm-dials[data-open="short"] .hm-sent-detail { order: 1; }
   .hm-dial { padding: 16px; }
+  .hm-sent-detail { padding: 16px; }
+  .hm-sd-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hm-sd-groups { grid-template-columns: minmax(0, 1fr); }
   .hm { padding-bottom: 40px; gap: 24px; }
   .hm-top { grid-template-columns: minmax(0, 1fr); height: auto; }
   .hm-port { height: 340px; flex: none; }
@@ -316,21 +308,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-h2 { font-size: 21px; }
   .hm-map { height: 420px; }
   .hm-map-legend span { width: 36px; font-size: 11px; }
-  .hm-sent-summary { font-size: 14px; }
-  .hm-sent-line { flex-direction: column; gap: 4px; }
-  .hm-tone { width: auto; }
-  .hm-gauge { padding: 14px 12px 12px;; }
-  .hm-gauge-val { font-size: 30px; }
-  .hm-gauge-label { font-size: 15px; }
   .hm-movers { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 480px) {
-  .hm-sent-grid { gap: 10px; }
-  .hm-gauge-name { font-size: 13px; }
-  .hm-gauge-val { font-size: 26px; }
-  .hm-gauge-label { font-size: 13px; }
-  .hm-bar-ends { font-size: 11px; }
-  .hm-gauge-trend { font-size: 11px; }
 }
 
 /* Market map set switcher */
