@@ -504,8 +504,8 @@
   // opens the groups and indicators behind its reading.
   // ══════════════════════════════════════════════════════════════════════════
   const DIALS = [
-    { key: 'short', name: 'Short term', sub: 'Price action, volatility and money flows' },
-    { key: 'long', name: 'Long term', sub: 'Market trend, financial conditions and the economy' },
+    { key: 'short', name: 'Short term' },
+    { key: 'long', name: 'Long term' },
   ];
   const BAND_NAMES = ['Strong bearish', 'Bearish', 'Neutral', 'Bullish', 'Strong bullish'];
   const BAND_COLORS = ['#d92d20', '#f0857a', '#b4b8c0', '#5cc480', '#0a9f3c'];
@@ -551,7 +551,6 @@
     let open = null, data = null;
     dials.innerHTML = DIALS.map(d => `<button type="button" class="hm-dial na" id="d-${d.key}" data-dial="${d.key}" aria-expanded="false" aria-controls="hm-sent-detail">
       <div class="hm-dial-head"><span class="hm-dial-name">${d.name}</span><span class="hm-dial-more">Why<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-      <div class="hm-dial-sub">${d.sub}</div>
       ${dialSVG()}
       <div class="hm-dial-label">&nbsp;</div>
       <div class="hm-dial-count">&nbsp;</div></button>`).join('');
@@ -574,8 +573,8 @@
 
     const scoreTxt = v => (v == null ? '' : Math.round(v));
     function reading(p, years) {
-      if (p == null) return 'No data right now';
-      return p >= 50 ? `More bullish than ${p}% of the past ${years} years` : `More bearish than ${100 - p}% of the past ${years} years`;
+      if (p == null) return 'No data right now.';
+      return p >= 50 ? `More bullish than ${p}% of the past ${years} years.` : `More bearish than ${100 - p}% of the past ${years} years.`;
     }
 
     function renderDetail(d, m) {
@@ -583,9 +582,9 @@
       const groups = m.groups.map(g => {
         const gz = g.score == null ? null : bandOf(g.score);
         const items = g.items.map(it => `<div class="hm-si">
-            <div class="hm-si-top"><span class="hm-si-name">${esc(it.name)}<span class="hm-si-info" data-info="${esc(it.info)}">i</span></span><b>${esc(it.value ?? '—')}</b></div>
+            <div class="hm-si-top"><span class="hm-si-name">${esc(it.name)}<span class="hm-si-info" data-info="${esc(reading(it.pct, m.years) + ' ' + it.info)}">i</span></span><b>${esc(it.value ?? '—')}</b></div>
             <div class="hm-si-bar">${it.pct == null ? '' : `<i style="left:${it.pct}%;background:${BAND_COLORS[bandOf(it.pct)]}"></i>`}</div>
-            <div class="hm-si-note">${reading(it.pct, m.years)}</div></div>`).join('');
+            </div>`).join('');
         return `<div class="hm-sg"><div class="hm-sg-head"><span>${esc(g.name)}</span>${gz == null ? '' : `<span class="hm-sg-score" style="color:${BAND_TEXT[gz]}">${BAND_NAMES[gz]}</span>`}</div>${items}</div>`;
       }).join('');
       const ago = [['1 wk ago', m.week], ['1 mo ago', m.month]].filter(a => a[1] != null)
@@ -594,13 +593,12 @@
         <div class="hm-sd-top">
           <div class="hm-sd-text">
             <div class="hm-sd-title">Why ${d.name.toLowerCase()} reads <span style="color:${BAND_TEXT[z]}">${BAND_NAMES[z].toLowerCase()}</span></div>
-            <p class="hm-sd-lede">Each indicator is ranked against its own past ${m.years} years, from 0 (most bearish) to 100 (most bullish). The ${m.groups.length} groups below count equally toward the score of <b>${scoreTxt(m.score)}</b>.</p>
             <div class="hm-sd-ago">${ago}</div>
           </div>
           <div class="hm-sd-chart"><canvas class="hm-sd-canvas"></canvas><div class="hm-sd-axis"><span>1 year ago</span><span>Today</span></div></div>
         </div>
         <div class="hm-sd-groups" style="--n:${m.groups.length}">${groups}</div>
-        <p class="hm-sd-src">Sources: Yahoo Finance market data; Federal Reserve Banks of Chicago and St. Louis, Moody's, U.S. Department of Labor via FRED. Sentiment describes the current mood; it is not a forecast.</p>`;
+        <p class="hm-sd-src">Each indicator ranked against its past ${m.years} years. Sources: Yahoo Finance, FRED. Not a forecast.</p>`;
       drawHistory(detail.querySelector('.hm-sd-canvas'), m.history);
     }
 
@@ -617,8 +615,7 @@
         el.querySelectorAll('.hm-dial-seg').forEach(p => p.classList.toggle('on', +p.dataset.z === z));
         const lab = el.querySelector('.hm-dial-label');
         lab.textContent = BAND_NAMES[z]; lab.style.color = BAND_TEXT[z];
-        el.querySelector('.hm-dial-count').innerHTML = `<span>Score <b>${scoreTxt(m.score)}</b></span>` +
-          (m.week != null ? `<span>1 wk ago <b>${scoreTxt(m.week)}</b></span>` : '');
+        el.querySelector('.hm-dial-count').innerHTML = `<span>Score <b>${scoreTxt(m.score)}</b></span>`;
       });
       dials.dataset.open = open || '';
       detail.hidden = !open;
