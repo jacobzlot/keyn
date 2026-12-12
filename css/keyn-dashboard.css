@@ -1902,8 +1902,8 @@
 .kc-chg.flat { color: rgba(16,24,40,0.5); }
 
 /* Logos (KEYN.logo) — invisible until loaded, removed on error */
-.klogo { display: flex; flex-shrink: 0; opacity: 0; transition: opacity 0.2s ease; }
-.klogo img { display: block; width: 100%; height: 100%; object-fit: contain; }   /* as delivered by the API */
+.klogo { display: flex; flex-shrink: 0; border-radius: 50%; overflow: hidden; opacity: 0; transition: opacity 0.2s ease; }
+.klogo img { display: block; width: 100%; height: 100%; object-fit: cover; }   /* full size, cropped to a circle */
 .klogo.ok { opacity: 1; }
 .kc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .kc-logo { width: 28px; height: 28px; }
