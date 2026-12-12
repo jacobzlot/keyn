@@ -121,9 +121,10 @@ def recession(hist, crashes, down_capture=None, industry_worst=None, fund=None, 
             nd = (debt - cash) / ebitda
             rows.append(["Net debt", "Net cash" if nd <= 0 else "Under 0.1× EBITDA" if nd < 0.1 else f"{nd:.1f}× EBITDA"])
             pts.append(2 if nd <= 1 else 1 if nd <= 3 else 0)
-        elif ebitda is not None and ebitda <= 0 and debt > cash:
-            rows.append(["Net debt", "Losing money with debt"])
-            pts.append(0)
+        elif fcf is not None or ebitda is not None:
+            # cash-flow positive but no operating profit yet: what matters is cash vs debt
+            rows.append(["Net debt", "Net cash" if cash >= debt else "Losing money with debt"])
+            pts.append(2 if cash >= debt else 0)
     return _item("recession", "Recession resistance", _blend(pts) if len(pts) >= 2 else None,
                  ["Cyclical", "Average", "Resilient"], rows,
                  "How it held up in past recessions and crashes. For younger companies: how the stock "

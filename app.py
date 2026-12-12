@@ -1322,8 +1322,10 @@ def _crash_returns(sym):
         a, b = lo - datetime.timedelta(days=5), hi + datetime.timedelta(days=1)
         try:
             spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
-        except UpstreamError:  # Yahoo answers 400 for dates before the stock listed
-            continue
+        except UpstreamError as e:
+            if getattr(e, "status", None) == 400:  # dates before the stock listed
+                continue
+            raise
 
         def at(series, day):
             ds = [d for d in series if d <= day]
@@ -1433,18 +1435,24 @@ def _load_business(sym):
         "SELECT period_end, revenue FROM financials WHERE cik = %s AND period_type = 'Q' "
         "ORDER BY period_end", (cik,))]
     mix = business_score.revenue_mix(rows)
+    partial = False  # a Yahoo fetch failed: cache briefly so it's retried soon
     try:
         crashes = _crash_returns(sym)
     except Exception as e:
         print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
-        crashes = []
+        crashes, partial = [], True
+    try:
+        down_capture = _down_capture(sym)
+    except Exception as e:
+        print(f"[business] {sym} down months: {type(e).__name__}: {e}", flush=True)
+        down_capture, partial = None, True
     peer = _safe(_peer_margins, sym, t[0]["industry"], t[0]["sector"])
     fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm, gross_margin, operating_margin, net_income_ttm, revenue_ttm FROM fundamentals WHERE cik = %s", (cik,))
     base = _safe(_recession_baselines) or {}
     ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
     score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
                                      t[0]["sector"], t[0]["industry"],
-                                     down_capture=_safe(_down_capture, sym), industry_worst=ind_worst,
+                                     down_capture=down_capture, industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
                                      industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]),
                                      last4=_safe(_last4_quarters, sym) if len(quarters) < 7 else None)
@@ -1456,6 +1464,7 @@ def _load_business(sym):
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
         "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
         "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
+        "partial": partial,
     }
 
 
@@ -1468,6 +1477,8 @@ def api_stock_business(sym):
         out = cached(f"business:{sym}", 3600, lambda: _load_business(sym))
     except Exception as e:
         return error_response(e)
+    if out and out.get("partial"):
+        _cache[f"business:{sym}"] = (time.time() + 120, out)
     if out is None:
         return jsonify({"error": "not available"}), 404
     return json_response(out, 900)
