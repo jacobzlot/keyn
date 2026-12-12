@@ -185,11 +185,9 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-dial.open .hm-dial-more svg { transform: rotate(180deg); }
 .hm-dial:hover .hm-dial-more { color: var(--text); }
 .hm-dial-sub { width: 100%; font-size: 13px; color: var(--muted); margin-top: 2px; }
-.hm-dial-svg { width: 100%; max-width: 420px; display: block; margin-top: 14px; overflow: visible; }
-.hm-dial-seg { fill: none; stroke-width: 12; stroke-linecap: butt; opacity: 0.3; transition: opacity 0.3s ease; }
+.hm-dial-svg { width: 100%; max-width: 250px; display: block; margin-top: 18px; overflow: visible; }
+.hm-dial-seg { opacity: 0.3; transition: opacity 0.3s ease; }
 .hm-dial-seg.on { opacity: 1; }
-.hm-dial-svg text { font-size: 10px; font-weight: 500; fill: #9096a1; transition: fill 0.3s ease; }
-.hm-dial-svg text.on { fill: var(--text); font-weight: 600; }
 .hm-dial-needle { fill: #131722; stroke: #131722; stroke-width: 1.2; stroke-linejoin: round; transform-box: view-box; transform-origin: 120px 112px; transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hm-dial.na .hm-dial-needle { opacity: 0; }
 .hm-dial-label { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; margin-top: 8px; }
