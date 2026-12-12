@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
+import business_score
 import sentiment_model
 
 app = Flask(__name__, static_folder=None)
@@ -1295,6 +1296,192 @@ def api_stock_extras(sym):
     except Exception as e:
         return error_response(e)
 
+
+
+# ── Stock page: Business tab (revenue mix, customers, quality scorecard) ─────
+
+def _closes(sym, start, end):
+    """{date: close} daily from Yahoo, cached a day (past crashes never change)."""
+    def load():
+        p1 = int(datetime.datetime(start.year, start.month, start.day, tzinfo=datetime.timezone.utc).timestamp())
+        p2 = int(datetime.datetime(end.year, end.month, end.day, tzinfo=datetime.timezone.utc).timestamp())
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"period1": p1, "period2": p2, "interval": "1d"}, timeout=10)
+        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+        ts = r.get("timestamp") or []
+        adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
+            or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+        return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): c
+                for t, c in zip(ts, adj) if c is not None}
+    return cached(f"closes:{sym}:{start}:{end}", 86400, load)
+
+
+def _crash_returns(sym):
+    """[(name, stock return, S&P return)] for crashes the stock traded through."""
+    out = []
+    for name, lo, hi in business_score.CRASHES:
+        a, b = lo - datetime.timedelta(days=5), hi + datetime.timedelta(days=1)
+        try:
+            spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
+        except UpstreamError as e:
+            if getattr(e, "status", None) == 400:  # dates before the stock listed
+                continue
+            raise
+
+        def at(series, day):
+            ds = [d for d in series if d <= day]
+            return series[max(ds)] if ds else None
+        s0, s1, p0, p1 = at(spx, lo), at(spx, hi), at(px, lo), at(px, hi)
+        # the stock must have traded at the peak (not listed later)
+        if None in (s0, s1, p0, p1) or min(px) > lo:
+            continue
+        out.append((name, p1 / p0 - 1, s1 / s0 - 1))
+    return out
+
+
+def _monthly(sym):
+    def load():
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "5y", "interval": "1mo"}, timeout=10)
+        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+        adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
+            or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+        out = {}
+        for t, c in zip(r.get("timestamp") or [], adj):
+            if c is not None:
+                d0 = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+                out[(d0.year, d0.month)] = c
+        # the last bar is the month in progress
+        return dict(sorted(out.items())[:-1])
+    return cached(f"monthly:{sym}", 86400, load)
+
+
+def _down_capture(sym):
+    return business_score.down_month_capture(_monthly(sym), _monthly("^GSPC"))
+
+
+def _recession_baselines():
+    """{("industry"|"sector", name): median worst recession-year sales change} over
+    companies with records (5+ needed), for companies too young to have their own."""
+    import statistics
+
+    def load():
+        hist = {}
+        for r in _db_rows("SELECT h.cik, h.period_end, h.revenue FROM annual_history h "
+                          "WHERE h.period_end < '2021-07-01' ORDER BY h.cik, h.period_end"):
+            hist.setdefault(r["cik"], []).append(r)
+        worst = {cik: business_score.worst_recession_growth(rows) for cik, rows in hist.items()}
+        groups = {}
+        for r in _db_rows("SELECT DISTINCT cik, industry, sector FROM tickers "
+                          "WHERE active AND NOT is_etf AND cik IS NOT NULL"):
+            w = worst.get(r["cik"])
+            if w is not None:
+                groups.setdefault(("industry", r["industry"]), []).append(w)
+                groups.setdefault(("sector", r["sector"]), []).append(w)
+        return {k: statistics.median(v) for k, v in groups.items() if k[1] and len(v) >= 5}
+    return cached("recession_baselines", 86400, load)
+
+
+def _last4_quarters(sym):
+    """[(period_end, revenue)] for the last 4 quarters from Yahoo, for companies that send
+    the SEC no quarterly reports (most foreign filers)."""
+    def load():
+        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "incomeStatementHistoryQuarterly"},
+                      crumb=True, timeout=10)
+        r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
+        out = []
+        for q in (r.get("incomeStatementHistoryQuarterly") or {}).get("incomeStatementHistory") or []:
+            end, rev = _yraw(q.get("endDate")), _yraw(q.get("totalRevenue"))
+            if end and rev:
+                out.append((datetime.datetime.fromtimestamp(end, datetime.timezone.utc).date(), rev))
+        return sorted(out)
+    return cached(f"last4:{sym}", 86400, load)
+
+
+def _recurring_baselines():
+    """{industry: median recurring-revenue grade} over companies whose filings show it (5+)."""
+    import statistics
+
+    def load():
+        facts = {r["cik"]: r for r in _db_rows(
+            "SELECT cik, revenue, rpo, deferred_revenue FROM business_facts WHERE revenue > 0")}
+        rows = {}
+        for r in _db_rows("SELECT cik, fiscal_end, axis, member, label, value, is_parent "
+                          "FROM business_breakdown WHERE axis IN ('product', 'segment')"):
+            rows.setdefault(r["cik"], []).append(r)
+        groups = {}
+        for t in _db_rows("SELECT DISTINCT cik, industry FROM tickers "
+                          "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"):
+            f = facts.get(t["cik"])
+            if not f:
+                continue
+            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f)["grade"]
+            if g is not None:
+                groups.setdefault(t["industry"], []).append(g)
+        return {k: round(statistics.median(v)) for k, v in groups.items() if len(v) >= 5}
+    return cached("recurring_baselines", 86400, load)
+
+
+def _load_business(sym):
+    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    # funds, BDCs (no industry) and blank-check shells have no operating business to describe
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
+        return None
+    cik = t[0]["cik"]
+    facts = _db_rows("SELECT * FROM business_facts WHERE cik = %s", (cik,))
+    facts = facts[0] if facts else {}
+    rows = _db_rows("SELECT fiscal_end, axis, member, label, value, is_parent FROM business_breakdown "
+                    "WHERE cik = %s", (cik,))
+    hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
+    quarters = [(r["period_end"], r["revenue"]) for r in _db_rows(
+        "SELECT period_end, revenue FROM financials WHERE cik = %s AND period_type = 'Q' "
+        "ORDER BY period_end", (cik,))]
+    mix = business_score.revenue_mix(rows)
+    partial = False  # a Yahoo fetch failed: cache briefly so it's retried soon
+    try:
+        crashes = _crash_returns(sym)
+    except Exception as e:
+        print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
+        crashes, partial = [], True
+    try:
+        down_capture = _down_capture(sym)
+    except Exception as e:
+        print(f"[business] {sym} down months: {type(e).__name__}: {e}", flush=True)
+        down_capture, partial = None, True
+    peer = _safe(_peer_margins, sym, t[0]["industry"], t[0]["sector"])
+    fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm, gross_margin, operating_margin, net_income_ttm, revenue_ttm FROM fundamentals WHERE cik = %s", (cik,))
+    base = _safe(_recession_baselines) or {}
+    ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
+    score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
+                                     t[0]["sector"], t[0]["industry"],
+                                     down_capture=down_capture, industry_worst=ind_worst,
+                                     fund=fund[0] if fund else None,
+                                     industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]),
+                                     last4=_safe(_last4_quarters, sym) if len(quarters) < 7 else None)
+    for m in mix.values():
+        m["fiscal_end"] = m["fiscal_end"].isoformat()
+    return {
+        "fiscal_end": facts["fiscal_end"].isoformat() if facts.get("fiscal_end") else None,
+        "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
+        "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
+        "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
+        "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
+        "partial": partial,
+    }
+
+
+@app.route("/api/stock/<sym>/business")
+def api_stock_business(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = cached(f"business:{sym}", 3600, lambda: _load_business(sym))
+    except Exception as e:
+        return error_response(e)
+    if out and out.get("partial"):
+        _cache[f"business:{sym}"] = (time.time() + 120, out)
+    if out is None:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 900)
 
 
 @app.route("/api/stock/<sym>/news")

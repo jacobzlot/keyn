@@ -5,9 +5,11 @@ For each company (CIK) we download data.sec.gov/api/xbrl/companyfacts and build
   - financials: last 6 fiscal years + last 12 quarters (Q4 derived as FY - 9M)
   - fundamentals: trailing-twelve-month totals and ratios (margins, ROE, ROA,
     debt/equity, current ratio, growth)
+  - annual_history: up to 20 fiscal years of the main lines (business-quality checks)
 Refreshed for companies that filed a 10-K/10-Q since the last run (SEC daily
 index), plus a backfill of companies never fetched.
 """
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
@@ -18,14 +20,15 @@ from jobs.common import log, sec_get
 
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
 FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "20-F", "40-F", "20-F/A"}
-REPORT_FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT"}
+REPORT_FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "20-F", "20-F/A", "40-F"}
 
 # field -> XBRL concepts in priority order (first one with a value wins per period)
 FLOWS = {
     "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
                 "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet",
                 "SalesRevenueGoodsNet", "SalesRevenueServicesNet",
-                "RevenuesNetOfInterestExpense", "InterestAndDividendIncomeOperating"],
+                "RevenuesNetOfInterestExpense", "InterestAndDividendIncomeOperating",
+                "RegulatedAndUnregulatedOperatingRevenue", "RegulatedOperatingRevenue"],
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold",
                         "CostOfServices"],
     "gross_profit": ["GrossProfit"],
@@ -37,7 +40,24 @@ FLOWS = {
     "income_tax": ["IncomeTaxExpenseBenefit"],
     "op_cash_flow": ["NetCashProvidedByUsedInOperatingActivities",
                      "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
-    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+              "PaymentsToAcquireOtherPropertyPlantAndEquipment", "PaymentsForProceedsFromProductiveAssets",
+              "PaymentsToAcquireOtherProductiveAssets", "PaymentsForCapitalImprovements",
+              "PaymentsToAcquireMachineryAndEquipment", "PaymentsToDevelopRealEstateAssets",
+              "PaymentsToExploreAndDevelopOilAndGasProperties",
+              "PaymentsToAcquireOilAndGasPropertyAndEquipment"],
+}
+# IFRS filers (most 20-F / 40-F): annual figures only, for annual_history
+IFRS_FLOWS = {
+    "revenue": ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"],
+    "cost_of_revenue": ["CostOfSales"],
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["ProfitLossFromOperatingActivities"],
+    "net_income": ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss"],
+    "op_cash_flow": ["CashFlowsFromUsedInOperatingActivities"],
+    "capex": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "PurchaseOfPropertyPlantAndEquipment",
+              "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"],
 }
 PER_SHARE = {
     "eps_basic": ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"],
@@ -62,7 +82,9 @@ COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "ne
            "op_cash_flow", "capex", "free_cash_flow", "dividends_per_share", "total_assets",
            "current_assets", "total_liabilities", "current_liabilities", "equity", "cash",
            "total_debt", "shares_out"]
-KEEP_ANNUAL, KEEP_QUARTERS = 6, 12
+KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
+HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex"]
+VERSION = 3  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -153,10 +175,10 @@ def _near(mapping, end, tol=7):
 
 
 def extract(facts):
-    """companyfacts JSON -> (periods, fundamentals) or ([], None) if no usable data."""
+    """companyfacts JSON -> (periods, fundamentals, history) or ([], None, []) if no usable data."""
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
     if not gaap:
-        return [], None
+        return [], None, _foreign_history(facts)
     flows = {f: _split(_durations(gaap, c, "USD")) for f, c in FLOWS.items()}
     per_share = {f: _split(_durations(gaap, c, "USD/shares")) for f, c in PER_SHARE.items()}
     inst = {f: _instants(gaap, c) for f, c in INSTANTS.items()}
@@ -190,7 +212,67 @@ def extract(facts):
             row["shares_out"] = _near(shares, end, tol=120)
             _derive(row, bank)
             periods.append(row)
-    return periods, _fundamentals(periods, shares)
+    # some foreign filers once reported in USD and now in their own currency: keep the newer series
+    history, other = _history(flows), _foreign_history(facts)
+    def score(h):  # newest year first, then whether it has revenue
+        return (h[0]["period_end"], h[0].get("revenue") is not None) if h else (date.min, False)
+    if other and (not history or score(other) > score(history)
+                  or (history[0].get("revenue") is None and other[0].get("revenue") is not None)):
+        history = other
+    return periods, _fundamentals(periods, shares), history
+
+
+def _main_unit(tax, flow_map):
+    """Currency the company reports revenue / profit in (most annual facts)."""
+    counts = {}
+    for concept in flow_map["revenue"] + flow_map["net_income"]:
+        for unit, fs in ((tax.get(concept) or {}).get("units") or {}).items():
+            if re.fullmatch(r"[A-Z]{3}", unit):
+                counts[unit] = counts.get(unit, 0) + len(fs)
+    return max(counts, key=counts.get) if counts else None
+
+
+def _foreign_history(facts):
+    """Annual history for companies that report in another currency (US GAAP) or
+    under IFRS. Kept in their own currency: the scorecard only uses ratios. A
+    company that moved from US GAAP to IFRS (e.g. Toyota in 2021) gets both, merged."""
+    series = []
+    for tax_name, flow_map in (("us-gaap", FLOWS), ("ifrs-full", IFRS_FLOWS)):
+        tax = (facts.get("facts") or {}).get(tax_name) or {}
+        unit = _main_unit(tax, flow_map)
+        if not unit or (tax_name == "us-gaap" and unit == "USD"):
+            continue
+        flows = {f: _split(_durations(tax, flow_map[f], unit)) for f in [*HISTORY_COLS, "cost_of_revenue"]}
+        h = _history(flows)
+        if h:
+            series.append((h[0]["period_end"], unit, h))
+    if not series:
+        return []
+    series.sort(key=lambda x: x[0], reverse=True)
+    unit = series[0][1]
+    merged = {}
+    for _, u, h in reversed(series):  # oldest series first, newer ones overwrite
+        if u == unit:
+            merged.update({r["period_end"]: r for r in h})
+    return [merged[k] for k in sorted(merged, reverse=True)][:KEEP_HISTORY]
+
+
+def _history(flows):
+    history = []
+    anchors = [flows["net_income"], flows["revenue"]]
+    for end in sorted({e for a in anchors for e in a[0]}, reverse=True)[:KEEP_HISTORY]:
+        # companyfacts "fy" is the filing's year, not the period's: label by period end
+        row = {"period_end": end, "fiscal_year": end.year}
+        for field in HISTORY_COLS:
+            v = flows[field][0].get(end)
+            if v is not None:
+                row[field] = v[0]
+        if row.get("gross_profit") is None and row.get("revenue") is not None:
+            cor = flows["cost_of_revenue"][0].get(end)
+            if cor is not None:
+                row["gross_profit"] = row["revenue"] - cor[0]
+        history.append(row)
+    return history
 
 
 def _derive(row, bank=False):
@@ -284,9 +366,16 @@ FUND_COLS = ["period_end", "revenue_ttm", "gross_profit_ttm", "operating_income_
              "revenue_growth", "eps_growth", "total_debt", "cash", "equity", "shares_out"]
 
 
-def save(conn, cik, periods, fund):
+def save(conn, cik, periods, fund, history=()):
     cols = ["period_start", "fiscal_year", "fiscal_period", *COLUMNS]
     with conn.cursor() as cur:
+        cur.execute("DELETE FROM annual_history WHERE cik = %s", (cik,))
+        if history:
+            hcols = ["period_end", "fiscal_year", *HISTORY_COLS]
+            cur.executemany(
+                f"INSERT INTO annual_history (cik, {', '.join(hcols)}) "
+                f"VALUES ({', '.join(['%s'] * (len(hcols) + 1))}) ON CONFLICT DO NOTHING",
+                [(cik, *[h.get(c) for c in hcols]) for h in history])
         cur.execute("DELETE FROM financials WHERE cik = %s", (cik,))
         if periods:
             cur.executemany(
@@ -303,9 +392,9 @@ def save(conn, cik, periods, fund):
                 (cik, *[fund.get(c) for c in FUND_COLS]))
         else:
             cur.execute("DELETE FROM fundamentals WHERE cik = %s", (cik,))
-        cur.execute("INSERT INTO sec_facts_state (cik, fetched_at, periods) VALUES (%s, now(), %s) "
-                    "ON CONFLICT (cik) DO UPDATE SET fetched_at = now(), periods = EXCLUDED.periods",
-                    (cik, len(periods)))
+        cur.execute("INSERT INTO sec_facts_state (cik, fetched_at, periods, version) VALUES (%s, now(), %s, %s) "
+                    "ON CONFLICT (cik) DO UPDATE SET fetched_at = now(), periods = EXCLUDED.periods, "
+                    "version = EXCLUDED.version", (cik, len(periods), VERSION))
     conn.commit()
 
 
@@ -334,8 +423,9 @@ def companies_to_refresh(conn, lookback, backfill_limit):
         sec_index.mark_done(conn, "financials", day)
     never = [r[0] for r in conn.execute(
         """SELECT DISTINCT t.cik FROM tickers t LEFT JOIN sec_facts_state s ON s.cik = t.cik
-           WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL AND s.cik IS NULL
-           ORDER BY t.cik""")]
+           WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL
+             AND (s.cik IS NULL OR s.version < %s)
+           ORDER BY t.cik""", (VERSION,))]
     return sorted(todo), never[:backfill_limit]
 
 
@@ -354,8 +444,8 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
                 log(f"  CIK {cik}: {type(err).__name__}: {err}")
                 continue
             try:
-                periods, fund = extract(facts)
-                save(conn, cik, periods, fund)
+                periods, fund, history = extract(facts)
+                save(conn, cik, periods, fund, history)
                 done += 1
             except Exception as e:
                 conn.rollback()
