@@ -1904,7 +1904,7 @@
 /* Logos (KEYN.logo) — invisible until loaded, removed on error */
 .klogo { display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box;
   border-radius: 50%; background: #fff; overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(16,24,40,0.08); opacity: 0; transition: opacity 0.2s ease; }
+  opacity: 0; transition: opacity 0.2s ease; }
 .klogo img { display: block; width: 66%; height: 66%; object-fit: contain; border-radius: 22%; }
 .sr-logo img { width: 74%; height: 74%; }
 .klogo.ok { opacity: 1; }
