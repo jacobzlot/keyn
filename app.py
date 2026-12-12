@@ -1378,9 +1378,34 @@ def _recession_baselines():
     return cached("recession_baselines", 86400, load)
 
 
+def _recurring_baselines():
+    """{industry: median recurring-revenue grade} over companies whose filings show it (5+)."""
+    import statistics
+
+    def load():
+        facts = {r["cik"]: r for r in _db_rows(
+            "SELECT cik, revenue, rpo, deferred_revenue FROM business_facts WHERE revenue > 0")}
+        rows = {}
+        for r in _db_rows("SELECT cik, fiscal_end, axis, member, label, value, is_parent "
+                          "FROM business_breakdown WHERE axis IN ('product', 'segment')"):
+            rows.setdefault(r["cik"], []).append(r)
+        groups = {}
+        for t in _db_rows("SELECT DISTINCT cik, industry FROM tickers "
+                          "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"):
+            f = facts.get(t["cik"])
+            if not f:
+                continue
+            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f)["grade"]
+            if g is not None:
+                groups.setdefault(t["industry"], []).append(g)
+        return {k: round(statistics.median(v)) for k, v in groups.items() if len(v) >= 5}
+    return cached("recurring_baselines", 86400, load)
+
+
 def _load_business(sym):
     t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
-    if not t or not t[0]["cik"] or t[0]["is_etf"]:
+    # funds, BDCs (no industry) and blank-check shells have no operating business to describe
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
         return None
     cik = t[0]["cik"]
     facts = _db_rows("SELECT * FROM business_facts WHERE cik = %s", (cik,))
@@ -1404,7 +1429,8 @@ def _load_business(sym):
     score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
                                      t[0]["sector"], t[0]["industry"],
                                      down_capture=_safe(_down_capture, sym), industry_worst=ind_worst,
-                                     fund=fund[0] if fund else None)
+                                     fund=fund[0] if fund else None,
+                                     industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]))
     for m in mix.values():
         m["fiscal_end"] = m["fiscal_end"].isoformat()
     return {
@@ -1412,6 +1438,7 @@ def _load_business(sym):
         "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
         "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
+        "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
     }
 
 

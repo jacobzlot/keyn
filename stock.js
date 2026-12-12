@@ -924,7 +924,8 @@
           <div class="sk-biz-q-grade ${tone(c)}"><i></i>${esc(c.label)}</div>
           ${(c.rows || []).map(([k, v]) => `<div class="sk-biz-q-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
         </div>`).join('');
-      $('sk-biz-foot').textContent = `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
+      $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
+        + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
       $('sk-biz-score').hidden = false;
     }
     renderBizAbout();

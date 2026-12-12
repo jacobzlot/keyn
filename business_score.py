@@ -170,7 +170,35 @@ def predictability(hist, quarters=()):
     return _item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows, tip)
 
 
-def recurring(mix, facts):
+RECURRING_TIP = ("Revenue that repeats without a new sale: subscriptions, services, rent, premiums and "
+                 "fees, plus orders customers have signed or paid for but not yet received.")
+
+# industries whose revenue repeats by nature, when the filing has no breakdown to go on
+INDUSTRY_RECURRING = [
+    (re.compile(r"real estate investment trust|lessors of real property", re.I), 2, "Rent from leases"),
+    (re.compile(r"insur", re.I), 2, "Policy premiums"),
+    (re.compile(r"electric services|gas (transmission|distribution)|water supply|cogeneration|"
+                r"electric & other services", re.I), 2, "Utility bills"),
+    (re.compile(r"telephone communications|cable & other pay television", re.I), 2, "Monthly service plans"),
+    (re.compile(r"bank|savings institution", re.I), 1, "Interest on loans"),
+]
+
+
+def recurring(mix, facts, industry=None, industry_grade=None):
+    item = _recurring(mix, facts)
+    if item["grade"] is not None:
+        return item
+    for pat, grade, what in INDUSTRY_RECURRING:
+        if pat.search(industry or ""):
+            item.update(grade=grade, label=["Low", "Some", "High"][grade], rows=[["Main income", what]])
+            return item
+    if industry_grade is not None:
+        item.update(grade=industry_grade, label=["Low", "Some", "High"][industry_grade],
+                    rows=[["Typical for its industry", ["Low", "Some", "High"][industry_grade]]])
+    return item
+
+
+def _recurring(mix, facts):
     rows, share = [], None
     prod = mix.get("product") or mix.get("segment")
     if prod:
@@ -185,15 +213,13 @@ def recurring(mix, facts):
                              else f"{round(facts[k] / rev * 100)}% of yearly sales"])
         cover = max(facts.get("rpo") or 0, facts.get("deferred_revenue") or 0) / rev
     if share is None and cover is None:
-        return _item("recurring", "Recurring revenue", None, None, [], "")
+        return _item("recurring", "Recurring revenue", None, None, [], RECURRING_TIP)
     s, c = share or 0, cover or 0
     grade = 2 if s >= 0.5 or c >= 0.5 else 1 if s >= 0.2 or c >= 0.15 else 0
-    return _item("recurring", "Recurring revenue", grade, ["Low", "Some", "High"], rows,
-                 "Revenue that repeats without a new sale: subscriptions, services and fees, plus "
-                 "orders customers have signed or paid for but not yet received.")
+    return _item("recurring", "Recurring revenue", grade, ["Low", "Some", "High"], rows, RECURRING_TIP)
 
 
-def concentration(mix, customers):
+def concentration(mix, customers, annual_read=False):
     rows, grades = [], []
     if customers:
         top = customers[0]
@@ -208,6 +234,12 @@ def concentration(mix, customers):
         top = prod["items"][0]
         rows.append(["Largest product line", f"{round(top['share'] * 100)}%"])
         grades.append(2 if top["share"] < 0.4 else 1 if top["share"] < 0.75 else 0)
+        if not customers:
+            rows.insert(0, ["Customers over 10%", "None"])
+    elif annual_read:
+        # the annual report breaks revenue into no products or segments: one line of business
+        rows.append(["Business segments", "One"])
+        grades.append(1)
         if not customers:
             rows.insert(0, ["Customers over 10%", "None"])
     geo = mix.get("geo")
@@ -261,18 +293,22 @@ def capital(hist):
                  "(capital spending, last 3 years). Less leaves more cash for owners.")
 
 
-def cash_conversion(hist):
-    last = [h for h in hist[-3:] if None not in (h.get("op_cash_flow"), h.get("net_income"))]
+def cash_conversion(hist, fund=None):
     tip = ("Free cash flow for each dollar of reported profit over the last 3 years. Near or above "
            "$1 means the profits are real cash.")
-    if not last:
+    last = [h for h in hist[-3:] if None not in (h.get("op_cash_flow"), h.get("net_income"))]
+    if last:
+        ni = sum(h["net_income"] for h in last)
+        fcf = sum(h["op_cash_flow"] - abs(h.get("capex") or 0) for h in last)
+        span = "last 3 years"
+    elif fund and None not in (fund.get("fcf_ttm"), fund.get("net_income_ttm")):
+        ni, fcf, span = fund["net_income_ttm"], fund["fcf_ttm"], "last 12 months"
+        tip = tip.replace("last 3 years", "last 12 months")
+    else:
         return _item("cash", "Cash conversion", None, None, [], tip)
-    ni = sum(h["net_income"] for h in last)
-    fcf = sum(h["op_cash_flow"] - abs(h.get("capex") or 0) for h in last)
     if ni <= 0:
-        it = _item("cash", "Cash conversion", None, None,
-                   [["Profit, last 3 years", "Loss"], ["Free cash flow", "Positive" if fcf > 0 else "Negative"]], tip)
-        it["label"] = "Not profitable"
+        it = _item("cash", "Cash conversion", 1 if fcf > 0 else 0, ["Burning cash", "Cash positive", ""],
+                   [[f"Profit, {span}", "Loss"], ["Free cash flow", "Positive" if fcf > 0 else "Negative"]], tip)
         return it
     r = fcf / ni
     return _item("cash", "Cash conversion", 2 if r >= 0.9 else 1 if r >= 0.6 else 0,
@@ -331,13 +367,24 @@ def revenue_mix(rows, max_items=8):
     return out
 
 
+def has_revenue(hist, facts, fund):
+    rev = next((h["revenue"] for h in reversed(hist) if h.get("revenue") is not None), None)
+    rev = rev if rev is not None else (fund or {}).get("revenue_ttm")
+    rev = rev if rev is not None else (facts or {}).get("revenue")
+    return rev is not None and rev >= 1e6
+
+
 def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None,
-              down_capture=None, industry_worst=None, fund=None):
+              down_capture=None, industry_worst=None, fund=None, industry_recurring=None):
     facts = facts or {}
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
-    items = [recession(hist, crashes, down_capture, industry_worst, fund, financial), predictability(hist, quarters), recurring(mix, facts),
-             concentration(mix, facts.get("customers") or []), pricing_power(hist, peer, fund), capital(hist),
-             cash_conversion(hist), seasonality(quarters)]
+    rec = recession(hist, crashes, down_capture, industry_worst, fund, financial)
+    if not has_revenue(hist, facts, fund):
+        return [rec]  # pre-revenue: the other checks are about sales
+    items = [rec, predictability(hist, quarters), recurring(mix, facts, industry, industry_recurring),
+             concentration(mix, facts.get("customers") or [], bool(facts.get("form"))),
+             pricing_power(hist, peer, fund), capital(hist), cash_conversion(hist, fund),
+             seasonality(quarters)]
     # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
     if financial:
         items = [i for i in items if i["key"] not in ("pricing", "capital", "cash")]
