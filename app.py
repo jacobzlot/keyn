@@ -1320,7 +1320,10 @@ def _crash_returns(sym):
     out = []
     for name, lo, hi in business_score.CRASHES:
         a, b = lo - datetime.timedelta(days=5), hi + datetime.timedelta(days=1)
-        spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
+        try:
+            spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
+        except UpstreamError:  # Yahoo answers 400 for dates before the stock listed
+            continue
 
         def at(series, day):
             ds = [d for d in series if d <= day]
@@ -1331,6 +1334,48 @@ def _crash_returns(sym):
             continue
         out.append((name, p1 / p0 - 1, s1 / s0 - 1))
     return out
+
+
+def _monthly(sym):
+    def load():
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "5y", "interval": "1mo"}, timeout=10)
+        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+        adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
+            or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+        out = {}
+        for t, c in zip(r.get("timestamp") or [], adj):
+            if c is not None:
+                d0 = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+                out[(d0.year, d0.month)] = c
+        # the last bar is the month in progress
+        return dict(sorted(out.items())[:-1])
+    return cached(f"monthly:{sym}", 86400, load)
+
+
+def _down_capture(sym):
+    return business_score.down_month_capture(_monthly(sym), _monthly("^GSPC"))
+
+
+def _recession_baselines():
+    """{("industry"|"sector", name): median worst recession-year sales change} over
+    companies with records (5+ needed), for companies too young to have their own."""
+    import statistics
+
+    def load():
+        hist = {}
+        for r in _db_rows("SELECT h.cik, h.period_end, h.revenue FROM annual_history h "
+                          "WHERE h.period_end < '2021-07-01' ORDER BY h.cik, h.period_end"):
+            hist.setdefault(r["cik"], []).append(r)
+        worst = {cik: business_score.worst_recession_growth(rows) for cik, rows in hist.items()}
+        groups = {}
+        for r in _db_rows("SELECT DISTINCT cik, industry, sector FROM tickers "
+                          "WHERE active AND NOT is_etf AND cik IS NOT NULL"):
+            w = worst.get(r["cik"])
+            if w is not None:
+                groups.setdefault(("industry", r["industry"]), []).append(w)
+                groups.setdefault(("sector", r["sector"]), []).append(w)
+        return {k: statistics.median(v) for k, v in groups.items() if k[1] and len(v) >= 5}
+    return cached("recession_baselines", 86400, load)
 
 
 def _load_business(sym):
@@ -1353,8 +1398,13 @@ def _load_business(sym):
         print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
         crashes = []
     peer = _safe(_peer_margins, sym, t[0]["industry"], t[0]["sector"])
+    fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm FROM fundamentals WHERE cik = %s", (cik,))
+    base = _safe(_recession_baselines) or {}
+    ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
     score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
-                                     t[0]["sector"], t[0]["industry"])
+                                     t[0]["sector"], t[0]["industry"],
+                                     down_capture=_safe(_down_capture, sym), industry_worst=ind_worst,
+                                     fund=fund[0] if fund else None)
     for m in mix.values():
         m["fiscal_end"] = m["fiscal_end"].isoformat()
     return {

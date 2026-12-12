@@ -42,6 +42,21 @@ def _yoy(hist, key="revenue"):
     return out
 
 
+def down_month_capture(stock, spx, min_months=4, min_drop=-0.02):
+    """stock, spx: {month: close}. Stock's average move in months the S&P fell, as a
+    multiple of the S&P's (1.0 = falls as much, 0.5 = half as much)."""
+    months = sorted(set(stock) & set(spx))
+    s_ret, m_ret = [], []
+    for a, b in zip(months, months[1:]):
+        m = spx[b] / spx[a] - 1
+        if m <= min_drop:  # small dips are mostly noise
+            s_ret.append(stock[b] / stock[a] - 1)
+            m_ret.append(m)
+    if len(m_ret) < min_months:
+        return None
+    return sum(s_ret) / sum(m_ret)
+
+
 def _item(key, name, grade, labels, rows, tip):
     return {"key": key, "name": name, "grade": grade,
             "label": labels[grade] if grade is not None else "Not enough data",
@@ -55,18 +70,35 @@ def _blend(pts):
 
 # ── Scorecard items ──────────────────────────────────────────────────────────
 
-def recession(hist, crashes):
+def worst_recession_growth(hist):
+    """Worst yearly sales change in a fiscal year that ended in a recession window, or None."""
+    g = [v for end, v in _yoy(hist) if any(lo <= end <= hi for _, lo, hi in RECESSIONS)]
+    return min(g) if g else None
+
+
+def _sales_pts(w):
+    return 2 if w >= -0.02 else 1 if w >= -0.12 else 0
+
+
+def recession(hist, crashes, down_capture=None, industry_worst=None, fund=None, financial=False):
+    """Blends whatever applies, so recent IPOs still get a grade:
+      own sales in 2008-09 / 2020        (companies old enough)
+      stock vs S&P in the last 3 crashes (listed then)
+      stock vs S&P in down months, 5y    (about a year of trading is enough)
+      industry's sales in past recessions (only when the company has no record of its own)
+      cash cushion: runway if burning cash, else net debt / EBITDA (not banks)"""
     rows, pts = [], []
     growth = _yoy(hist)
-    worst = None
     for name, lo, hi in RECESSIONS:
         g = [v for end, v in growth if lo <= end <= hi]
         if g:
-            w = min(g)
-            rows.append([f"Sales in {name}", _fmt_pct(w)])
-            worst = w if worst is None else min(worst, w)
-    if worst is not None:
-        pts.append(2 if worst >= -0.02 else 1 if worst >= -0.12 else 0)
+            rows.append([f"Sales in {name}", _fmt_pct(min(g))])
+    own = worst_recession_growth(hist)
+    if own is not None:
+        pts.append(_sales_pts(own))
+    elif industry_worst is not None:
+        rows.append(["Industry sales in recessions", _fmt_pct(industry_worst)])
+        pts.append(_sales_pts(industry_worst))
     caps = []
     for name, stock_ret, spx_ret in crashes:
         rows.append([name, f"{_fmt_pct(stock_ret)} vs S&P {_fmt_pct(spx_ret)}"])
@@ -74,10 +106,29 @@ def recession(hist, crashes):
     if caps:
         c = statistics.median(caps)
         pts.append(2 if c <= 0.75 else 1 if c <= 1.1 else 0)
-    return _item("recession", "Recession resistance", _blend(pts) if pts else None,
+    if down_capture is not None:
+        rows.append(["When the S&P drops 2%+",
+                     "Rises on average" if down_capture < 0.05 else f"Falls {down_capture:.1f}× as much"])
+        pts.append(2 if down_capture <= 0.7 else 1 if down_capture <= 1.1 else 0)
+    if fund and not financial:
+        cash, debt = fund.get("cash") or 0, fund.get("total_debt") or 0
+        fcf, ebitda = fund.get("fcf_ttm"), fund.get("ebitda_ttm")
+        if fcf is not None and fcf < 0:
+            runway = cash / -fcf
+            rows.append(["Cash runway", f"{runway:.1f} years" if runway < 10 else "10+ years"])
+            pts.append(2 if runway >= 3 else 1 if runway >= 1.5 else 0)
+        elif ebitda and ebitda > 0:
+            nd = (debt - cash) / ebitda
+            rows.append(["Net debt", "Net cash" if nd <= 0 else "Under 0.1× EBITDA" if nd < 0.1 else f"{nd:.1f}× EBITDA"])
+            pts.append(2 if nd <= 1 else 1 if nd <= 3 else 0)
+        elif ebitda is not None and ebitda <= 0 and debt > cash:
+            rows.append(["Net debt", "Losing money with debt"])
+            pts.append(0)
+    return _item("recession", "Recession resistance", _blend(pts) if len(pts) >= 2 else None,
                  ["Cyclical", "Average", "Resilient"], rows,
-                 "How sales held up in the 2008–09 and 2020 recessions, and how far the stock fell "
-                 "in recent crashes compared with the S&P 500.")
+                 "How it held up in past recessions and crashes. For younger companies: how the stock "
+                 "moves when the market falls, how its industry did in past recessions, and whether "
+                 "it has the cash or low debt to get through one.")
 
 
 def predictability(hist):
@@ -254,12 +305,14 @@ def revenue_mix(rows, max_items=8):
     return out
 
 
-def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None):
+def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None,
+              down_capture=None, industry_worst=None, fund=None):
     facts = facts or {}
-    items = [recession(hist, crashes), predictability(hist), recurring(mix, facts),
+    financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
+    items = [recession(hist, crashes, down_capture, industry_worst, fund, financial), predictability(hist), recurring(mix, facts),
              concentration(mix, facts.get("customers") or []), pricing_power(hist, peer), capital(hist),
              cash_conversion(hist), seasonality(quarters)]
     # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
-    if sector == "Financial" and FINANCIAL_RE.search(industry or ""):
+    if financial:
         items = [i for i in items if i["key"] not in ("pricing", "capital", "cash")]
     return items
