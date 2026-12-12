@@ -874,11 +874,11 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-
-  function bizBar(label, share, right, extra = '') {
-    return `<div class="sk-biz-row"><span class="sk-biz-lbl" title="${esc(label)}">${esc(label)}</span>
-      <span class="sk-biz-track"><i style="width:${Math.max(share * 100, 0.8).toFixed(1)}%"></i></span>
-      <span class="sk-biz-pct">${Math.round(share * 100)}%</span>${right}${extra}</div>`;
+  // shades of KEYN blue (#2f6bdc): biggest line darkest, smallest lightest
+  function bizShade(i, n) {
+    if (n < 2) return '#2f6bdc';
+    const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
+    return `rgb(${m(31, 164)},${m(74, 192)},${m(158, 240)})`;
   }
 
   function bizGrowth(g) {
@@ -889,45 +889,214 @@
 
   function renderBizMix() {
     const mix = biz.mix || {};
-    const axes = [['product', 'Products'], ['segment', 'Segments'], ['geo', 'Regions']].filter(([k]) => mix[k]);
+    const axes = [['product', 'Products'], ['segment', 'Segments']].filter(([k]) => mix[k]);
     if (!axes.length) return false;
     if (!mix[bizAxis]) bizAxis = axes[0][0];
     $('sk-biz-tabs').innerHTML = axes.length > 1 ? axes.map(([k, l]) =>
       `<span class="pp-tab${k === bizAxis ? ' active' : ''}" data-axis="${k}">${l}</span>`).join('') : '';
-    const m = mix[bizAxis];
-    const fy = 'FY' + m.fiscal_end.slice(0, 4);
-    const anyGrowth = m.items.some(x => x.growth != null);
-    $('sk-biz-bars').innerHTML = `<div class="sk-biz-row sk-biz-head"><span class="sk-biz-lbl"></span><span class="sk-biz-track"></span>
-        <span class="sk-biz-pct">${fy}</span><span class="sk-biz-amt"></span>${anyGrowth ? '<span class="sk-biz-g">Growth</span>' : ''}</div>`
-      + m.items.map(x => bizBar(x.label, x.share, `<span class="sk-biz-amt">${bizMoney(x.value)}</span>`,
-        anyGrowth ? bizGrowth(x.growth) : '')).join('');
+    const m = mix[bizAxis], items = m.items;
+    const total = items.reduce((t, x) => t + x.value, 0);
+    $('sk-biz-total').innerHTML = `<b>${bizMoney(biz.revenue || total)}</b><span>revenue in FY${m.fiscal_end.slice(0, 4)}</span>`;
+    const max = Math.max(...items.map(x => x.share));
+    $('sk-biz-bars').innerHTML = items.map((x, i) => `<div class="sk-biz-line">
+        <div class="sk-biz-line-top"><span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
+          <span class="sk-biz-line-v"><b>${x.share < 0.005 ? '<1' : Math.round(x.share * 100)}%</b><span class="sk-biz-amt">${bizMoney(x.value)}</span>${bizGrowth(x.growth)}</span></div>
+        <div class="sk-biz-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${bizShade(i, items.length)}"></i></div>
+      </div>`).join('');
     return true;
+  }
+
+  // ── Where they sell: revenue by continent ──
+  let worldMap = null;
+  const lower = s => s.toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ').trim();
+  // country region tag (data/world.json "g") -> continent
+  const CONT_OF = { NA: 'NA', CA: 'LATAM', SA: 'LATAM', WE: 'EU', EE: 'EU', ME: 'ME', AF: 'AF',
+    CN: 'ASIA', EA: 'ASIA', SE: 'ASIA', SAS: 'ASIA', CAS: 'ASIA', OC: 'OC' };
+  const CONTS = ['NA', 'LATAM', 'EU', 'ME', 'AF', 'ASIA', 'OC'];
+  const CONT_NAME = { NA: 'North America', LATAM: 'Latin America', EU: 'Europe', ME: 'Middle East', AF: 'Africa', ASIA: 'Asia', OC: 'Oceania' };
+  const REGION_CONTS = [   // label pattern -> continents
+    [/\b(emea|europe,? (the )?middle east,? (and|&) africa)\b/, ['EU', 'ME', 'AF']],
+    [/\b(asia[- ]?pacific|apac|apj|pacific rim)\b/, ['ASIA', 'OC']],
+    [/\b(latin america|latam|south america|central america|caribbean|mexico|brazil|argentina|chile|colombia|peru)\b/, ['LATAM']],
+    [/\bnorth america\b/, ['NA']],
+    [/\bamericas\b/, ['NA', 'LATAM']],
+    [/\b(europe|eurozone|eu|eucan)\b/, ['EU']],
+    [/\bmiddle east\b/, ['ME']],
+    [/\bafrica\b/, ['AF']],
+    [/\b(australia|new zealand|australasia|oceania)\b/, ['OC']],
+    [/\b(asia|china|japan|korea|taiwan|india|singapore|hong kong|indonesia|vietnam|thailand|malaysia|philippines)\b/, ['ASIA']],
+    [/\b(united states|us|usa|u s|domestic|canada)\b/, ['NA']],
+  ];
+  const REST_START = /^(total )?(non[- ]?us|outside( the)? us|international|foreign|rest of (the )?world|row|other countries|other foreign|all other( countries)?|other|worldwide)\b/;
+
+  function bizContinents(items) {
+    // each item -> continents; country names in the map data count too ("Germany" -> Europe)
+    const byName = new Map(worldMap.c.map(c => [lower(c.n).replace(/[^a-z ]/g, ''), CONT_OF[c.g]]));
+    const plans = items.map((x, i) => {
+      const l = lower(x.label);
+      if (/^(total )?(non[- ]?us|outside|international|foreign|overseas)\b/.test(l)) return { i, rest: true, scope: null };
+      let conts = null;
+      for (const [re, cs] of REGION_CONTS) if (re.test(l)) { conts = cs; break; }
+      if (!conts) for (const [n, c] of byName) if (c && new RegExp(`\\b${n}\\b`).test(l)) { conts = [c]; break; }
+      if (REST_START.test(l) || /\b(rest of|other)\b/.test(l)) return { i, rest: true, scope: conts };
+      return { i, conts };
+    });
+    // merge items that share a continent into one zone
+    const zones = [];
+    const zoneOf = new Map();
+    const add = (i, conts) => {
+      const hit = zones.filter(z => conts.some(c => z.conts.has(c)));
+      const z = hit[0] || { items: [], conts: new Set() };
+      if (!hit.length) zones.push(z);
+      hit.slice(1).forEach(o => { o.items.forEach(j => z.items.push(j)); o.conts.forEach(c => z.conts.add(c)); zones.splice(zones.indexOf(o), 1); });
+      z.items.push(i); conts.forEach(c => z.conts.add(c));
+    };
+    plans.filter(p => p.conts).forEach(p => add(p.i, p.conts));
+    // "rest of X" joins X's zone; "international / other" takes the continents nobody claimed
+    plans.filter(p => p.rest && p.scope).forEach(p => add(p.i, p.scope));
+    const taken = new Set(zones.flatMap(z => [...z.conts]));
+    const free = CONTS.filter(c => !taken.has(c));
+    plans.filter(p => p.rest && !p.scope).forEach(p => {
+      if (free.length) { const z = { items: [p.i], conts: new Set(free), rest: true }; zones.push(z); free.length = 0; }
+      else { const z = zones.find(z => z.rest); if (z) z.items.push(p.i); else zones.push({ items: [p.i], conts: new Set(), rest: true }); }
+    });
+    plans.filter(p => !p.conts && !p.rest).forEach(p => zones.push({ items: [p.i], conts: new Set(), unmapped: true }));
+    zones.forEach(z => {
+      z.share = z.items.reduce((t, i) => t + items[i].share, 0);
+      z.value = z.items.reduce((t, i) => t + (items[i].value || 0), 0);
+      const cs = CONTS.filter(c => z.conts.has(c)), k = cs.join(',');
+      z.name = z.unmapped ? items[z.items[0]].label
+        : z.rest && cs.length >= 3 ? 'Rest of world'
+        : k === 'EU,ME,AF' ? 'Europe, Middle East & Africa' : k === 'ASIA,OC' ? 'Asia-Pacific'
+        : k === 'NA,LATAM' ? 'Americas' : cs.map(c => CONT_NAME[c]).join(', ').replace(/, ([^,]*)$/, ' & $1');
+      z.from = z.items.map(i => items[i].label);
+    });
+    return zones.filter(z => z.share > 0).sort((a, b) => b.share - a.share);
+  }
+
+  // the split that maps best: geography, or segments when those are regions (e.g. Apple)
+  function bizGeoSource() {
+    const mix = biz.mix || {};
+    const cands = [mix.geo, mix.segment].filter(Boolean).map(m => {
+      const zones = bizContinents(m.items);
+      const placed = zones.filter(z => !z.unmapped && !z.rest).reduce((t, z) => t + z.share, 0);
+      const unmapped = zones.filter(z => z.unmapped).reduce((t, z) => t + z.share, 0);
+      return { m, zones, score: unmapped > 0.2 ? -1 : placed + zones.length * 0.05 };
+    }).filter(c => c.score >= 0);
+    cands.sort((a, b) => b.score - a.score);
+    return cands[0] || null;
+  }
+
+  async function renderBizGeo() {
+    const mix = biz.mix || {};
+    if (!mix.geo && !mix.segment) return;
+    if (!worldMap) {
+      try { worldMap = await getJSON('/data/world.json?v=4'); } catch (e) { return; }
+    }
+    const src = bizGeoSource();
+    if (!src) return;
+    const zones = src.zones;
+    const zoneOfCont = {};
+    zones.forEach((z, i) => z.conts.forEach(c => { zoneOfCont[c] = i; }));
+    // sequential single hue, darkest = biggest share; steps spread by rank so zones stay distinct
+    const RAMP = ['#123f8c', '#2563c7', '#4d8ae0', '#86b0ec', '#bcd3f5', '#dde8fa'];
+    const placed = zones.filter(z => !z.unmapped);
+    const shadeOf = new Map(placed.map((z, r) => [z, RAMP[placed.length < 2 ? 0 : Math.round(r * (RAMP.length - 1) / Math.max(placed.length - 1, 3))]]));
+    const shade = z => shadeOf.get(z) || '#eceef1';
+    const paths = worldMap.c.map(c => {
+      const i = zoneOfCont[CONT_OF[c.g]];
+      const fill = i == null ? '#eceef1' : shade(zones[i]);
+      return `<path d="${c.d}" fill="${fill}" stroke="${fill}"${i == null ? '' : ` data-z="${i}"`}></path>`;
+    }).join('');
+    // one share label per zone, on its biggest continent
+    const map = $('sk-biz-map');
+    const k = innerWidth < 760 ? 1.9 : innerWidth < 1100 ? 1.25 : 1;   // keep the % pills readable on small screens
+    const labels = zones.map((z, i) => {
+      const c = ['NA', 'EU', 'ASIA', 'LATAM', 'ME', 'AF', 'OC'].find(c => z.conts.has(c) && worldMap.a[c]);
+      if (!c) return '';
+      const [x, y] = worldMap.a[c];
+      return `<g class="sk-biz-pin" data-z="${i}" transform="translate(${x},${y}) scale(${k.toFixed(2)})"><rect x="-30" y="-17" width="60" height="34" rx="17"></rect><text y="7">${Math.round(z.share * 100)}%</text></g>`;
+    }).join('');
+    map.innerHTML = `<svg viewBox="0 0 ${worldMap.w} ${worldMap.h}" role="img" aria-label="Revenue by continent">${paths}${labels}</svg>`;
+    $('sk-biz-geo-fy').textContent = 'FY' + src.m.fiscal_end.slice(0, 4);
+    $('sk-biz-geo-list').innerHTML = zones.map((z, i) => `<div class="sk-biz-zone" data-z="${i}">
+        <i class="sk-biz-sw" style="background:${shade(z)}"></i>
+        <div class="sk-biz-zone-t"><span class="sk-biz-lbl">${esc(z.name)}</span>
+          ${z.from.length > 1 || lower(z.from[0]) !== lower(z.name) ? `<span class="sk-biz-zone-from">${esc(z.from.join(', '))}</span>` : ''}</div>
+        <b class="sk-biz-pct">${Math.round(z.share * 100)}%</b></div>`).join('');
+    const hl = i => { map.classList.toggle('hl', i != null); map.querySelectorAll('[data-z]').forEach(p => p.classList.toggle('on', i != null && p.dataset.z === String(i))); };
+    map.onmouseover = e => { const p = e.target.closest('[data-z]'); hl(p ? p.dataset.z : null); };
+    map.onmouseleave = () => hl(null);
+    $('sk-biz-geo-list').querySelectorAll('.sk-biz-zone').forEach(r => {
+      r.onmouseenter = () => hl(r.dataset.z); r.onmouseleave = () => hl(null);
+    });
+    $('sk-biz-geo').hidden = false;
+    updateTabs();
+  }
+
+  function renderBizCustomers() {
+    const cust = biz.customers || [];
+    const parts = [];
+    if (cust.length) {
+      const max = Math.max(...cust.map(c => c.pct));
+      parts.push(`<div class="sk-biz-cust-lbl">Customers buying 10% or more of sales</div>` + cust.slice(0, 6).map(c =>
+        `<div class="sk-biz-crow"><span class="sk-biz-lbl" title="${esc(c.label)}">${esc(c.label)}</span>
+          <span class="sk-biz-track"><i style="width:${(c.pct / Math.max(max, 0.5) * 100).toFixed(1)}%"></i></span>
+          <span class="sk-biz-pct">${Math.round(c.pct * 100)}%</span></div>`).join(''));
+    } else if (biz.form) {
+      parts.push(`<div class="sk-biz-big">No single customer buys 10% or more of sales.</div>`);
+    }
+    const rev = biz.revenue, tiles = [];
+    const rel = v => v >= rev ? `${(v / rev).toFixed(1)}× a year of sales` : `${Math.round(v / rev * 100)}% of a year of sales`;
+    if (rev > 0 && biz.rpo) tiles.push(['Signed but not yet delivered', bizMoney(biz.rpo), rel(biz.rpo), 'Remaining performance obligations: contracted revenue the company will recognise as it delivers.']);
+    if (rev > 0 && biz.deferred_revenue) tiles.push(['Paid in advance', bizMoney(biz.deferred_revenue), rel(biz.deferred_revenue), 'Deferred revenue: cash customers already paid for products or services still to come.']);
+    if (tiles.length) parts.push(`<div class="sk-biz-tiles">${tiles.map(([l, v, sub, tip]) =>
+      `<div class="sk-biz-tile"><div class="sk-biz-tile-l sk-dotted"${tipAttr(tip)}>${l}</div><div class="sk-biz-tile-v">${v}</div><div class="sk-biz-tile-s">${sub}</div></div>`).join('')}</div>`);
+    if (!parts.length) return;
+    $('sk-biz-cust-body').innerHTML = parts.join('');
+    $('sk-biz-cust').hidden = false;
+  }
+
+  const BIZ_Q = {
+    recession: 'Does it hold up in a recession?', predictable: 'Are its sales steady and predictable?',
+    recurring: 'How much of its revenue repeats?', diversified: 'Is it spread across customers and products?',
+    pricing: 'Can it charge more than its rivals?', capital: 'Can it grow without heavy spending?',
+    cash: 'Do profits turn into real cash?', seasonal: 'Are sales steady through the year?',
+  };
+
+  function renderBizScore() {
+    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
+    if (!items.length) return;
+    const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
+    $('sk-biz-grid').innerHTML = items.map(c => {
+      const labels = c.labels || [];
+      const meter = [0, 1, 2].map(g => `<i class="${c.grade === g ? tone(c) : ''}"></i>`).join('');
+      const pop = `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button>
+          <span class="sk-pop">${c.tip ? `<span class="sk-pop-tip">${esc(c.tip)}</span>` : ''}
+          ${(c.rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
+      return `<div class="sk-biz-q">
+        <div class="sk-biz-q-head">
+          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)} ${pop}</div>
+          <div class="sk-biz-q-name">${esc(c.name)}</div>
+        </div>
+        <div class="sk-biz-q-ind">
+          <div class="sk-biz-q-grade ${tone(c)}">${esc(c.label)}</div>
+          <div class="sk-biz-meter">${meter}</div>
+          <div class="sk-biz-meter-l"><span>${esc(labels[0] || '')}</span><span>${esc(labels[2] || '')}</span></div>
+        </div>
+      </div>`;
+    }).join('');
+    $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
+      + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
+    $('sk-biz-score').hidden = false;
   }
 
   function renderBusiness() {
     if (!biz) return;
-    const hasMix = renderBizMix();
-    const cust = biz.customers || [];
-    if (cust.length) {
-      $('sk-biz-cust-bars').innerHTML = cust.slice(0, 6).map(c => bizBar(c.label, c.pct, '<span class="sk-biz-amt"></span>')).join('');
-      $('sk-biz-cust').hidden = false;
-    }
-    $('sk-biz-mix').hidden = !hasMix && !cust.length;
-    if (!hasMix) $('sk-biz-bars').hidden = true;
-
-    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
-    if (items.length) {
-      // strong seasonality is a trait, not a flaw: never red
-      const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
-      $('sk-biz-grid').innerHTML = items.map(c => `<div class="sk-biz-q">
-          <div class="sk-biz-q-name${c.tip ? ' sk-dotted' : ''}"${tipAttr(c.tip)}>${esc(c.name)}</div>
-          <div class="sk-biz-q-grade ${tone(c)}"><i></i>${esc(c.label)}</div>
-          ${(c.rows || []).map(([k, v]) => `<div class="sk-biz-q-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
-        </div>`).join('');
-      $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
-        + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
-      $('sk-biz-score').hidden = false;
-    }
+    $('sk-biz-mix').hidden = !renderBizMix();
+    renderBizGeo();
+    renderBizCustomers();
+    renderBizScore();
     renderBizAbout();
   }
 
