@@ -4,8 +4,7 @@
  *   Signed in  → portfolio chart, holdings list (localStorage keyn_portfolio), ad slot
  *   Everyone   → index strip (/api/regions + /api/quotes)
  *                Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
- *                Market Sentiment: trend, breadth, Fear & Greed, VIX, SKEW, credit spreads,
- *                  Sahm rule, Buffett (/api/sentiment)
+ *                Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
  *                Trending news (/api/trending/news)
  *                Trending stocks: gainers, losers, most searched, IPOs
  *
@@ -500,97 +499,56 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Market sentiment
+  // Market sentiment: two dials (short / long term) from /api/sentiment.
+  // Scores are 0–100 composites built in sentiment_model.py; clicking a dial
+  // opens the groups and indicators behind its reading.
   // ══════════════════════════════════════════════════════════════════════════
-  const C5 = ['#d92d20', '#e46a12', '#8a8a94', '#6cbf4a', '#0a9f3c'];   // bad → good
-  const C5R = C5.slice().reverse();                                       // good → bad
-  // Gauges are ordered: market health, investor mood, economy & valuation.
-  // tones: how each zone reads for the market (good / neutral / bad).
-  const UP_GOOD = ['bad', 'bad', 'neutral', 'good', 'good'], UP_BAD = UP_GOOD.slice().reverse();
-  const GAUGES = [
-    { key: 'trend', name: 'S&P 500 trend', min: -15, max: 15, cuts: [-8, -2, 2, 8], colors: C5, tones: UP_GOOD,
-      labels: ['Strong downtrend', 'Downtrend', 'At its average', 'Uptrend', 'Strong uptrend'], ends: ['Below 200-day', 'Above'],
-      phrase: ['the S&P 500 is in a strong downtrend', 'the S&P 500 is in a downtrend', 'the S&P 500 is near its long-term average',
-               'the S&P 500 is in an uptrend', 'the S&P 500 is in a strong uptrend'],
-      fmt: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%',
-      info: "How far the S&P 500 is above or below its 200-day moving average, the most widely used line between a bull and a bear trend." },
-    { key: 'breadth', name: 'Market breadth', min: 0, max: 100, cuts: [20, 40, 60, 80], colors: C5, tones: UP_GOOD,
-      labels: ['Very weak', 'Weak', 'Mixed', 'Healthy', 'Very strong'], ends: ['Narrow', 'Broad'],
-      phrase: ['very few stocks are in uptrends', 'most stocks are in downtrends', 'participation is mixed',
-               'most stocks are in uptrends', 'nearly every stock is in an uptrend'],
-      fmt: v => Math.round(v) + '%', noSpark: true,
-      info: 'Share of S&P 500 stocks trading above their own 200-day average. A rally carried by many stocks is healthier than one carried by a few giants.' },
-    { key: 'fg', name: 'Fear & Greed', min: 0, max: 100, cuts: [25, 45, 55, 75], colors: C5, tones: ['bad', 'bad', 'neutral', 'good', 'good'],
-      labels: ['Extreme fear', 'Fear', 'Neutral', 'Greed', 'Extreme greed'], ends: ['Fear', 'Greed'],
-      phrase: ['investors are in extreme fear', 'investors are fearful', 'investor mood is neutral', 'investors are greedy', 'investors are extremely greedy'],
-      fmt: v => Math.round(v),
-      info: "CNN's Fear & Greed Index (0–100) blends seven signals: momentum, breadth, new highs vs lows, put/call ratio, junk-bond demand, volatility and safe-haven demand." },
-    { key: 'vix', name: 'Volatility (VIX)', min: 10, max: 45, cuts: [13, 20, 28, 40], colors: C5R, tones: UP_BAD,
-      labels: ['Very calm', 'Calm', 'Nervous', 'Fearful', 'Panic'], ends: ['Calm', 'Panic'],
-      phrase: ['volatility is very low', 'volatility is normal', 'volatility is elevated', 'volatility is high', 'volatility is at panic levels'],
-      fmt: v => v.toFixed(1),
-      info: 'The VIX is the S&P 500 move options traders expect over the next 30 days (annualised %). Its long-run average is about 19; above 30 means real fear.' },
-    { key: 'skew', name: 'Crash hedging (SKEW)', min: 100, max: 175, cuts: [125, 140, 155, 165], colors: C5R, tones: UP_BAD,
-      labels: ['Low', 'Normal', 'Elevated', 'High', 'Extreme'], ends: ['Relaxed', 'Worried'],
-      phrase: ['few are hedging against a crash', 'crash hedging is normal', 'crash hedging is elevated', 'crash hedging is high', 'crash hedging is extreme'],
-      fmt: v => Math.round(v),
-      info: 'The CBOE SKEW index measures how much investors pay for protection against a sudden large drop. It has run higher since the late 2010s, so 140–155 is common today.' },
-    { key: 'hy', name: 'Credit spreads', min: 2, max: 10, cuts: [3, 4, 5.5, 8], colors: C5R, tones: UP_BAD,
-      labels: ['Very calm', 'Calm', 'Normal', 'Stressed', 'Crisis'], ends: ['Calm', 'Stressed'],
-      phrase: ['credit markets are very calm', 'credit markets are calm', 'credit markets are normal', 'credit markets are stressed', 'credit markets are in crisis'],
-      fmt: v => v.toFixed(2) + '%',
-      info: 'Extra yield investors demand to hold US junk bonds over Treasuries (ICE BofA High Yield spread, via FRED). Bond investors usually spot trouble first: spreads blow out above ~6% in downturns.' },
-    { key: 'sahm', name: 'Recession signal (Sahm)', min: 0, max: 1.5, cuts: [0.2, 0.35, 0.5, 0.8], colors: C5R, tones: UP_BAD,
-      labels: ['No signal', 'Low', 'Watch', 'Triggered', 'Recession'], ends: ['No signal', 'Recession'],
-      phrase: ['the job market shows no recession signal', 'the job market shows a low recession risk', 'the job market is worth watching',
-               'the Sahm recession rule has triggered', 'the job market signals a recession'],
-      fmt: v => v.toFixed(2), sparkN: 36,
-      info: "The Sahm rule (Fed, via FRED) compares unemployment's 3-month average with its 12-month low. A rise of 0.50 points has marked the start of every US recession since 1970." },
-    { key: 'buffett', name: 'Buffett Indicator', min: 50, max: 250, cuts: [75, 100, 130, 170], colors: C5R, tones: UP_BAD,
-      labels: ['Undervalued', 'Fair value', 'Pricey', 'Overvalued', 'Extreme'], ends: ['Cheap', 'Expensive'],
-      phrase: ['stocks look cheap relative to the economy', 'stocks look fairly valued relative to the economy',
-               'stocks look pricey relative to the economy', 'stocks look overvalued relative to the economy',
-               'stocks look very expensive relative to the economy'],
-      fmt: v => Math.round(v) + '%',
-      info: 'Total US stock market value (Wilshire 5000) divided by GDP. A long-term valuation gauge: it says little about the next few months.' },
-  ];
-  const zoneOf = (g, v) => g.cuts.filter(c => v >= c).length;
-
-  // Two headline dials. Each indicator is scored -1 (bearish) .. +1 (bullish)
-  // from where it sits across its five zones; a dial is the average.
   const DIALS = [
-    { key: 'short', name: 'Short term', sub: 'Investor mood and volatility', keys: ['fg', 'vix', 'skew', 'breadth'] },
-    { key: 'long', name: 'Long term', sub: 'Trend, credit, jobs and valuation', keys: ['trend', 'hy', 'sahm', 'buffett'] },
+    { key: 'short', name: 'Short term', sub: 'Price action, volatility and money flows' },
+    { key: 'long', name: 'Long term', sub: 'Market trend, financial conditions and the economy' },
   ];
-  const DIAL_LABELS = ['Strong bearish', 'Bearish', 'Neutral', 'Bullish', 'Strong bullish'];
-  const DIAL_COLORS = ['#d92d20', '#f0857a', '#b4b8c0', '#5cc480', '#0a9f3c'];
-  const dialZone = s => s < -0.6 ? 0 : s < -0.2 ? 1 : s <= 0.2 ? 2 : s <= 0.6 ? 3 : 4;
-  function scoreOf(g, v) {
-    const e = [g.min, ...g.cuts, g.max], z = zoneOf(g, v);
-    const pos = Math.max(0, Math.min(5, z + (v - e[z]) / ((e[z + 1] - e[z]) || 1)));
-    const dir = g.tones[4] === 'good' ? 1 : -1;
-    return dir * (pos - 2.5) / 2.5;
-  }
+  const BAND_NAMES = ['Strong bearish', 'Bearish', 'Neutral', 'Bullish', 'Strong bullish'];
+  const BAND_COLORS = ['#d92d20', '#f0857a', '#b4b8c0', '#5cc480', '#0a9f3c'];
+  const BAND_TEXT = ['#d92d20', '#d92d20', '#4b5563', '#0a9f3c', '#0a9f3c'];
+  const bandOf = s => (s < 20 ? 0 : s < 40 ? 1 : s < 60 ? 2 : s < 80 ? 3 : 4);
+
   function dialSVG() {
     const cx = 120, cy = 112, r = 88, pt = (t, rr) => [cx - rr * Math.cos(t), cy - rr * Math.sin(t)];
     const gap = 0.025, seg = Math.PI / 5;
     let arcs = '', labels = '';
-    DIAL_COLORS.forEach((c, i) => {
+    BAND_COLORS.forEach((c, i) => {
       const [x1, y1] = pt(i * seg + gap, r), [x2, y2] = pt((i + 1) * seg - gap, r);
       arcs += `<path class="hm-dial-seg" data-z="${i}" d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c}"/>`;
       const [lx, ly] = pt((i + 0.5) * seg, r + 18);
       const anchor = i < 2 ? 'end' : i > 2 ? 'start' : 'middle';
-      labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" data-z="${i}">${DIAL_LABELS[i]}</text>`;
+      labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" data-z="${i}">${BAND_NAMES[i]}</text>`;
     });
     return `<svg class="hm-dial-svg" viewBox="-62 -6 364 126" aria-hidden="true">${arcs}${labels}
       <g class="hm-dial-needle" style="transform:rotate(0deg)"><path d="M${cx - 4} ${cy} L${cx} ${cy - r + 20} L${cx + 4} ${cy} Z"/><circle cx="${cx}" cy="${cy}" r="7"/></g></svg>`;
   }
 
+  // Score history: line over faint band stripes, 0–100
+  function drawHistory(canvas, pts) {
+    const { ctx, w, h } = prepCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    if (!pts || pts.length < 2) return;
+    const y = v => (1 - v / 100) * h, x = i => (i / (pts.length - 1)) * w;
+    BAND_COLORS.forEach((c, i) => { ctx.fillStyle = c + '1f'; ctx.fillRect(0, y((i + 1) * 20), w, h / 5); });
+    ctx.strokeStyle = 'rgba(16,24,40,0.18)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y(50)); ctx.lineTo(w, y(50)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p[1])) : ctx.moveTo(x(i), y(p[1]))));
+    ctx.strokeStyle = '#131722'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+    const last = pts[pts.length - 1][1];
+    ctx.fillStyle = BAND_COLORS[bandOf(last)];
+    ctx.beginPath(); ctx.arc(x(pts.length - 1) - 3, y(last), 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+
   function initSentiment() {
-    const grid = $('hm-sent-grid'), dials = $('hm-dials'), detail = $('hm-sent-detail');
-    let open = null;
-    dials.innerHTML = DIALS.map(d => `<button type="button" class="hm-dial na" id="d-${d.key}" data-dial="${d.key}" aria-expanded="false">
-      <div class="hm-dial-head"><span class="hm-dial-name">${d.name}</span><span class="hm-dial-more">Details<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    const dials = $('hm-dials'), detail = $('hm-sent-detail');
+    let open = null, data = null;
+    dials.innerHTML = DIALS.map(d => `<button type="button" class="hm-dial na" id="d-${d.key}" data-dial="${d.key}" aria-expanded="false" aria-controls="hm-sent-detail">
+      <div class="hm-dial-head"><span class="hm-dial-name">${d.name}</span><span class="hm-dial-more">Why<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
       <div class="hm-dial-sub">${d.sub}</div>
       ${dialSVG()}
       <div class="hm-dial-label">&nbsp;</div>
@@ -602,89 +560,68 @@
       open = open === b.dataset.dial ? null : b.dataset.dial;
       render();
     });
-    grid.innerHTML = GAUGES.map(g => {
-      const span = g.max - g.min, edges = [g.min, ...g.cuts, g.max];
-      const segs = g.colors.map((c, i) => `<i style="flex:${(edges[i + 1] - edges[i]) / span};background:${c}"></i>`).join('');
-      return `<div class="hm-gauge na" id="g-${g.key}">
-        <div class="hm-gauge-top"><span class="hm-gauge-name">${g.name}</span><span class="hm-gauge-info" data-info="${esc(g.info)}">i</span></div>
-        <div class="hm-gauge-val">—</div>
-        <div class="hm-gauge-label">&nbsp;</div>
-        <div class="hm-bar">${segs}<span class="hm-bar-marker" style="left:50%" hidden></span></div>
-        <div class="hm-bar-ends"><span>${g.ends[0]}</span><span>${g.ends[1]}</span></div>
-        ${g.noSpark ? '<div class="hm-gauge-stat"></div>' : '<canvas class="hm-gauge-spark"></canvas>'}
-        <div class="hm-gauge-trend">&nbsp;</div></div>`;
-    }).join('');
-    grid.addEventListener('mousemove', e => {
-      const i = e.target.closest('.hm-gauge-info');
+    detail.addEventListener('mousemove', e => {
+      const i = e.target.closest('[data-info]');
       if (i) showTip(esc(i.dataset.info), e); else hideTip();
     });
-    grid.addEventListener('mouseleave', hideTip);
-    grid.addEventListener('click', e => {   // touch: tap the (i) to read it
-      const i = e.target.closest('.hm-gauge-info');
+    detail.addEventListener('mouseleave', hideTip);
+    detail.addEventListener('click', e => {   // touch: tap the (i) to read it
+      const i = e.target.closest('[data-info]');
       if (i) showTip(esc(i.dataset.info), e);
     });
 
-    let data = null;
-    function renderDials() {
+    const scoreTxt = v => (v == null ? '' : Math.round(v));
+    function reading(p, years) {
+      if (p == null) return 'No data right now';
+      return p >= 50 ? `More bullish than ${p}% of the past ${years} years` : `More bearish than ${100 - p}% of the past ${years} years`;
+    }
+
+    function renderDetail(d, m) {
+      const z = bandOf(m.score);
+      const groups = m.groups.map(g => {
+        const gz = g.score == null ? null : bandOf(g.score);
+        const items = g.items.map(it => `<div class="hm-si">
+            <div class="hm-si-top"><span class="hm-si-name">${esc(it.name)}<span class="hm-si-info" data-info="${esc(it.info)}">i</span></span><b>${esc(it.value ?? '—')}</b></div>
+            <div class="hm-si-bar">${it.pct == null ? '' : `<i style="left:${it.pct}%;background:${BAND_COLORS[bandOf(it.pct)]}"></i>`}</div>
+            <div class="hm-si-note">${reading(it.pct, m.years)}</div></div>`).join('');
+        return `<div class="hm-sg"><div class="hm-sg-head"><span>${esc(g.name)}</span>${gz == null ? '' : `<span class="hm-sg-score" style="color:${BAND_TEXT[gz]}">${BAND_NAMES[gz]}</span>`}</div>${items}</div>`;
+      }).join('');
+      const ago = [['1 wk ago', m.week], ['1 mo ago', m.month]].filter(a => a[1] != null)
+        .map(([l, v]) => `<span>${l} <b style="color:${BAND_TEXT[bandOf(v)]}">${scoreTxt(v)}</b></span>`).join('');
+      detail.innerHTML = `
+        <div class="hm-sd-top">
+          <div class="hm-sd-text">
+            <div class="hm-sd-title">Why ${d.name.toLowerCase()} reads <span style="color:${BAND_TEXT[z]}">${BAND_NAMES[z].toLowerCase()}</span></div>
+            <p class="hm-sd-lede">Each indicator is ranked against its own past ${m.years} years, from 0 (most bearish) to 100 (most bullish). The ${m.groups.length} groups below count equally toward the score of <b>${scoreTxt(m.score)}</b>.</p>
+            <div class="hm-sd-ago">${ago}</div>
+          </div>
+          <div class="hm-sd-chart"><canvas class="hm-sd-canvas"></canvas><div class="hm-sd-axis"><span>1 year ago</span><span>Today</span></div></div>
+        </div>
+        <div class="hm-sd-groups" style="--n:${m.groups.length}">${groups}</div>
+        <p class="hm-sd-src">Sources: Yahoo Finance market data; Federal Reserve Banks of Chicago and St. Louis, Moody's, U.S. Department of Labor via FRED. Sentiment describes the current mood; it is not a forecast.</p>`;
+      drawHistory(detail.querySelector('.hm-sd-canvas'), m.history);
+    }
+
+    function render() {
+      if (!data) return;
       DIALS.forEach(d => {
-        const el = $('d-' + d.key);
-        const scores = d.keys.map(k => {
-          const g = GAUGES.find(x => x.key === k), m = data[k];
-          return m && m.value != null ? scoreOf(g, m.value) : null;
-        }).filter(v => v != null);
+        const el = $('d-' + d.key), m = data[d.key];
         el.classList.toggle('open', open === d.key);
         el.setAttribute('aria-expanded', open === d.key);
-        if (!scores.length) return;
-        const avg = scores.reduce((a, b) => a + b, 0) / scores.length, z = dialZone(avg);
+        if (!m || m.score == null) return;
+        const z = bandOf(m.score);
         el.classList.remove('na');
-        el.querySelector('.hm-dial-needle').style.transform = `rotate(${(avg * 90).toFixed(1)}deg)`;
+        el.querySelector('.hm-dial-needle').style.transform = `rotate(${((m.score / 100) * 180 - 90).toFixed(1)}deg)`;
         el.querySelectorAll('.hm-dial-seg').forEach(p => p.classList.toggle('on', +p.dataset.z === z));
         el.querySelectorAll('text').forEach(t => t.classList.toggle('on', +t.dataset.z === z));
         const lab = el.querySelector('.hm-dial-label');
-        lab.textContent = DIAL_LABELS[z]; lab.style.color = z === 2 ? 'var(--muted)' : DIAL_COLORS[z === 1 ? 0 : z === 3 ? 4 : z];
-        const up = scores.filter(v => v > 0.2).length, dn = scores.filter(v => v < -0.2).length, mid = scores.length - up - dn;
-        el.querySelector('.hm-dial-count').innerHTML =
-          `<span class="up">${up} bullish</span><span>${mid} neutral</span><span class="dn">${dn} bearish</span>`;
+        lab.textContent = BAND_NAMES[z]; lab.style.color = BAND_TEXT[z];
+        el.querySelector('.hm-dial-count').innerHTML = `<span>Score <b>${scoreTxt(m.score)}</b></span>` +
+          (m.week != null ? `<span>1 wk ago <b>${scoreTxt(m.week)}</b></span>` : '');
       });
-      detail.hidden = !open;
       dials.dataset.open = open || '';
-      if (open) {
-        const d = DIALS.find(x => x.key === open);
-        $('hm-sent-why').textContent = `What drives the ${d.name.toLowerCase()} reading`;
-      }
-    }
-    function render() {
-      if (!data) return;
-      renderDials();
-      const want = open ? DIALS.find(x => x.key === open).keys : [];
-      GAUGES.forEach(g => {
-        const el = $('g-' + g.key), m = data[g.key];
-        if (!m || m.value == null || !want.includes(g.key)) { el.hidden = true; return; }
-        el.hidden = false;
-        el.style.order = want.indexOf(g.key);
-        const z = zoneOf(g, m.value), color = g.colors[z];
-        el.classList.remove('na');
-        const val = el.querySelector('.hm-gauge-val');
-        val.textContent = g.fmt(m.value); val.style.color = color;
-        const lab = el.querySelector('.hm-gauge-label');
-        lab.textContent = g.labels[z]; lab.style.color = color;
-        el.querySelectorAll('.hm-bar i').forEach((s, i) => s.classList.toggle('on', i === z));
-        const mk = el.querySelector('.hm-bar-marker');
-        mk.hidden = false;
-        mk.style.left = (Math.max(0, Math.min(1, (m.value - g.min) / (g.max - g.min))) * 100) + '%';
-        const trend = [];
-        if (g.noSpark) {
-          el.querySelector('.hm-gauge-stat').innerHTML = m.ma50 != null
-            ? `Above 50-day average: <b>${Math.round(m.ma50)}%</b>` : '';
-          if (m.count) trend.push(`Across ${m.count} S&P 500 stocks`);
-        } else {
-          drawSpark(el.querySelector('.hm-gauge-spark'), (m.series || []).slice(-(g.sparkN || 90)).map(p => p[1]), null, color);
-          const ago = g.sparkN ? ['1 mo ago', '1 yr'] : ['1 wk ago', '1 mo', '1 yr'];
-          const vals = g.sparkN ? [m.month, m.year] : [m.week, m.month, m.year];
-          vals.forEach((v, i) => { if (v != null) trend.push(`${ago[i]} <b>${g.fmt(v)}</b>`); });
-        }
-        el.querySelector('.hm-gauge-trend').innerHTML = trend.map(t => `<span>${t}</span>`).join('') || '&nbsp;';
-      });
+      detail.hidden = !open;
+      if (open && data[open]) renderDetail(DIALS.find(x => x.key === open), data[open]);
     }
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }

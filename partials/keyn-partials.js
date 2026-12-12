@@ -389,8 +389,7 @@
   // loads and removed if the source has none, so a missing logo shows nothing.
   function logoURL(sym) {
     if (!sym || /[\^=]/.test(sym)) return null;            // indices, futures, FX
-    const s = /^[A-Z0-9]+-USD$/.test(sym) ? sym.replace('-', '') : sym;  // BTC-USD → BTCUSD
-    return 'https://financialmodelingprep.com/image-stock/' + encodeURIComponent(s) + '.png';
+    return '/logo/' + encodeURIComponent(sym);              // app.py picks the provider
   }
   function logo(sym, cls, px) {
     const u = logoURL(sym), sz = px ? ` style="width:${px}px;height:${px}px"` : '';
