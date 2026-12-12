@@ -147,13 +147,13 @@ def predictability(hist, quarters=()):
     tip = "How smooth sales growth and profit margins have been over the last 10 years."
     growth = [v for _, v in _yoy(hist)][-10:]
     unit = "Years"
-    if len(growth) < 5:
+    if len(growth) < 5 and len(_quarter_yoy(quarters)) >= 4:
         # younger companies: growth of each quarter vs the same quarter a year before
         growth = [v for _, v in _quarter_yoy(quarters)][-8:]
         unit = "Quarters"
         tip = "How smooth sales growth has been: each recent quarter against the same quarter a year earlier."
-        if len(growth) < 4:
-            return _item("predictable", "Predictability", None, None, [], "")
+    if len(growth) < (4 if unit == "Quarters" else 3):
+        return _item("predictable", "Predictability", None, None, [], "")
     down = sum(1 for g in growth if g < 0)
     sd = statistics.pstdev(growth)
     lim = len(growth) / 10
