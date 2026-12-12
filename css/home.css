@@ -136,7 +136,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 
 /* Market map */
 .hm-map {
-  position: relative; height: 500px; border-radius: 8px; overflow: hidden; background: #eef0f3;
+  position: relative; height: 500px; overflow: hidden; background: var(--bg);
   user-select: none;
 }
 .hm-sector { position: absolute; overflow: hidden; }
