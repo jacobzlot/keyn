@@ -874,12 +874,8 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-
-  function bizBar(label, share, right, extra = '') {
-    return `<div class="sk-biz-row"><span class="sk-biz-lbl" title="${esc(label)}">${esc(label)}</span>
-      <span class="sk-biz-track"><i style="width:${Math.max(share * 100, 0.8).toFixed(1)}%"></i></span>
-      <span class="sk-biz-pct">${Math.round(share * 100)}%</span>${right}${extra}</div>`;
-  }
+  // categorical slots, fixed order (validated palette); 9th+ items fold into "Other"
+  const BIZ_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
   function bizGrowth(g) {
     if (g == null) return '<span class="sk-biz-g"></span>';
@@ -887,47 +883,173 @@
     return `<span class="sk-biz-g ${dirCls(v)}">${v > 0 ? '+' : ''}${v}%</span>`.replace('-', '−');
   }
 
+  // list row: swatch, label, share, amount, growth
+  function bizRow(x, sw, anyGrowth) {
+    return `<div class="sk-biz-row">${sw}<span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
+      <span class="sk-biz-pct">${Math.round(x.share * 100)}%</span><span class="sk-biz-amt">${x.value != null ? bizMoney(x.value) : ''}</span>${anyGrowth ? bizGrowth(x.growth) : ''}</div>`;
+  }
+  const bizHead = (anyGrowth, fy) => `<div class="sk-biz-row sk-biz-head"><span></span><span class="sk-biz-lbl"></span>
+      <span class="sk-biz-pct">Share</span><span class="sk-biz-amt">${fy}</span>${anyGrowth ? '<span class="sk-biz-g">Growth</span>' : ''}</div>`;
+
   function renderBizMix() {
     const mix = biz.mix || {};
-    const axes = [['product', 'Products'], ['segment', 'Segments'], ['geo', 'Regions']].filter(([k]) => mix[k]);
+    const axes = [['product', 'Products'], ['segment', 'Segments']].filter(([k]) => mix[k]);
     if (!axes.length) return false;
     if (!mix[bizAxis]) bizAxis = axes[0][0];
     $('sk-biz-tabs').innerHTML = axes.length > 1 ? axes.map(([k, l]) =>
       `<span class="pp-tab${k === bizAxis ? ' active' : ''}" data-axis="${k}">${l}</span>`).join('') : '';
-    const m = mix[bizAxis];
-    const fy = 'FY' + m.fiscal_end.slice(0, 4);
-    const anyGrowth = m.items.some(x => x.growth != null);
-    $('sk-biz-bars').innerHTML = `<div class="sk-biz-row sk-biz-head"><span class="sk-biz-lbl"></span><span class="sk-biz-track"></span>
-        <span class="sk-biz-pct">${fy}</span><span class="sk-biz-amt"></span>${anyGrowth ? '<span class="sk-biz-g">Growth</span>' : ''}</div>`
-      + m.items.map(x => bizBar(x.label, x.share, `<span class="sk-biz-amt">${bizMoney(x.value)}</span>`,
-        anyGrowth ? bizGrowth(x.growth) : '')).join('');
+    const items = mix[bizAxis].items;
+    const anyGrowth = items.some(x => x.growth != null);
+    $('sk-biz-stack').innerHTML = items.map((x, i) =>
+      `<i style="flex:${x.share} 1 0;background:${BIZ_COLORS[i % 8]}"${tipAttr(`${x.label}: ${Math.round(x.share * 100)}%`)}></i>`).join('');
+    $('sk-biz-bars').innerHTML = bizHead(anyGrowth, 'FY' + mix[bizAxis].fiscal_end.slice(0, 4))
+      + items.map((x, i) => bizRow(x, `<i class="sk-biz-sw" style="background:${BIZ_COLORS[i % 8]}"></i>`, anyGrowth)).join('');
     return true;
+  }
+
+  // ── Where they sell: revenue regions on a world map ──
+  let worldMap = null;
+  const lower = s => s.toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ').trim();
+  const REGION_SETS = [   // label pattern -> region codes (see data/world.json "g")
+    [/\b(emea|europe,? (the )?middle east,? (and|&) africa)\b/, ['WE', 'EE', 'ME', 'AF']],
+    [/\b(asia[- ]?pacific|apac|apj|pacific rim)\b/, ['CN', 'EA', 'SE', 'SAS', 'OC']],
+    [/\blatin america|latam|south and central america|central and south america\b/, ['CA', 'SA']],
+    [/\bnorth america\b/, ['NA', 'MX']],
+    [/\bsouth america\b/, ['SA']],
+    [/\bamericas\b/, ['NA', 'CA', 'SA']],
+    [/\bwestern europe\b/, ['WE']],
+    [/\b(eastern europe|cee)\b/, ['EE']],
+    [/\beurope|eurozone|\beu\b/, ['WE', 'EE']],
+    [/\bmiddle east\b/, ['ME']],
+    [/\bafrica\b/, ['AF']],
+    [/\bgreater china\b/, ['CN']],
+    [/\b(australia and new zealand|australasia|oceania)\b/, ['OC']],
+    [/\bsoutheast asia|asean\b/, ['SE']],
+    [/\basia\b/, ['CN', 'EA', 'SE', 'SAS', 'CAS']],
+  ];
+  const COUNTRY_ALIAS = { 'united states of america': /\b(united states|us|usa|u s|domestic)\b/,
+    'united kingdom': /\b(united kingdom|uk|great britain|britain|england)\b/, 'south korea': /\b(south korea|korea)\b/,
+    'china': /\b(china|prc)\b/, 'netherlands': /\b(netherlands|holland)\b/, 'czechia': /\bczech/ };
+
+  function geoAssign(items) {
+    const C = worldMap.c;
+    const inRegion = codes => C.filter(c => codes.includes(c.g) || (codes.includes('MX') && c.n === 'Mexico'));
+    const plans = items.map((x, i) => {
+      const l = lower(x.label);
+      if (/^(total )?(non[- ]?us|outside( the)? us|international|foreign|rest of (the )?world|other countries|other foreign|all other countries|other)\b/.test(l)
+          || /^(rest of world|row)$/.test(l)) return { i, rest: true, scope: null };
+      let set = null;
+      for (const c of C) {   // a named country
+        const re = COUNTRY_ALIAS[c.n.toLowerCase()] || new RegExp(`\\b${lower(c.n).replace(/[^a-z ]/g, '')}\\b`);
+        if (re.test(l)) { set = c.n === 'China' && /greater|taiwan/.test(l) ? inRegion(['CN']) : [c]; break; }
+      }
+      if (!set) for (const [re, codes] of REGION_SETS) if (re.test(l)) { set = inRegion(codes); break; }
+      if (set && /\b(rest of|other)\b/.test(l)) return { i, rest: true, scope: set };   // "Rest of Asia Pacific"
+      return { i, set };
+    });
+    const owner = new Map();
+    // specific sets first (smallest), then "rest of X" / "international" take what's left
+    plans.filter(p => p.set).sort((a, b) => a.set.length - b.set.length)
+      .forEach(p => p.set.forEach(c => { if (!owner.has(c.n)) owner.set(c.n, p.i); }));
+    plans.filter(p => p.rest).sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1))
+      .forEach(p => (p.scope || C).forEach(c => { if (!owner.has(c.n)) owner.set(c.n, p.i); }));
+    return { owner, mapped: new Set(owner.values()) };
+  }
+
+  async function renderBizGeo() {
+    const geo = (biz.mix || {}).geo;
+    if (!geo) return;
+    if (!worldMap) {
+      try { worldMap = await getJSON('/data/world.json?v=2'); } catch (e) { return; }
+    }
+    const items = geo.items;
+    const { owner, mapped } = geoAssign(items);
+    const max = Math.max(...items.map(x => x.share));
+    // sequential: one hue, light -> dark by share
+    const shade = sh => { const t = 0.18 + 0.82 * (sh / max); const m = (a, b) => Math.round(a + (b - a) * t);
+      return `rgb(${m(222, 21)},${m(234, 74)},${m(252, 173)})`; };
+    const paths = worldMap.c.map(c => {
+      const i = owner.get(c.n);
+      return `<path d="${c.d}" fill="${i == null ? '#eceef1' : shade(items[i].share)}"${i == null ? '' : ` data-i="${i}"`}><title>${esc(c.n)}${i == null ? '' : `: ${esc(items[i].label)} ${Math.round(items[i].share * 100)}%`}</title></path>`;
+    }).join('');
+    const map = $('sk-biz-map');
+    map.querySelectorAll('svg').forEach(n => n.remove());
+    map.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${worldMap.w} ${worldMap.h}" role="img" aria-label="Revenue by region">${paths}</svg>`);
+    const anyGrowth = items.some(x => x.growth != null);
+    $('sk-biz-geo-list').innerHTML = bizHead(anyGrowth, 'FY' + geo.fiscal_end.slice(0, 4)) + items.map((x, i) =>
+      bizRow(x, `<i class="sk-biz-sw" style="background:${mapped.has(i) ? shade(x.share) : '#eceef1'}"></i>`, anyGrowth)).join('');
+    // hover a region in the list or map: outline its countries
+    const hl = i => map.querySelectorAll('path[data-i]').forEach(p => p.classList.toggle('on', i != null && p.dataset.i === String(i)));
+    map.onmouseover = e => { const p = e.target.closest('path[data-i]'); hl(p ? p.dataset.i : null); };
+    map.onmouseleave = () => hl(null);
+    $('sk-biz-geo-list').querySelectorAll('.sk-biz-row:not(.sk-biz-head)').forEach((r, i) => {
+      r.onmouseenter = () => hl(i); r.onmouseleave = () => hl(null);
+    });
+    $('sk-biz-geo').hidden = false;
+    updateTabs();
+  }
+
+  function renderBizCustomers() {
+    const cust = biz.customers || [];
+    const parts = [];
+    if (cust.length) {
+      const max = Math.max(...cust.map(c => c.pct));
+      parts.push(`<div class="sk-biz-cust-lbl">Customers buying 10% or more of sales</div>` + cust.slice(0, 6).map(c =>
+        `<div class="sk-biz-crow"><span class="sk-biz-lbl" title="${esc(c.label)}">${esc(c.label)}</span>
+          <span class="sk-biz-track"><i style="width:${(c.pct / Math.max(max, 0.5) * 100).toFixed(1)}%"></i></span>
+          <span class="sk-biz-pct">${Math.round(c.pct * 100)}%</span></div>`).join(''));
+    } else if (biz.form) {
+      parts.push(`<div class="sk-biz-big">No single customer buys 10% or more of sales.</div>`);
+    }
+    const rev = biz.revenue, tiles = [];
+    const rel = v => v >= rev ? `${(v / rev).toFixed(1)}× a year of sales` : `${Math.round(v / rev * 100)}% of a year of sales`;
+    if (rev > 0 && biz.rpo) tiles.push(['Signed but not yet delivered', bizMoney(biz.rpo), rel(biz.rpo), 'Remaining performance obligations: contracted revenue the company will recognise as it delivers.']);
+    if (rev > 0 && biz.deferred_revenue) tiles.push(['Paid in advance', bizMoney(biz.deferred_revenue), rel(biz.deferred_revenue), 'Deferred revenue: cash customers already paid for products or services still to come.']);
+    if (tiles.length) parts.push(`<div class="sk-biz-tiles">${tiles.map(([l, v, sub, tip]) =>
+      `<div class="sk-biz-tile"><div class="sk-biz-tile-l sk-dotted"${tipAttr(tip)}>${l}</div><div class="sk-biz-tile-v">${v}</div><div class="sk-biz-tile-s">${sub}</div></div>`).join('')}</div>`);
+    if (!parts.length) return;
+    $('sk-biz-cust-body').innerHTML = parts.join('');
+    $('sk-biz-cust').hidden = false;
+  }
+
+  const BIZ_Q = {
+    recession: 'Does it hold up in a recession?', predictable: 'Are its sales steady and predictable?',
+    recurring: 'How much of its revenue repeats?', diversified: 'Is it spread across customers and products?',
+    pricing: 'Can it charge more than its rivals?', capital: 'Can it grow without heavy spending?',
+    cash: 'Do profits turn into real cash?', seasonal: 'Are sales steady through the year?',
+  };
+
+  function renderBizScore() {
+    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
+    if (!items.length) return;
+    const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
+    $('sk-biz-grid').innerHTML = items.map(c => {
+      const labels = c.labels || [];
+      const meter = [0, 1, 2].map(g => `<i class="${c.grade === g ? tone(c) : ''}"></i>`).join('');
+      return `<div class="sk-biz-q">
+        <div class="sk-biz-q-head">
+          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)}${c.tip ? ` <span class="sk-info"${tipAttr(c.tip)}>i</span>` : ''}</div>
+          <div class="sk-biz-q-name">${esc(c.name)}</div>
+        </div>
+        <div class="sk-biz-q-ind">
+          <div class="sk-biz-q-grade ${tone(c)}">${esc(c.label)}</div>
+          <div class="sk-biz-meter">${meter}</div>
+          <div class="sk-biz-meter-l"><span>${esc(labels[0] || '')}</span><span>${esc(labels[2] || '')}</span></div>
+        </div>
+        <div class="sk-biz-q-ev">${(c.rows || []).map(([k, v]) => `<div class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      </div>`;
+    }).join('');
+    $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
+      + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
+    $('sk-biz-score').hidden = false;
   }
 
   function renderBusiness() {
     if (!biz) return;
-    const hasMix = renderBizMix();
-    const cust = biz.customers || [];
-    if (cust.length) {
-      $('sk-biz-cust-bars').innerHTML = cust.slice(0, 6).map(c => bizBar(c.label, c.pct, '<span class="sk-biz-amt"></span>')).join('');
-      $('sk-biz-cust').hidden = false;
-    }
-    $('sk-biz-mix').hidden = !hasMix && !cust.length;
-    if (!hasMix) $('sk-biz-bars').hidden = true;
-
-    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
-    if (items.length) {
-      // strong seasonality is a trait, not a flaw: never red
-      const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
-      $('sk-biz-grid').innerHTML = items.map(c => `<div class="sk-biz-q">
-          <div class="sk-biz-q-name${c.tip ? ' sk-dotted' : ''}"${tipAttr(c.tip)}>${esc(c.name)}</div>
-          <div class="sk-biz-q-grade ${tone(c)}"><i></i>${esc(c.label)}</div>
-          ${(c.rows || []).map(([k, v]) => `<div class="sk-biz-q-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
-        </div>`).join('');
-      $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
-        + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
-      $('sk-biz-score').hidden = false;
-    }
+    $('sk-biz-mix').hidden = !renderBizMix();
+    renderBizGeo();
+    renderBizCustomers();
+    renderBizScore();
     renderBizAbout();
   }
 

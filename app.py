@@ -304,6 +304,15 @@ def static_files(path):
     return resp
 
 
+@app.route("/data/world.json")
+def world_map():
+    """Country outlines for the stock page's revenue map (pre-projected SVG paths,
+    built from world-atlas, ISC licence; region tags hand-written)."""
+    resp = send_from_directory(os.path.join(ROOT, "data"), "world.json")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 @app.errorhandler(400)
 def bad_request(e):
     return jsonify({"error": getattr(e, "description", "bad request")}), 400

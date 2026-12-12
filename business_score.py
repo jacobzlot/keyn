@@ -60,7 +60,7 @@ def down_month_capture(stock, spx, min_months=4, min_drop=-0.02):
 def _item(key, name, grade, labels, rows, tip):
     return {"key": key, "name": name, "grade": grade,
             "label": labels[grade] if grade is not None else "Not enough data",
-            "rows": rows, "tip": tip}
+            "labels": labels or [], "rows": rows, "tip": tip}
 
 
 def _blend(pts):
@@ -191,10 +191,11 @@ def recurring(mix, facts, industry=None, industry_grade=None):
         return item
     for pat, grade, what in INDUSTRY_RECURRING:
         if pat.search(industry or ""):
-            item.update(grade=grade, label=["Low", "Some", "High"][grade], rows=[["Main income", what]])
+            item.update(grade=grade, label=["Low", "Some", "High"][grade], labels=["Low", "Some", "High"],
+                        rows=[["Main income", what]])
             return item
     if industry_grade is not None:
-        item.update(grade=industry_grade, label=["Low", "Some", "High"][industry_grade],
+        item.update(grade=industry_grade, label=["Low", "Some", "High"][industry_grade], labels=["Low", "Some", "High"],
                     rows=[["Typical for its industry", ["Low", "Some", "High"][industry_grade]]])
     return item
 
@@ -344,7 +345,7 @@ def seasonality(quarters, last4=None, annual_growth=None):
     rows = [["Quarterly swing", f"{round(s * 100)}%"]]
     if grade < 2:
         rows.append(["Peak quarter", peak.strftime("%B")])
-    return _item("seasonal", "Seasonality", grade, ["High", "Some", "Low"], rows, SEASONAL_TIP)
+    return _item("seasonal", "Seasonality", grade, ["Very seasonal", "Somewhat seasonal", "Steady"], rows, SEASONAL_TIP)
 
 
 # ── Revenue mix ──────────────────────────────────────────────────────────────
