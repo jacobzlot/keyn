@@ -389,7 +389,8 @@
   // loads and removed if the source has none, so a missing logo shows nothing.
   function logoURL(sym) {
     if (!sym || /[\^=]/.test(sym)) return null;            // indices, futures, FX
-    return '/logo/' + encodeURIComponent(sym);              // app.py picks the provider
+    // app.py picks the provider; bump ?v= when it changes so browsers drop cached redirects
+    return '/logo/' + encodeURIComponent(sym) + '?v=2';
   }
   function logo(sym, cls, px) {
     const u = logoURL(sym), sz = px ? ` style="width:${px}px;height:${px}px"` : '';

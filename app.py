@@ -414,7 +414,7 @@ def logo(sym):
     else:
         url = f"https://financialmodelingprep.com/image-stock/{sym.replace('-', '') if crypto else sym}.png"
     resp = redirect(url, 302)
-    resp.headers["Cache-Control"] = "public, max-age=86400"
+    resp.headers["Cache-Control"] = "public, max-age=3600"   # short, so a provider switch shows up quickly
     return resp
 
 
