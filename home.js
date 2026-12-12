@@ -524,7 +524,7 @@
       labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" data-z="${i}">${BAND_NAMES[i]}</text>`;
     });
     return `<svg class="hm-dial-svg" viewBox="-62 -6 364 126" aria-hidden="true">${arcs}${labels}
-      <g class="hm-dial-needle" style="transform:rotate(0deg)"><path d="M${cx - 4} ${cy} L${cx} ${cy - r + 20} L${cx + 4} ${cy} Z"/><circle cx="${cx}" cy="${cy}" r="7"/></g></svg>`;
+      <g class="hm-dial-needle" style="transform:rotate(0deg)"><path d="M${cx - 0.8} ${cy - r + 22} L${cx - 5} ${cy} A5 5 0 0 0 ${cx + 5} ${cy} L${cx + 0.8} ${cy - r + 22} Z"/></g></svg>`;
   }
 
   // Score history: line over faint band stripes, 0–100
