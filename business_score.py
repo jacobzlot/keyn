@@ -1,0 +1,265 @@
+"""
+Business section of the stock page: revenue mix + a quality scorecard.
+
+Everything here is computed from data we already store (SEC annual history,
+quarterly financials, the latest annual report's revenue breakdowns) plus the
+stock's price in past market crashes. Each scorecard item is
+  {"key", "name", "grade": 0|1|2|None, "label", "rows": [[text, value], ...], "tip"}
+where grade 2 is the good end (resilient, steady, diversified ...).
+"""
+import re
+import statistics
+from datetime import date
+
+# S&P 500 peak -> trough of the last three bear markets
+CRASHES = [("2008 crash", date(2007, 10, 9), date(2009, 3, 9)),
+           ("2020 crash", date(2020, 2, 19), date(2020, 3, 23)),
+           ("2022 selloff", date(2022, 1, 3), date(2022, 10, 12))]
+# fiscal years whose end falls in these windows felt the recession
+RECESSIONS = [("2008–09", date(2008, 7, 1), date(2010, 6, 30)),
+              ("2020", date(2020, 4, 1), date(2021, 6, 30))]
+RECURRING_RE = re.compile(r"subscri|service|recurring|maintenance|support|membership|saas|cloud|"
+                          r"royalt|rental|lease|fee|interest|premium|insurance|contract", re.I)
+WORDS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+GROUP_RE = re.compile(r"^(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(largest\s+)?customers", re.I)
+FINANCIAL_RE = re.compile(r"bank|savings|insur|broker|credit|financ|lending|mortgage|trust", re.I)
+
+
+def _fmt_pct(x, sign=True):
+    if x is None:
+        return "–"
+    v = round(x * 100)
+    return f"{'+' if sign and v > 0 else ''}{v}%".replace("-", "−")
+
+
+def _yoy(hist, key="revenue"):
+    """[(period_end, growth)] for consecutive annual rows about a year apart."""
+    out = []
+    for a, b in zip(hist, hist[1:]):
+        va, vb = a.get(key), b.get(key)
+        if va and vb is not None and va > 0 and 330 <= (b["period_end"] - a["period_end"]).days <= 400:
+            out.append((b["period_end"], vb / va - 1))
+    return out
+
+
+def _item(key, name, grade, labels, rows, tip):
+    return {"key": key, "name": name, "grade": grade,
+            "label": labels[grade] if grade is not None else "Not enough data",
+            "rows": rows, "tip": tip}
+
+
+def _blend(pts):
+    s = statistics.mean(pts)
+    return 2 if s >= 1.5 else 1 if s >= 0.75 else 0
+
+
+# ── Scorecard items ──────────────────────────────────────────────────────────
+
+def recession(hist, crashes):
+    rows, pts = [], []
+    growth = _yoy(hist)
+    worst = None
+    for name, lo, hi in RECESSIONS:
+        g = [v for end, v in growth if lo <= end <= hi]
+        if g:
+            w = min(g)
+            rows.append([f"Sales in {name}", _fmt_pct(w)])
+            worst = w if worst is None else min(worst, w)
+    if worst is not None:
+        pts.append(2 if worst >= -0.02 else 1 if worst >= -0.12 else 0)
+    caps = []
+    for name, stock_ret, spx_ret in crashes:
+        rows.append([name, f"{_fmt_pct(stock_ret)} vs S&P {_fmt_pct(spx_ret)}"])
+        caps.append(stock_ret / spx_ret)
+    if caps:
+        c = statistics.median(caps)
+        pts.append(2 if c <= 0.75 else 1 if c <= 1.1 else 0)
+    return _item("recession", "Recession resistance", _blend(pts) if pts else None,
+                 ["Cyclical", "Average", "Resilient"], rows,
+                 "How sales held up in the 2008–09 and 2020 recessions, and how far the stock fell "
+                 "in recent crashes compared with the S&P 500.")
+
+
+def predictability(hist):
+    growth = [v for _, v in _yoy(hist)][-10:]
+    if len(growth) < 5:
+        return _item("predictable", "Predictability", None, None, [], "")
+    down = sum(1 for g in growth if g < 0)
+    sd = statistics.pstdev(growth)
+    grade = 2 if sd < 0.08 and down <= 2 else 1 if sd < 0.2 and down <= 4 else 0
+    rows = [["Years sales fell", f"{down} of {len(growth)}"],
+            ["Typical swing in growth", f"±{round(sd * 100)}%"]]
+    margins = [h["operating_income"] / h["revenue"] for h in hist[-10:]
+               if h.get("operating_income") is not None and h.get("revenue") and h["revenue"] > 0]
+    if len(margins) >= 5:
+        rows.append(["Operating margin",
+                     f"{round(min(margins) * 100)}% to {round(max(margins) * 100)}%".replace("-", "−")])
+        # sharp margin drops hurt; steady improvement doesn't
+        if min(b - a for a, b in zip(margins, margins[1:])) < -0.08 and grade:
+            grade -= 1
+    return _item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows,
+                 "How smooth sales growth and profit margins have been over the last 10 years.")
+
+
+def recurring(mix, facts):
+    rows, share = [], None
+    prod = mix.get("product") or mix.get("segment")
+    if prod:
+        share = sum(x["share"] for x in prod["items"] if RECURRING_RE.search(x["label"]))
+        rows.append(["Subscriptions and services", _fmt_pct(share, False)])
+    rev = facts.get("revenue")
+    cover = None
+    if rev and rev > 0 and (facts.get("rpo") or facts.get("deferred_revenue")):
+        for k, name in (("rpo", "Contracted backlog"), ("deferred_revenue", "Paid in advance")):
+            if facts.get(k):
+                rows.append([name, f"{facts[k] / rev:.1f}× yearly sales" if facts[k] >= rev
+                             else f"{round(facts[k] / rev * 100)}% of yearly sales"])
+        cover = max(facts.get("rpo") or 0, facts.get("deferred_revenue") or 0) / rev
+    if share is None and cover is None:
+        return _item("recurring", "Recurring revenue", None, None, [], "")
+    s, c = share or 0, cover or 0
+    grade = 2 if s >= 0.5 or c >= 0.5 else 1 if s >= 0.2 or c >= 0.15 else 0
+    return _item("recurring", "Recurring revenue", grade, ["Low", "Some", "High"], rows,
+                 "Revenue that repeats without a new sale: subscriptions, services and fees, plus "
+                 "orders customers have signed or paid for but not yet received.")
+
+
+def concentration(mix, customers):
+    rows, grades = [], []
+    if customers:
+        top = customers[0]
+        # filings sometimes give a group ("Four customers"): grade the average per customer
+        m = GROUP_RE.match(top["label"])
+        n = (WORDS.index(m.group(1).lower()) + 2 if not m.group(1).isdigit() else int(m.group(1))) if m else 1
+        rows.append([f"Top {n} customers" if n > 1 else "Largest customer", f"{round(top['pct'] * 100)}%"])
+        each = top["pct"] / n
+        grades.append(2 if each < 0.1 else 1 if each < 0.25 else 0)
+    prod = mix.get("product") or mix.get("segment")
+    if prod and prod["items"]:
+        top = prod["items"][0]
+        rows.append(["Largest product line", f"{round(top['share'] * 100)}%"])
+        grades.append(2 if top["share"] < 0.4 else 1 if top["share"] < 0.75 else 0)
+        if not customers:
+            rows.insert(0, ["Customers over 10%", "None"])
+    geo = mix.get("geo")
+    if geo and geo["items"]:
+        rows.append(["Largest region", f"{round(geo['items'][0]['share'] * 100)}%"])
+    return _item("diversified", "Diversification", min(grades) if grades else None,
+                 ["Concentrated", "Moderate", "Diversified"], rows if grades else [],
+                 "How much of revenue depends on a single customer or product line. "
+                 "Companies must disclose any customer that is 10% or more of sales.")
+
+
+def pricing_power(hist, peer):
+    gm = {h["period_end"].year: h["gross_profit"] / h["revenue"] for h in hist
+          if h.get("gross_profit") is not None and h.get("revenue") and h["revenue"] > 0}
+    if not gm:
+        return _item("pricing", "Pricing power", None, None, [], "")
+    latest = gm[max(gm)]
+    rows = [["Gross margin", f"{round(latest * 100)}%"]]
+    pts = []
+    pm = (peer or {}).get("gross_margin")
+    if pm is not None:
+        rows.append(["Industry median", f"{round(pm * 100)}%"])
+        d = latest - pm
+        pts.append(2 if d >= 0.1 else 1 if d >= -0.05 else 0)
+    if 2021 in gm and 2023 in gm:
+        ch = round((gm[2023] - gm[2021]) * 100)
+        rows.append(["Change in 2021–23", f"{'+' if ch >= 0 else '−'}{abs(ch)} pts"])
+        pts.append(2 if ch >= -1 else 1 if ch >= -4 else 0)
+    return _item("pricing", "Pricing power", _blend(pts) if pts else None,
+                 ["Weak", "Average", "Strong"], rows if pts else [],
+                 "Can it charge well above its costs? A gross margin above its industry, held "
+                 "steady when costs jumped in 2021–23, points to pricing power.")
+
+
+def capital(hist):
+    last = [h for h in hist[-3:] if h.get("capex") is not None and h.get("revenue") and h["revenue"] > 0]
+    if not last:
+        return _item("capital", "Capital needs", None, None, [], "")
+    r = sum(abs(h["capex"]) for h in last) / sum(h["revenue"] for h in last)
+    return _item("capital", "Capital needs", 2 if r < 0.05 else 1 if r < 0.15 else 0,
+                 ["Heavy", "Moderate", "Light"], [["Capital spending", f"{round(r * 100)}% of sales"]],
+                 "How much of each dollar of sales is reinvested in factories, stores and equipment "
+                 "(capital spending, last 3 years). Less leaves more cash for owners.")
+
+
+def cash_conversion(hist):
+    last = [h for h in hist[-3:] if None not in (h.get("op_cash_flow"), h.get("net_income"))]
+    tip = ("Free cash flow for each dollar of reported profit over the last 3 years. Near or above "
+           "$1 means the profits are real cash.")
+    if not last:
+        return _item("cash", "Cash conversion", None, None, [], tip)
+    ni = sum(h["net_income"] for h in last)
+    fcf = sum(h["op_cash_flow"] - abs(h.get("capex") or 0) for h in last)
+    if ni <= 0:
+        it = _item("cash", "Cash conversion", None, None,
+                   [["Profit, last 3 years", "Loss"], ["Free cash flow", "Positive" if fcf > 0 else "Negative"]], tip)
+        it["label"] = "Not profitable"
+        return it
+    r = fcf / ni
+    return _item("cash", "Cash conversion", 2 if r >= 0.9 else 1 if r >= 0.6 else 0,
+                 ["Weak", "Fair", "Strong"], [["Cash per $1 of profit", f"${r:.2f}".replace("$-", "−$")]], tip)
+
+
+def seasonality(quarters):
+    """quarters: [(period_end, revenue)] ascending, quarterly. Each quarter is compared
+    with the average of the quarters either side, so steady growth doesn't count."""
+    q = [(e, v) for e, v in quarters if v and v > 0][-13:]
+    if len(q) < 9:
+        return _item("seasonal", "Seasonality", None, None, [], "")
+    dev = [(q[i][0], q[i][1] / ((q[i - 1][1] + q[i + 1][1]) / 2) - 1) for i in range(1, len(q) - 1)]
+    s = statistics.mean(abs(d) for _, d in dev[-8:])
+    grade = 2 if s < 0.06 else 1 if s < 0.15 else 0
+    rows = [["Quarterly swing", f"{round(s * 100)}%"]]
+    if grade < 2:
+        rows.append(["Peak quarter", max(dev[-4:], key=lambda x: x[1])[0].strftime("%B")])
+    return _item("seasonal", "Seasonality", grade, ["High", "Some", "Low"], rows,
+                 "How much sales jump or dip in particular quarters of the year, "
+                 "ignoring the company's overall growth.")
+
+
+# ── Revenue mix ──────────────────────────────────────────────────────────────
+
+def _tidy(label):
+    return label.title() if label.isupper() and len(label) > 4 else label
+
+
+def revenue_mix(rows, max_items=8):
+    """rows: dicts (fiscal_end, axis, member, label, value, is_parent).
+    -> {axis: {"fiscal_end", "items": [{label, value, share, growth}]}} using the
+    latest year's leaf members; negative members (eliminations) are dropped."""
+    by_axis = {}
+    for r in rows:
+        by_axis.setdefault(r["axis"], {}).setdefault(r["fiscal_end"], []).append(r)
+    out = {}
+    for axis, years in by_axis.items():
+        ends = sorted(years, reverse=True)
+        cur = [r for r in years[ends[0]] if not r["is_parent"] and r["value"] > 0]
+        if len(cur) < 2:
+            continue
+        prev = {}
+        if len(ends) > 1 and 330 <= (ends[0] - ends[1]).days <= 400:
+            prev = {r["member"]: r["value"] for r in years[ends[1]]}
+        tot = sum(r["value"] for r in cur)
+        items = sorted(({"label": _tidy(r["label"]), "value": r["value"], "share": r["value"] / tot,
+                         "growth": (r["value"] / prev[r["member"]] - 1) if prev.get(r["member"], 0) > 0 else None}
+                        for r in cur), key=lambda x: -x["value"])
+        rest = items[max_items:]
+        items = items[:max_items]
+        if rest:
+            items.append({"label": "Other", "value": sum(x["value"] for x in rest),
+                          "share": sum(x["share"] for x in rest), "growth": None, "rest": True})
+        out[axis] = {"fiscal_end": ends[0], "items": items}
+    return out
+
+
+def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None):
+    facts = facts or {}
+    items = [recession(hist, crashes), predictability(hist), recurring(mix, facts),
+             concentration(mix, facts.get("customers") or []), pricing_power(hist, peer), capital(hist),
+             cash_conversion(hist), seasonality(quarters)]
+    # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
+    if sector == "Financial" and FINANCIAL_RE.search(industry or ""):
+        items = [i for i in items if i["key"] not in ("pricing", "capital", "cash")]
+    return items

@@ -118,6 +118,7 @@
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
             <button type="button" class="sk-nav-tab" data-tab="financials" hidden>Financials</button>
             <button type="button" class="sk-nav-tab" data-tab="earnings" hidden>Earnings</button>
             <button type="button" class="sk-nav-tab" data-tab="analysts" hidden>Analysts</button>
@@ -199,6 +200,30 @@
             <div class="sk-an-lbl sk-related-lbl">People also view</div>
             <div class="sk-chips" id="sk-related"></div>
           </div>
+        </section>
+      </div>
+
+      <!-- ══ BUSINESS ══════════════════════════════════════════════════════ -->
+      <div class="sk-tab" data-tab="business" hidden>
+        <section class="sk-card" id="sk-biz-about" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">What they do</h2></div>
+          <p class="sk-biz-text" id="sk-biz-text"></p>
+        </section>
+        <section class="sk-card" id="sk-biz-mix" hidden>
+          <div class="sk-card-hdr">
+            <h2 class="sk-card-title">Revenue</h2>
+            <div class="pp-time-tabs" id="sk-biz-tabs"></div>
+          </div>
+          <div class="sk-biz-bars" id="sk-biz-bars"></div>
+          <div class="sk-biz-cust" id="sk-biz-cust" hidden>
+            <div class="sk-sub-title" data-tip="Companies must name any customer that buys 10% or more of their sales." tabindex="0">Largest customers</div>
+            <div class="sk-biz-bars" id="sk-biz-cust-bars"></div>
+          </div>
+        </section>
+        <section class="sk-card" id="sk-biz-score" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Business quality</h2></div>
+          <div class="sk-biz-grid" id="sk-biz-grid"></div>
+          <div class="sk-card-foot" id="sk-biz-foot"></div>
         </section>
       </div>
 

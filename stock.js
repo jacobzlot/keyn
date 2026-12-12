@@ -64,6 +64,8 @@
   let lastShape = null, morph = null;   // range change: slide the old line into the new one
   let finPeriod = 'Q';
   let tab = 'overview';
+  let biz = null;             // /api/stock/<sym>/business (revenue mix, customers, scorecard)
+  let bizAxis = null;
   const isIndex = SYM.startsWith('^');
   const isOther = isIndex || SYM.includes('=') || SYM.endsWith('-USD');
 
@@ -74,7 +76,7 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  const TABS = ['overview', 'business', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
@@ -184,6 +186,14 @@
     renderOwnershipExtra();
     renderOvEarnings();
     renderRelated();
+    renderBizAbout();
+    updateTabs();
+  }
+
+  async function loadBusiness() {
+    if (isOther) return;
+    try { biz = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/business`); } catch (e) { return; }
+    renderBusiness();
     updateTabs();
   }
 
@@ -840,6 +850,84 @@
     paint(false);
     $('sk-facts').innerHTML = facts.join('');
     $('sk-about-card').hidden = false;
+  }
+
+  // ── Business tab ──────────────────────────────────────────────────────────
+  function renderBizAbout() {
+    const text = prof && prof.profile && prof.profile.summary;
+    if (!text) return;
+    const el = $('sk-biz-text'), LIM = 420;
+    const paint = open => {
+      if (text.length <= LIM + 80) { el.textContent = text; return; }
+      const cut = text.slice(0, LIM).replace(/\s+\S*$/, '');
+      el.innerHTML = (open ? esc(text) + ' ' : esc(cut) + '… ')
+        + `<button type="button" class="sk-read-more">${open ? 'Show less' : 'Read more'}</button>`;
+      el.querySelector('button').onclick = () => paint(!open);
+    };
+    paint(false);
+    $('sk-biz-about').hidden = false;
+  }
+
+  const CUR_SIGN = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', INR: '₹', KRW: '₩' };
+  function bizMoney(v) {
+    const c = (biz && biz.currency) || 'USD';
+    const s = big(v, false);
+    return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
+  }
+
+  function bizBar(label, share, right, extra = '') {
+    return `<div class="sk-biz-row"><span class="sk-biz-lbl" title="${esc(label)}">${esc(label)}</span>
+      <span class="sk-biz-track"><i style="width:${Math.max(share * 100, 0.8).toFixed(1)}%"></i></span>
+      <span class="sk-biz-pct">${Math.round(share * 100)}%</span>${right}${extra}</div>`;
+  }
+
+  function bizGrowth(g) {
+    if (g == null) return '<span class="sk-biz-g"></span>';
+    const v = Math.round(g * 100);
+    return `<span class="sk-biz-g ${dirCls(v)}">${v > 0 ? '+' : ''}${v}%</span>`.replace('-', '−');
+  }
+
+  function renderBizMix() {
+    const mix = biz.mix || {};
+    const axes = [['product', 'Products'], ['segment', 'Segments'], ['geo', 'Regions']].filter(([k]) => mix[k]);
+    if (!axes.length) return false;
+    if (!mix[bizAxis]) bizAxis = axes[0][0];
+    $('sk-biz-tabs').innerHTML = axes.length > 1 ? axes.map(([k, l]) =>
+      `<span class="pp-tab${k === bizAxis ? ' active' : ''}" data-axis="${k}">${l}</span>`).join('') : '';
+    const m = mix[bizAxis];
+    const fy = 'FY' + m.fiscal_end.slice(0, 4);
+    const anyGrowth = m.items.some(x => x.growth != null);
+    $('sk-biz-bars').innerHTML = `<div class="sk-biz-row sk-biz-head"><span class="sk-biz-lbl"></span><span class="sk-biz-track"></span>
+        <span class="sk-biz-pct">${fy}</span><span class="sk-biz-amt"></span>${anyGrowth ? '<span class="sk-biz-g">Growth</span>' : ''}</div>`
+      + m.items.map(x => bizBar(x.label, x.share, `<span class="sk-biz-amt">${bizMoney(x.value)}</span>`,
+        anyGrowth ? bizGrowth(x.growth) : '')).join('');
+    return true;
+  }
+
+  function renderBusiness() {
+    if (!biz) return;
+    const hasMix = renderBizMix();
+    const cust = biz.customers || [];
+    if (cust.length) {
+      $('sk-biz-cust-bars').innerHTML = cust.slice(0, 6).map(c => bizBar(c.label, c.pct, '<span class="sk-biz-amt"></span>')).join('');
+      $('sk-biz-cust').hidden = false;
+    }
+    $('sk-biz-mix').hidden = !hasMix && !cust.length;
+    if (!hasMix) $('sk-biz-bars').hidden = true;
+
+    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
+    if (items.length) {
+      // strong seasonality is a trait, not a flaw: never red
+      const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
+      $('sk-biz-grid').innerHTML = items.map(c => `<div class="sk-biz-q">
+          <div class="sk-biz-q-name${c.tip ? ' sk-dotted' : ''}"${tipAttr(c.tip)}>${esc(c.name)}</div>
+          <div class="sk-biz-q-grade ${tone(c)}"><i></i>${esc(c.label)}</div>
+          ${(c.rows || []).map(([k, v]) => `<div class="sk-biz-q-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+        </div>`).join('');
+      $('sk-biz-foot').textContent = `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
+      $('sk-biz-score').hidden = false;
+    }
+    renderBizAbout();
   }
 
   // SEC industry names, tidied (matches the server's list titles)
@@ -1883,6 +1971,7 @@
     loadStock(livePromise);
     loadChart();
     loadProfile();
+    loadBusiness();
     loadNews();
     loadScore();
     setInterval(loadLive, 30000);
@@ -1894,6 +1983,12 @@
       hoverI = null; sel = null;
       loadChart();
     }));
+    $('sk-biz-tabs').addEventListener('click', e => {
+      const t = e.target.closest('.pp-tab');
+      if (!t) return;
+      bizAxis = t.dataset.axis;
+      renderBizMix();
+    });
     document.querySelectorAll('#sk-fin-tabs .pp-tab').forEach(t => t.addEventListener('click', () => {
       document.querySelectorAll('#sk-fin-tabs .pp-tab').forEach(x => x.classList.toggle('active', x === t));
       finPeriod = t.dataset.period;

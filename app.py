@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
+import business_score
 import sentiment_model
 
 app = Flask(__name__, static_folder=None)
@@ -1295,6 +1296,87 @@ def api_stock_extras(sym):
     except Exception as e:
         return error_response(e)
 
+
+
+# ── Stock page: Business tab (revenue mix, customers, quality scorecard) ─────
+
+def _closes(sym, start, end):
+    """{date: close} daily from Yahoo, cached a day (past crashes never change)."""
+    def load():
+        p1 = int(datetime.datetime(start.year, start.month, start.day, tzinfo=datetime.timezone.utc).timestamp())
+        p2 = int(datetime.datetime(end.year, end.month, end.day, tzinfo=datetime.timezone.utc).timestamp())
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"period1": p1, "period2": p2, "interval": "1d"}, timeout=10)
+        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+        ts = r.get("timestamp") or []
+        adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
+            or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+        return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): c
+                for t, c in zip(ts, adj) if c is not None}
+    return cached(f"closes:{sym}:{start}:{end}", 86400, load)
+
+
+def _crash_returns(sym):
+    """[(name, stock return, S&P return)] for crashes the stock traded through."""
+    out = []
+    for name, lo, hi in business_score.CRASHES:
+        a, b = lo - datetime.timedelta(days=5), hi + datetime.timedelta(days=1)
+        spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
+
+        def at(series, day):
+            ds = [d for d in series if d <= day]
+            return series[max(ds)] if ds else None
+        s0, s1, p0, p1 = at(spx, lo), at(spx, hi), at(px, lo), at(px, hi)
+        # the stock must have traded at the peak (not listed later)
+        if None in (s0, s1, p0, p1) or min(px) > lo:
+            continue
+        out.append((name, p1 / p0 - 1, s1 / s0 - 1))
+    return out
+
+
+def _load_business(sym):
+    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"] or t[0]["is_etf"]:
+        return None
+    cik = t[0]["cik"]
+    facts = _db_rows("SELECT * FROM business_facts WHERE cik = %s", (cik,))
+    facts = facts[0] if facts else {}
+    rows = _db_rows("SELECT fiscal_end, axis, member, label, value, is_parent FROM business_breakdown "
+                    "WHERE cik = %s", (cik,))
+    hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
+    quarters = [(r["period_end"], r["revenue"]) for r in _db_rows(
+        "SELECT period_end, revenue FROM financials WHERE cik = %s AND period_type = 'Q' "
+        "ORDER BY period_end", (cik,))]
+    mix = business_score.revenue_mix(rows)
+    try:
+        crashes = _crash_returns(sym)
+    except Exception as e:
+        print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
+        crashes = []
+    peer = _safe(_peer_margins, sym, t[0]["industry"], t[0]["sector"])
+    score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
+                                     t[0]["sector"], t[0]["industry"])
+    for m in mix.values():
+        m["fiscal_end"] = m["fiscal_end"].isoformat()
+    return {
+        "fiscal_end": facts["fiscal_end"].isoformat() if facts.get("fiscal_end") else None,
+        "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
+        "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
+        "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
+    }
+
+
+@app.route("/api/stock/<sym>/business")
+def api_stock_business(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = cached(f"business:{sym}", 3600, lambda: _load_business(sym))
+    except Exception as e:
+        return error_response(e)
+    if out is None:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 900)
 
 
 @app.route("/api/stock/<sym>/news")
