@@ -874,8 +874,12 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-  // categorical slots, fixed order (validated palette); 9th+ items fold into "Other"
-  const BIZ_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  // shades of KEYN blue (#2f6bdc): biggest line darkest, smallest lightest
+  function bizShade(i, n) {
+    if (n < 2) return '#2f6bdc';
+    const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
+    return `rgb(${m(31, 164)},${m(74, 192)},${m(158, 240)})`;
+  }
 
   function bizGrowth(g) {
     if (g == null) return '<span class="sk-biz-g"></span>';
@@ -897,7 +901,7 @@
     $('sk-biz-bars').innerHTML = items.map((x, i) => `<div class="sk-biz-line">
         <div class="sk-biz-line-top"><span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
           <span class="sk-biz-line-v"><b>${x.share < 0.005 ? '<1' : Math.round(x.share * 100)}%</b><span class="sk-biz-amt">${bizMoney(x.value)}</span>${bizGrowth(x.growth)}</span></div>
-        <div class="sk-biz-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${BIZ_COLORS[i % 8]}"></i></div>
+        <div class="sk-biz-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${bizShade(i, items.length)}"></i></div>
       </div>`).join('');
     return true;
   }
