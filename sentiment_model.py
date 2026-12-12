@@ -109,27 +109,27 @@ def _ema(v, span):
 
 # key, name, group, how to show the raw value
 SHORT_SPEC = [
-    ('momentum_50d', 'S&P 500 vs 50-day average', 'price', 'pct'),
-    ('off_52w_high', 'S&P 500 from 52-week high', 'price', 'pct'),
+    ('momentum_50d', 'vs 50-day average', 'price', 'pct'),
+    ('off_52w_high', 'From 52-week high', 'price', 'pct'),
     ('vix_level', 'VIX', 'vol', 'vix'),
-    ('vix_vs_50d', 'VIX vs its 50-day average', 'vol', 'pct_inv'),
-    ('vix_term', 'VIX ÷ 3-month VIX', 'vol', 'ratio_inv'),
-    ('stocks_vs_bonds', 'Stocks vs Treasuries, 20 days', 'flows', 'pts'),
-    ('junk_vs_treas', 'Junk bonds vs Treasuries, 20 days', 'flows', 'pts'),
-    ('cyc_vs_def', 'Cyclicals vs defensives, 20 days', 'rotation', 'pts'),
+    ('vix_vs_50d', 'VIX vs 50-day average', 'vol', 'pct_inv'),
+    ('vix_term', 'VIX vs 3-month VIX', 'vol', 'ratio_inv'),
+    ('stocks_vs_bonds', 'Stocks vs bonds', 'flows', 'pts'),
+    ('junk_vs_treas', 'Junk vs Treasuries', 'flows', 'pts'),
+    ('cyc_vs_def', 'Cyclicals vs defensives', 'rotation', 'pts'),
 ]
 LONG_SPEC = [
-    ('trend_200d', 'S&P 500 vs 200-day average', 'trend', 'pct'),
-    ('mom_12m', 'S&P 500, 12-month return', 'trend', 'pct'),
-    ('nfci', 'Chicago Fed financial conditions', 'financial', 'nfci'),
-    ('stlfsi', 'St. Louis Fed financial stress', 'financial', 'nfci'),
-    ('baa_spread', 'Corporate credit spread (Baa)', 'financial', 'spread'),
-    ('claims_yoy', 'Jobless claims vs a year ago', 'economy', 'pct_inv'),
-    ('sahm', 'Sahm recession indicator', 'economy', 'sahm'),
+    ('trend_200d', 'vs 200-day average', 'trend', 'pct'),
+    ('mom_12m', '12-month return', 'trend', 'pct'),
+    ('nfci', 'Chicago Fed NFCI', 'financial', 'nfci'),
+    ('stlfsi', 'St. Louis Fed stress', 'financial', 'nfci'),
+    ('baa_spread', 'Credit spread', 'financial', 'spread'),
+    ('claims_yoy', 'Jobless claims, yearly', 'economy', 'pct_inv'),
+    ('sahm', 'Sahm rule', 'economy', 'sahm'),
 ]
 GROUPS = {
-    'price': 'Price action', 'vol': 'Volatility', 'flows': 'Safe-haven flows', 'rotation': 'Sector rotation',
-    'trend': 'Market trend', 'financial': 'Financial conditions', 'economy': 'Economy',
+    'price': 'S&P 500', 'vol': 'Volatility', 'flows': 'Money flows', 'rotation': 'Sectors',
+    'trend': 'S&P 500 trend', 'financial': 'Financial conditions', 'economy': 'Economy',
 }
 INFO = {
     'momentum_50d': 'How far the S&P 500 is above or below its 50-day moving average.',
