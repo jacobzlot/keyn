@@ -883,14 +883,6 @@
     return `<span class="sk-biz-g ${dirCls(v)}">${v > 0 ? '+' : ''}${v}%</span>`.replace('-', '−');
   }
 
-  // list row: swatch, label, share, amount, growth
-  function bizRow(x, sw, anyGrowth) {
-    return `<div class="sk-biz-row">${sw}<span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
-      <span class="sk-biz-pct">${Math.round(x.share * 100)}%</span><span class="sk-biz-amt">${x.value != null ? bizMoney(x.value) : ''}</span>${anyGrowth ? bizGrowth(x.growth) : ''}</div>`;
-  }
-  const bizHead = (anyGrowth, fy) => `<div class="sk-biz-row sk-biz-head"><span></span><span class="sk-biz-lbl"></span>
-      <span class="sk-biz-pct">Share</span><span class="sk-biz-amt">${fy}</span>${anyGrowth ? '<span class="sk-biz-g">Growth</span>' : ''}</div>`;
-
   function renderBizMix() {
     const mix = biz.mix || {};
     const axes = [['product', 'Products'], ['segment', 'Segments']].filter(([k]) => mix[k]);
@@ -898,92 +890,141 @@
     if (!mix[bizAxis]) bizAxis = axes[0][0];
     $('sk-biz-tabs').innerHTML = axes.length > 1 ? axes.map(([k, l]) =>
       `<span class="pp-tab${k === bizAxis ? ' active' : ''}" data-axis="${k}">${l}</span>`).join('') : '';
-    const items = mix[bizAxis].items;
-    const anyGrowth = items.some(x => x.growth != null);
-    $('sk-biz-stack').innerHTML = items.map((x, i) =>
-      `<i style="flex:${x.share} 1 0;background:${BIZ_COLORS[i % 8]}"${tipAttr(`${x.label}: ${Math.round(x.share * 100)}%`)}></i>`).join('');
-    $('sk-biz-bars').innerHTML = bizHead(anyGrowth, 'FY' + mix[bizAxis].fiscal_end.slice(0, 4))
-      + items.map((x, i) => bizRow(x, `<i class="sk-biz-sw" style="background:${BIZ_COLORS[i % 8]}"></i>`, anyGrowth)).join('');
+    const m = mix[bizAxis], items = m.items;
+    const total = items.reduce((t, x) => t + x.value, 0);
+    $('sk-biz-total').innerHTML = `<b>${bizMoney(biz.revenue || total)}</b><span>revenue in FY${m.fiscal_end.slice(0, 4)}</span>`;
+    const max = Math.max(...items.map(x => x.share));
+    $('sk-biz-bars').innerHTML = items.map((x, i) => `<div class="sk-biz-line">
+        <div class="sk-biz-line-top"><span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
+          <span class="sk-biz-line-v"><b>${x.share < 0.005 ? '<1' : Math.round(x.share * 100)}%</b><span class="sk-biz-amt">${bizMoney(x.value)}</span>${bizGrowth(x.growth)}</span></div>
+        <div class="sk-biz-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${BIZ_COLORS[i % 8]}"></i></div>
+      </div>`).join('');
     return true;
   }
 
-  // ── Where they sell: revenue regions on a world map ──
+  // ── Where they sell: revenue by continent ──
   let worldMap = null;
   const lower = s => s.toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ').trim();
-  const REGION_SETS = [   // label pattern -> region codes (see data/world.json "g")
-    [/\b(emea|europe,? (the )?middle east,? (and|&) africa)\b/, ['WE', 'EE', 'ME', 'AF']],
-    [/\b(asia[- ]?pacific|apac|apj|pacific rim)\b/, ['CN', 'EA', 'SE', 'SAS', 'OC']],
-    [/\blatin america|latam|south and central america|central and south america\b/, ['CA', 'SA']],
-    [/\bnorth america\b/, ['NA', 'MX']],
-    [/\bsouth america\b/, ['SA']],
-    [/\bamericas\b/, ['NA', 'CA', 'SA']],
-    [/\bwestern europe\b/, ['WE']],
-    [/\b(eastern europe|cee)\b/, ['EE']],
-    [/\beurope|eurozone|\beu\b/, ['WE', 'EE']],
+  // country region tag (data/world.json "g") -> continent
+  const CONT_OF = { NA: 'NA', CA: 'LATAM', SA: 'LATAM', WE: 'EU', EE: 'EU', ME: 'ME', AF: 'AF',
+    CN: 'ASIA', EA: 'ASIA', SE: 'ASIA', SAS: 'ASIA', CAS: 'ASIA', OC: 'OC' };
+  const CONTS = ['NA', 'LATAM', 'EU', 'ME', 'AF', 'ASIA', 'OC'];
+  const CONT_NAME = { NA: 'North America', LATAM: 'Latin America', EU: 'Europe', ME: 'Middle East', AF: 'Africa', ASIA: 'Asia', OC: 'Oceania' };
+  const REGION_CONTS = [   // label pattern -> continents
+    [/\b(emea|europe,? (the )?middle east,? (and|&) africa)\b/, ['EU', 'ME', 'AF']],
+    [/\b(asia[- ]?pacific|apac|apj|pacific rim)\b/, ['ASIA', 'OC']],
+    [/\b(latin america|latam|south america|central america|caribbean|mexico|brazil|argentina|chile|colombia|peru)\b/, ['LATAM']],
+    [/\bnorth america\b/, ['NA']],
+    [/\bamericas\b/, ['NA', 'LATAM']],
+    [/\b(europe|eurozone|eu|eucan)\b/, ['EU']],
     [/\bmiddle east\b/, ['ME']],
     [/\bafrica\b/, ['AF']],
-    [/\bgreater china\b/, ['CN']],
-    [/\b(australia and new zealand|australasia|oceania)\b/, ['OC']],
-    [/\bsoutheast asia|asean\b/, ['SE']],
-    [/\basia\b/, ['CN', 'EA', 'SE', 'SAS', 'CAS']],
+    [/\b(australia|new zealand|australasia|oceania)\b/, ['OC']],
+    [/\b(asia|china|japan|korea|taiwan|india|singapore|hong kong|indonesia|vietnam|thailand|malaysia|philippines)\b/, ['ASIA']],
+    [/\b(united states|us|usa|u s|domestic|canada)\b/, ['NA']],
   ];
-  const COUNTRY_ALIAS = { 'united states of america': /\b(united states|us|usa|u s|domestic)\b/,
-    'united kingdom': /\b(united kingdom|uk|great britain|britain|england)\b/, 'south korea': /\b(south korea|korea)\b/,
-    'china': /\b(china|prc)\b/, 'netherlands': /\b(netherlands|holland)\b/, 'czechia': /\bczech/ };
+  const REST_START = /^(total )?(non[- ]?us|outside( the)? us|international|foreign|rest of (the )?world|row|other countries|other foreign|all other( countries)?|other|worldwide)\b/;
 
-  function geoAssign(items) {
-    const C = worldMap.c;
-    const inRegion = codes => C.filter(c => codes.includes(c.g) || (codes.includes('MX') && c.n === 'Mexico'));
+  function bizContinents(items) {
+    // each item -> continents; country names in the map data count too ("Germany" -> Europe)
+    const byName = new Map(worldMap.c.map(c => [lower(c.n).replace(/[^a-z ]/g, ''), CONT_OF[c.g]]));
     const plans = items.map((x, i) => {
       const l = lower(x.label);
-      if (/^(total )?(non[- ]?us|outside( the)? us|international|foreign|rest of (the )?world|other countries|other foreign|all other countries|other)\b/.test(l)
-          || /^(rest of world|row)$/.test(l)) return { i, rest: true, scope: null };
-      let set = null;
-      for (const c of C) {   // a named country
-        const re = COUNTRY_ALIAS[c.n.toLowerCase()] || new RegExp(`\\b${lower(c.n).replace(/[^a-z ]/g, '')}\\b`);
-        if (re.test(l)) { set = c.n === 'China' && /greater|taiwan/.test(l) ? inRegion(['CN']) : [c]; break; }
-      }
-      if (!set) for (const [re, codes] of REGION_SETS) if (re.test(l)) { set = inRegion(codes); break; }
-      if (set && /\b(rest of|other)\b/.test(l)) return { i, rest: true, scope: set };   // "Rest of Asia Pacific"
-      return { i, set };
+      if (/^(total )?(non[- ]?us|outside|international|foreign|overseas)\b/.test(l)) return { i, rest: true, scope: null };
+      let conts = null;
+      for (const [re, cs] of REGION_CONTS) if (re.test(l)) { conts = cs; break; }
+      if (!conts) for (const [n, c] of byName) if (c && new RegExp(`\\b${n}\\b`).test(l)) { conts = [c]; break; }
+      if (REST_START.test(l) || /\b(rest of|other)\b/.test(l)) return { i, rest: true, scope: conts };
+      return { i, conts };
     });
-    const owner = new Map();
-    // specific sets first (smallest), then "rest of X" / "international" take what's left
-    plans.filter(p => p.set).sort((a, b) => a.set.length - b.set.length)
-      .forEach(p => p.set.forEach(c => { if (!owner.has(c.n)) owner.set(c.n, p.i); }));
-    plans.filter(p => p.rest).sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1))
-      .forEach(p => (p.scope || C).forEach(c => { if (!owner.has(c.n)) owner.set(c.n, p.i); }));
-    return { owner, mapped: new Set(owner.values()) };
+    // merge items that share a continent into one zone
+    const zones = [];
+    const zoneOf = new Map();
+    const add = (i, conts) => {
+      const hit = zones.filter(z => conts.some(c => z.conts.has(c)));
+      const z = hit[0] || { items: [], conts: new Set() };
+      if (!hit.length) zones.push(z);
+      hit.slice(1).forEach(o => { o.items.forEach(j => z.items.push(j)); o.conts.forEach(c => z.conts.add(c)); zones.splice(zones.indexOf(o), 1); });
+      z.items.push(i); conts.forEach(c => z.conts.add(c));
+    };
+    plans.filter(p => p.conts).forEach(p => add(p.i, p.conts));
+    // "rest of X" joins X's zone; "international / other" takes the continents nobody claimed
+    plans.filter(p => p.rest && p.scope).forEach(p => add(p.i, p.scope));
+    const taken = new Set(zones.flatMap(z => [...z.conts]));
+    const free = CONTS.filter(c => !taken.has(c));
+    plans.filter(p => p.rest && !p.scope).forEach(p => {
+      if (free.length) { const z = { items: [p.i], conts: new Set(free), rest: true }; zones.push(z); free.length = 0; }
+      else { const z = zones.find(z => z.rest); if (z) z.items.push(p.i); else zones.push({ items: [p.i], conts: new Set(), rest: true }); }
+    });
+    plans.filter(p => !p.conts && !p.rest).forEach(p => zones.push({ items: [p.i], conts: new Set(), unmapped: true }));
+    zones.forEach(z => {
+      z.share = z.items.reduce((t, i) => t + items[i].share, 0);
+      z.value = z.items.reduce((t, i) => t + (items[i].value || 0), 0);
+      const cs = CONTS.filter(c => z.conts.has(c)), k = cs.join(',');
+      z.name = z.unmapped ? items[z.items[0]].label
+        : z.rest && cs.length >= 3 ? 'Rest of world'
+        : k === 'EU,ME,AF' ? 'Europe, Middle East & Africa' : k === 'ASIA,OC' ? 'Asia-Pacific'
+        : k === 'NA,LATAM' ? 'Americas' : cs.map(c => CONT_NAME[c]).join(', ').replace(/, ([^,]*)$/, ' & $1');
+      z.from = z.items.map(i => items[i].label);
+    });
+    return zones.filter(z => z.share > 0).sort((a, b) => b.share - a.share);
+  }
+
+  // the split that maps best: geography, or segments when those are regions (e.g. Apple)
+  function bizGeoSource() {
+    const mix = biz.mix || {};
+    const cands = [mix.geo, mix.segment].filter(Boolean).map(m => {
+      const zones = bizContinents(m.items);
+      const placed = zones.filter(z => !z.unmapped && !z.rest).reduce((t, z) => t + z.share, 0);
+      const unmapped = zones.filter(z => z.unmapped).reduce((t, z) => t + z.share, 0);
+      return { m, zones, score: unmapped > 0.2 ? -1 : placed + zones.length * 0.05 };
+    }).filter(c => c.score >= 0);
+    cands.sort((a, b) => b.score - a.score);
+    return cands[0] || null;
   }
 
   async function renderBizGeo() {
-    const geo = (biz.mix || {}).geo;
-    if (!geo) return;
+    const mix = biz.mix || {};
+    if (!mix.geo && !mix.segment) return;
     if (!worldMap) {
-      try { worldMap = await getJSON('/data/world.json?v=2'); } catch (e) { return; }
+      try { worldMap = await getJSON('/data/world.json?v=4'); } catch (e) { return; }
     }
-    const items = geo.items;
-    const { owner, mapped } = geoAssign(items);
-    const max = Math.max(...items.map(x => x.share));
-    // sequential: one hue, light -> dark by share
-    const shade = sh => { const t = 0.18 + 0.82 * (sh / max); const m = (a, b) => Math.round(a + (b - a) * t);
-      return `rgb(${m(222, 21)},${m(234, 74)},${m(252, 173)})`; };
+    const src = bizGeoSource();
+    if (!src) return;
+    const zones = src.zones;
+    const zoneOfCont = {};
+    zones.forEach((z, i) => z.conts.forEach(c => { zoneOfCont[c] = i; }));
+    // sequential single hue, darkest = biggest share; steps spread by rank so zones stay distinct
+    const RAMP = ['#123f8c', '#2563c7', '#4d8ae0', '#86b0ec', '#bcd3f5', '#dde8fa'];
+    const placed = zones.filter(z => !z.unmapped);
+    const shadeOf = new Map(placed.map((z, r) => [z, RAMP[placed.length < 2 ? 0 : Math.round(r * (RAMP.length - 1) / Math.max(placed.length - 1, 3))]]));
+    const shade = z => shadeOf.get(z) || '#eceef1';
     const paths = worldMap.c.map(c => {
-      const i = owner.get(c.n);
-      return `<path d="${c.d}" fill="${i == null ? '#eceef1' : shade(items[i].share)}"${i == null ? '' : ` data-i="${i}"`}><title>${esc(c.n)}${i == null ? '' : `: ${esc(items[i].label)} ${Math.round(items[i].share * 100)}%`}</title></path>`;
+      const i = zoneOfCont[CONT_OF[c.g]];
+      const fill = i == null ? '#eceef1' : shade(zones[i]);
+      return `<path d="${c.d}" fill="${fill}" stroke="${fill}"${i == null ? '' : ` data-z="${i}"`}></path>`;
     }).join('');
+    // one share label per zone, on its biggest continent
     const map = $('sk-biz-map');
-    map.querySelectorAll('svg').forEach(n => n.remove());
-    map.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${worldMap.w} ${worldMap.h}" role="img" aria-label="Revenue by region">${paths}</svg>`);
-    const anyGrowth = items.some(x => x.growth != null);
-    $('sk-biz-geo-list').innerHTML = bizHead(anyGrowth, 'FY' + geo.fiscal_end.slice(0, 4)) + items.map((x, i) =>
-      bizRow(x, `<i class="sk-biz-sw" style="background:${mapped.has(i) ? shade(x.share) : '#eceef1'}"></i>`, anyGrowth)).join('');
-    // hover a region in the list or map: outline its countries
-    const hl = i => map.querySelectorAll('path[data-i]').forEach(p => p.classList.toggle('on', i != null && p.dataset.i === String(i)));
-    map.onmouseover = e => { const p = e.target.closest('path[data-i]'); hl(p ? p.dataset.i : null); };
+    const k = innerWidth < 760 ? 1.9 : innerWidth < 1100 ? 1.25 : 1;   // keep the % pills readable on small screens
+    const labels = zones.map((z, i) => {
+      const c = ['NA', 'EU', 'ASIA', 'LATAM', 'ME', 'AF', 'OC'].find(c => z.conts.has(c) && worldMap.a[c]);
+      if (!c) return '';
+      const [x, y] = worldMap.a[c];
+      return `<g class="sk-biz-pin" data-z="${i}" transform="translate(${x},${y}) scale(${k.toFixed(2)})"><rect x="-30" y="-17" width="60" height="34" rx="17"></rect><text y="7">${Math.round(z.share * 100)}%</text></g>`;
+    }).join('');
+    map.innerHTML = `<svg viewBox="0 0 ${worldMap.w} ${worldMap.h}" role="img" aria-label="Revenue by continent">${paths}${labels}</svg>`;
+    $('sk-biz-geo-fy').textContent = 'FY' + src.m.fiscal_end.slice(0, 4);
+    $('sk-biz-geo-list').innerHTML = zones.map((z, i) => `<div class="sk-biz-zone" data-z="${i}">
+        <i class="sk-biz-sw" style="background:${shade(z)}"></i>
+        <div class="sk-biz-zone-t"><span class="sk-biz-lbl">${esc(z.name)}</span>
+          ${z.from.length > 1 || lower(z.from[0]) !== lower(z.name) ? `<span class="sk-biz-zone-from">${esc(z.from.join(', '))}</span>` : ''}</div>
+        <b class="sk-biz-pct">${Math.round(z.share * 100)}%</b></div>`).join('');
+    const hl = i => { map.classList.toggle('hl', i != null); map.querySelectorAll('[data-z]').forEach(p => p.classList.toggle('on', i != null && p.dataset.z === String(i))); };
+    map.onmouseover = e => { const p = e.target.closest('[data-z]'); hl(p ? p.dataset.z : null); };
     map.onmouseleave = () => hl(null);
-    $('sk-biz-geo-list').querySelectorAll('.sk-biz-row:not(.sk-biz-head)').forEach((r, i) => {
-      r.onmouseenter = () => hl(i); r.onmouseleave = () => hl(null);
+    $('sk-biz-geo-list').querySelectorAll('.sk-biz-zone').forEach(r => {
+      r.onmouseenter = () => hl(r.dataset.z); r.onmouseleave = () => hl(null);
     });
     $('sk-biz-geo').hidden = false;
     updateTabs();
@@ -1026,9 +1067,12 @@
     $('sk-biz-grid').innerHTML = items.map(c => {
       const labels = c.labels || [];
       const meter = [0, 1, 2].map(g => `<i class="${c.grade === g ? tone(c) : ''}"></i>`).join('');
+      const pop = `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button>
+          <span class="sk-pop">${c.tip ? `<span class="sk-pop-tip">${esc(c.tip)}</span>` : ''}
+          ${(c.rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
       return `<div class="sk-biz-q">
         <div class="sk-biz-q-head">
-          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)}${c.tip ? ` <span class="sk-info"${tipAttr(c.tip)}>i</span>` : ''}</div>
+          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)} ${pop}</div>
           <div class="sk-biz-q-name">${esc(c.name)}</div>
         </div>
         <div class="sk-biz-q-ind">
@@ -1036,7 +1080,6 @@
           <div class="sk-biz-meter">${meter}</div>
           <div class="sk-biz-meter-l"><span>${esc(labels[0] || '')}</span><span>${esc(labels[2] || '')}</span></div>
         </div>
-        <div class="sk-biz-q-ev">${(c.rows || []).map(([k, v]) => `<div class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
       </div>`;
     }).join('');
     $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
