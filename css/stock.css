@@ -771,5 +771,5 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-tab > .sk-sec { border-top: 0; }
 .sk-tab > .sk-sec:not([hidden]) ~ .sk-sec { border-top: 1px dashed rgba(134, 134, 139, 0.35); }
 
-.sk-title .sk-logo { display: inline-block; width: 40px; height: 40px; vertical-align: middle; margin: -6px 12px 0 0; }
+.sk-title .sk-logo { display: inline-flex; width: 40px; height: 40px; vertical-align: middle; margin: -6px 12px 0 0; }
 @media (max-width: 760px) { .sk-title .sk-logo { width: 30px; height: 30px; margin-right: 10px; } }
