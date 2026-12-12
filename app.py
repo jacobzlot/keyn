@@ -1398,7 +1398,7 @@ def _load_business(sym):
         print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
         crashes = []
     peer = _safe(_peer_margins, sym, t[0]["industry"], t[0]["sector"])
-    fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm FROM fundamentals WHERE cik = %s", (cik,))
+    fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm, gross_margin, operating_margin, net_income_ttm, revenue_ttm FROM fundamentals WHERE cik = %s", (cik,))
     base = _safe(_recession_baselines) or {}
     ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
     score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,

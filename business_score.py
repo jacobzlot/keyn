@@ -131,14 +131,33 @@ def recession(hist, crashes, down_capture=None, industry_worst=None, fund=None, 
                  "it has the cash or low debt to get through one.")
 
 
-def predictability(hist):
+def _quarter_yoy(quarters):
+    """[(period_end, growth vs the same quarter a year earlier)]"""
+    q = [(e, v) for e, v in quarters if v and v > 0]
+    out = []
+    for i, (e, v) in enumerate(q):
+        prev = next((pv for pe, pv in q[:i] if 350 <= (e - pe).days <= 380), None)
+        if prev:
+            out.append((e, v / prev - 1))
+    return out
+
+
+def predictability(hist, quarters=()):
+    tip = "How smooth sales growth and profit margins have been over the last 10 years."
     growth = [v for _, v in _yoy(hist)][-10:]
+    unit = "Years"
     if len(growth) < 5:
-        return _item("predictable", "Predictability", None, None, [], "")
+        # younger companies: growth of each quarter vs the same quarter a year before
+        growth = [v for _, v in _quarter_yoy(quarters)][-8:]
+        unit = "Quarters"
+        tip = "How smooth sales growth has been: each recent quarter against the same quarter a year earlier."
+        if len(growth) < 4:
+            return _item("predictable", "Predictability", None, None, [], "")
     down = sum(1 for g in growth if g < 0)
     sd = statistics.pstdev(growth)
-    grade = 2 if sd < 0.08 and down <= 2 else 1 if sd < 0.2 and down <= 4 else 0
-    rows = [["Years sales fell", f"{down} of {len(growth)}"],
+    lim = len(growth) / 10
+    grade = 2 if sd < 0.08 and down <= 2 * lim else 1 if sd < 0.2 and down <= 4 * lim else 0
+    rows = [[f"{unit} sales fell", f"{down} of {len(growth)}"],
             ["Typical swing in growth", f"±{round(sd * 100)}%"]]
     margins = [h["operating_income"] / h["revenue"] for h in hist[-10:]
                if h.get("operating_income") is not None and h.get("revenue") and h["revenue"] > 0]
@@ -148,8 +167,7 @@ def predictability(hist):
         # sharp margin drops hurt; steady improvement doesn't
         if min(b - a for a, b in zip(margins, margins[1:])) < -0.08 and grade:
             grade -= 1
-    return _item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows,
-                 "How smooth sales growth and profit margins have been over the last 10 years.")
+    return _item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows, tip)
 
 
 def recurring(mix, facts):
@@ -201,26 +219,34 @@ def concentration(mix, customers):
                  "Companies must disclose any customer that is 10% or more of sales.")
 
 
-def pricing_power(hist, peer):
-    gm = {h["period_end"].year: h["gross_profit"] / h["revenue"] for h in hist
-          if h.get("gross_profit") is not None and h.get("revenue") and h["revenue"] > 0}
-    if not gm:
+def pricing_power(hist, peer, fund=None):
+    """Gross margin vs industry and its hold through 2021-23 inflation. Companies that
+    don't report gross profit (many service and software firms) use operating margin."""
+    fund = fund or {}
+    for key, col, name in (("gross_profit", "gross_margin", "Gross margin"),
+                           ("operating_income", "operating_margin", "Operating margin")):
+        m = {h["period_end"].year: h[key] / h["revenue"] for h in hist
+             if h.get(key) is not None and h.get("revenue") and h["revenue"] > 0}
+        latest = fund.get(col)
+        if latest is None and m:
+            latest = m[max(m)]
+        if latest is not None:
+            break
+    else:
         return _item("pricing", "Pricing power", None, None, [], "")
-    latest = gm[max(gm)]
-    rows = [["Gross margin", f"{round(latest * 100)}%"]]
-    pts = []
-    pm = (peer or {}).get("gross_margin")
+    rows, pts = [[name, f"{round(latest * 100)}%".replace("-", "−")]], []
+    pm = (peer or {}).get(col)
     if pm is not None:
-        rows.append(["Industry median", f"{round(pm * 100)}%"])
+        rows.append(["Industry median", f"{round(pm * 100)}%".replace("-", "−")])
         d = latest - pm
         pts.append(2 if d >= 0.1 else 1 if d >= -0.05 else 0)
-    if 2021 in gm and 2023 in gm:
-        ch = round((gm[2023] - gm[2021]) * 100)
+    if 2021 in m and 2023 in m:
+        ch = round((m[2023] - m[2021]) * 100)
         rows.append(["Change in 2021–23", f"{'+' if ch >= 0 else '−'}{abs(ch)} pts"])
         pts.append(2 if ch >= -1 else 1 if ch >= -4 else 0)
     return _item("pricing", "Pricing power", _blend(pts) if pts else None,
                  ["Weak", "Average", "Strong"], rows if pts else [],
-                 "Can it charge well above its costs? A gross margin above its industry, held "
+                 "Can it charge well above its costs? A margin above its industry, held "
                  "steady when costs jumped in 2021–23, points to pricing power.")
 
 
@@ -257,7 +283,7 @@ def seasonality(quarters):
     """quarters: [(period_end, revenue)] ascending, quarterly. Each quarter is compared
     with the average of the quarters either side, so steady growth doesn't count."""
     q = [(e, v) for e, v in quarters if v and v > 0][-13:]
-    if len(q) < 9:
+    if len(q) < 7:
         return _item("seasonal", "Seasonality", None, None, [], "")
     dev = [(q[i][0], q[i][1] / ((q[i - 1][1] + q[i + 1][1]) / 2) - 1) for i in range(1, len(q) - 1)]
     s = statistics.mean(abs(d) for _, d in dev[-8:])
@@ -309,8 +335,8 @@ def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=N
               down_capture=None, industry_worst=None, fund=None):
     facts = facts or {}
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
-    items = [recession(hist, crashes, down_capture, industry_worst, fund, financial), predictability(hist), recurring(mix, facts),
-             concentration(mix, facts.get("customers") or []), pricing_power(hist, peer), capital(hist),
+    items = [recession(hist, crashes, down_capture, industry_worst, fund, financial), predictability(hist, quarters), recurring(mix, facts),
+             concentration(mix, facts.get("customers") or []), pricing_power(hist, peer, fund), capital(hist),
              cash_conversion(hist), seasonality(quarters)]
     # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
     if financial:
