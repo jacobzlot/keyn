@@ -394,7 +394,8 @@
   }
   function logo(sym, cls, px) {
     const u = logoURL(sym), sz = px ? ` style="width:${px}px;height:${px}px"` : '';
-    return u ? `<img class="klogo ${cls || ''}"${sz} src="${u}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ok')" onerror="this.remove()">` : '';
+    // White circle with padding, so full-bleed and transparent logos look alike
+    return u ? `<span class="klogo ${cls || ''}"${sz}><img src="${u}" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.remove()"></span>` : '';
   }
   function stockCard(d) {
     const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
