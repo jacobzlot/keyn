@@ -253,33 +253,34 @@ def concentration(mix, customers, annual_read=False):
 
 def pricing_power(hist, peer, fund=None):
     """Gross margin vs industry and its hold through 2021-23 inflation. Companies that
-    don't report gross profit (many service and software firms) use operating margin."""
+    don't report gross profit (many service and software firms) use operating margin.
+    A margin series counts only if it's current (some companies stopped reporting one)."""
     fund = fund or {}
+    last_year = max((h["period_end"].year for h in hist if h.get("revenue")), default=None)
     for key, col, name in (("gross_profit", "gross_margin", "Gross margin"),
                            ("operating_income", "operating_margin", "Operating margin")):
         m = {h["period_end"].year: h[key] / h["revenue"] for h in hist
              if h.get(key) is not None and h.get("revenue") and h["revenue"] > 0}
         latest = fund.get(col)
-        if latest is None and m:
+        if latest is None and m and max(m) >= (last_year or 0) - 1:
             latest = m[max(m)]
-        if latest is not None:
-            break
-    else:
-        return _item("pricing", "Pricing power", None, None, [], "")
-    rows, pts = [[name, f"{round(latest * 100)}%".replace("-", "−")]], []
-    pm = (peer or {}).get(col)
-    if pm is not None:
-        rows.append(["Industry median", f"{round(pm * 100)}%".replace("-", "−")])
-        d = latest - pm
-        pts.append(2 if d >= 0.1 else 1 if d >= -0.05 else 0)
-    if 2021 in m and 2023 in m:
-        ch = round((m[2023] - m[2021]) * 100)
-        rows.append(["Change in 2021–23", f"{'+' if ch >= 0 else '−'}{abs(ch)} pts"])
-        pts.append(2 if ch >= -1 else 1 if ch >= -4 else 0)
-    return _item("pricing", "Pricing power", _blend(pts) if pts else None,
-                 ["Weak", "Average", "Strong"], rows if pts else [],
-                 "Can it charge well above its costs? A margin above its industry, held "
-                 "steady when costs jumped in 2021–23, points to pricing power.")
+        if latest is None:
+            continue
+        rows, pts = [[name, f"{round(latest * 100)}%".replace("-", "−")]], []
+        pm = (peer or {}).get(col)
+        if pm is not None:
+            rows.append(["Industry median", f"{round(pm * 100)}%".replace("-", "−")])
+            d = latest - pm
+            pts.append(2 if d >= 0.1 else 1 if d >= -0.05 else 0)
+        if 2021 in m and 2023 in m:
+            ch = round((m[2023] - m[2021]) * 100)
+            rows.append(["Change in 2021–23", f"{'+' if ch >= 0 else '−'}{abs(ch)} pts"])
+            pts.append(2 if ch >= -1 else 1 if ch >= -4 else 0)
+        if pts:
+            return _item("pricing", "Pricing power", _blend(pts), ["Weak", "Average", "Strong"], rows,
+                         "Can it charge well above its costs? A margin above its industry, held "
+                         "steady when costs jumped in 2021–23, points to pricing power.")
+    return _item("pricing", "Pricing power", None, None, [], "")
 
 
 def capital(hist):
@@ -315,21 +316,34 @@ def cash_conversion(hist, fund=None):
                  ["Weak", "Fair", "Strong"], [["Cash per $1 of profit", f"${r:.2f}".replace("$-", "−$")]], tip)
 
 
-def seasonality(quarters):
+SEASONAL_TIP = ("How much sales jump or dip in particular quarters of the year, "
+                "ignoring the company's overall growth.")
+
+
+def seasonality(quarters, last4=None, annual_growth=None):
     """quarters: [(period_end, revenue)] ascending, quarterly. Each quarter is compared
-    with the average of the quarters either side, so steady growth doesn't count."""
+    with the average of the quarters either side, so steady growth doesn't count.
+    Foreign filers send the SEC no quarterly reports: then the last 4 quarters (from
+    Yahoo) are used, with the yearly growth taken out."""
     q = [(e, v) for e, v in quarters if v and v > 0][-13:]
-    if len(q) < 7:
+    if len(q) >= 7:
+        dev = [(q[i][0], q[i][1] / ((q[i - 1][1] + q[i + 1][1]) / 2) - 1) for i in range(1, len(q) - 1)]
+        s = statistics.mean(abs(d) for _, d in dev[-8:])
+        grade = 2 if s < 0.06 else 1 if s < 0.15 else 0
+        peak = max(dev[-4:], key=lambda x: x[1])[0]
+    elif last4 and len(last4) == 4 and all(v and v > 0 for _, v in last4):
+        g = max(-0.5, min(annual_growth or 0, 2))
+        adj = [(e, v / (1 + g) ** (i / 4)) for i, (e, v) in enumerate(sorted(last4))]
+        vals = [v for _, v in adj]
+        s = (max(vals) - min(vals)) / statistics.mean(vals) / 2.5  # same scale as above
+        grade = 2 if s < 0.06 else 1 if s < 0.15 else 0
+        peak = max(adj, key=lambda x: x[1])[0]
+    else:
         return _item("seasonal", "Seasonality", None, None, [], "")
-    dev = [(q[i][0], q[i][1] / ((q[i - 1][1] + q[i + 1][1]) / 2) - 1) for i in range(1, len(q) - 1)]
-    s = statistics.mean(abs(d) for _, d in dev[-8:])
-    grade = 2 if s < 0.06 else 1 if s < 0.15 else 0
     rows = [["Quarterly swing", f"{round(s * 100)}%"]]
     if grade < 2:
-        rows.append(["Peak quarter", max(dev[-4:], key=lambda x: x[1])[0].strftime("%B")])
-    return _item("seasonal", "Seasonality", grade, ["High", "Some", "Low"], rows,
-                 "How much sales jump or dip in particular quarters of the year, "
-                 "ignoring the company's overall growth.")
+        rows.append(["Peak quarter", peak.strftime("%B")])
+    return _item("seasonal", "Seasonality", grade, ["High", "Some", "Low"], rows, SEASONAL_TIP)
 
 
 # ── Revenue mix ──────────────────────────────────────────────────────────────
@@ -375,7 +389,7 @@ def has_revenue(hist, facts, fund):
 
 
 def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None,
-              down_capture=None, industry_worst=None, fund=None, industry_recurring=None):
+              down_capture=None, industry_worst=None, fund=None, industry_recurring=None, last4=None):
     facts = facts or {}
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
     rec = recession(hist, crashes, down_capture, industry_worst, fund, financial)
@@ -384,7 +398,7 @@ def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=N
     items = [rec, predictability(hist, quarters), recurring(mix, facts, industry, industry_recurring),
              concentration(mix, facts.get("customers") or [], bool(facts.get("form"))),
              pricing_power(hist, peer, fund), capital(hist), cash_conversion(hist, fund),
-             seasonality(quarters)]
+             seasonality(quarters, last4, ([g for _, g in _yoy(hist)] or [None])[-1])]
     # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
     if financial:
         items = [i for i in items if i["key"] not in ("pricing", "capital", "cash")]

@@ -1378,6 +1378,22 @@ def _recession_baselines():
     return cached("recession_baselines", 86400, load)
 
 
+def _last4_quarters(sym):
+    """[(period_end, revenue)] for the last 4 quarters from Yahoo, for companies that send
+    the SEC no quarterly reports (most foreign filers)."""
+    def load():
+        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "incomeStatementHistoryQuarterly"},
+                      crumb=True, timeout=10)
+        r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
+        out = []
+        for q in (r.get("incomeStatementHistoryQuarterly") or {}).get("incomeStatementHistory") or []:
+            end, rev = _yraw(q.get("endDate")), _yraw(q.get("totalRevenue"))
+            if end and rev:
+                out.append((datetime.datetime.fromtimestamp(end, datetime.timezone.utc).date(), rev))
+        return sorted(out)
+    return cached(f"last4:{sym}", 86400, load)
+
+
 def _recurring_baselines():
     """{industry: median recurring-revenue grade} over companies whose filings show it (5+)."""
     import statistics
@@ -1430,7 +1446,8 @@ def _load_business(sym):
                                      t[0]["sector"], t[0]["industry"],
                                      down_capture=_safe(_down_capture, sym), industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
-                                     industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]))
+                                     industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]),
+                                     last4=_safe(_last4_quarters, sym) if len(quarters) < 7 else None)
     for m in mix.values():
         m["fiscal_end"] = m["fiscal_end"].isoformat()
     return {

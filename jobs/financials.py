@@ -27,7 +27,8 @@ FLOWS = {
     "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
                 "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet",
                 "SalesRevenueGoodsNet", "SalesRevenueServicesNet",
-                "RevenuesNetOfInterestExpense", "InterestAndDividendIncomeOperating"],
+                "RevenuesNetOfInterestExpense", "InterestAndDividendIncomeOperating",
+                "RegulatedAndUnregulatedOperatingRevenue", "RegulatedOperatingRevenue"],
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold",
                         "CostOfServices"],
     "gross_profit": ["GrossProfit"],
@@ -40,6 +41,7 @@ FLOWS = {
     "op_cash_flow": ["NetCashProvidedByUsedInOperatingActivities",
                      "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
     "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+              "PaymentsToAcquireOtherPropertyPlantAndEquipment", "PaymentsForProceedsFromProductiveAssets",
               "PaymentsToAcquireOtherProductiveAssets", "PaymentsForCapitalImprovements",
               "PaymentsToAcquireMachineryAndEquipment", "PaymentsToDevelopRealEstateAssets",
               "PaymentsToExploreAndDevelopOilAndGasProperties",
@@ -47,7 +49,7 @@ FLOWS = {
 }
 # IFRS filers (most 20-F / 40-F): annual figures only, for annual_history
 IFRS_FLOWS = {
-    "revenue": ["Revenue", "RevenueFromContractsWithCustomers"],
+    "revenue": ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"],
     "cost_of_revenue": ["CostOfSales"],
     "gross_profit": ["GrossProfit"],
     "operating_income": ["ProfitLossFromOperatingActivities"],
@@ -212,7 +214,10 @@ def extract(facts):
             periods.append(row)
     # some foreign filers once reported in USD and now in their own currency: keep the newer series
     history, other = _history(flows), _foreign_history(facts)
-    if other and (not history or other[0]["period_end"] > history[0]["period_end"]):
+    def score(h):  # newest year first, then whether it has revenue
+        return (h[0]["period_end"], h[0].get("revenue") is not None) if h else (date.min, False)
+    if other and (not history or score(other) > score(history)
+                  or (history[0].get("revenue") is None and other[0].get("revenue") is not None)):
         history = other
     return periods, _fundamentals(periods, shares), history
 
