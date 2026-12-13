@@ -1558,6 +1558,35 @@ def _load_moat(sym):
     return moat_score.moat(hist, sec, ind, peer, growth, currency)
 
 
+def _moat_warmup(n=int(os.environ.get("MOAT_WARMUP_TOP", "2000"))):
+    """After a deploy, re-read the filings of the n biggest companies that predate the
+    current financials format, so their Moat tab works before the nightly job reaches them."""
+    time.sleep(30)  # let the site finish starting
+    try:
+        from jobs import financials
+        with db.connect() as conn:
+            ciks = [r[0] for r in conn.execute(
+                """SELECT top.cik FROM (
+                     SELECT t.cik, max(q.market_cap) AS cap FROM tickers t JOIN quotes q ON q.symbol = t.symbol
+                     WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL
+                     GROUP BY t.cik ORDER BY cap DESC NULLS LAST LIMIT %s) top
+                   LEFT JOIN sec_facts_state s ON s.cik = top.cik
+                   WHERE s.cik IS NULL OR s.version < %s ORDER BY top.cap DESC""", (n, financials.VERSION))]
+            if not ciks:
+                return
+            print(f"[moat] loading filings for {len(ciks)} of the top {n} companies", flush=True)
+            financials.run(conn, ciks=ciks)
+        for k in [k for k in list(_cache) if k.startswith("moat:")]:
+            _cache.pop(k, None)
+        print("[moat] done", flush=True)
+    except Exception as e:  # the nightly job covers anything missed here
+        print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
+
+
+if db.enabled() and os.environ.get("MOAT_WARMUP", "1") != "0":
+    threading.Thread(target=_moat_warmup, daemon=True).start()
+
+
 @app.route("/api/stock/<sym>/moat")
 def api_stock_moat(sym):
     sym = valid_symbol(sym).upper()

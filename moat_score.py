@@ -44,16 +44,20 @@ def series(hist, financial=False):
             eq = _avg(r.get("equity"), prev.get("equity") if prev else None)
             if eq and eq > 0 and r.get("net_income") is not None:
                 ret = r["net_income"] / eq
-        elif r.get("operating_income") is not None:
+        else:
+            # after-tax operating profit; companies without an operating line (e.g. Eli Lilly) use net income
+            op = r.get("operating_income")
+            nopat = op * (1 - _tax_rate(r)) if op is not None else r.get("net_income")
             ic = _avg(_capital(r), _capital(prev) if prev else None)
-            if ic and ic > 0:
-                ret = r["operating_income"] * (1 - _tax_rate(r)) / ic
+            if nopat is not None and ic and ic > 0:
+                ret = nopat / ic
         g = None
         if prev and prev.get("revenue") and r.get("revenue") and prev["revenue"] > 0:
             g = r["revenue"] / prev["revenue"] - 1
         out.append({"fy": r["fiscal_year"], "ret": ret, "growth": g,
                     "gm": _margin(r, "gross_profit"),
-                    "om": _margin(r, "net_income" if financial else "operating_income")})
+                    "om": _margin(r, "net_income" if financial or r.get("operating_income") is None
+                                  else "operating_income")})
     return out
 
 
