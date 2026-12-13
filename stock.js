@@ -76,7 +76,7 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'business', 'phase', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  const TABS = ['overview', 'business', 'phase', 'moat', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
@@ -112,6 +112,7 @@
     if (tab === 'overview') { drawForecast(); drawEpsChart('sk-oe-wrap', 'sk-oe-chart'); drawOvFin(); }
     if (tab === 'financials') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
+    if (tab === 'moat' && moatData) renderMoatChart(moatData);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -1221,6 +1222,24 @@
     return `<table><thead><tr><th></th>${yrs.map(r => `<th>FY${String(r.fy).slice(-2)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
+  // question rows with an answer stepper and a "See the numbers" panel
+  function renderProofList(list, items, rows) {
+    list.innerHTML = items.map(t => `<div class="sk-ph-row">
+        <div class="sk-ph-row-l">
+          <div class="sk-ph-q">${t.q}</div>
+          <button type="button" class="sk-ph-more" aria-expanded="false">See the numbers<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+        </div>
+        ${t.steps}
+        <div class="sk-ph-nums" hidden><div class="sk-ph-verdict">${esc(t.v)}</div>${phNums(rows, t.nums)}</div></div>`).join('');
+    list.onclick = e => {
+      const b = e.target.closest('.sk-ph-more');
+      if (!b) return;
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', open);
+      b.closest('.sk-ph-row').querySelector('.sk-ph-nums').hidden = !open;
+    };
+  }
+
   function renderPhaseProof(d) {
     const ev = Object.fromEntries((d.evidence || []).map(([k, v, note]) => [k, [v, note]]));
     const now = d.now || {}, rows = d.series || [];
@@ -1292,21 +1311,7 @@
         steps: phSteps(['No', 'Cut', 'Steady', 'Growing'], don),
         nums: [['Dividends', 'dividends', money]] });
     }
-    const list = $('sk-ph-grid');
-    list.innerHTML = out.map(t => `<div class="sk-ph-row">
-        <div class="sk-ph-row-l">
-          <div class="sk-ph-q">${t.q}</div>
-          <button type="button" class="sk-ph-more" aria-expanded="false">See the numbers<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
-        </div>
-        ${t.steps}
-        <div class="sk-ph-nums" hidden><div class="sk-ph-verdict">${esc(t.v)}</div>${phNums(rows, t.nums)}</div></div>`).join('');
-    list.onclick = e => {
-      const b = e.target.closest('.sk-ph-more');
-      if (!b) return;
-      const open = b.getAttribute('aria-expanded') !== 'true';
-      b.setAttribute('aria-expanded', open);
-      b.closest('.sk-ph-row').querySelector('.sk-ph-nums').hidden = !open;
-    };
+    renderProofList($('sk-ph-grid'), out, rows);
     $('sk-ph-proof').hidden = !out.length;
   }
 
@@ -1319,6 +1324,82 @@
     renderPhaseChart(d);
     $('sk-ph-card').hidden = false;
     renderPhaseProof(d);
+  }
+
+  // ── Moat ──────────────────────────────────────────────────────────────────
+  let moatData = null;
+  async function loadMoat() {
+    if (isOther) return;
+    try { moatData = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/moat`); } catch (e) { return; }
+    renderMoat();
+    updateTabs();
+  }
+
+  function renderMoatChart(d) {
+    const pts = d.series.filter(r => r.ret != null);
+    if (pts.length < 2) { $('sk-moat-chart').innerHTML = ''; return; }
+    const small = innerWidth < 760;
+    const W = 1000, H = small ? 520 : 280, L = small ? 14 : 6, T = 16, B = H - (small ? 64 : 34);
+    const clamp = v => Math.max(-1, Math.min(2, v));
+    const vals = pts.map(r => clamp(r.ret));
+    const step = v => v <= 0.25 ? 0.05 : v <= 0.6 ? 0.1 : v <= 1.2 ? 0.25 : 0.5;
+    const span = Math.max(...vals, d.good) - Math.min(0, ...vals);
+    const st = step(span);
+    const hi = Math.ceil(Math.max(...vals, d.good * 1.3) / st) * st;
+    const lo = Math.min(0, Math.floor(Math.min(...vals) / st) * st);
+    const n = d.series.length;
+    const X = i => L + (n === 1 ? 0.5 : i / (n - 1)) * (W - 2 * L);
+    const Y = v => T + (hi - v) / (hi - lo) * (B - T);
+    const idx = r => d.series.indexOf(r);
+    const line = pts.map((r, i) => `${i ? 'L' : 'M'}${X(idx(r)).toFixed(1)},${Y(clamp(r.ret)).toFixed(1)}`).join('');
+    const ticks = [];
+    for (let v = lo; v <= hi + 1e-9; v += st) ticks.push(+v.toFixed(4));
+    const pct = v => `${Math.round(v * 100)}%`.replace('-', '−');
+    const fs = small ? 30 : 12.5;
+    const grid = ticks.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" class="sk-moat-gl${v === 0 ? ' zero' : ''}"/>
+      <text x="0" y="${Y(v) - 6}" class="sk-moat-yl" style="font-size:${fs}px">${pct(v)}</text>`).join('');
+    const every = small ? Math.ceil(n / 5) : 1;
+    const xl = d.series.map((r, i) => (n - 1 - i) % every ? '' : `<text x="${X(i)}" y="${H - (small ? 14 : 8)}" class="sk-moat-xl" style="font-size:${fs}px;text-anchor:${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">FY${String(r.fy).slice(-2)}</text>`).join('');
+    const last = pts[pts.length - 1];
+    $('sk-moat-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.measure)} by year">
+      <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.16"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
+      ${grid}
+      <line x1="0" x2="${W}" y1="${Y(d.good)}" y2="${Y(d.good)}" class="sk-moat-good"/>
+      <text x="${W}" y="${Y(d.good) - 8}" class="sk-moat-gt" style="font-size:${fs}px">Good return, ${pct(d.good)}</text>
+      <path d="${line}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
+      <path d="${line}" class="sk-moat-line"/>
+      ${pts.map(r => `<circle cx="${X(idx(r))}" cy="${Y(clamp(r.ret))}" r="${small ? 9 : 4}" class="sk-moat-pt${r === last ? ' last' : ''}"/>`).join('')}
+      ${xl}
+      ${d.series.map((r, i) => `<rect x="${X(i) - W / n / 2}" y="0" width="${W / n}" height="${H}" fill="transparent" data-tip="FY${r.fy}: ${r.ret == null ? 'n/a' : pct(r.ret)}"/>`).join('')}
+    </svg><div class="sk-moat-tip" hidden></div>`;
+    const box = $('sk-moat-chart'), tip = box.querySelector('.sk-moat-tip');
+    box.onmousemove = e => {
+      const el = e.target.closest('[data-tip]');
+      tip.hidden = !el;
+      if (!el) return;
+      const r = box.getBoundingClientRect();
+      tip.textContent = el.dataset.tip;
+      tip.style.left = `${e.clientX - r.left}px`;
+      tip.style.top = `${e.clientY - r.top - 14}px`;
+    };
+    box.onmouseleave = () => { tip.hidden = true; };
+  }
+
+  function renderMoat() {
+    const d = moatData;
+    if (!d) return;
+    $('sk-moat-name').textContent = d.name;
+    $('sk-moat-desc').textContent = d.desc;
+    $('sk-moat-fy').textContent = `FY${d.fy}`;
+    $('sk-moat-ct').textContent = d.measure;
+    $('sk-moat-cs').textContent = d.financial ? 'Profit earned each year on shareholders’ money' : 'Profit earned each year on the money put into the business';
+    renderMoatChart(d);
+    $('sk-moat-card').hidden = false;
+    const fmt = { pct: v => `${Math.round(v * 100)}%`.replace('-', '−'), signed: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`.replace('-', '−') };
+    const items = (d.rows || []).map(r => ({ q: r.q, v: r.verdict, steps: phSteps(r.labels, r.on),
+      nums: r.nums.map(([label, key, f]) => [label, key, fmt[f]]) }));
+    renderProofList($('sk-moat-grid'), items, d.series);
+    $('sk-moat-proof').hidden = !items.length;
   }
 
   // SEC industry names, tidied (matches the server's list titles)
@@ -2364,6 +2445,7 @@
     loadProfile();
     loadBusiness();
     loadPhase();
+    loadMoat();
     loadNews();
     loadScore();
     setInterval(loadLive, 30000);

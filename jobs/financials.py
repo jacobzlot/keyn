@@ -64,7 +64,16 @@ IFRS_FLOWS = {
     "buybacks": ["PaymentsToAcquireOrRedeemEntitysShares"],
     "dividends_paid": ["DividendsPaidClassifiedAsFinancingActivities",
                        "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", "DividendsPaid"],
+    "income_tax": ["IncomeTaxExpenseContinuingOperations"],
 }
+# year-end balances kept in annual_history (return on capital)
+IFRS_INSTANTS = {
+    "total_assets": ["Assets"],
+    "current_liabilities": ["CurrentLiabilities"],
+    "cash": ["CashAndCashEquivalents"],
+    "equity": ["EquityAttributableToOwnersOfParent", "Equity"],
+}
+HIST_INSTANTS = ["total_assets", "current_liabilities", "cash", "equity"]
 # share counts (unit "shares"), for dilution / buyback effect
 SHARE_CONCEPTS = {"us-gaap": ["WeightedAverageNumberOfDilutedSharesOutstanding",
                               "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"],
@@ -94,8 +103,8 @@ COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "ne
            "total_debt", "shares_out"]
 KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
-                "buybacks", "dividends_paid", "shares_diluted"]
-VERSION = 4  # bump when extract() changes so every company is re-fetched once
+                "buybacks", "dividends_paid", "shares_diluted", "income_tax", *HIST_INSTANTS]
+VERSION = 5  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -225,7 +234,8 @@ def extract(facts):
             _derive(row, bank)
             periods.append(row)
     # some foreign filers once reported in USD and now in their own currency: keep the newer series
-    history, other = _history(flows), _foreign_history(facts)
+    history = _history(flows, {f: inst[f] for f in HIST_INSTANTS})
+    other = _foreign_history(facts)
     def score(h):  # newest year first, then whether it has revenue
         return (h[0]["period_end"], h[0].get("revenue") is not None) if h else (date.min, False)
     if other and (not history or score(other) > score(history)
@@ -256,7 +266,8 @@ def _foreign_history(facts):
             continue
         flows = {f: _split(_durations(tax, flow_map[f], unit)) for f in flow_map}
         flows["shares_diluted"] = _split(_durations(tax, SHARE_CONCEPTS[tax_name], "shares"))
-        h = _history(flows)
+        imap = IFRS_INSTANTS if tax_name == "ifrs-full" else INSTANTS
+        h = _history(flows, {f: _instants(tax, imap[f], unit) for f in HIST_INSTANTS})
         if h:
             series.append((h[0]["period_end"], unit, h))
     if not series:
@@ -270,7 +281,7 @@ def _foreign_history(facts):
     return [merged[k] for k in sorted(merged, reverse=True)][:KEEP_HISTORY]
 
 
-def _history(flows):
+def _history(flows, inst=None):
     history = []
     anchors = [flows["net_income"], flows["revenue"]]
     for end in sorted({e for a in anchors for e in a[0]}, reverse=True)[:KEEP_HISTORY]:
@@ -280,6 +291,8 @@ def _history(flows):
             v = flows.get(field, ({}, {}))[0].get(end)
             if v is not None:
                 row[field] = v[0]
+        for field, m in (inst or {}).items():
+            row[field] = _near(m, end)
         if row.get("gross_profit") is None and row.get("revenue") is not None:
             cor = flows["cost_of_revenue"][0].get(end)
             if cor is not None:
