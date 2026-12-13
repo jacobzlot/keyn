@@ -1313,7 +1313,7 @@
   function renderPhase() {
     const d = phaseData;
     if (!d) return;
-    $('sk-ph-name').innerHTML = esc(d.name) + (d.phase ? `<span class="sk-ph-stage">${esc(d.stage)}</span>` : '');
+    $('sk-ph-name').textContent = d.name;
     $('sk-ph-desc').textContent = d.desc;
     $('sk-ph-fy').textContent = `FY${d.fy}`;
     renderPhaseChart(d);
