@@ -1183,7 +1183,8 @@
       active = `<path d="${line(seg)}L${X(p)},${B}L${X(p - 1)},${B}Z" fill="url(#sk-ph-area)"/>
         <path d="${line(seg)}" class="sk-ph-sales on"/>`;
     }
-    const sy = Y(phAt(sales, 5.97)), py = Y(phAt(profit, 5.97));
+    // label each curve inside a phase that isn't highlighted
+    const sx = p === 3 ? 4.5 : 2.5, px = p === 5 ? 3.5 : 4.5;
     $('sk-ph-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Company life cycle, ${esc(d.name)}">
       <defs>
         <linearGradient id="sk-ph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.2"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0.02"/></linearGradient>
@@ -1195,8 +1196,11 @@
       <path d="${line(profit)}" class="sk-ph-profit"/>
       <path d="${line(sales)}" class="sk-ph-sales"/>
       ${active}
+      <path id="sk-ph-lp-s" d="${line(part(sales, sx - 0.5, sx + 0.5))}" fill="none"/>
+      <path id="sk-ph-lp-p" d="${line(part(profit, px - 0.5, px + 0.5))}" fill="none"/>
+      <text class="sk-ph-cl" dy="-10"><textPath href="#sk-ph-lp-s" startOffset="50%">Sales</textPath></text>
+      <text class="sk-ph-cl" dy="-10"><textPath href="#sk-ph-lp-p" startOffset="50%">Profit</textPath></text>
     </svg>
-    <div class="sk-ph-key"><span class="sk-ph-key-s">Sales</span><span class="sk-ph-key-p">Profit</span><span class="sk-ph-key-z">Break-even</span></div>
     <div class="sk-ph-steps">${PH_NAMES.map((n, i) => `<div class="sk-ph-st${p === i + 1 ? ' on' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${n}</em></div>`).join('')}</div>`;
   }
 

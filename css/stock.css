@@ -876,10 +876,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-ph-sales { fill: none; stroke: #d5d9e0; stroke-width: 2.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .sk-ph-sales.on { stroke: #2f6bdc; stroke-width: 3.5; }
 .sk-ph-profit { fill: none; stroke: #c9ced6; stroke-width: 1.5; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
-.sk-ph-key { display: flex; gap: 18px; justify-content: flex-end; font-size: 12px; color: #98a1ae; margin: 6px 0 0; }
-.sk-ph-key span::before { content: ""; display: inline-block; width: 14px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 2.5px solid #d5d9e0; border-radius: 2px; }
-.sk-ph-key .sk-ph-key-p::before { border-top: 1.5px dashed #c9ced6; }
-.sk-ph-key .sk-ph-key-z::before { border-top: 1px solid #e0e3e8; }
+.sk-ph-cl { font-size: 14px; font-weight: 500; fill: #98a1ae; text-anchor: middle; font-family: inherit; }
 .sk-ph-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 14px; }
 .sk-ph-st { border-top: 2px solid #eceef1; padding: 12px 8px 0 0; font-size: 14px; font-weight: 500; color: #98a1ae; line-height: 1.3; }
 .sk-ph-st em { font-style: normal; }
@@ -914,4 +911,5 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-ph-name { font-size: var(--fs-24); flex-wrap: wrap; }
   .sk-ph-st { font-size: 12px; padding-right: 0; white-space: nowrap; }
   .sk-ph-st:not(.on) em { display: none; }
+  .sk-ph-cl { font-size: 34px; }
 }
