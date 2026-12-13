@@ -1558,13 +1558,21 @@ def _load_moat(sym):
     return moat_score.moat(hist, sec, ind, peer, growth, currency)
 
 
-def _moat_warmup(n=int(os.environ.get("MOAT_WARMUP_TOP", "2000"))):
-    """After a deploy, re-read the filings of the n biggest companies that predate the
-    current financials format, so their Moat tab works before the nightly job reaches them."""
+def _moat_backfill(n=2000):
+    """One-time: re-read the filings of the n biggest companies so the Moat tab works
+    without waiting for the nightly job. Recorded in job_runs and never repeated."""
     time.sleep(30)  # let the site finish starting
     try:
         from jobs import financials
         with db.connect() as conn:
+            if conn.execute("SELECT 1 FROM job_runs WHERE job = 'moat_backfill' AND status = 'ok' "
+                            "LIMIT 1").fetchone():
+                return
+            if not conn.execute("SELECT pg_try_advisory_lock(7741)").fetchone()[0]:
+                return  # another process is already doing it
+            run_id = conn.execute("INSERT INTO job_runs (job, status) VALUES ('moat_backfill', 'running') "
+                                  "RETURNING id").fetchone()[0]
+            conn.commit()
             ciks = [r[0] for r in conn.execute(
                 """SELECT top.cik FROM (
                      SELECT t.cik, max(q.market_cap) AS cap FROM tickers t JOIN quotes q ON q.symbol = t.symbol
@@ -1572,19 +1580,20 @@ def _moat_warmup(n=int(os.environ.get("MOAT_WARMUP_TOP", "2000"))):
                      GROUP BY t.cik ORDER BY cap DESC NULLS LAST LIMIT %s) top
                    LEFT JOIN sec_facts_state s ON s.cik = top.cik
                    WHERE s.cik IS NULL OR s.version < %s ORDER BY top.cap DESC""", (n, financials.VERSION))]
-            if not ciks:
-                return
-            print(f"[moat] loading filings for {len(ciks)} of the top {n} companies", flush=True)
-            financials.run(conn, ciks=ciks)
+            print(f"[moat] backfilling {len(ciks)} of the top {n} companies", flush=True)
+            done = financials.run(conn, ciks=ciks) if ciks else 0
+            conn.execute("UPDATE job_runs SET status = 'ok', finished_at = now(), rows = %s WHERE id = %s",
+                         (done, run_id))
+            conn.commit()
         for k in [k for k in list(_cache) if k.startswith("moat:")]:
             _cache.pop(k, None)
-        print("[moat] done", flush=True)
-    except Exception as e:  # the nightly job covers anything missed here
-        print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
+        print("[moat] backfill done", flush=True)
+    except Exception as e:  # not recorded as ok, so the next start tries again
+        print(f"[moat] backfill failed: {type(e).__name__}: {e}", flush=True)
 
 
-if db.enabled() and os.environ.get("MOAT_WARMUP", "1") != "0":
-    threading.Thread(target=_moat_warmup, daemon=True).start()
+if db.enabled():
+    threading.Thread(target=_moat_backfill, daemon=True).start()
 
 
 @app.route("/api/stock/<sym>/moat")
