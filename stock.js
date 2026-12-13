@@ -896,7 +896,7 @@
       `<span class="pp-tab${k === bizAxis ? ' active' : ''}" data-axis="${k}">${l}</span>`).join('') : '';
     const m = mix[bizAxis], items = m.items;
     const total = items.reduce((t, x) => t + x.value, 0);
-    $('sk-biz-total').innerHTML = `<b>${bizMoney(biz.revenue || total)}</b><span>revenue in FY${m.fiscal_end.slice(0, 4)}</span>`;
+    $('sk-biz-total').innerHTML = `Total revenue <b>${bizMoney(biz.revenue || total)}</b> in FY${m.fiscal_end.slice(0, 4)}`;
     const max = Math.max(...items.map(x => x.share));
     $('sk-biz-bars').innerHTML = items.map((x, i) => `<div class="sk-biz-line">
         <div class="sk-biz-line-top"><span class="sk-biz-lbl" title="${esc(x.label)}">${esc(x.label)}</span>
@@ -909,7 +909,7 @@
   // ── Where they sell: revenue by continent ──
   let worldMap = null;
   const lower = s => s.toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ').trim();
-  // country region tag (data/world.json "g") -> continent
+  // region tag (data/world.json) -> continent
   const CONT_OF = { NA: 'NA', CA: 'LATAM', SA: 'LATAM', WE: 'EU', EE: 'EU', ME: 'ME', AF: 'AF',
     CN: 'ASIA', EA: 'ASIA', SE: 'ASIA', SAS: 'ASIA', CAS: 'ASIA', OC: 'OC' };
   const CONTS = ['NA', 'LATAM', 'EU', 'ME', 'AF', 'ASIA', 'OC'];
@@ -991,33 +991,40 @@
     const mix = biz.mix || {};
     if (!mix.geo && !mix.segment) return;
     if (!worldMap) {
-      try { worldMap = await getJSON('/data/world.json?v=4'); } catch (e) { return; }
+      try { worldMap = await getJSON('/data/world.json?v=7'); } catch (e) { return; }
     }
     const src = bizGeoSource();
     if (!src) return;
     const zones = src.zones;
     const zoneOfCont = {};
     zones.forEach((z, i) => z.conts.forEach(c => { zoneOfCont[c] = i; }));
-    // sequential single hue, darkest = biggest share; steps spread by rank so zones stay distinct
-    const RAMP = ['#123f8c', '#2563c7', '#4d8ae0', '#86b0ec', '#bcd3f5', '#dde8fa'];
-    const placed = zones.filter(z => !z.unmapped);
-    const shadeOf = new Map(placed.map((z, r) => [z, RAMP[placed.length < 2 ? 0 : Math.round(r * (RAMP.length - 1) / Math.max(placed.length - 1, 3))]]));
-    const shade = z => shadeOf.get(z) || '#eceef1';
-    const paths = worldMap.c.map(c => {
+    // sequential single hue: darker = bigger share
+    const max = Math.max(...zones.filter(z => !z.unmapped).map(z => z.share), 0.01);
+    const shade = z => {
+      if (z.unmapped) return '#e4e7ec';
+      const t = z.share / max, m = (a, b) => Math.round(a + (b - a) * t);
+      return `rgb(${m(196, 18)},${m(214, 63)},${m(245, 140)})`;
+    };
+    // countries grouped per zone (one hover target each), grey where there is no sales data
+    const groups = {};
+    for (const c of worldMap.c) {
       const i = zoneOfCont[CONT_OF[c.g]];
-      const fill = i == null ? '#eceef1' : shade(zones[i]);
-      return `<path d="${c.d}" fill="${fill}" stroke="${fill}"${i == null ? '' : ` data-z="${i}"`}></path>`;
-    }).join('');
+      const key = i == null ? 'x' : i;
+      groups[key] = (groups[key] || '') + `<path d="${c.d}"/>`;
+    }
+    const paths = Object.entries(groups).map(([key, d]) => key === 'x'
+      ? `<g fill="#e4e7ec">${d}</g>` : `<g data-z="${key}" fill="${shade(zones[key])}">${d}</g>`).join('');
+    const W = worldMap.w, H = worldMap.h, U = 1;
     // one share label per zone, on its biggest continent
     const map = $('sk-biz-map');
-    const k = innerWidth < 760 ? 1.9 : innerWidth < 1100 ? 1.25 : 1;   // keep the % pills readable on small screens
+    const k = (W / 760) * (innerWidth < 760 ? 1.3 : innerWidth < 1100 ? 1.15 : 1);   // pills stay readable on small screens
     const labels = zones.map((z, i) => {
       const c = ['NA', 'EU', 'ASIA', 'LATAM', 'ME', 'AF', 'OC'].find(c => z.conts.has(c) && worldMap.a[c]);
       if (!c) return '';
       const [x, y] = worldMap.a[c];
-      return `<g class="sk-biz-pin" data-z="${i}" transform="translate(${x},${y}) scale(${k.toFixed(2)})"><rect x="-30" y="-17" width="60" height="34" rx="17"></rect><text y="7">${Math.round(z.share * 100)}%</text></g>`;
+      return `<g class="sk-biz-pin" data-z="${i}" transform="translate(${x * U},${y * U}) scale(${k.toFixed(2)})"><rect x="-30" y="-17" width="60" height="34" rx="17"></rect><text y="7">${Math.round(z.share * 100)}%</text></g>`;
     }).join('');
-    map.innerHTML = `<svg viewBox="0 0 ${worldMap.w} ${worldMap.h}" role="img" aria-label="Revenue by continent">${paths}${labels}</svg>`;
+    map.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by continent">${paths}${labels}</svg>`;
     $('sk-biz-geo-fy').textContent = 'FY' + src.m.fiscal_end.slice(0, 4);
     $('sk-biz-geo-list').innerHTML = zones.map((z, i) => `<div class="sk-biz-zone" data-z="${i}">
         <i class="sk-biz-sw" style="background:${shade(z)}"></i>
@@ -1034,27 +1041,49 @@
     updateTabs();
   }
 
+  // Filings often hide customer names ("Customer A", "Customer One"); label those by rank instead
+  const ANON_RE = /^(one |a )?(largest |second largest |third largest )?(customer|distributor|reseller|client)( ?([a-z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten))?( ?member)?$/i;
+  const GROUP_RE = /\b(customers|distributors|borrowers|partners)\b|^(top|two|three|four|five|ten)\b/i;
+  const ORD = ['Largest', '2nd largest', '3rd largest', '4th largest', '5th largest', '6th largest'];
+
   function renderBizCustomers() {
-    const cust = biz.customers || [];
-    const parts = [];
+    const cust = (biz.customers || []).slice(0, 6);
+    let html = '';
     if (cust.length) {
+      const anon = cust.filter(c => ANON_RE.test(c.label.trim()));
+      const rows = cust.map((c, i) => {
+        const kind = (c.label.match(/distributor|reseller|client/i) || ['customer'])[0].toLowerCase();
+        return { ...c, name: ANON_RE.test(c.label.trim()) ? `${ORD[i] || 'Large'} ${kind}` : c.label };
+      });
+      const groups = rows.some(c => GROUP_RE.test(c.label));
+      const total = Math.round(cust.reduce((t, c) => t + c.pct, 0) * 100);
+      const head = groups ? 'A few customers make up a large share of sales'
+        : cust.length === 1 ? `One customer makes up ${total}% of sales` : `${cust.length} customers make up ${total}% of sales`;
       const max = Math.max(...cust.map(c => c.pct));
-      parts.push(`<div class="sk-biz-cust-lbl">Customers buying 10% or more of sales</div>` + cust.slice(0, 6).map(c =>
-        `<div class="sk-biz-crow"><span class="sk-biz-lbl" title="${esc(c.label)}">${esc(c.label)}</span>
+      const who = shortName($('sk-name').textContent.trim()) || 'The company';
+      html = `<div class="sk-biz-big">${head}</div>` + rows.map(c =>
+        `<div class="sk-biz-crow"><span class="sk-biz-lbl" title="${esc(c.label)}">${esc(c.name)}</span>
           <span class="sk-biz-track"><i style="width:${(c.pct / Math.max(max, 0.5) * 100).toFixed(1)}%"></i></span>
-          <span class="sk-biz-pct">${Math.round(c.pct * 100)}%</span></div>`).join(''));
+          <span class="sk-biz-pct">${Math.round(c.pct * 100)}%</span></div>`).join('')
+        + (anon.length ? `<div class="sk-biz-cust-note">${esc(who)} doesn't name ${anon.length > 1 ? 'these customers' : 'this customer'} in its filings.</div>` : '');
     } else if (biz.form) {
-      parts.push(`<div class="sk-biz-big">No single customer buys 10% or more of sales.</div>`);
+      html = `<div class="sk-biz-big">No single customer buys 10% or more of sales.</div>`;
     }
-    const rev = biz.revenue, tiles = [];
-    const rel = v => v >= rev ? `${(v / rev).toFixed(1)}× a year of sales` : `${Math.round(v / rev * 100)}% of a year of sales`;
-    if (rev > 0 && biz.rpo) tiles.push(['Signed but not yet delivered', bizMoney(biz.rpo), rel(biz.rpo), 'Remaining performance obligations: contracted revenue the company will recognise as it delivers.']);
-    if (rev > 0 && biz.deferred_revenue) tiles.push(['Paid in advance', bizMoney(biz.deferred_revenue), rel(biz.deferred_revenue), 'Deferred revenue: cash customers already paid for products or services still to come.']);
-    if (tiles.length) parts.push(`<div class="sk-biz-tiles">${tiles.map(([l, v, sub, tip]) =>
-      `<div class="sk-biz-tile"><div class="sk-biz-tile-l sk-dotted"${tipAttr(tip)}>${l}</div><div class="sk-biz-tile-v">${v}</div><div class="sk-biz-tile-s">${sub}</div></div>`).join('')}</div>`);
-    if (!parts.length) return;
-    $('sk-biz-cust-body').innerHTML = parts.join('');
-    $('sk-biz-cust').hidden = false;
+    if (html) {
+      $('sk-biz-cust-body').innerHTML = html;
+      $('sk-biz-cust').hidden = false;
+    }
+    // revenue already locked in: signed contracts and advance payments
+    const items = [];
+    if (biz.rpo > 0) items.push([bizMoney(biz.rpo), 'Signed, not yet delivered',
+      'Contracts already won. They turn into sales as the company delivers, so this revenue is close to certain.']);
+    if (biz.deferred_revenue > 0) items.push([bizMoney(biz.deferred_revenue), 'Paid in advance',
+      'Customers have already paid. The cash is in hand and the sales get booked over the coming months.']);
+    if (items.length && biz.revenue > 0) {
+      $('sk-biz-locked-body').innerHTML = items.map(([v, l, why]) =>
+        `<div class="sk-biz-lock"><div class="sk-biz-lock-v">${v}</div><div class="sk-biz-lock-l">${l}</div><div class="sk-biz-lock-w">${why}</div></div>`).join('');
+      $('sk-biz-locked').hidden = false;
+    }
   }
 
   const BIZ_Q = {
