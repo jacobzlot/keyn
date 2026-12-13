@@ -777,9 +777,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
 /* ── Business tab ───────────────────────────────────────────────────────── */
 .sk-biz-text { font-size: var(--fs-18); line-height: 1.6; color: rgba(16,24,40,0.85); max-width: 900px; }
 /* revenue: total, then one thick bar per line */
-.sk-biz-total { display: flex; align-items: baseline; gap: 10px; margin-bottom: 20px; }
-.sk-biz-total b { font-size: var(--fs-32, 32px); font-weight: 700; letter-spacing: -0.01em; }
-.sk-biz-total span { font-size: 14px; color: #86868b; }
+.sk-biz-total { font-size: 15px; color: #86868b; margin: -4px 0 22px; }
+.sk-biz-total b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sk-biz-lines { display: flex; flex-direction: column; gap: 18px; }
 .sk-biz-line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 7px; font-size: 15px; }
 .sk-biz-line-v { display: flex; align-items: baseline; gap: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -795,8 +794,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-biz-geo { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: center; }
 .sk-biz-map { position: relative; }
 .sk-biz-map svg { display: block; width: 100%; height: auto; }
-.sk-biz-map path { stroke-width: 0.8; stroke-linejoin: round; transition: opacity 0.15s; }
-.sk-biz-map.hl path:not(.on), .sk-biz-map.hl .sk-biz-pin:not(.on) { opacity: 0.35; }
+.sk-biz-map g { transition: opacity 0.15s; }
+.sk-biz-map.hl g[data-z]:not(.on) { opacity: 0.3; }
 .sk-biz-pin rect { fill: #fff; stroke: rgba(16,24,40,0.12); }
 .sk-biz-pin text { font-size: 19px; font-weight: 700; text-anchor: middle; fill: #101828; font-family: inherit; }
 .sk-biz-zone { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid #f0f1f3; font-size: 15px; cursor: default; }
@@ -808,12 +807,15 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-biz-crow { display: grid; grid-template-columns: minmax(120px, 240px) 1fr 52px; gap: 16px; align-items: center; padding: 10px 0; font-size: 15px; }
 .sk-biz-track { height: 14px; border-radius: 4px; background: var(--panel); overflow: hidden; }
 .sk-biz-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-.sk-biz-big { font-size: var(--fs-20); font-weight: 600; }
-.sk-biz-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 24px; }
-.sk-biz-tile { background: var(--panel); border-radius: 12px; padding: 16px 18px; }
-.sk-biz-tile-l { font-size: 13px; color: rgba(16,24,40,0.6); display: inline-block; }
-.sk-biz-tile-v { font-size: var(--fs-24); font-weight: 700; margin-top: 6px; }
-.sk-biz-tile-s { font-size: 13px; color: #86868b; margin-top: 2px; }
+.sk-biz-big { font-size: var(--fs-20); font-weight: 600; margin-bottom: 12px; }
+.sk-biz-cust-note { font-size: 13px; color: #86868b; margin-top: 10px; }
+/* revenue already locked in */
+.sk-biz-locked { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.sk-biz-lock { padding: 2px 32px 2px 20px; border-left: 3px solid #2f6bdc; }
+.sk-biz-lock + .sk-biz-lock { margin-left: 8px; }
+.sk-biz-lock-v { font-size: var(--fs-24); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sk-biz-lock-l { font-size: 15px; font-weight: 600; margin-top: 4px; }
+.sk-biz-lock-w { font-size: 13.5px; color: rgba(16,24,40,0.6); line-height: 1.45; margin-top: 4px; max-width: 420px; }
 /* business quality: one thick row per question */
 .sk-biz-qs { display: flex; flex-direction: column; }
 .sk-biz-q {
@@ -858,6 +860,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-biz-line-v .sk-biz-amt { display: none; }
   .sk-pop { width: min(300px, calc(100vw - 48px)); left: auto; right: -12px; }
   .sk-biz-crow { grid-template-columns: minmax(90px, 1fr) 1fr 44px; gap: 10px; }
+  .sk-biz-lock + .sk-biz-lock { margin: 20px 0 0; }
   .sk-biz-q { grid-template-columns: 1fr; gap: 12px; }
   .sk-biz-q-ind { max-width: 260px; }
 }
