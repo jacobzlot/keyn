@@ -931,7 +931,7 @@
 
   function bizContinents(items) {
     // each item -> continents; country names in the map data count too ("Germany" -> Europe)
-    const byName = new Map(Object.entries(worldMap.n).map(([n, g]) => [lower(n).replace(/[^a-z ]/g, ''), CONT_OF[g]]));
+    const byName = new Map(worldMap.c.map(c => [lower(c.n).replace(/[^a-z ]/g, ''), CONT_OF[c.g]]));
     const plans = items.map((x, i) => {
       const l = lower(x.label);
       if (/^(total )?(non[- ]?us|outside|international|foreign|overseas)\b/.test(l)) return { i, rest: true, scope: null };
@@ -991,7 +991,7 @@
     const mix = biz.mix || {};
     if (!mix.geo && !mix.segment) return;
     if (!worldMap) {
-      try { worldMap = await getJSON('/data/world.json?v=6'); } catch (e) { return; }
+      try { worldMap = await getJSON('/data/world.json?v=7'); } catch (e) { return; }
     }
     const src = bizGeoSource();
     if (!src) return;
@@ -1005,21 +1005,16 @@
       const t = z.share / max, m = (a, b) => Math.round(a + (b - a) * t);
       return `rgb(${m(196, 18)},${m(214, 63)},${m(245, 140)})`;
     };
-    // dotted map: one group of dots per zone, grey for regions with no sales data
-    const U = 10, groups = {};
-    for (const [g, cr] of Object.entries(worldMap.p)) {
-      const i = zoneOfCont[CONT_OF[g]];
+    // countries grouped per zone (one hover target each), grey where there is no sales data
+    const groups = {};
+    for (const c of worldMap.c) {
+      const i = zoneOfCont[CONT_OF[c.g]];
       const key = i == null ? 'x' : i;
-      let d = '';
-      for (let j = 0; j < cr.length; j += 2) {
-        const c = cr[j], r = cr[j + 1];
-        d += `<circle cx="${(c + (r % 2 ? 1 : 0.5)) * U}" cy="${(r + 0.5) * U}" r="4"/>`;
-      }
-      groups[key] = (groups[key] || '') + d;
+      groups[key] = (groups[key] || '') + `<path d="${c.d}"/>`;
     }
     const paths = Object.entries(groups).map(([key, d]) => key === 'x'
       ? `<g fill="#e4e7ec">${d}</g>` : `<g data-z="${key}" fill="${shade(zones[key])}">${d}</g>`).join('');
-    const W = (worldMap.cols + 1) * U, H = worldMap.rows * U;
+    const W = worldMap.w, H = worldMap.h, U = 1;
     // one share label per zone, on its biggest continent
     const map = $('sk-biz-map');
     const k = (W / 760) * (innerWidth < 760 ? 1.3 : innerWidth < 1100 ? 1.15 : 1);   // pills stay readable on small screens

@@ -795,6 +795,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-biz-map { position: relative; }
 .sk-biz-map svg { display: block; width: 100%; height: auto; }
 .sk-biz-map g { transition: opacity 0.15s; }
+.sk-biz-map path { stroke: #fff; stroke-width: 0.5; stroke-linejoin: round; }
 .sk-biz-map.hl g[data-z]:not(.on) { opacity: 0.3; }
 .sk-biz-pin rect { fill: #fff; stroke: rgba(16,24,40,0.12); }
 .sk-biz-pin text { font-size: 19px; font-weight: 700; text-anchor: middle; fill: #101828; font-family: inherit; }
