@@ -868,7 +868,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 
 /* ── Phase tab ──────────────────────────────────────────────────────────── */
 .sk-ph-name { display: flex; align-items: center; gap: 12px; font-size: var(--fs-32); font-weight: 700; letter-spacing: -0.02em; color: #2f6bdc; }
-.sk-ph-stage { font-size: 13px; font-weight: 600; letter-spacing: 0; color: #2f6bdc; background: rgba(47,107,220,0.09); border-radius: 999px; padding: 4px 10px; }
 .sk-ph-desc { font-size: 16px; color: rgba(16,24,40,0.62); margin: 6px 0 22px; }
 .sk-ph-chart { position: relative; }
 .sk-ph-chart svg { display: block; width: 100%; height: auto; }
