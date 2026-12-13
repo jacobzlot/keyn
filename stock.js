@@ -1296,11 +1296,10 @@
     list.innerHTML = out.map(t => `<div class="sk-ph-row">
         <div class="sk-ph-row-l">
           <div class="sk-ph-q">${t.q}</div>
-          <div class="sk-ph-verdict">${esc(t.v)}</div>
           <button type="button" class="sk-ph-more" aria-expanded="false">See the numbers<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
         </div>
         ${t.steps}
-        <div class="sk-ph-nums" hidden>${phNums(rows, t.nums)}</div></div>`).join('');
+        <div class="sk-ph-nums" hidden><div class="sk-ph-verdict">${esc(t.v)}</div>${phNums(rows, t.nums)}</div></div>`).join('');
     list.onclick = e => {
       const b = e.target.closest('.sk-ph-more');
       if (!b) return;

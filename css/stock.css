@@ -887,8 +887,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-ph-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px 40px; align-items: center; padding: 24px 0; border-bottom: 1px solid #eceef1; }
 .sk-ph-row:last-child { border-bottom: 0; padding-bottom: 4px; }
 .sk-ph-q { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #101828; }
-.sk-ph-verdict { font-size: 15px; line-height: 1.45; color: rgba(16,24,40,0.62); margin-top: 4px; font-variant-numeric: tabular-nums; }
-.sk-ph-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #2f6bdc; cursor: pointer; }
+.sk-ph-verdict { font-size: 15px; line-height: 1.45; color: #344054; margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
+.sk-ph-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #2f6bdc; cursor: pointer; }
 .sk-ph-more svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
 .sk-ph-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .sk-ph-more:hover { color: #1f4f9e; }
