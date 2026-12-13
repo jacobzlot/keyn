@@ -1204,82 +1204,111 @@
     <div class="sk-ph-steps">${PH_NAMES.map((n, i) => `<div class="sk-ph-st${p === i + 1 ? ' on' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${n}</em></div>`).join('')}</div>`;
   }
 
-  // where a value sits on a labelled scale, with where it was a few years back
-  function phScale(zones, lo, hi, now, then, fmt) {
-    const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-    let prev = lo;
-    const on = zones.findIndex(([top]) => now.v < top);
-    const segs = zones.map(([top, label], i) => {
-      const w = pos(Math.min(top, hi)) - pos(prev);
-      prev = top;
-      return `<div class="sk-ph-seg${i === on ? ' on' : ''}" style="flex:${w.toFixed(2)}"><i></i><span>${label}</span></div>`;
-    }).join('');
-    const mark = (m, cls) => `<div class="sk-ph-mk ${cls}" style="left:${pos(m.v).toFixed(2)}%" data-tip="FY${m.fy}: ${esc(fmt(m.v))}"><b>FY${String(m.fy).slice(-2)}</b></div>`;
-    const showThen = then && then.v != null && then.fy !== now.fy;
-    const close = showThen && Math.abs(pos(then.v) - pos(now.v)) < 9;
-    return `<div class="sk-ph-scale">${segs}
-      ${showThen ? mark(then, 'then' + (close ? ' quiet' : '')) : ''}${mark(now, 'now')}</div>`;
+  // a connected row of possible answers, the company's answer lit up
+  const PH_GLYPH = ['<path d="M9 9l6 6M15 9l-6 6"/>', '<path d="M8 12h8"/>', '<path d="M7.5 12.5l3 3 6-6.5"/>'];
+  function phSteps(labels, on) {
+    return `<div class="sk-ph-opts" style="--n:${labels.length}">${labels.map((l, i) => {
+      const g = i === 0 ? 0 : i === labels.length - 1 ? 2 : 1;
+      return `<div class="sk-ph-opt${i === on ? ' on' : ''}"><i><svg viewBox="0 0 24 24" aria-hidden="true">${PH_GLYPH[g]}</svg></i><span>${l}</span></div>`;
+    }).join('')}</div>`;
+  }
+
+  // the yearly figures behind an answer
+  function phNums(rows, lines) {
+    const yrs = rows.slice(innerWidth < 760 ? -4 : -6);
+    const body = lines.map(([label, key, fmt]) => `<tr><th>${label}</th>${yrs.map((r, i) =>
+      `<td${i === yrs.length - 1 ? ' class="last"' : ''}>${r[key] == null ? '–' : esc(fmt(r[key]))}</td>`).join('')}</tr>`).join('');
+    return `<table><thead><tr><th></th>${yrs.map(r => `<th>FY${String(r.fy).slice(-2)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
   function renderPhaseProof(d) {
     const ev = Object.fromEntries((d.evidence || []).map(([k, v, note]) => [k, [v, note]]));
-    const now = d.now || {}, then = d.then || {};
+    const now = d.now || {}, rows = d.series || [];
+    const usd = !d.currency || d.currency === 'USD';
     const pct = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`.replace('-', '−');
     const pctU = v => `${Math.round(v * 100)}%`.replace('-', '−');
-    const money = v => (CUR_SIGN[d.currency] || '') + big(v, false) + (CUR_SIGN[d.currency] ? '' : ` ${d.currency}`);
-    const pick = (zones, v, answers) => answers[zones.findIndex(([top]) => v < top)];
-    const at = (k, v) => ({ fy: (k === 'now' ? now : then).fy, v });
-    const tile = (q, a, detail, scale) => ({ q, a, detail, scale });
-    const tiles = [];
+    const abs = v => `${Math.abs(Math.round(v * 100))}%`;
+    const short = v => {
+      const a = Math.abs(v), [n, u] = a >= 1e12 ? [a / 1e12, 'T'] : a >= 1e9 ? [a / 1e9, 'B'] : a >= 1e6 ? [a / 1e6, 'M'] : a >= 1e3 ? [a / 1e3, 'K'] : [a, ''];
+      return (v < 0 ? '−' : '') + parseFloat(n.toPrecision(3)) + u;
+    };
+    const money = v => (CUR_SIGN[d.currency] || '') + short(v) + (CUR_SIGN[d.currency] ? '' : ` ${d.currency}`);
+    const cents = v => { const a = Math.abs(v); return a >= 1 ? `$${a.toFixed(2)}` : `${Math.round(a * 100)} cents`; };
+    const idx = (tops, v) => tops.findIndex(t => v < t);
+    const back = rows.length >= 4 ? rows[rows.length - 4] : null;
+    const out = [];
+
     const grow = ev['Sales growth'] || ev['Profit growth'];
     if (grow && now.g != null) {
-      const Z = [[0, 'Shrinking'], [0.07, 'Slow'], [0.15, 'Steady'], [Infinity, 'Fast']];
-      tiles.push(tile('Is it still growing fast?', pick(Z, now.g, ['No, shrinking', 'No', 'Somewhat', 'Yes']),
-        `${grow[0]} ${grow[1]}`, phScale(Z, -0.2, 0.4, at('now', now.g), then.g != null && at('then', then.g), v => `${pct(v)} a year`)));
+      const what = ev['Profit growth'] ? 'Profit' : 'Sales';
+      const span = grow[1] === 'last year' ? 'last year' : `a year ${grow[1]}`;
+      out.push({ q: 'Is it still growing fast?', v: `${what} ${now.g >= 0 ? 'up' : 'down'} ${abs(now.g)} ${span}.`,
+        steps: phSteps(['Shrinking', 'Slow', 'Steady', 'Fast'], idx([0, 0.07, 0.15, Infinity], now.g)),
+        nums: [[`${what} growth`, 'growth', pct]] });
     }
-    const marg = ev['Operating margin'] || ev['Profit margin'];
-    if (marg && now.om != null) {
-      const Z = [[0, 'Losing money'], [0.08, 'Thin'], [0.2, 'Healthy'], [Infinity, 'High']];
-      tiles.push(tile('Is it profitable?', pick(Z, now.om, ['No', 'Barely', 'Yes', 'Yes']),
-        `${marg[0]} ${d.financial ? 'profit' : 'operating'} margin${marg[1] ? `, ${marg[1]}` : ''}`,
-        phScale(Z, -0.3, 0.45, at('now', now.om), then.om != null && at('then', then.om), pctU)));
+    if (now.om != null) {
+      const kind = d.financial ? 'profit' : 'operating profit';
+      let v = usd
+        ? (now.om >= 0 ? `Keeps ${cents(now.om)} of every dollar of sales as ${kind}.` : `Loses ${cents(now.om)} on every dollar of sales.`)
+        : (now.om >= 0 ? `Keeps ${pctU(now.om)} of sales as ${kind}.` : `Loses the equivalent of ${abs(now.om)} of sales.`);
+      if (back && back.margin != null && Math.abs(back.margin - now.om) >= 0.01)
+        v += ` ${back.margin < now.om ? 'Up' : 'Down'} from ${pctU(back.margin)} in FY${back.fy}.`;
+      out.push({ q: 'Is it profitable?', v,
+        steps: phSteps(['Losing money', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.om)),
+        nums: [[d.financial ? 'Profit margin' : 'Operating margin', 'margin', pctU]] });
     }
     if (!d.financial && now.fcf != null) {
-      const Z = [[0, 'Burning cash'], [0.08, 'Thin'], [0.2, 'Healthy'], [Infinity, 'High']];
-      tiles.push(tile('Does it make more cash than it spends?', pick(Z, now.fcf, ['No', 'Barely', 'Yes', 'Yes']),
-        `${pctU(now.fcf)} of sales is left as free cash flow`,
-        phScale(Z, -0.3, 0.45, at('now', now.fcf), then.fcf != null && at('then', then.fcf), pctU)));
+      const v = usd
+        ? (now.fcf >= 0 ? `${cents(now.fcf).replace(/^./, c => c.toUpperCase())} of every dollar of sales is left as free cash.` : `Spends ${cents(now.fcf)} more than it brings in, per dollar of sales.`)
+        : (now.fcf >= 0 ? `${pctU(now.fcf)} of sales is left as free cash.` : `Spends ${abs(now.fcf)} of sales more than it brings in.`);
+      out.push({ q: 'Does it make more cash than it spends?', v,
+        steps: phSteps(['Burning cash', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.fcf)),
+        nums: [['Free cash flow, of sales', 'fcf', pctU]] });
     }
-    const ret = (d.series || []).map(r => r.returned).filter(v => v != null).pop();
-    const q4 = 'Is it paying cash back to shareholders?';
-    if (now.payout != null) {
-      const Z = [[0.25, 'A little'], [0.75, 'Some'], [Infinity, 'Most']];
-      tiles.push(tile(q4, pick(Z, now.payout, ['A little', 'Some', now.payout >= 1 ? 'Yes, all of it and more' : 'Yes, most of it']),
-        `${pctU(Math.min(now.payout, 9.99))} ${d.financial ? 'of profit' : 'of free cash flow'} over 3 years`,
-        phScale(Z, 0, 1.2, at('now', now.payout), then.payout != null && at('then', then.payout), pctU)));
-    } else if (ret) {
-      tiles.push(tile(q4, 'Yes', `${money(ret)} last year, more than it had spare`, ''));
-    } else {
-      tiles.push(tile(q4, 'No', 'No dividends or buybacks', ''));
+    // capital returns: only when the filings data includes them
+    const have = rows.some(r => r.buybacks != null || r.dividends != null || r.shares != null);
+    if (have) {
+      const last3 = rows.slice(-3);
+      const bb = last3.reduce((a, r) => a + (r.buybacks || 0), 0);
+      const sh = rows.map(r => r.shares);
+      const sNow = sh[sh.length - 1], sThen = sh.length >= 4 ? sh[sh.length - 4] : null;
+      const chg = sNow && sThen ? sNow / sThen - 1 : null;
+      const shareTxt = chg == null ? '' : ` Share count ${chg < 0 ? 'down' : 'up'} ${abs(chg)} in 3 years.`;
+      const labels = chg == null ? ['No', 'Yes'] : ['No', "Yes, shares didn't fall", 'Yes, shares fell'];
+      const on = bb <= 0 ? 0 : chg == null ? 1 : chg < -0.005 ? 2 : 1;
+      out.push({ q: 'Is it buying back stock?',
+        v: bb > 0 ? `Spent ${money(bb)} on buybacks in 3 years.${shareTxt}` : `No buybacks in 3 years.${chg != null && chg > 0.01 ? shareTxt : ''}`,
+        steps: phSteps(labels, on),
+        nums: [['Buybacks', 'buybacks', money], ['Shares', 'shares', short]] });
+
+      const last = rows[rows.length - 1];
+      const dNow = last.dividends || 0, dThen = back ? back.dividends || 0 : 0;
+      const r = dNow && dThen ? dNow / dThen - 1 : null;
+      const don = !dNow ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2;
+      let v;
+      if (!dNow) v = dThen ? `Stopped paying. Paid ${money(dThen)} in FY${back.fy}.` : `No dividend in FY${last.fy}.`;
+      else v = `Paid ${money(dNow)} in FY${last.fy}` + (r == null ? `, none in FY${back ? back.fy : ''}.`.replace(' FY.', '.') : `, ${r >= 0 ? 'up' : 'down'} ${abs(r)} from FY${back.fy}.`);
+      out.push({ q: 'Does it pay a dividend?', v,
+        steps: phSteps(['No', 'Cut', 'Steady', 'Growing'], don),
+        nums: [['Dividends', 'dividends', money]] });
     }
-    const grid = $('sk-ph-grid');
-    grid.innerHTML = tiles.map(t => `<div class="sk-ph-tile">
-        <div class="sk-ph-q">${t.q}</div>
-        <div class="sk-ph-a">${esc(t.a)}</div>
-        <div class="sk-ph-detail">${esc(t.detail)}</div>
-        ${t.scale}</div>`).join('') + '<div class="sk-ph-tip" hidden></div>';
-    const tip = grid.querySelector('.sk-ph-tip');
-    grid.onmousemove = e => {
-      const el = e.target.closest('[data-tip]');
-      tip.hidden = !el;
-      if (!el) return;
-      const box = grid.getBoundingClientRect();
-      tip.textContent = el.dataset.tip;
-      tip.style.left = `${e.clientX - box.left}px`;
-      tip.style.top = `${e.clientY - box.top - 12}px`;
+    const list = $('sk-ph-grid');
+    list.innerHTML = out.map(t => `<div class="sk-ph-row">
+        <div class="sk-ph-row-l">
+          <div class="sk-ph-q">${t.q}</div>
+          <div class="sk-ph-verdict">${esc(t.v)}</div>
+          <button type="button" class="sk-ph-more" aria-expanded="false">See the numbers<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+        </div>
+        ${t.steps}
+        <div class="sk-ph-nums" hidden>${phNums(rows, t.nums)}</div></div>`).join('');
+    list.onclick = e => {
+      const b = e.target.closest('.sk-ph-more');
+      if (!b) return;
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', open);
+      b.closest('.sk-ph-row').querySelector('.sk-ph-nums').hidden = !open;
     };
-    grid.onmouseleave = () => { tip.hidden = true; };
-    $('sk-ph-proof').hidden = !tiles.length;
+    $('sk-ph-proof').hidden = !out.length;
   }
 
   function renderPhase() {

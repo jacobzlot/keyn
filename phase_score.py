@@ -147,7 +147,10 @@ def series(hist, financial=False, n=10):
                     "margin": _margin(r, "net_income" if financial else "operating_income")
                     if (financial or r.get("operating_income") is not None) else _margin(r, "net_income"),
                     "fcf": None if financial else (lambda f: f / r["revenue"] if f is not None and r.get("revenue") else None)(_fcf(r, False)),
-                    "returned": _returned(r)})
+                    "returned": _returned(r),
+                    "buybacks": abs(r["buybacks"]) if r.get("buybacks") is not None else None,
+                    "dividends": abs(r["dividends_paid"]) if r.get("dividends_paid") is not None else None,
+                    "shares": r.get("shares_diluted")})
     return out[-n:]
 
 
@@ -202,9 +205,6 @@ def phase(hist, sector=None, industry=None, currency="USD"):
     out = {"phase": p, "fy": hist[-1]["fiscal_year"], "evidence": evidence(m, financial),
            "timeline": timeline[-12:], "years": len(hist), "financial": financial,
            "series": series(hist, financial), "now": _nums(m, hist[-1])}
-    j = len(hist) - 6 if len(hist) >= 7 else 1
-    if len(hist) >= 4:
-        out["then"] = _nums(metrics(hist, j, financial), hist[j])
     if p:
         out["name"], out["desc"] = PHASES[p]
         out["t"] = timeline[-1]["t"]
