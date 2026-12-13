@@ -1558,42 +1558,48 @@ def _load_moat(sym):
     return moat_score.moat(hist, sec, ind, peer, growth, currency)
 
 
-def _moat_backfill(n=2000):
-    """One-time: re-read the filings of the n biggest companies so the Moat tab works
-    without waiting for the nightly job. Recorded in job_runs and never repeated."""
+def _top_backfill(n=2000):
+    """One-time: load the Moat (financials) and Business data of the n biggest companies
+    so their tabs work without waiting for nightly jobs. Recorded in job_runs and never repeated."""
     time.sleep(30)  # let the site finish starting
     try:
-        from jobs import financials
+        from jobs import business, financials
         with db.connect() as conn:
-            if conn.execute("SELECT 1 FROM job_runs WHERE job = 'moat_backfill' AND status = 'ok' "
+            if conn.execute("SELECT 1 FROM job_runs WHERE job = 'top_backfill' AND status = 'ok' "
                             "LIMIT 1").fetchone():
                 return
             if not conn.execute("SELECT pg_try_advisory_lock(7741)").fetchone()[0]:
                 return  # another process is already doing it
-            run_id = conn.execute("INSERT INTO job_runs (job, status) VALUES ('moat_backfill', 'running') "
+            run_id = conn.execute("INSERT INTO job_runs (job, status) VALUES ('top_backfill', 'running') "
                                   "RETURNING id").fetchone()[0]
             conn.commit()
-            ciks = [r[0] for r in conn.execute(
-                """SELECT top.cik FROM (
-                     SELECT t.cik, max(q.market_cap) AS cap FROM tickers t JOIN quotes q ON q.symbol = t.symbol
+            top = """SELECT t.cik, max(q.market_cap) AS cap FROM tickers t JOIN quotes q ON q.symbol = t.symbol
                      WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL
-                     GROUP BY t.cik ORDER BY cap DESC NULLS LAST LIMIT %s) top
-                   LEFT JOIN sec_facts_state s ON s.cik = top.cik
-                   WHERE s.cik IS NULL OR s.version < %s ORDER BY top.cap DESC""", (n, financials.VERSION))]
-            print(f"[moat] backfilling {len(ciks)} of the top {n} companies", flush=True)
-            done = financials.run(conn, ciks=ciks) if ciks else 0
+                     GROUP BY t.cik ORDER BY cap DESC NULLS LAST LIMIT %s"""
+            fin = [r[0] for r in conn.execute(
+                f"""SELECT top.cik FROM ({top}) top LEFT JOIN sec_facts_state s ON s.cik = top.cik
+                    WHERE s.cik IS NULL OR s.version < %s ORDER BY top.cap DESC""", (n, financials.VERSION))]
+            print(f"[backfill] financials for {len(fin)} of the top {n} companies", flush=True)
+            done = financials.run(conn, ciks=fin) if fin else 0
+            for k in [k for k in list(_cache) if k.startswith(("moat:", "phase:"))]:
+                _cache.pop(k, None)
+            biz = [r[0] for r in conn.execute(
+                f"""SELECT top.cik FROM ({top}) top LEFT JOIN business_facts b ON b.cik = top.cik
+                    WHERE b.cik IS NULL ORDER BY top.cap DESC""", (n,))]
+            print(f"[backfill] business for {len(biz)} of the top {n} companies", flush=True)
+            done += business.run(conn, ciks=biz) if biz else 0
             conn.execute("UPDATE job_runs SET status = 'ok', finished_at = now(), rows = %s WHERE id = %s",
                          (done, run_id))
             conn.commit()
-        for k in [k for k in list(_cache) if k.startswith("moat:")]:
+        for k in [k for k in list(_cache) if k.startswith(("moat:", "phase:", "business:"))]:
             _cache.pop(k, None)
-        print("[moat] backfill done", flush=True)
+        print("[backfill] done", flush=True)
     except Exception as e:  # not recorded as ok, so the next start tries again
-        print(f"[moat] backfill failed: {type(e).__name__}: {e}", flush=True)
+        print(f"[backfill] failed: {type(e).__name__}: {e}", flush=True)
 
 
 if db.enabled():
-    threading.Thread(target=_moat_backfill, daemon=True).start()
+    threading.Thread(target=_top_backfill, daemon=True).start()
 
 
 @app.route("/api/stock/<sym>/moat")
