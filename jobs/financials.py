@@ -46,6 +46,9 @@ FLOWS = {
               "PaymentsToAcquireMachineryAndEquipment", "PaymentsToDevelopRealEstateAssets",
               "PaymentsToExploreAndDevelopOilAndGasProperties",
               "PaymentsToAcquireOilAndGasPropertyAndEquipment"],
+    "buybacks": ["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"],
+    "dividends_paid": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends",
+                       "PaymentsOfOrdinaryDividends"],
 }
 # IFRS filers (most 20-F / 40-F): annual figures only, for annual_history
 IFRS_FLOWS = {
@@ -58,7 +61,14 @@ IFRS_FLOWS = {
     "capex": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
               "PurchaseOfPropertyPlantAndEquipment",
               "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"],
+    "buybacks": ["PaymentsToAcquireOrRedeemEntitysShares"],
+    "dividends_paid": ["DividendsPaidClassifiedAsFinancingActivities",
+                       "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", "DividendsPaid"],
 }
+# share counts (unit "shares"), for dilution / buyback effect
+SHARE_CONCEPTS = {"us-gaap": ["WeightedAverageNumberOfDilutedSharesOutstanding",
+                              "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"],
+                  "ifrs-full": ["AdjustedWeightedAverageShares", "WeightedAverageShares"]}
 PER_SHARE = {
     "eps_basic": ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"],
     "eps_diluted": ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
@@ -83,8 +93,9 @@ COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "ne
            "current_assets", "total_liabilities", "current_liabilities", "equity", "cash",
            "total_debt", "shares_out"]
 KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
-HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex"]
-VERSION = 3  # bump when extract() changes so every company is re-fetched once
+HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
+                "buybacks", "dividends_paid", "shares_diluted"]
+VERSION = 4  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -180,6 +191,7 @@ def extract(facts):
     if not gaap:
         return [], None, _foreign_history(facts)
     flows = {f: _split(_durations(gaap, c, "USD")) for f, c in FLOWS.items()}
+    flows["shares_diluted"] = _split(_durations(gaap, SHARE_CONCEPTS["us-gaap"], "shares"))
     per_share = {f: _split(_durations(gaap, c, "USD/shares")) for f, c in PER_SHARE.items()}
     inst = {f: _instants(gaap, c) for f, c in INSTANTS.items()}
     dei = (facts.get("facts") or {}).get("dei") or {}
@@ -242,7 +254,8 @@ def _foreign_history(facts):
         unit = _main_unit(tax, flow_map)
         if not unit or (tax_name == "us-gaap" and unit == "USD"):
             continue
-        flows = {f: _split(_durations(tax, flow_map[f], unit)) for f in [*HISTORY_COLS, "cost_of_revenue"]}
+        flows = {f: _split(_durations(tax, flow_map[f], unit)) for f in flow_map}
+        flows["shares_diluted"] = _split(_durations(tax, SHARE_CONCEPTS[tax_name], "shares"))
         h = _history(flows)
         if h:
             series.append((h[0]["period_end"], unit, h))
@@ -264,7 +277,7 @@ def _history(flows):
         # companyfacts "fy" is the filing's year, not the period's: label by period end
         row = {"period_end": end, "fiscal_year": end.year}
         for field in HISTORY_COLS:
-            v = flows[field][0].get(end)
+            v = flows.get(field, ({}, {}))[0].get(end)
             if v is not None:
                 row[field] = v[0]
         if row.get("gross_profit") is None and row.get("revenue") is not None:

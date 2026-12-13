@@ -19,6 +19,7 @@ import requests
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
 import business_score
+import phase_score
 import sentiment_model
 
 app = Flask(__name__, static_folder=None)
@@ -1488,6 +1489,34 @@ def api_stock_business(sym):
         return error_response(e)
     if out and out.get("partial"):
         _cache[f"business:{sym}"] = (time.time() + 120, out)
+    if out is None:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 900)
+
+
+def _load_phase(sym):
+    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
+        return None
+    cik = t[0]["cik"]
+    hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
+    cur = _db_rows("SELECT currency FROM business_facts WHERE cik = %s", (cik,))
+    currency = (cur[0]["currency"] if cur else None) or "USD"
+    out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
+    if out:
+        out["currency"] = currency
+    return out
+
+
+@app.route("/api/stock/<sym>/phase")
+def api_stock_phase(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = cached(f"phase:{sym}", 3600, lambda: _load_phase(sym))
+    except Exception as e:
+        return error_response(e)
     if out is None:
         return jsonify({"error": "not available"}), 404
     return json_response(out, 900)

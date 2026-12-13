@@ -865,3 +865,54 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-biz-q { grid-template-columns: 1fr; gap: 12px; }
   .sk-biz-q-ind { max-width: 260px; }
 }
+
+/* ── Phase tab ──────────────────────────────────────────────────────────── */
+.sk-ph-name { font-size: var(--fs-32); font-weight: 700; letter-spacing: -0.015em; color: #2f6bdc; }
+.sk-ph-desc { font-size: 16px; color: rgba(16,24,40,0.7); margin: 4px 0 18px; }
+.sk-ph-chart { position: relative; }
+.sk-ph-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sk-ph-band { fill: transparent; }
+.sk-ph-band.on { fill: rgba(47,107,220,0.07); }
+.sk-ph-div { stroke: #eceef1; stroke-width: 1; }
+.sk-ph-bl { font-size: 15px; fill: #86868b; text-anchor: middle; font-family: inherit; }
+.sk-ph-bl.on { fill: #2f6bdc; font-weight: 700; }
+.sk-ph-zero { stroke: #c9ccd2; stroke-width: 1; stroke-dasharray: 4 4; }
+.sk-ph-zl { font-size: 12px; fill: #a3a3ad; font-family: inherit; text-anchor: end; }
+.sk-ph-sales { fill: none; stroke: #2f6bdc; stroke-width: 3; stroke-linecap: round; }
+.sk-ph-profit { fill: none; stroke: #a3a3ad; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 5; }
+.sk-ph-cl { font-size: 14px; font-weight: 600; fill: #101828; font-family: inherit; text-anchor: middle; }
+.sk-ph-cl-p { fill: #86868b; }
+.sk-ph-dot { fill: #2f6bdc; stroke: #fff; stroke-width: 2; cursor: default; }
+.sk-ph-now { fill: #2f6bdc; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 2px 6px rgba(47,107,220,0.45)); }
+.sk-ph-pill { fill: #101828; }
+.sk-ph-pill-t { fill: #fff; font-size: 14px; font-weight: 700; text-anchor: middle; font-family: inherit; }
+.sk-ph-tip {
+  position: absolute; z-index: 20; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  background: #101828; color: #fff; font-size: 12.5px; font-weight: 600; padding: 5px 9px; border-radius: 6px;
+}
+/* proof: one small chart per question */
+.sk-ph-grid { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.sk-ph-tile { background: var(--panel); border-radius: 12px; padding: 18px 20px 14px; }
+.sk-ph-q { font-size: 15px; font-weight: 600; }
+.sk-ph-v { font-size: var(--fs-24); font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.sk-ph-v span { font-size: 13px; font-weight: 400; color: #86868b; margin-left: 8px; }
+.sk-ph-mini { margin-top: 12px; }
+.sk-ph-mini svg { display: block; width: 100%; height: 96px; }
+.sk-ph-bar { fill: #2f6bdc; opacity: 0.45; }
+.sk-ph-bar.last { opacity: 1; }
+.sk-ph-bar:hover { opacity: 0.8; }
+.sk-ph-base { stroke: #c9ccd2; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sk-ph-yrs { display: flex; justify-content: space-between; font-size: 11px; color: #a3a3ad; margin-top: 4px; }
+.sk-ph-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; font-size: 14px; }
+.sk-ph-path-l { color: #86868b; margin-right: 4px; }
+.sk-ph-step { display: inline-flex; align-items: baseline; gap: 6px; background: var(--panel); border-radius: 999px; padding: 5px 12px; font-weight: 600; }
+.sk-ph-step b { font-weight: 400; color: #86868b; font-size: 12.5px; }
+.sk-ph-step.on { background: rgba(47,107,220,0.1); color: #2f6bdc; }
+.sk-ph-arrow { color: #a3a3ad; }
+@media (max-width: 760px) {
+  .sk-ph-grid { grid-template-columns: 1fr; }
+  .sk-ph-bl { font-size: 21px; }
+  .sk-ph-cl { font-size: 20px; }
+  .sk-ph-zl { font-size: 17px; }
+  .sk-ph-path-l { width: 100%; }
+}
