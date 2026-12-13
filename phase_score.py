@@ -175,6 +175,12 @@ def evidence(m, financial=False):
     return rows
 
 
+def _nums(m, r):
+    r4 = lambda v: None if v is None else round(v, 4)
+    return {"fy": r["fiscal_year"], "g": r4(m["g"]), "om": r4(m["om"]),
+            "fcf": None if m["proxy"] else r4(m["fcf_m"]), "payout": r4(m["payout"])}
+
+
 def phase(hist, sector=None, industry=None, currency="USD"):
     """hist: annual_history rows, oldest first."""
     hist = [r for r in hist if r.get("revenue") is not None or r.get("net_income") is not None]
@@ -195,7 +201,10 @@ def phase(hist, sector=None, industry=None, currency="USD"):
     p = timeline[-1]["phase"]
     out = {"phase": p, "fy": hist[-1]["fiscal_year"], "evidence": evidence(m, financial),
            "timeline": timeline[-12:], "years": len(hist), "financial": financial,
-           "series": series(hist, financial)}
+           "series": series(hist, financial), "now": _nums(m, hist[-1])}
+    j = len(hist) - 6 if len(hist) >= 7 else 1
+    if len(hist) >= 4:
+        out["then"] = _nums(metrics(hist, j, financial), hist[j])
     if p:
         out["name"], out["desc"] = PHASES[p]
         out["t"] = timeline[-1]["t"]
