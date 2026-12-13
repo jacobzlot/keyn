@@ -918,3 +918,21 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-ph-st:not(.on) em { display: none; }
   .sk-ph-cl { font-size: 34px; }
 }
+
+/* ── Moat ── */
+.sk-moat-ct { font-size: 15px; font-weight: 600; color: #101828; margin-top: 8px; }
+.sk-moat-cs { font-size: 13.5px; color: #86868b; margin: 2px 0 14px; }
+.sk-moat-chart { position: relative; }
+.sk-moat-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sk-moat-gl { stroke: #f0f1f4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sk-moat-gl.zero { stroke: #d5d9e0; }
+.sk-moat-yl, .sk-moat-xl { fill: #a3a8b2; font-family: inherit; font-variant-numeric: tabular-nums; }
+.sk-moat-good { stroke: #98a1ae; stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.sk-moat-gt { fill: #86868b; font-family: inherit; font-weight: 500; text-anchor: end; }
+.sk-moat-line { fill: none; stroke: #2f6bdc; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sk-moat-pt { fill: #fff; stroke: #2f6bdc; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sk-moat-pt.last { fill: #2f6bdc; }
+.sk-moat-tip {
+  position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -100%);
+  background: #101828; color: #fff; font-size: 12.5px; font-weight: 500; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
+}
