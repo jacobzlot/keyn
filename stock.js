@@ -76,7 +76,7 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'business', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  const TABS = ['overview', 'business', 'phase', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
@@ -194,6 +194,14 @@
     if (isOther) return;
     try { biz = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/business`); } catch (e) { return; }
     renderBusiness();
+    updateTabs();
+  }
+
+  let phaseData = null;
+  async function loadPhase() {
+    if (isOther) return;
+    try { phaseData = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/phase`); } catch (e) { return; }
+    renderPhase();
     updateTabs();
   }
 
@@ -1127,6 +1135,166 @@
     renderBizCustomers();
     renderBizScore();
     renderBizAbout();
+  }
+
+  // ── Phase: life-cycle curve + proof charts ────────────────────────────────
+  const PH_NAMES = ['Startup', 'Hypergrowth', 'Self-funding', 'Scaling profits', 'Mature', 'Declining'];
+  // schematic shape of a company's life (unitless): sales and profit at phase boundaries
+  const PH_SALES = [[0, 0.03], [1, 0.08], [2, 0.32], [3, 0.6], [4, 0.84], [5, 0.95], [5.6, 0.86], [6, 0.68]];
+  const PH_PROFIT = [[0, -0.08], [1, -0.17], [2, -0.12], [3, 0.06], [4, 0.3], [5, 0.4], [5.6, 0.3], [6, 0.12]];
+
+  // Catmull-Rom through the points, sampled densely: [[x, y], ...]
+  function phCurve(pts, steps = 24) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps, t2 = t * t, t3 = t2 * t;
+        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  const phAt = (curve, x) => {   // y on a sampled curve at x
+    for (let i = 1; i < curve.length; i++) {
+      if (curve[i][0] >= x) {
+        const [x0, y0] = curve[i - 1], [x1, y1] = curve[i];
+        return y0 + (y1 - y0) * ((x - x0) / ((x1 - x0) || 1));
+      }
+    }
+    return curve[curve.length - 1][1];
+  };
+
+  function renderPhaseChart(d) {
+    const small = innerWidth < 760;
+    const W = small ? 600 : 1000, H = small ? 300 : 330, L = 12, R = W - 12, T = 34, B = small ? 214 : 268;
+    const X = v => L + (v / 6) * (R - L);
+    const Y = v => B - ((v + 0.25) / 1.25) * (B - T);
+    const sales = phCurve(PH_SALES), profit = phCurve(PH_PROFIT);
+    const path = c => 'M' + c.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('L');
+    const bw = (R - L) / 6;
+    const bands = PH_NAMES.map((n, i) => {
+      const on = d.phase === i + 1;
+      return `<rect x="${X(i)}" y="${T - 22}" width="${bw}" height="${B - T + 22}" class="sk-ph-band${on ? ' on' : ''}"/>
+        <text x="${X(i) + bw / 2}" y="${B + 30}" class="sk-ph-bl${on ? ' on' : ''}">${small && n.includes(' ') || small && n.length > 9
+          ? (n.includes(' ') ? n.split(' ') : n === 'Hypergrowth' ? ['Hyper', 'growth'] : ['Self-', 'funding']).map((w, k) => `<tspan x="${X(i) + bw / 2}" dy="${k ? '1.15em' : 0}">${w}</tspan>`).join('') : n}</text>`;
+    }).join('') + [1, 2, 3, 4, 5].map(i => `<line x1="${X(i)}" x2="${X(i)}" y1="${T - 22}" y2="${B}" class="sk-ph-div"/>`).join('');
+    const tl = (d.timeline || []).filter(p => p.phase);
+    const last = tl.length ? { ...tl[tl.length - 1], x: tl[tl.length - 1].phase - 1 + Math.min(0.92, Math.max(0.08, tl[tl.length - 1].t)) } : null;
+    const trail = '';
+    let now = '';
+    if (last && d.phase) {
+      const cx = X(last.x), cy = Y(phAt(sales, last.x));
+      now = `<circle cx="${cx}" cy="${cy}" r="11" class="sk-ph-now" data-tip="FY${last.fy}: ${PH_NAMES[last.phase - 1]}"/>
+        <g transform="translate(${Math.min(R - 34, Math.max(L + 34, cx))},${cy - 30})"><rect x="-30" y="-15" width="60" height="28" rx="14" class="sk-ph-pill"/><text y="5" class="sk-ph-pill-t">Now</text></g>`;
+    }
+    const zero = `<line x1="${L}" x2="${R}" y1="${Y(0)}" y2="${Y(0)}" class="sk-ph-zero"/><text x="${R - 4}" y="${Y(0) + 16}" class="sk-ph-zl">Break-even</text>`;
+    const ends = `<text x="${X(4.35)}" y="${Y(phAt(sales, 4.35)) - 14}" class="sk-ph-cl">Sales</text>
+      <text x="${X(4.35)}" y="${Y(phAt(profit, 4.35)) + 26}" class="sk-ph-cl sk-ph-cl-p">Profit</text>`;
+    $('sk-ph-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Company life cycle, ${esc(d.name)}">
+      ${bands}${zero}<path d="${path(profit)}" class="sk-ph-profit"/><path d="${path(sales)}" class="sk-ph-sales"/>${ends}${trail}${now}</svg>
+      <div class="sk-ph-tip" hidden></div>${phPath(d.timeline || [])}`;
+    const tip = $('sk-ph-chart').querySelector('.sk-ph-tip');
+    $('sk-ph-chart').onmousemove = e => {
+      const el = e.target.closest('[data-tip]');
+      tip.hidden = !el;
+      if (!el) return;
+      const box = $('sk-ph-chart').getBoundingClientRect();
+      tip.textContent = el.dataset.tip;
+      tip.style.left = `${e.clientX - box.left}px`;
+      tip.style.top = `${e.clientY - box.top - 12}px`;
+    };
+    $('sk-ph-chart').onmouseleave = () => { tip.hidden = true; };
+  }
+
+  // phases the company has been through, as runs of years: "Mature FY2015–2018 → Scaling profits FY2019–2026"
+  function phPath(timeline) {
+    const runs = [];
+    for (const p of timeline) {
+      if (!p.phase) continue;
+      const r = runs[runs.length - 1];
+      if (r && r.phase === p.phase) r.to = p.fy; else runs.push({ phase: p.phase, from: p.fy, to: p.fy });
+    }
+    if (runs.length < 1) return '';
+    const yrs = r => r.from === r.to ? `FY${r.from}` : `FY${r.from}–${String(r.to).slice(-2)}`;
+    return `<div class="sk-ph-path"><span class="sk-ph-path-l">How it got here</span>${runs.slice(-5).map((r, i, a) =>
+      `<span class="sk-ph-step${i === a.length - 1 ? ' on' : ''}">${PH_NAMES[r.phase - 1]}<b>${yrs(r)}</b></span>`).join('<span class="sk-ph-arrow">→</span>')}</div>`;
+  }
+
+  // one small bar chart per proof question; latest year emphasised
+  function phBars(rows, key, fmt, cap) {
+    const vals = rows.map(r => r[key]);
+    const have = vals.filter(v => v != null).map(v => cap ? Math.max(-cap, Math.min(cap, v)) : v);
+    if (have.length < 2) return '';
+    const W = 300, H = 110, top = 8, bot = 92;
+    const hi = Math.max(0, ...have), lo = Math.min(0, ...have);
+    const span = (hi - lo) || 1, Y = v => top + (hi - v) / span * (bot - top);
+    const n = rows.length, gap = 2, bw = (W - gap * (n - 1)) / n;
+    const bars = rows.map((r, i) => {
+      const raw = r[key];
+      if (raw == null) return '';
+      const v = cap ? Math.max(-cap, Math.min(cap, raw)) : raw;
+      const y0 = Y(0), y1 = Y(v), h = Math.max(1.5, Math.abs(y1 - y0));
+      const x = i * (bw + gap), up = v >= 0;
+      const rad = Math.min(4, bw / 2, h);
+      // rounded data end, square at the baseline
+      const d = up
+        ? `M${x},${y0}V${y0 - h + rad}Q${x},${y0 - h} ${x + rad},${y0 - h}H${x + bw - rad}Q${x + bw},${y0 - h} ${x + bw},${y0 - h + rad}V${y0}Z`
+        : `M${x},${y0}V${y0 + h - rad}Q${x},${y0 + h} ${x + rad},${y0 + h}H${x + bw - rad}Q${x + bw},${y0 + h} ${x + bw},${y0 + h - rad}V${y0}Z`;
+      return `<path d="${d}" class="sk-ph-bar${i === n - 1 ? ' last' : ''}" data-tip="FY${r.fy}: ${fmt(raw)}"/>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${bars}
+      <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="sk-ph-base"/></svg>
+      <div class="sk-ph-yrs"><span>FY${rows[0].fy}</span><span>FY${rows[n - 1].fy}</span></div>`;
+  }
+
+  function renderPhaseProof(d) {
+    const ev = Object.fromEntries((d.evidence || []).map(([k, v, note]) => [k, [v, note]]));
+    const rows = d.series || [];
+    const pct = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`.replace('-', '−');
+    const pctU = v => `${Math.round(v * 100)}%`.replace('-', '−');
+    const money = v => (CUR_SIGN[d.currency] || '') + big(v, false) + (CUR_SIGN[d.currency] ? '' : ` ${d.currency}`);
+    const grow = ev['Sales growth'] || ev['Profit growth'];
+    const marg = ev['Operating margin'] || ev['Profit margin'];
+    const tiles = [
+      grow && ['Is it still growing fast?', grow[0], grow[1], phBars(rows, 'growth', pct, 1)],
+      marg && ['Is it profitable?', marg[0], (d.financial ? 'profit margin' : 'operating margin') + (marg[1] ? `, ${marg[1]}` : ''), phBars(rows, 'margin', pctU, 1)],
+      ev['Free cash flow'] && ['Does it make more cash than it spends?', ev['Free cash flow'][0], 'free cash flow, of sales', phBars(rows, 'fcf', pctU, 1)],
+      ['Is it paying cash back to shareholders?', ev['Paid to shareholders'] ? ev['Paid to shareholders'][0] : 'No',
+        ev['Paid to shareholders'] ? ev['Paid to shareholders'][1] : 'no dividends or buybacks', phBars(rows, 'returned', money)],
+    ].filter(Boolean);
+    $('sk-ph-grid').innerHTML = tiles.map(([q, v, note, chart]) => `<div class="sk-ph-tile">
+        <div class="sk-ph-q">${q}</div>
+        <div class="sk-ph-v">${esc(v)}<span>${esc(note || '')}</span></div>
+        <div class="sk-ph-mini">${chart}</div></div>`).join('');
+    const grid = $('sk-ph-grid');
+    let tip = grid.querySelector('.sk-ph-tip');
+    grid.insertAdjacentHTML('beforeend', '<div class="sk-ph-tip" hidden></div>');
+    tip = grid.querySelector('.sk-ph-tip');
+    grid.onmousemove = e => {
+      const el = e.target.closest('[data-tip]');
+      tip.hidden = !el;
+      if (!el) return;
+      const box = grid.getBoundingClientRect();
+      tip.textContent = el.dataset.tip;
+      tip.style.left = `${e.clientX - box.left}px`;
+      tip.style.top = `${e.clientY - box.top - 12}px`;
+    };
+    grid.onmouseleave = () => { tip.hidden = true; };
+    $('sk-ph-proof').hidden = !tiles.length;
+  }
+
+  function renderPhase() {
+    const d = phaseData;
+    if (!d) return;
+    $('sk-ph-name').textContent = d.phase ? `${d.stage} ${d.name.toLowerCase()}`.replace(/^./, c => c.toUpperCase()) : d.name;
+    $('sk-ph-desc').textContent = d.desc;
+    $('sk-ph-fy').textContent = `FY${d.fy}`;
+    renderPhaseChart(d);
+    $('sk-ph-card').hidden = false;
+    renderPhaseProof(d);
   }
 
   // SEC industry names, tidied (matches the server's list titles)
@@ -2171,6 +2339,7 @@
     loadChart();
     loadProfile();
     loadBusiness();
+    loadPhase();
     loadNews();
     loadScore();
     setInterval(loadLive, 30000);
