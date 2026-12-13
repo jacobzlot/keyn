@@ -82,6 +82,8 @@ def moat(hist, sector=None, industry=None, peer=None, industry_growth=None, curr
     if not hist:
         return None
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
+    if not any(r.get("equity" if financial else "total_assets") is not None for r in hist):
+        return None   # balances not loaded yet (filled by the financials job)
     usd = (currency or "USD") == "USD"
     s = series(hist, financial)[-10:]
     rets = [x["ret"] for x in s if x["ret"] is not None]
