@@ -104,12 +104,13 @@ def nightly():
     if age is None or age > 24 * 6:
         ok = run_job("sp500") and ok
     ok = run_job("prices") and ok
-    ok = run_job("analysts") and ok
-    ok = run_job("news") and ok
+    # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
     ok = run_job("financials") and ok
     ok = run_job("business") and ok
     ok = run_job("insiders") and ok
     ok = run_job("institutions") and ok
+    ok = run_job("analysts") and ok
+    ok = run_job("news") and ok
     return check() and ok
 
 

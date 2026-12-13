@@ -169,15 +169,30 @@ def run(conn, limit=None, yahoo_get=None):
     day = date.today()
     since = datetime.now(timezone.utc) - timedelta(days=365 * ACTIONS_YEARS)
 
+    # Stop early instead of sleeping for hours when Yahoo blocks us: a time budget,
+    # and a breaker that trips after a long run of back-to-back failures.
+    deadline = time.monotonic() + 60 * float(os.environ.get("ANALYST_MAX_MINUTES", "40"))
+    state = {"streak": 0, "tripped": False}
+
     def work(sym, tries=3):
+        err = None
         for attempt in range(tries):
+            if state["tripped"] or time.monotonic() > deadline:
+                state["tripped"] = True
+                return sym, None, err or RuntimeError("skipped: Yahoo blocking or time budget used")
             try:
-                return sym, fetch(sym, yahoo_get), None
+                res = fetch(sym, yahoo_get)
+                state["streak"] = 0
+                return sym, res, None
             except Exception as e:
                 if "404" in str(e):
+                    state["streak"] = 0
                     return sym, None, None  # Yahoo has no summary for this one
                 err = e
                 time.sleep((10 if "429" in str(e) else 2) * (attempt + 1))
+        state["streak"] += 1
+        if state["streak"] >= 25:
+            state["tripped"] = True
         return sym, None, err
 
     def results():
@@ -188,6 +203,11 @@ def run(conn, limit=None, yahoo_get=None):
                     retry.append(sym)
                 else:
                     yield sym, res, None
+        if state["tripped"]:
+            log(f"  stopped early (Yahoo blocking or time budget); {len(retry)} symbols skipped")
+            for sym in retry:
+                yield sym, None, RuntimeError("skipped")
+            return
         if retry:  # rate-limited ones: once more, slowly
             log(f"  retrying {len(retry)} symbols")
             time.sleep(30)
