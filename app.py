@@ -21,6 +21,7 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 import business_score
 import phase_score
 import moat_score
+import technical
 import sentiment_model
 
 app = Flask(__name__, static_folder=None)
@@ -925,6 +926,125 @@ def api_score(sym):
     out = {k: v for k, v in d.items() if k != "stocks"}
     out.update(st)
     return json_response(out, 3600)
+
+
+# ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
+
+GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
+GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
+              ("Profitability", "Profitability"), ("Momentum", "Price Momentum"), ("Revisions", None)]
+_grades = {"mtime": None, "data": None}
+_grades_lock = threading.Lock()
+
+
+def _grade_val(st, key):
+    return (st.get("g") or {}).get(key) if key else (st.get("k") or {}).get("est")
+
+
+def _grade_ranks():
+    """{sector: {grade name: sorted values}} over every scored stock, rebuilt when score.json changes."""
+    d = _score_data()
+    if not d:
+        return None
+    with _grades_lock:
+        if _grades["mtime"] != _score["mtime"]:
+            sectors = {r["symbol"]: r["sector"] for r in _db_rows(
+                "SELECT symbol, sector FROM tickers WHERE sector IS NOT NULL")}
+            by = {}
+            for sym, st in d["stocks"].items():
+                sec = sectors.get(sym)
+                for name, key in GRADE_KEYS if sec else ():
+                    v = _grade_val(st, key)
+                    if v is not None:
+                        by.setdefault(sec, {}).setdefault(name, []).append(v)
+            for g in by.values():
+                for v in g.values():
+                    v.sort()
+            _grades.update(mtime=_score["mtime"], data=by)
+        return _grades["data"]
+
+
+def _grades_for(sym, sector):
+    st = ((_score_data() or {}).get("stocks") or {}).get(sym)
+    ranks = sector and st and (_grade_ranks() or {}).get(sector)
+    if not ranks:
+        return None
+    import bisect
+    rows = []
+    for name, key in GRADE_KEYS:
+        v, ref = _grade_val(st, key), ranks.get(name) or []
+        if v is None or len(ref) < 20:
+            continue
+        p = (bisect.bisect_left(ref, v) + bisect.bisect_right(ref, v)) / 2 / len(ref)
+        rows.append({"name": name, "grade": GRADES[min(12, int(p * 13))], "pct": round(p, 3)})
+    return {"sector": sector, "rows": rows} if rows else None
+
+
+def _technical(sym):
+    """Technical rating now, its parts, and its daily history for the last year."""
+    def load():
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "2y", "interval": "1d"}, timeout=10)
+        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+        ind = r.get("indicators") or {}
+        c = ((ind.get("quote") or [{}])[0] or {}).get("close") or []
+        a = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose") or c
+        rows = [(t, x, y) for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+        if len(rows) < technical.YEAR + 2:
+            return None
+        ts, c, a = (list(z) for z in zip(*rows))
+        ser = technical.series(c, a)
+        if not ser:
+            return None
+        i, now = ser[-1]
+        raw = technical.raw(c, a, i)
+        day = lambda j: datetime.datetime.fromtimestamp(ts[j], datetime.timezone.utc).date().isoformat()
+        return {**now, "as_of": day(i), "raw": {k: round(v, 4) for k, v in raw.items() if v is not None},
+                "history": [[day(j), res["rating"]] for j, res in ser],
+                "backtest": technical.ref()["backtest"]}
+    return cached(f"tech:{sym}", 3 * 3600, load)
+
+
+def _keyn_label(s):
+    return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
+
+
+def _load_ratings(sym):
+    out = {"keyn": None, "technical": None, "wall_street": None, "grades": None}
+    d = _score_data()
+    st = d and d["stocks"].get(sym)
+    if st and st.get("s"):
+        out["keyn"] = {"score": st["s"], "label": _keyn_label(st["s"]), "as_of": d.get("as_of")}
+    try:
+        out["technical"] = _technical(sym)
+    except Exception as e:
+        print(f"[technical] {sym}: {type(e).__name__}: {e}", flush=True)
+    if db.enabled():
+        try:
+            an = cached(f"analysts:{sym}", 3600, lambda: _load_analysts(sym))
+            c = (an or {}).get("consensus") or {}
+            if c.get("rating_mean"):
+                r = round(6 - c["rating_mean"], 2)
+                out["wall_street"] = {"rating": r, "label": technical.label(r), "analysts": c.get("analysts")}
+        except Exception as e:
+            print(f"[ratings] {sym}: {type(e).__name__}: {e}", flush=True)
+        try:
+            sec = _db_rows("SELECT sector FROM tickers WHERE symbol = %s", (sym,))
+            out["grades"] = _grades_for(sym, sec and sec[0]["sector"])
+        except Exception as e:
+            print(f"[grades] {sym}: {type(e).__name__}: {e}", flush=True)
+    return out
+
+
+@app.route("/api/stock/<sym>/ratings")
+def api_stock_ratings(sym):
+    sym = valid_symbol(sym).upper()
+    try:
+        out = cached(f"ratings:{sym}", 1800, lambda: _load_ratings(sym))
+    except Exception as e:
+        return error_response(e)
+    if not any(out.values()):
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 900)
 
 
 @app.route("/api/stock/<sym>/profile")
