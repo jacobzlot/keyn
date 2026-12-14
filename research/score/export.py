@@ -4,8 +4,10 @@ latest month, and write data/score.json for the stock page.
 
   python -m research.score.export
 
-Model: gradient-boosted trees on factor ranks, 12-month horizon (best
-walk-forward result: IC 0.064, positive in 79% of test months 2015–2025).
+Model: two gradient-boosted tree models on factor ranks, one predicting the next month and one
+the next 12 months, both held to economically sensible directions (monotone constraints); the
+rating is the average of their ranks. Walk-forward results: research/score/quant_lab.py and
+rating_backtest.py (data/keyn_backtest.json).
 """
 import json
 import os
@@ -15,6 +17,8 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SECTOR_REL, SI_WEIGHT, ranks
+from research.score.portfolio import next_month
+from research.score.quant_lab import MOM
 from research.score.fetch import load, path
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
@@ -31,8 +35,9 @@ EXPLAIN = {
     "Price Momentum": GROUPS["Momentum & trend"], "Growth & Earnings": GROUPS["Growth & surprises"],
     "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
     "Valuation": GROUPS["Valuation"], "Analyst Activity": GROUPS["Analysts"], "Insider Trading": GROUPS["Insiders"],
-    "Trading Behavior": GROUPS["Trading behaviour"],
+    "Trading Behavior": GROUPS["Trading behaviour"] + ["vol_1y"],
 }
+BACKTEST = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
 
 
 def r(v, n=4):
@@ -96,30 +101,6 @@ def load_price(t):
 LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
 
 
-def v2_backtest():
-    """Walk-forward results of the shipped score (model + short-interest tilt), 2019–2025:
-    the years with short-interest data."""
-    s = pd.read_parquet(path("scores_12m.parquet"))[["date", "ticker", "p_gbm", "xret"]]
-    p = pd.read_parquet(path("panel.parquet"))[["date", "ticker", "si_pct", "elig", "mcap"]]
-    d = s.merge(p, on=["date", "ticker"])
-    d = d[d["xret"].notna() & d["p_gbm"].notna() & (d["date"].dt.year >= 2019) & d["elig"].fillna(True).astype(bool)]
-    d["c"] = d.groupby("date")["p_gbm"].rank(pct=True) - SI_WEIGHT * d.groupby("date")["si_pct"].rank(pct=True).fillna(0.5)
-    d["sc"] = to_score(d.groupby("date")["c"].rank(pct=True))
-    ic = d.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
-    beat = d.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
-    # large-cap ranking: the same score, re-ranked among the 500 largest that month
-    big = d[d.groupby("date")["mcap"].rank(ascending=False) <= LARGE].copy()
-    big["sc"] = big.groupby("date")["c"].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)
-    lic = big.groupby("date").apply(lambda z: z["c"].corr(z["xret"], method="spearman"), include_groups=False)
-    lbeat = big.groupby(["date", "sc"])["xret"].apply(lambda x: (x > 0).mean()).groupby("sc").mean()
-    large = {"n": LARGE, "ic": round(float(lic.mean()), 4), "ic_pos": round(float((lic > 0).mean()), 3),
-             "base_beat_rate": round(float((big["xret"] > 0).mean()), 4),
-             "beat_rate": {str(k): round(float(v), 4) for k, v in lbeat.items()}}
-    return {"period": "2019–2025", "large": large, "stock_months": int(len(d)), "base_beat_rate": round(float((d["xret"] > 0).mean()), 4),
-            "ic": round(float(ic.mean()), 4), "ic_pos": round(float((ic > 0).mean()), 3),
-            "beat_rate": {str(k): round(float(v), 4) for k, v in beat.items()}}
-
-
 def shapley(model, Xc, feats, pred, rg, ref):
     from math import factorial
     names = list(EXPLAIN)
@@ -153,6 +134,9 @@ def main():
     df["sector"] = df["sector"].fillna("Other")
     df["elig"] = df["elig"].fillna(True).astype(bool)
     X = ranks(df)
+    gs = df.groupby(["date", "sector"])
+    for f in MOM:                                   # momentum and risk against the sector too
+        X[f + "_sec"] = gs[f].rank(pct=True).fillna(0.5)
     # live month: rank every stock against the training universe (≥ $300M, ≥ $3, 1y+ history),
     # so a score means the same thing for a micro-cap as it did in the backtest
     last = df["date"].max()
@@ -169,19 +153,25 @@ def main():
         return out.where(vals.notna(), 0.5)
     for f in FACTORS:
         X.loc[cur, f] = against(df.loc[cur, f], df.loc[ref, f])
-    for f in SECTOR_REL:
+    for f in SECTOR_REL + MOM:
         for sec, idx in df[cur].groupby("sector").groups.items():
             X.loc[idx, f + "_sec"] = against(df.loc[idx, f], df.loc[ref & (df["sector"] == sec), f])
-    df["target"] = df.groupby("date")["xret"].rank(pct=True)
-    live = df["xret"].notna()
-    g = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.04, max_leaf_nodes=31,
-                                      min_samples_leaf=500, l2_regularization=1.0, random_state=0)
-    feats = [c for c in X.columns if c not in NOT_IN_MODEL]
-    g.fit(X.loc[live, feats], df.loc[live, "target"])
-
-    pred = pd.Series(g.predict(X.loc[cur, feats]), index=df.index[cur])
+    df["r1"] = next_month(df)["r1"]
+    feats = list(dict.fromkeys([c for c in FACTORS if c not in NOT_IN_MODEL] + [f + "_sec" for f in SECTOR_REL]
+                               + ["vol_1y"] + [f + "_sec" for f in MOM]))
+    cst = [FACTORS.get(c[:-4] if c.endswith("_sec") else c, 0) for c in feats]
     el = df.loc[cur, "elig"]
-    rg = against(pred, pred[el])                       # model rank vs the training universe
+    models, rgs = [], []
+    for col in ("xret", "r1"):                         # next 12 months, next month
+        y = df.groupby("date")[col].rank(pct=True)
+        live = y.notna() & df["elig"]
+        g = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.04, max_leaf_nodes=31, min_samples_leaf=500,
+                                          l2_regularization=1.0, random_state=0, monotonic_cst=cst)
+        g.fit(X.loc[live, feats], y[live])
+        pred = pd.Series(g.predict(X.loc[cur, feats]), index=df.index[cur])
+        models.append((g, pred))
+        rgs.append(against(pred, pred[el]))            # model rank vs the training universe
+    rg = (rgs[0] + rgs[1]) / 2
     er = estimate_revisions(df.loc[cur, "ticker"].tolist())
     er.index = df.index[cur]
     est = (against(er["rev90"], er.loc[el, "rev90"]) + against(er["breadth"], er.loc[el, "breadth"])) / 2
@@ -194,7 +184,8 @@ def main():
     lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
     # why: exact Shapley values over the factor groups (inputs absent = neutral 0.5), so the
     # groups' effects add up to the stock's score; scaled to percentile points of the score
-    contrib = shapley(g, X.loc[cur, feats], feats, pred, rg, pred[el])
+    parts = [shapley(g, X.loc[cur, feats], feats, pred, r, pred[el]) for (g, pred), r in zip(models, rgs)]
+    contrib = {k: (parts[0][k] + parts[1][k]) / 2 for k in parts[0]}
     contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5)
     contrib["Estimate Revisions"] = EST_WEIGHT * (est - 0.5)
     # news sentiment: shown on the card for information only (no predictive value in tests)
@@ -213,13 +204,12 @@ def main():
         if fs:
             sig[grp] = sum((X.loc[cur, f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
 
-    bt = json.load(open(path("results_12m.json")))
-    gb = bt["models"]["gbm"]
     stocks = {}
     for i in df.index[cur]:
         row = df.loc[i]
         stocks[row["ticker"]] = {
             "s": int(score[i]),
+            "p": round(float(np.searchsorted(rp, comb[i], side="right") / len(rp)), 4),   # percentile, for sector ranks
             "cov": round(float(have[i]), 2),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
             "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
@@ -238,7 +228,7 @@ def main():
     out = {
         "as_of": str(last.date()),
         "horizon_months": 12,
-        "backtest": v2_backtest(),
+        "backtest": json.load(open(BACKTEST)),
         "stocks": stocks,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
