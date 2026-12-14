@@ -1572,10 +1572,15 @@ def _load_moat(sym):
     out = moat_score.score(st, ctx, label, cik)
     if out is None or out.get("score") is None:
         return out
-    group = _nice_industry(ind)
-    scores = [r["score"] for c, r in allm["res"].items()
-              if r.get("score") is not None and allm["meta"][c]["industry"] == ind]
-    if len(scores) < 10:
+    out["compare"] = label
+    group, scores = None, []
+    for g, key, val in ((_nice_industry(ind), "industry", ind), (f"the {sec} sector", "sector", sec)):
+        scores = [r["score"] for c, r in allm["res"].items()
+                  if r.get("score") is not None and allm["meta"][c][key] == val]
+        if len(scores) >= 10:
+            group = g
+            break
+    if group is None:
         group, scores = "all companies", [r["score"] for r in allm["res"].values() if r.get("score") is not None]
     out["rank"] = {"pct": moat_score.percentile(out["score"], scores), "group": group, "n": len(scores)}
     rows = _db_rows("""SELECT DISTINCT ON (t.cik) t.cik, t.symbol, t.name, q.market_cap::float8 AS cap

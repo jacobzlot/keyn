@@ -1340,7 +1340,7 @@
     const ind = d.series.filter(r => r.ind != null);
     if (pts.length < 2) { $('sk-moat-chart').innerHTML = ''; return; }
     const small = innerWidth < 760;
-    const W = 1000, H = small ? 560 : 300, L = small ? 14 : 6, R = small ? 200 : 96, T = 16, B = H - (small ? 64 : 34);
+    const W = 1000, H = small ? 560 : 300, L = small ? 14 : 6, R = small ? 236 : 96, T = 16, B = H - (small ? 64 : 34);
     const clamp = v => Math.max(-1, Math.min(2, v));
     const vals = [...pts.map(r => clamp(r.ret)), ...ind.map(r => clamp(r.ind))];
     const step = v => v <= 0.25 ? 0.05 : v <= 0.6 ? 0.1 : v <= 1.2 ? 0.25 : 0.5;
@@ -1369,8 +1369,6 @@
     $('sk-moat-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.measure)} by year">
       <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.16"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
       ${grid}
-      <line x1="0" x2="${W - R + 10}" y1="${Y(d.good)}" y2="${Y(d.good)}" class="sk-moat-good"/>
-      <text x="${W - R + 10}" y="${Y(d.good) - 8}" class="sk-moat-gt" style="font-size:${fs}px">Good, ${pct(d.good)}</text>
       ${ind.length > 1 ? `<path d="${path(ind, 'ind')}" class="sk-moat-ind"/>` : ''}
       <path d="${path(pts, 'ret')}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
       <path d="${path(pts, 'ret')}" class="sk-moat-line"/>
@@ -1416,7 +1414,7 @@
     $('sk-moat-fy').textContent = `FY${d.fy}`;
     const scored = d.score != null;
     const rank = d.rank && d.rank.pct != null
-      ? `<span class="sk-mh-chip">Higher than ${Math.round(d.rank.pct * 100)}% of ${esc(d.rank.group === 'all companies' ? 'all companies' : d.rank.group)}</span>` : '';
+      ? `<span class="sk-mh-chip">Higher than ${Math.min(99, Math.round(d.rank.pct * 100))}% of ${esc(d.rank.group)}</span>` : '';
     const trend = d.trend ? `<span class="sk-mh-chip t-${d.trend.split(' ')[0].toLowerCase()}">${ICON(MOAT_ICON[d.trend])}${esc(d.trend)}</span>` : '';
     $('sk-moat-hero').innerHTML = `
       <div class="sk-mh-top">
@@ -1435,8 +1433,8 @@
     $('sk-moat-src-card').hidden = !src.length;
 
     $('sk-moat-ct').textContent = d.measure;
-    $('sk-moat-cs').textContent = d.financial ? 'Profit earned each year on shareholders’ money, against the typical company in its industry'
-      : 'Profit earned each year on the money put into the business, against the typical company in its industry';
+    $('sk-moat-cs').textContent = d.financial ? `Profit earned each year on shareholders’ money, against the typical company in ${d.compare || 'its industry'}`
+      : `Profit earned each year on the money put into the business, against the typical company in ${d.compare || 'its industry'}`;
     $('sk-moat-ret-card').hidden = !(d.series || []).some(r => r.ret != null);
     renderMoatChart(d);
 

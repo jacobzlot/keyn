@@ -951,8 +951,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-moat-gl { stroke: #f0f1f4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .sk-moat-gl.zero { stroke: #d5d9e0; }
 .sk-moat-yl, .sk-moat-xl { fill: #a3a8b2; font-family: inherit; font-variant-numeric: tabular-nums; }
-.sk-moat-good { stroke: #c4c9d1; stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.sk-moat-gt { fill: #a3a8b2; font-family: inherit; text-anchor: end; }
 .sk-moat-ind { fill: none; stroke: #a3a8b2; stroke-width: 2; stroke-dasharray: 5 5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .sk-moat-line { fill: none; stroke: #2f6bdc; stroke-width: 2.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .sk-moat-pt { fill: #2f6bdc; stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
@@ -986,6 +984,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-mh-score { padding-right: 16px; }
   .sk-mh-score b { font-size: 48px; }
   .sk-moat-src { grid-template-columns: 1fr; }
-  .sk-mp { grid-template-columns: 22px minmax(0, 1fr) 64px 26px; gap: 10px; }
+  .sk-mp { grid-template-columns: 22px minmax(0, 1fr) 64px 26px; gap: 10px; margin: 0; padding: 10px 8px; }
   .sk-mp-l { display: none; }
 }

@@ -257,7 +257,7 @@ def score(st, ctx=None, industry_name=None, cik=None):
             warn.append(f"{label} is down from {_pct(a)} to {_pct(b)} in 5 years.")
             break
     if st.get("cagr") is not None and ctx.get("cagr") is not None and st["cagr"] < ctx["cagr"] - 0.03:
-        warn.append(f"Growing slower than its industry: sales {_pct(st['cagr'])} a year over 5 years, "
+        warn.append(f"Growing slower than {grp}: sales {_pct(st['cagr'])} a year over 5 years, "
                     f"vs {_pct(ctx['cagr'])}.")
     if st.get("top_customer"):
         pct, label = st["top_customer"]
