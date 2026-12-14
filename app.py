@@ -934,6 +934,7 @@ GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+
 GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
               ("Profitability", "Profitability"), ("Momentum", "Price Momentum"), ("Revisions", None)]
 _grades = {"mtime": None, "data": None}
+_sector_of = {}
 _grades_lock = threading.Lock()
 
 
@@ -950,6 +951,8 @@ def _grade_ranks():
         if _grades["mtime"] != _score["mtime"]:
             sectors = {r["symbol"]: r["sector"] for r in _db_rows(
                 "SELECT symbol, sector FROM tickers WHERE sector IS NOT NULL")}
+            _sector_of.clear()
+            _sector_of.update(sectors)
             by = {}
             for sym, st in d["stocks"].items():
                 sec = sectors.get(sym)
@@ -1004,6 +1007,32 @@ def _technical(sym):
     return cached(f"tech:{sym}", 3 * 3600, load)
 
 
+KEYN_GROUP = {"Strong Buy": "Strong Buy", "Buy": "Buy or better", "Hold": "Hold",
+              "Sell": "Sell or worse", "Strong Sell": "Strong Sell"}
+_kbt = {"mtime": None, "data": None}
+
+
+def _keyn_backtest():
+    fp = os.path.join(ROOT, "data", "keyn_backtest.json")
+    mt = os.path.getmtime(fp)
+    if _kbt["mtime"] != mt:
+        import json
+        with open(fp) as f:
+            _kbt.update(mtime=mt, data=json.load(f))
+    return _kbt["data"]
+
+
+def _sector_rank(sym, sector):
+    """(rank, count) of the stock's KEYN percentile among scored stocks in its sector; 1 = best."""
+    stocks = ((_score_data() or {}).get("stocks")) or {}
+    me = (stocks.get(sym) or {}).get("p")
+    if me is None or not sector:
+        return None
+    _grade_ranks()   # builds the sector map
+    peers = [st["p"] for t, st in stocks.items() if st.get("p") is not None and _sector_of.get(t) == sector]
+    return (1 + sum(p > me for p in peers), len(peers)) if len(peers) >= 10 else None
+
+
 def _keyn_label(s):
     return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
 
@@ -1013,7 +1042,16 @@ def _load_ratings(sym):
     d = _score_data()
     st = d and d["stocks"].get(sym)
     if st and st.get("s"):
-        out["keyn"] = {"score": st["s"], "label": _keyn_label(st["s"]), "as_of": d.get("as_of")}
+        lab = _keyn_label(st["s"])
+        out["keyn"] = {"score": st["s"], "label": lab, "as_of": d.get("as_of")}
+        try:
+            bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
+            pf = bt["portfolios"]
+            out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
+                                       "growth": {k: pf["growth"][k] for k in (grp, "S&P 500")},
+                                       "stats": {k: pf["stats"][k] for k in (grp, "S&P 500")}}
+        except (OSError, KeyError, ValueError) as e:
+            print(f"[keyn backtest] {type(e).__name__}: {e}", flush=True)
     try:
         out["technical"] = _technical(sym)
     except Exception as e:
@@ -1029,7 +1067,11 @@ def _load_ratings(sym):
             print(f"[ratings] {sym}: {type(e).__name__}: {e}", flush=True)
         try:
             sec = _db_rows("SELECT sector FROM tickers WHERE symbol = %s", (sym,))
-            out["grades"] = _grades_for(sym, sec and sec[0]["sector"])
+            sec = sec and sec[0]["sector"]
+            out["grades"] = _grades_for(sym, sec)
+            rk = out["keyn"] and _sector_rank(sym, sec)
+            if rk:
+                out["keyn"]["rank"] = {"n": rk[0], "of": rk[1], "sector": sec}
         except Exception as e:
             print(f"[grades] {sym}: {type(e).__name__}: {e}", flush=True)
     return out

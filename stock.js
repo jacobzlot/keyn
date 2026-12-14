@@ -114,6 +114,7 @@
     if (tab === 'earnings') drawEpsChart();
     if (tab === 'moat' && moatData) renderMoatChart(moatData);
     if (tab === 'ratings' && ratings && ratings.technical) renderTechChart(ratings.technical);
+    if (tab === 'ratings' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -1354,6 +1355,7 @@
     renderRatingsSide(ratings);
     renderTech(ratings.technical);
     renderGrades(ratings.grades);
+    renderKeynBacktest(ratings.keyn);
     updateTabs();
   }
 
@@ -1447,6 +1449,72 @@
       tip.style.top = `${Y(v) / H * r.height + r.top - br.top - 14}px`;
     };
     box.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+  }
+
+  // KEYN Score: how stocks with this rating did in the walk-forward backtest
+  const pctTxt = v => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100)).toLocaleString('en-US')}%`;
+  function renderKeynBacktest(k) {
+    if (!k) return;
+    if (k.rank) {
+      $('sk-score-sr').innerHTML = `<b${tipAttr(`Where this stock's KEYN Score ranks among the ${k.rank.of} scored stocks in its sector (#1 = best).`)} class="sk-dotted">Sector Rank</b><span>#${k.rank.n} <span class="sk-flat">of ${k.rank.of} in ${esc(k.rank.sector)}</span></span>`;
+      $('sk-score-sr').hidden = false;
+    }
+    const b = k.backtest;
+    if (!b) return;
+    const g = b.group, me = b.stats[g], sp = b.stats['S&P 500'];
+    $('sk-kb-t').textContent = `How ${g} stocks have done`;
+    const gap = me.vs_spy_yr;
+    $('sk-kb-stats').innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
+      <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
+      <div><span>Per year vs. S&amp;P 500</span><b class="${gap >= 0 ? 'sk-up' : 'sk-dn'}">${gap >= 0 ? '+' : '−'}${Math.abs(gap * 100).toFixed(1)}%</b></div>`;
+    $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${b.period.split('–')[0]}, equally weighted and rebalanced monthly after ${(b.cost * 100).toFixed(1)}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results). Our price data covers companies still listed today, so stocks that went bust are missing; that flatters low-rated stocks most, so the real gap below the market was likely wider. Past results do not guarantee future returns.`;
+    $('sk-kb').hidden = false;
+    if (tab === 'ratings') renderKeynChart(b);
+  }
+
+  function renderKeynChart(b) {
+    const box = $('sk-kb-chart'), g = b.group, dates = b.dates;
+    const A = b.growth[g].map(v => v - 1), S = b.growth['S&P 500'].map(v => v - 1), n = dates.length;
+    const small = innerWidth < 760;
+    const W = 1000, H = small ? 560 : 280, R = small ? 300 : 150, T = 14, B = H - (small ? 60 : 30), fs = small ? 28 : 12;
+    const lo = Math.min(0, ...A, ...S), hiV = Math.max(...A, ...S);
+    const step = [0.25, 0.5, 1, 2, 2.5, 5, 10].find(s => (hiV - lo) / s <= 5) || 10;
+    const top = Math.ceil(hiV / step) * step, bot = Math.min(0, lo * 1.05);
+    const X = i => i / (n - 1) * (W - R), Y = v => T + (top - v) / (top - bot) * (B - T);
+    const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    const grid = [];
+    for (let v = Math.ceil(bot / step) * step; v <= top + 1e-9; v += step) grid.push(`<line x1="0" x2="${W - R + 8}" y1="${Y(v)}" y2="${Y(v)}" class="sk-tc-gl${Math.abs(v) < 1e-9 ? ' base' : ''}"/><text x="0" y="${Y(v) - 6}" class="sk-tc-zl" style="font-size:${fs}px">${pctTxt(v)}</text>`);
+    const yrs = [];
+    dates.forEach((d, i) => { if (i && d.slice(0, 4) !== dates[i - 1].slice(0, 4)) yrs.push(i); });
+    const every = small ? 3 : 2;
+    const xl = yrs.filter((_, k) => k % every === 0).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${dates[i].slice(0, 4)}</text>`).join('');
+    let ya = Y(A[n - 1]), ys = Y(S[n - 1]);
+    const gap = small ? 40 : 18;
+    if (Math.abs(ya - ys) < gap) { const m = (ya + ys) / 2, up = ya <= ys ? -1 : 1; ya = m + up * gap / 2; ys = m - up * gap / 2; }
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g)} stocks vs the S&P 500">
+      ${grid.join('')}
+      <path d="${path(S)}" class="sk-kb-spy"/>
+      <path d="${path(A)}" class="sk-tc-line"/>
+      <circle cx="${X(n - 1)}" cy="${Y(A[n - 1])}" r="${small ? 9 : 4.5}" class="sk-tc-pt"/>
+      <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ya + fs * 0.35}" class="sk-moat-el me" style="font-size:${fs}px">${esc(g)} ${pctTxt(A[n - 1])}</text>
+      <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ys + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">S&amp;P 500 ${pctTxt(S[n - 1])}</text>
+      <line class="sk-tc-x" y1="${T}" y2="${B}" x1="0" x2="0" visibility="hidden"/>
+      ${xl}
+    </svg><div class="sk-moat-tip" hidden></div>`;
+    const svg = box.querySelector('svg'), tip = box.querySelector('.sk-moat-tip'), cross = box.querySelector('.sk-tc-x');
+    const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+    box.onmousemove = e => {
+      const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+      if (x > W - R) return hide();
+      const i = Math.max(0, Math.min(n - 1, Math.round(x / (W - R) * (n - 1))));
+      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.textContent = `${date(dates[i], { month: 'short', year: 'numeric' })}: ${g} ${pctTxt(A[i])}, S&P 500 ${pctTxt(S[i])}`;
+      const br = box.getBoundingClientRect();
+      tip.style.left = `${X(i) / W * r.width + r.left - br.left}px`;
+      tip.style.top = `${Y(Math.max(A[i], S[i])) / H * r.height + r.top - br.top - 14}px`;
+    };
+    box.onmouseleave = hide;
   }
 
   function renderGrades(g) {
