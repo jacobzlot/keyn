@@ -76,7 +76,7 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'business', 'phase', 'moat', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  const TABS = ['overview', 'ratings', 'business', 'phase', 'moat', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
@@ -113,6 +113,7 @@
     if (tab === 'financials') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
     if (tab === 'moat' && moatData) renderMoatChart(moatData);
+    if (tab === 'ratings' && ratings && ratings.technical) renderTechChart(ratings.technical);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -823,6 +824,7 @@
     }
     $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%). ${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''} Updated ${date(d.as_of)}.`;
     $('sk-score').hidden = false;
+    updateTabs();
   }
 
   function renderAbout() {
@@ -1324,6 +1326,135 @@
     renderPhaseChart(d);
     $('sk-ph-card').hidden = false;
     renderPhaseProof(d);
+  }
+
+  // ── Ratings: KEYN Score, technical rating, Wall Street, grades vs sector ──
+  let ratings = null;
+  const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
+  const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
+  const rtPill = l => `<span class="sk-rt-pill ${RT_CLS[l] || 'h'}">${esc(l)}</span>`;
+  const gradeChip = g => `<span class="sk-gr-chip g${g[0]}">${esc(g)}</span>`;
+  const GRADE_TIP = {
+    Valuation: 'Price compared with earnings, sales, cash flow and book value. Cheaper scores higher.',
+    Growth: 'Sales and earnings growth, and how often earnings beat estimates.',
+    Profitability: 'Returns on equity and assets, and profit margins.',
+    Momentum: 'How the share price has done over the past year.',
+    Revisions: 'How analysts changed their earnings estimates over the last 90 days.',
+  };
+  const TECH_PARTS = {
+    high: ['Near its high', v => `${Math.round(v * 100)}% of its 52-week high`, 'Price compared with its highest close of the past year. Counts double.'],
+    calm: ['Steady price', v => `Moves ${Math.round(v * 100)}% a year`, 'How much the price swings (yearly volatility). Calmer scores higher. Counts double.'],
+    trend: ['Trend', v => `${Math.abs(Math.round(v * 100))}% ${v >= 0 ? 'above' : 'below'} its 200-day average`, 'Price compared with its average over the last 200 trading days.'],
+    momentum: ['Momentum', v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% over 6 months`.replace('-', '−'), 'Return over the past 6 months, leaving out the latest month.'],
+  };
+
+  async function loadRatings() {
+    if (isOther) return;
+    try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
+    renderRatingsSide(ratings);
+    renderTech(ratings.technical);
+    renderGrades(ratings.grades);
+    updateTabs();
+  }
+
+  function renderRatingsSide(d) {
+    const rows = [];
+    const row = (name, tip, label, num) => rows.push(`<div class="sk-rt-row"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>${rtPill(label)}<span class="sk-rt-n">${num}</span></div>`);
+    if (d.keyn) row('KEYN', 'KEYN Score: how likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10.', d.keyn.label, `${d.keyn.score}<i>/10</i>`);
+    if (d.technical) row('Technical', 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy).', d.technical.label, `${d.technical.rating.toFixed(2)}<i>/5</i>`);
+    if (d.wall_street) row('Wall Street', `Average rating of ${d.wall_street.analysts || 'the'} analysts covering the stock, from 1 (Strong Sell) to 5 (Strong Buy).`, d.wall_street.label, `${d.wall_street.rating.toFixed(2)}<i>/5</i>`);
+    if (!rows.length) return;
+    $('sk-rt-rows').innerHTML = rows.join('');
+    const g = d.grades;
+    $('sk-rt-gh').textContent = g ? `Grades vs. ${g.sector}` : '';
+    $('sk-rt-grades').innerHTML = g ? g.rows.map(r => `<div class="sk-rt-row"><b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b>${gradeChip(r.grade)}</div>`).join('') : '';
+    $('sk-rt').hidden = false;
+  }
+
+  function rtMeter(r) {
+    return `<div class="sk-rm">${RT_ZONES.map(([l, a, b]) => {
+      const on = r >= a && (r < b || b === 5);
+      return `<div class="sk-rm-z ${RT_CLS[l]}${on ? ' on' : ''}" style="flex:${b - a}"><i></i><span>${l}</span></div>`;
+    }).join('')}<b class="sk-rm-dot" style="left:${(r - 1) / 4 * 100}%"></b></div>`;
+  }
+
+  function renderTech(t) {
+    if (!t) return;
+    $('sk-tr-asof').textContent = date(t.as_of);
+    const desc = {
+      'Strong Buy': 'Among the strongest price trends of any US stock.',
+      'Buy': 'A stronger price trend than most US stocks.',
+      'Hold': 'A price trend in the middle of the pack.',
+      'Sell': 'A weaker price trend than most US stocks.',
+      'Strong Sell': 'Among the weakest price trends of any US stock.',
+    }[t.label];
+    $('sk-tr-hero').innerHTML = `<div class="sk-mh-top"><div class="sk-mh-score"><b>${t.rating.toFixed(2)}</b><span>/5</span></div>
+      <div><div class="sk-tr-name ${RT_CLS[t.label]}">${esc(t.label)}</div><p class="sk-mh-desc">${desc}</p></div></div>${rtMeter(t.rating)}`;
+    $('sk-tr-parts').innerHTML = `<div class="sk-tp-h"><span>What it looks at</span><span>Better than</span></div>` + Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
+      const p = t.parts[k], v = t.raw[k];
+      if (p == null || v == null) return '';
+      return `<div class="sk-tp"><div class="sk-tp-n"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span>${fmt(v)}</span></div>
+        <div class="sk-tp-bar"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-tp-v">${Math.round(p * 100)}%<em> of stocks</em></span></div>`;
+    }).join('');
+    const b = t.backtest || {}, br = b.beat_6m || {};
+    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
+    $('sk-tr-card').hidden = false;
+    if (tab === 'ratings') renderTechChart(t);
+  }
+
+  function renderTechChart(t) {
+    const h = t.history || [];
+    const box = $('sk-tr-chart');
+    if (h.length < 2) { box.innerHTML = ''; return; }
+    const small = innerWidth < 760;
+    const W = 1000, H = small ? 520 : 260, L = 0, R = small ? 250 : 110, T = 12, B = H - (small ? 60 : 30);
+    const fs = small ? 28 : 12;
+    const n = h.length;
+    const X = i => L + i / (n - 1) * (W - L - R);
+    const Y = v => T + (5 - v) / 4 * (B - T);
+    const line = h.map(([, r], i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join('');
+    const bands = RT_ZONES.map(([l, a, b], i) => `${i ? `<line x1="0" x2="${W - R + 8}" y1="${Y(a)}" y2="${Y(a)}" class="sk-tc-gl"/>` : ''}
+      <text x="${W - R + 18}" y="${(Y(a) + Y(b)) / 2 + fs * 0.35}" class="sk-tc-zl" style="font-size:${fs}px">${l}</text>`).join('');
+    // month ticks: first trading day of each month, thinned on phones
+    const ticks = [];
+    h.forEach(([d], i) => { if (i && d.slice(5, 7) !== h[i - 1][0].slice(5, 7)) ticks.push(i); });
+    const every = small ? 3 : 1;
+    const mon = d => new Date(d + 'T12:00:00Z').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+    const xl = ticks.filter((_, k) => k % every === every - 1 || every === 1).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${mon(h[i][0])}</text>`).join('');
+    const last = h[n - 1];
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Technical rating over the past year">
+      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.14"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
+      ${bands}
+      <line x1="0" x2="${W - R + 8}" y1="${B}" y2="${B}" class="sk-tc-gl base"/>
+      <path d="${line}L${X(n - 1)},${B}L${X(0)},${B}Z" fill="url(#sk-tc-area)"/>
+      <path d="${line}" class="sk-tc-line"/>
+      <circle cx="${X(n - 1)}" cy="${Y(last[1])}" r="${small ? 9 : 4.5}" class="sk-tc-pt"/>
+      <line class="sk-tc-x" y1="${T}" y2="${B}" x1="0" x2="0" visibility="hidden"/>
+      ${xl}
+    </svg><div class="sk-moat-tip" hidden></div>`;
+    const svg = box.querySelector('svg'), tip = box.querySelector('.sk-moat-tip'), cross = box.querySelector('.sk-tc-x');
+    box.onmousemove = e => {
+      const r = svg.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width * W;
+      if (x > W - R) { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
+      const i = Math.max(0, Math.min(n - 1, Math.round(x / (W - L - R) * (n - 1))));
+      const [d, v] = h[i];
+      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.textContent = `${date(d)}: ${v.toFixed(2)} ${RT_ZONES.find(([, a, b]) => v >= a && (v < b || b === 5))[0]}`;
+      const br = box.getBoundingClientRect();
+      tip.style.left = `${X(i) / W * r.width + r.left - br.left}px`;
+      tip.style.top = `${Y(v) / H * r.height + r.top - br.top - 14}px`;
+    };
+    box.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+  }
+
+  function renderGrades(g) {
+    if (!g || !g.rows.length) return;
+    $('sk-gr-title').textContent = `Grades vs. the ${g.sector} sector`;
+    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<div class="sk-tp sk-gr"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
+      <div class="sk-tp-bar"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-tp-v">${Math.round(r.pct * 100)}%<em> of the sector</em></span></div>`).join('');
+    $('sk-gr-card').hidden = false;
   }
 
   // ── Moat ──────────────────────────────────────────────────────────────────
@@ -2499,6 +2630,7 @@
     loadBusiness();
     loadPhase();
     loadMoat();
+    loadRatings();
     loadNews();
     loadScore();
     setInterval(loadLive, 30000);

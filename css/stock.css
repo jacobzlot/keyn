@@ -738,7 +738,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-score-factors li { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
 .sk-score-factors li span { font-variant-numeric: tabular-nums; }
 .sk-score-factors { column-gap: 20px; }
-.sk-side .sk-score-keys { margin-top: 14px; }
+.sk-score .sk-score-keys { margin-top: 14px; }
 .sk-score-keys .sk-dotted { text-underline-offset: 4px; text-decoration-color: rgba(134, 134, 139, 0.6); }
 .sk-score-note { font-size: 11px; line-height: 1.5; color: #86868b; margin-top: 14px; }
 .sk-score-note b { color: rgba(16,24,40,0.85); }
@@ -765,7 +765,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-side .sk-fact { padding: 9px 0 7px; }
 .sk-side .sk-facts { margin-top: 16px; }
 .sk-side-title { margin-bottom: 10px; }
-.sk-side .sk-score-lc { margin-top: 12px; }
+.sk-score .sk-score-lc { margin-top: 12px; }
 
 /* No divider between the tab bar and the first visible section */
 .sk-tab > .sk-sec { border-top: 0; }
@@ -986,4 +986,74 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-moat-src { grid-template-columns: 1fr; }
   .sk-mp { grid-template-columns: 22px minmax(0, 1fr) 64px 26px; gap: 10px; margin: 0; padding: 10px 8px; }
   .sk-mp-l { display: none; }
+}
+
+/* ── Ratings: sidebar card ─────────────────────────────────────────────── */
+.sk-rt { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid rgba(134, 134, 139, 0.25); }
+.sk-rt .sk-side-title a { color: inherit; text-decoration: none; }
+.sk-rt-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+.sk-rt-row > b { flex: 1; font-weight: 500; color: #344054; }
+.sk-rt-n { width: 52px; text-align: right; font-weight: 700; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sk-rt-n i { font-style: normal; font-weight: 500; font-size: 11px; color: #a3a8b2; }
+.sk-rt-gh { font-size: 11.5px; font-weight: 600; color: #86868b; margin: 14px 0 2px; padding-top: 14px; border-top: 1px solid rgba(134, 134, 139, 0.18); }
+.sk-rt-gh:empty { display: none; }
+.sk-rt-grades .sk-rt-row { padding: 5px 0; }
+.sk-rt-pill { display: inline-block; width: 86px; text-align: center; font-size: 11.5px; font-weight: 700; padding: 4px 0; border-radius: 6px; }
+.sk-rt-pill.sb { background: var(--green); color: #fff; }
+.sk-rt-pill.b { background: rgba(10,159,60,0.12); color: #087a32; }
+.sk-rt-pill.h { background: #f2f4f7; color: #475467; }
+.sk-rt-pill.s { background: rgba(217,45,32,0.10); color: #b42318; }
+.sk-rt-pill.ss { background: var(--red); color: #fff; }
+.sk-gr-chip { display: inline-block; width: 34px; text-align: center; font-size: 12px; font-weight: 700; padding: 4px 0; border-radius: 6px; }
+.sk-gr-chip.gA { background: var(--green); color: #fff; }
+.sk-gr-chip.gB { background: rgba(10,159,60,0.12); color: #087a32; }
+.sk-gr-chip.gC { background: #f2f4f7; color: #475467; }
+.sk-gr-chip.gD { background: rgba(217,45,32,0.10); color: #b42318; }
+.sk-gr-chip.gF { background: var(--red); color: #fff; }
+
+/* ── Ratings tab ───────────────────────────────────────────────────────── */
+.sk-tab .sk-score { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.sk-tr-name { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.sk-tr-name.sb, .sk-tr-name.b { color: #087a32; }
+.sk-tr-name.h { color: #475467; }
+.sk-tr-name.s, .sk-tr-name.ss { color: #b42318; }
+.sk-rm { position: relative; display: flex; gap: 6px; margin-top: 26px; }
+.sk-rm-z i { display: block; height: 10px; border-radius: 3px; background: #eef0f3; }
+.sk-rm-z span { display: block; margin-top: 8px; font-size: 12.5px; color: #a3a8b2; white-space: nowrap; }
+.sk-rm-z.on span { color: #101828; font-weight: 600; }
+.sk-rm-z.on.sb i { background: var(--green); }
+.sk-rm-z.on.b i { background: rgba(10,159,60,0.45); }
+.sk-rm-z.on.h i { background: #98a2b3; }
+.sk-rm-z.on.s i { background: rgba(217,45,32,0.45); }
+.sk-rm-z.on.ss i { background: var(--red); }
+.sk-rm-dot { position: absolute; top: -3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; border: 3px solid #101828; box-sizing: border-box; }
+.sk-tr-chart { position: relative; margin-top: 36px; }
+.sk-tr-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sk-tc-gl { stroke: #eceef1; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sk-tc-gl.base { stroke: #d0d5dd; }
+.sk-tc-zl { fill: #a3a8b2; font-family: inherit; }
+.sk-tc-xl { fill: #a3a8b2; font-family: inherit; text-anchor: middle; }
+.sk-tc-line { fill: none; stroke: #2f6bdc; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.sk-tc-pt { fill: #2f6bdc; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sk-tc-x { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.sk-tr-parts { margin-top: 28px; }
+.sk-tp-h { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: #a3a8b2; padding-bottom: 8px; border-bottom: 1px solid #eceef1; }
+.sk-tp { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 128px; align-items: center; gap: 20px; padding: 14px 0; border-bottom: 1px solid #f0f1f4; }
+.sk-tp-n { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sk-tp-n b { font-size: 14.5px; font-weight: 600; color: #101828; align-self: flex-start; }
+.sk-tp-n span { font-size: 13px; color: #667085; }
+.sk-tp-bar { height: 8px; border-radius: 4px; background: #eef0f3; overflow: hidden; }
+.sk-tp-bar i { display: block; height: 100%; border-radius: 4px; background: #2f6bdc; }
+.sk-tp-v { text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sk-tp-v em { font-style: normal; font-size: 12.5px; font-weight: 500; color: #a3a8b2; }
+.sk-gr .sk-tp-n { flex-direction: row; align-items: center; gap: 12px; }
+.sk-tr-note { font-size: 12.5px; line-height: 1.55; color: #86868b; margin-top: 18px; max-width: 760px; }
+.sk-tr-note b { color: rgba(16,24,40,0.85); }
+@media (max-width: 760px) {
+  .sk-tr-name { font-size: 24px; }
+  .sk-rm-z span { font-size: 10.5px; }
+  .sk-rm-z:not(.on) span { visibility: hidden; }
+  .sk-tp { grid-template-columns: minmax(0, 1fr) 64px; gap: 6px 14px; }
+  .sk-tp-n { grid-column: 1 / -1; }
+  .sk-tp-v em { display: none; }
 }

@@ -31,23 +31,11 @@
       <div class="sk-layout">
         <!-- ── Left column: about the company (sticky) ─────────────────── -->
         <aside class="sk-side" id="sk-side">
-          <section class="sk-score" id="sk-score" hidden>
-            <h2 class="sk-side-title">KEYN Score</h2>
-            <div class="sk-score-top">
-              <div class="sk-score-num" id="sk-score-num"></div>
-              <div class="sk-score-head">
-                <div class="sk-score-lbl" id="sk-score-lbl"></div>
-                <div class="sk-score-sub" id="sk-score-sub">vs. the S&amp;P 500 over the next 12 months</div>
-              </div>
-            </div>
-            <div class="sk-score-bar" id="sk-score-bar"></div>
-            <div class="sk-fact sk-score-lc" id="sk-score-lc" hidden></div>
-            <details class="sk-score-more" id="sk-score-more">
-              <summary>What drives this score<span class="sk-score-caret">▾</span></summary>
-              <div class="sk-score-factors" id="sk-score-factors"></div>
-              <div class="sk-facts sk-score-keys" id="sk-score-keys"></div>
-              <p class="sk-score-note" id="sk-score-note"></p>
-            </details>
+          <section class="sk-rt" id="sk-rt" hidden>
+            <h2 class="sk-side-title"><a href="#ratings" data-goto="ratings">Ratings<span class="sk-chev">›</span></a></h2>
+            <div class="sk-rt-rows" id="sk-rt-rows"></div>
+            <div class="sk-rt-gh" id="sk-rt-gh"></div>
+            <div class="sk-rt-rows sk-rt-grades" id="sk-rt-grades"></div>
           </section>
           <section class="sk-about" id="sk-about-card" hidden>
             <h2 class="sk-side-title" id="sk-about-title">About</h2>
@@ -118,6 +106,7 @@
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="sk-nav-tab" data-tab="ratings" hidden>Ratings</button>
             <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
             <button type="button" class="sk-nav-tab" data-tab="phase" hidden>Phase</button>
             <button type="button" class="sk-nav-tab" data-tab="moat" hidden>Moat</button>
@@ -202,6 +191,39 @@
             <div class="sk-an-lbl sk-related-lbl">People also view</div>
             <div class="sk-chips" id="sk-related"></div>
           </div>
+        </section>
+      </div>
+
+      <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
+      <div class="sk-tab" data-tab="ratings" hidden>
+        <section class="sk-card" id="sk-tr-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note" id="sk-tr-asof"></span></div>
+          <div id="sk-tr-hero"></div>
+          <div class="sk-tr-chart" id="sk-tr-chart"></div>
+          <div class="sk-tr-parts" id="sk-tr-parts"></div>
+          <p class="sk-tr-note" id="sk-tr-note"></p>
+        </section>
+        <section class="sk-card sk-score" id="sk-score" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">KEYN Score</h2></div>
+          <div class="sk-score-top">
+            <div class="sk-score-num" id="sk-score-num"></div>
+            <div class="sk-score-head">
+              <div class="sk-score-lbl" id="sk-score-lbl"></div>
+              <div class="sk-score-sub" id="sk-score-sub">vs. the S&amp;P 500 over the next 12 months</div>
+            </div>
+          </div>
+          <div class="sk-score-bar" id="sk-score-bar"></div>
+          <div class="sk-fact sk-score-lc" id="sk-score-lc" hidden></div>
+          <details class="sk-score-more" id="sk-score-more" open>
+            <summary>What drives this score<span class="sk-score-caret">▾</span></summary>
+            <div class="sk-score-factors" id="sk-score-factors"></div>
+            <div class="sk-facts sk-score-keys" id="sk-score-keys"></div>
+            <p class="sk-score-note" id="sk-score-note"></p>
+          </details>
+        </section>
+        <section class="sk-card" id="sk-gr-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title" id="sk-gr-title">Grades</h2></div>
+          <div class="sk-tr-parts" id="sk-gr-rows"></div>
         </section>
       </div>
 
