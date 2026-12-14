@@ -1337,40 +1337,46 @@
 
   function renderMoatChart(d) {
     const pts = d.series.filter(r => r.ret != null);
+    const ind = d.series.filter(r => r.ind != null);
     if (pts.length < 2) { $('sk-moat-chart').innerHTML = ''; return; }
     const small = innerWidth < 760;
-    const W = 1000, H = small ? 520 : 280, L = small ? 14 : 6, T = 16, B = H - (small ? 64 : 34);
+    const W = 1000, H = small ? 560 : 300, L = small ? 14 : 6, R = small ? 236 : 96, T = 16, B = H - (small ? 64 : 34);
     const clamp = v => Math.max(-1, Math.min(2, v));
-    const vals = pts.map(r => clamp(r.ret));
+    const vals = [...pts.map(r => clamp(r.ret)), ...ind.map(r => clamp(r.ind))];
     const step = v => v <= 0.25 ? 0.05 : v <= 0.6 ? 0.1 : v <= 1.2 ? 0.25 : 0.5;
-    const span = Math.max(...vals, d.good) - Math.min(0, ...vals);
-    const st = step(span);
+    const st = step(Math.max(...vals, d.good) - Math.min(0, ...vals));
     const hi = Math.ceil(Math.max(...vals, d.good * 1.3) / st) * st;
     const lo = Math.min(0, Math.floor(Math.min(...vals) / st) * st);
     const n = d.series.length;
-    const X = i => L + (n === 1 ? 0.5 : i / (n - 1)) * (W - 2 * L);
+    const X = i => L + (n === 1 ? 0.5 : i / (n - 1)) * (W - L - R);
     const Y = v => T + (hi - v) / (hi - lo) * (B - T);
     const idx = r => d.series.indexOf(r);
-    const line = pts.map((r, i) => `${i ? 'L' : 'M'}${X(idx(r)).toFixed(1)},${Y(clamp(r.ret)).toFixed(1)}`).join('');
+    const path = (rows, key) => rows.map((r, i) => `${i ? 'L' : 'M'}${X(idx(r)).toFixed(1)},${Y(clamp(r[key])).toFixed(1)}`).join('');
     const ticks = [];
     for (let v = lo; v <= hi + 1e-9; v += st) ticks.push(+v.toFixed(4));
     const pct = v => `${Math.round(v * 100)}%`.replace('-', '−');
     const fs = small ? 30 : 12.5;
-    const grid = ticks.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" class="sk-moat-gl${v === 0 ? ' zero' : ''}"/>
+    const grid = ticks.map(v => `<line x1="0" x2="${W - R + 10}" y1="${Y(v)}" y2="${Y(v)}" class="sk-moat-gl${v === 0 ? ' zero' : ''}"/>
       <text x="0" y="${Y(v) - 6}" class="sk-moat-yl" style="font-size:${fs}px">${pct(v)}</text>`).join('');
     const every = small ? Math.ceil(n / 5) : 1;
-    const xl = d.series.map((r, i) => (n - 1 - i) % every ? '' : `<text x="${X(i)}" y="${H - (small ? 14 : 8)}" class="sk-moat-xl" style="font-size:${fs}px;text-anchor:${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">FY${String(r.fy).slice(-2)}</text>`).join('');
-    const last = pts[pts.length - 1];
+    const xl = d.series.map((r, i) => (n - 1 - i) % every ? '' : `<text x="${X(i)}" y="${H - (small ? 14 : 8)}" class="sk-moat-xl" style="font-size:${fs}px;text-anchor:${i === 0 ? 'start' : 'middle'}">FY${String(r.fy).slice(-2)}</text>`).join('');
+    const last = pts[pts.length - 1], lastI = ind[ind.length - 1];
+    // end labels, nudged apart when the lines finish close together
+    let yMe = Y(clamp(last.ret)), yInd = lastI ? Y(clamp(lastI.ind)) : null;
+    const gap = small ? 40 : 18;
+    if (yInd != null && Math.abs(yMe - yInd) < gap) { const m = (yMe + yInd) / 2, up = yMe <= yInd ? -1 : 1; yMe = m + up * gap / 2; yInd = m - up * gap / 2; }
+    const name = SYM;
     $('sk-moat-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.measure)} by year">
       <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.16"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
       ${grid}
-      <line x1="0" x2="${W}" y1="${Y(d.good)}" y2="${Y(d.good)}" class="sk-moat-good"/>
-      <text x="${W}" y="${Y(d.good) - 8}" class="sk-moat-gt" style="font-size:${fs}px">Good return, ${pct(d.good)}</text>
-      <path d="${line}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
-      <path d="${line}" class="sk-moat-line"/>
-      ${pts.map(r => `<circle cx="${X(idx(r))}" cy="${Y(clamp(r.ret))}" r="${small ? 9 : 4}" class="sk-moat-pt${r === last ? ' last' : ''}"/>`).join('')}
+      ${ind.length > 1 ? `<path d="${path(ind, 'ind')}" class="sk-moat-ind"/>` : ''}
+      <path d="${path(pts, 'ret')}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
+      <path d="${path(pts, 'ret')}" class="sk-moat-line"/>
+      <circle cx="${X(idx(last))}" cy="${Y(clamp(last.ret))}" r="${small ? 10 : 5}" class="sk-moat-pt"/>
+      <text x="${X(idx(last)) + (small ? 22 : 12)}" y="${yMe + fs * 0.35}" class="sk-moat-el me" style="font-size:${fs}px">${esc(name)} ${pct(last.ret)}</text>
+      ${lastI ? `<text x="${X(idx(lastI)) + (small ? 22 : 12)}" y="${yInd + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">Industry ${pct(lastI.ind)}</text>` : ''}
       ${xl}
-      ${d.series.map((r, i) => `<rect x="${X(i) - W / n / 2}" y="0" width="${W / n}" height="${H}" fill="transparent" data-tip="FY${r.fy}: ${r.ret == null ? 'n/a' : pct(r.ret)}"/>`).join('')}
+      ${d.series.map((r, i) => `<rect x="${X(i) - (W - L - R) / n / 2}" y="0" width="${(W - L - R) / n}" height="${H}" fill="transparent" data-tip="FY${r.fy}: ${r.ret == null ? 'n/a' : pct(r.ret)}${r.ind != null ? ` · industry ${pct(r.ind)}` : ''}"/>`).join('')}
     </svg><div class="sk-moat-tip" hidden></div>`;
     const box = $('sk-moat-chart'), tip = box.querySelector('.sk-moat-tip');
     box.onmousemove = e => {
@@ -1385,21 +1391,68 @@
     box.onmouseleave = () => { tip.hidden = true; };
   }
 
+  const MOAT_ICON = {
+    Widening: '<path d="M4 15l5-5 3 3 6-6M14 7h4v4"/>',
+    Narrowing: '<path d="M4 9l5 5 3-3 6 6M14 17h4v-4"/>',
+    'Holding steady': '<path d="M4 12h14M14 8l4 4-4 4"/>',
+  };
+  const ICON = p => `<svg viewBox="0 0 22 22" aria-hidden="true">${p}</svg>`;
+
+  // 0-10 in ten cells, grouped into No moat / Narrow / Wide
+  function moatMeter(score) {
+    const zones = [['No moat', 0, 3], ['Narrow', 4, 6], ['Wide', 7, 10]];
+    return `<div class="sk-mm">${zones.map(([label, a, b]) => {
+      const on = score >= a && score <= b;
+      const cells = Array.from({ length: b - a + 1 }, (_, i) => `<i class="${a + i <= score && a + i > 0 ? 'f' : ''}"></i>`).join('');
+      return `<div class="sk-mm-z${on ? ' on' : ''}" style="flex:${b - a + 1}"><div class="sk-mm-c">${cells}</div><span>${label}</span></div>`;
+    }).join('')}</div>`;
+  }
+
   function renderMoat() {
     const d = moatData;
     if (!d) return;
-    $('sk-moat-name').textContent = d.name;
-    $('sk-moat-desc').textContent = d.desc;
     $('sk-moat-fy').textContent = `FY${d.fy}`;
-    $('sk-moat-ct').textContent = d.measure;
-    $('sk-moat-cs').textContent = d.financial ? 'Profit earned each year on shareholders’ money' : 'Profit earned each year on the money put into the business';
-    renderMoatChart(d);
+    const scored = d.score != null;
+    const rank = d.rank && d.rank.pct != null
+      ? `<span class="sk-mh-chip">Higher than ${Math.min(99, Math.round(d.rank.pct * 100))}% of ${esc(d.rank.group)}</span>` : '';
+    const trend = d.trend ? `<span class="sk-mh-chip t-${d.trend.split(' ')[0].toLowerCase()}">${ICON(MOAT_ICON[d.trend])}${esc(d.trend)}</span>` : '';
+    $('sk-moat-hero').innerHTML = `
+      <div class="sk-mh-top">
+        ${scored ? `<div class="sk-mh-score"><b>${d.score}</b><span>/10</span></div>` : ''}
+        <div class="sk-mh-text"><div class="sk-ph-name">${esc(d.name)}</div><div class="sk-mh-desc">${esc(d.desc)}</div></div>
+      </div>
+      ${scored ? moatMeter(d.score) : ''}
+      ${trend || rank ? `<div class="sk-mh-chips">${trend}${rank}</div>` : ''}`;
     $('sk-moat-card').hidden = false;
-    const fmt = { pct: v => `${Math.round(v * 100)}%`.replace('-', '−'), signed: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`.replace('-', '−') };
-    const items = (d.rows || []).map(r => ({ q: r.q, v: r.verdict, steps: phSteps(r.labels, r.on),
-      nums: r.nums.map(([label, key, f]) => [label, key, fmt[f]]) }));
-    renderProofList($('sk-moat-grid'), items, d.series);
-    $('sk-moat-proof').hidden = !items.length;
+
+    const src = d.sources || [];
+    $('sk-moat-src').innerHTML = src.map(s => `<div class="sk-ms${s.pts === s.max ? ' full' : s.pts === 0 ? ' none' : ''}">
+        <div class="sk-ms-h"><span>${esc(s.title)}</span><div class="sk-ms-dots" aria-label="${s.pts} of ${s.max}">${Array.from({ length: s.max }, (_, i) => `<i class="${i < s.pts ? 'f' : ''}"></i>`).join('')}</div></div>
+        <div class="sk-ms-v">${esc(s.value)}</div>
+        <div class="sk-ms-n">${esc(s.note)}</div></div>`).join('');
+    $('sk-moat-src-card').hidden = !src.length;
+
+    $('sk-moat-ct').textContent = d.measure;
+    $('sk-moat-cs').textContent = d.financial ? `Profit earned each year on shareholders’ money, against the typical company in ${d.compare || 'its industry'}`
+      : `Profit earned each year on the money put into the business, against the typical company in ${d.compare || 'its industry'}`;
+    $('sk-moat-ret-card').hidden = !(d.series || []).some(r => r.ret != null);
+    renderMoatChart(d);
+
+    const peers = d.peers || [];
+    $('sk-moat-peer-note').textContent = d.industry ? `Closest in size, ${d.industry}` : '';
+    $('sk-moat-peers').innerHTML = peers.map((p, i) => `<a class="sk-mp${p.self ? ' self' : ''}" href="stock.html?s=${encodeURIComponent(p.symbol)}#moat">
+        <span class="sk-mp-r">${i + 1}</span>
+        <span class="sk-mp-n"><b>${esc(p.symbol)}</b><em>${esc(shortName((p.name || '').replace(/\s*\(.*$/, '').replace(/\s+American Depositary.*$/i, '').replace(/\s+-\s+Class .*$/i, '')))}</em></span>
+        <span class="sk-mp-bar"><i style="width:${p.score * 10}%"></i></span>
+        <span class="sk-mp-s">${p.score}</span>
+        <span class="sk-mp-l">${esc(p.level.replace(' moat', ''))}</span></a>`).join('');
+    $('sk-moat-peer-card').hidden = peers.length < 2;
+
+    const w = d.warnings || [];
+    $('sk-moat-risks').innerHTML = w.length
+      ? w.map(t => `<div class="sk-mr">${ICON('<path d="M11 4l8 14H3z"/><path d="M11 10v3.5M11 16v.01"/>')}<span>${esc(t)}</span></div>`).join('')
+      : `<div class="sk-mr ok">${ICON('<circle cx="11" cy="11" r="8"/><path d="M7.5 11.5l2.5 2.5 4.5-5"/>')}<span>No warning signs in the numbers.</span></div>`;
+    $('sk-moat-risk-card').hidden = !scored;
   }
 
   // SEC industry names, tidied (matches the server's list titles)

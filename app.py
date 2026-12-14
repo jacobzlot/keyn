@@ -1523,26 +1523,41 @@ def api_stock_phase(sym):
     return json_response(out, 900)
 
 
-def _industry_growth():
-    """{industry: median 5-year sales growth a year} over companies with a recent record (5+)."""
+def _moat_all():
+    """Moat score for every company (cached 6h), so each can be ranked against its industry."""
+    cols = ("cik, period_end, fiscal_year, revenue, gross_profit, operating_income, net_income, income_tax, "
+            "total_assets, current_liabilities, cash, equity")
+
     def load():
-        hist = {}
-        for r in _db_rows("SELECT cik, period_end, fiscal_year, revenue FROM annual_history "
-                          "WHERE revenue IS NOT NULL ORDER BY cik, period_end"):
-            hist.setdefault(r["cik"], []).append(r)
-        recent = datetime.date.today().year - 2
-        groups = {}
-        for t in _db_rows("SELECT DISTINCT cik, industry FROM tickers "
-                          "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"):
-            h = hist.get(t["cik"])
-            if not h or h[-1]["fiscal_year"] < recent:
-                continue
-            g = moat_score.revenue_cagr(h)
-            if g is not None and -0.5 < g < 2:
-                groups.setdefault(t["industry"], []).append(g)
-        return {k: statistics.median(v) for k, v in groups.items() if len(v) >= 5}
-    import statistics
-    return cached("industry_growth", 86400, load)
+        facts = {r["cik"]: r for r in _db_rows(
+            "SELECT cik, revenue, rpo, deferred_revenue, customers, currency FROM business_facts")}
+        meta = {}
+        for r in _db_rows("SELECT DISTINCT ON (cik) cik, industry, sector FROM tickers "
+                          "WHERE active AND NOT is_etf AND cik IS NOT NULL ORDER BY cik, symbol"):
+            # currency only when known: a missing one must not count yen or won sales as dollars
+            meta[r["cik"]] = dict(r, currency=(facts.get(r["cik"]) or {}).get("currency"))
+        # one company at a time, so the full history table never sits in memory
+        stats, cur_cik, rows = {}, None, []
+
+        def flush():
+            if cur_cik in meta and rows:
+                m = meta[cur_cik]
+                stats[cur_cik] = moat_score.stats(rows, moat_score.is_financial(m["sector"], m["industry"]),
+                                                  facts.get(cur_cik))
+        with db.pool().connection() as conn:
+            cur = conn.cursor()
+            cur.execute(f"SELECT {cols} FROM annual_history ORDER BY cik, period_end")
+            names = [c.name for c in cur.description]
+            for t in cur:
+                r = dict(zip(names, t))
+                if r["cik"] != cur_cik:
+                    flush()
+                    cur_cik, rows = r["cik"], []
+                rows.append(r)
+            flush()
+        res, ctx = moat_score.score_all(stats, meta)
+        return {"res": res, "ctx": ctx, "meta": meta, "facts": facts}
+    return cached("moat_all", 6 * 3600, load)
 
 
 def _load_moat(sym):
@@ -1550,12 +1565,51 @@ def _load_moat(sym):
     if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
         return None
     cik, ind, sec = t[0]["cik"], t[0]["industry"], t[0]["sector"]
+    allm = _moat_all()
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
-    cur = _db_rows("SELECT currency FROM business_facts WHERE cik = %s", (cik,))
-    currency = (cur[0]["currency"] if cur else None) or "USD"
-    peer = _safe(_peer_margins, sym, ind, sec)
-    growth = (_safe(_industry_growth) or {}).get(ind)
-    return moat_score.moat(hist, sec, ind, peer, growth, currency)
+    st = moat_score.stats(hist, moat_score.is_financial(sec, ind), allm["facts"].get(cik))
+    ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
+    out = moat_score.score(st, ctx, label, cik)
+    if out is None or out.get("score") is None:
+        return out
+    out["compare"] = label
+    group, scores = None, []
+    for g, key, val in ((_nice_industry(ind), "industry", ind), (f"the {sec} sector", "sector", sec)):
+        scores = [r["score"] for c, r in allm["res"].items()
+                  if r.get("score") is not None and allm["meta"][c][key] == val]
+        if len(scores) >= 10:
+            group = g
+            break
+    if group is None:
+        group, scores = "all companies", [r["score"] for r in allm["res"].values() if r.get("score") is not None]
+    out["rank"] = {"pct": moat_score.percentile(out["score"], scores), "group": group, "n": len(scores)}
+    rows = _db_rows("""SELECT DISTINCT ON (t.cik) t.cik, t.symbol, t.name, q.market_cap::float8 AS cap
+                       FROM tickers t JOIN quotes q USING (symbol)
+                       WHERE t.industry = %s AND t.active AND NOT t.is_etf AND t.cik IS NOT NULL
+                       ORDER BY t.cik, q.market_cap DESC NULLS LAST""", (ind,))
+    scored = [r for r in rows if (allm["res"].get(r["cik"]) or {}).get("score") is not None]
+    me = next((r for r in rows if r["cik"] == cik), None)
+    near = moat_score.closest_peers(cik, me and me["cap"], [(r["cik"], r["cap"]) for r in scored])
+    by = {r["cik"]: r for r in scored}
+    peers = [{"symbol": by[c]["symbol"], "name": by[c]["name"], "cap": by[c]["cap"],
+              "score": allm["res"][c]["score"], "level": allm["res"][c]["name"]} for c in near]
+    peers.append({"symbol": sym, "name": me["name"] if me else sym, "cap": me and me["cap"],
+                  "score": out["score"], "level": out["name"], "self": True})
+    out["peers"] = sorted(peers, key=lambda p: (-p["score"], -(p["cap"] or 0)))
+    out["industry"] = group if group != "all companies" else _nice_industry(ind)
+    return out
+
+
+def _moat_warm():
+    time.sleep(45)
+    try:
+        _moat_all()
+    except Exception as e:
+        print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
+
+
+if db.enabled():
+    threading.Thread(target=_moat_warm, daemon=True).start()
 
 
 def _top_backfill(n=2000):
@@ -1581,7 +1635,7 @@ def _top_backfill(n=2000):
                     WHERE s.cik IS NULL OR s.version < %s ORDER BY top.cap DESC""", (n, financials.VERSION))]
             print(f"[backfill] financials for {len(fin)} of the top {n} companies", flush=True)
             done = financials.run(conn, ciks=fin) if fin else 0
-            for k in [k for k in list(_cache) if k.startswith(("moat:", "phase:"))]:
+            for k in [k for k in list(_cache) if k.startswith(("moat", "phase:"))]:
                 _cache.pop(k, None)
             biz = [r[0] for r in conn.execute(
                 f"""SELECT top.cik FROM ({top}) top LEFT JOIN business_facts b ON b.cik = top.cik
