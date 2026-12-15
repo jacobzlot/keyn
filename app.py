@@ -1743,7 +1743,7 @@ def api_stock_phase(sym):
 def _moat_all():
     """Moat score for every company (cached 6h), so each can be ranked against its industry."""
     cols = ("cik, period_end, fiscal_year, revenue, gross_profit, operating_income, net_income, income_tax, "
-            "total_assets, current_liabilities, cash, equity")
+            "total_assets, current_liabilities, cash, equity, sga, advertising, deferred_revenue")
 
     def load():
         facts = {r["cik"]: r for r in _db_rows(
@@ -1772,9 +1772,17 @@ def _moat_all():
                     cur_cik, rows = r["cik"], []
                 rows.append(r)
             flush()
-        res, ctx = moat_score.score_all(stats, meta)
-        return {"res": res, "ctx": ctx, "meta": meta, "facts": facts}
+        res, ctx, ref = moat_score.score_all(stats, meta)
+        return {"res": res, "ctx": ctx, "ref": ref, "meta": meta, "facts": facts}
     return cached("moat_all", 6 * 3600, load)
+
+
+def _short_name(s):
+    """'Apple Inc.' -> 'Apple', 'IREN Limited' -> 'IREN'."""
+    s = re.sub(r"\s*\(.*$|\s+-\s+.*$|\s+American Depositary.*$", "", s or "", flags=re.I)
+    s = re.sub(r",?\s+(Inc\.?|Corp(oration)?\.?|Incorporated|Ltd\.?|Limited|plc|Holdings?|Co\.?|Company|N\.V\.|S\.A\.|LLC|L\.P\.)$",
+               "", s, flags=re.I)
+    return s.strip() or None
 
 
 def _load_moat(sym):
@@ -1786,7 +1794,9 @@ def _load_moat(sym):
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
     st = moat_score.stats(hist, moat_score.is_financial(sec, ind), allm["facts"].get(cik))
     ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
-    out = moat_score.score(st, ctx, label, cik)
+    nm = _db_rows("SELECT name FROM tickers WHERE symbol = %s", (sym,))
+    out = moat_score.score(st, ctx, label, cik, allm["ref"], (allm["meta"].get(cik) or {}).get("currency") == "USD",
+                           _short_name(nm[0]["name"]) if nm and nm[0]["name"] else sym)
     if out is None or out.get("score") is None:
         return out
     out["compare"] = label
@@ -1809,9 +1819,9 @@ def _load_moat(sym):
     near = moat_score.closest_peers(cik, me and me["cap"], [(r["cik"], r["cap"]) for r in scored])
     by = {r["cik"]: r for r in scored}
     peers = [{"symbol": by[c]["symbol"], "name": by[c]["name"], "cap": by[c]["cap"],
-              "score": allm["res"][c]["score"], "level": allm["res"][c]["name"]} for c in near]
+              "score": allm["res"][c]["score"], "level": allm["res"][c]["level"]} for c in near]
     peers.append({"symbol": sym, "name": me["name"] if me else sym, "cap": me and me["cap"],
-                  "score": out["score"], "level": out["name"], "self": True})
+                  "score": out["score"], "level": out["level"], "self": True})
     out["peers"] = sorted(peers, key=lambda p: (-p["score"], -(p["cap"] or 0)))
     out["industry"] = group if group != "all companies" else _nice_industry(ind)
     return out

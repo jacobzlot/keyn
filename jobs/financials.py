@@ -49,6 +49,10 @@ FLOWS = {
     "buybacks": ["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"],
     "dividends_paid": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends",
                        "PaymentsOfOrdinaryDividends"],
+    "rnd": ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+            "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"],
+    "sga": ["SellingGeneralAndAdministrativeExpense"],
+    "advertising": ["AdvertisingExpense", "MarketingAndAdvertisingExpense"],
 }
 # IFRS filers (most 20-F / 40-F): annual figures only, for annual_history
 IFRS_FLOWS = {
@@ -65,6 +69,8 @@ IFRS_FLOWS = {
     "dividends_paid": ["DividendsPaidClassifiedAsFinancingActivities",
                        "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", "DividendsPaid"],
     "income_tax": ["IncomeTaxExpenseContinuingOperations"],
+    "rnd": ["ResearchAndDevelopmentExpense"],
+    "sga": ["SellingGeneralAndAdministrativeExpense"],
 }
 # year-end balances kept in annual_history (return on capital)
 IFRS_INSTANTS = {
@@ -72,8 +78,11 @@ IFRS_INSTANTS = {
     "current_liabilities": ["CurrentLiabilities"],
     "cash": ["CashAndCashEquivalents"],
     "equity": ["EquityAttributableToOwnersOfParent", "Equity"],
+    "goodwill": ["Goodwill"],
+    "intangibles": ["IntangibleAssetsOtherThanGoodwill"],
 }
-HIST_INSTANTS = ["total_assets", "current_liabilities", "cash", "equity"]
+HIST_INSTANTS = ["total_assets", "current_liabilities", "cash", "equity", "goodwill", "intangibles",
+                 "deferred_revenue"]
 # share counts (unit "shares"), for dilution / buyback effect
 SHARE_CONCEPTS = {"us-gaap": ["WeightedAverageNumberOfDilutedSharesOutstanding",
                               "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"],
@@ -95,6 +104,10 @@ INSTANTS = {
              "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"],
     "long_debt": ["LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"],
     "short_debt": ["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings"],
+    "goodwill": ["Goodwill"],
+    "intangibles": ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
+    "deferred_revenue": ["ContractWithCustomerLiability", "DeferredRevenue", "ContractWithCustomerLiabilityCurrent",
+                         "DeferredRevenueCurrent"],
 }
 COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income",
            "ebitda", "d_and_a", "interest_expense", "income_tax", "eps_basic", "eps_diluted",
@@ -103,8 +116,9 @@ COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "ne
            "total_debt", "shares_out"]
 KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
-                "buybacks", "dividends_paid", "shares_diluted", "income_tax", *HIST_INSTANTS]
-VERSION = 5  # bump when extract() changes so every company is re-fetched once
+                "buybacks", "dividends_paid", "shares_diluted", "income_tax", "rnd", "sga", "advertising",
+                *HIST_INSTANTS]
+VERSION = 6  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -267,7 +281,7 @@ def _foreign_history(facts):
         flows = {f: _split(_durations(tax, flow_map[f], unit)) for f in flow_map}
         flows["shares_diluted"] = _split(_durations(tax, SHARE_CONCEPTS[tax_name], "shares"))
         imap = IFRS_INSTANTS if tax_name == "ifrs-full" else INSTANTS
-        h = _history(flows, {f: _instants(tax, imap[f], unit) for f in HIST_INSTANTS})
+        h = _history(flows, {f: _instants(tax, imap[f], unit) for f in HIST_INSTANTS if f in imap})
         if h:
             series.append((h[0]["period_end"], unit, h))
     if not series:
