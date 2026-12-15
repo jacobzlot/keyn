@@ -1414,7 +1414,7 @@
   function renderSnap() {
     const cards = [];
     const card = (tabName, key, val, cls, num, desc) => cards.push(`<button type="button" class="sk-sn" data-goto="${tabName}">
-      <span class="sk-sn-k">${key}<span class="sk-chev">›</span></span>
+      <span class="sk-sn-k">${key}</span>
       <span class="sk-sn-v ${cls}">${esc(val)}${num ? `<i>${num}</i>` : ''}</span>
       <span class="sk-sn-d">${desc}</span></button>`);
     const r = ratings || {};

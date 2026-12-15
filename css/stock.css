@@ -1049,8 +1049,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 }
 .sk-sn:hover { border-color: rgba(47, 107, 220, 0.45); box-shadow: 0 6px 20px -12px rgba(16, 24, 40, 0.25); }
 .sk-sn-k { display: flex; justify-content: space-between; align-self: stretch; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #86868b; }
-.sk-sn-k .sk-chev { font-size: 15px; line-height: 0.8; opacity: 0; transition: opacity 0.15s, transform 0.15s; }
-.sk-sn:hover .sk-chev { opacity: 1; transform: translateX(2px); }
 .sk-sn-v { display: flex; align-items: baseline; gap: 8px; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
 .sk-sn-v i { font-style: normal; font-size: 13px; font-weight: 600; letter-spacing: 0; color: #a3a8b2; font-variant-numeric: tabular-nums; }
 .sk-sn-d { font-size: 13px; line-height: 1.4; color: #667085; }
