@@ -1373,7 +1373,7 @@
 
   function renderRatingsSummary(d) {
     const tiles = [];
-    const tile = (name, tip, label, num, scale) => tiles.push(`<a class="sk-rs-t" href="screener.html${name === 'KEYN' ? '' : '?by=' + name.toLowerCase().replace(' ', '_')}"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
+    const tile = (name, tip, label, num, scale) => tiles.push(`<a class="sk-rs-t" href="screen.html?id=all&sort=${name.toLowerCase().replace(' ', '_')}"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
       <div class="sk-rs-n">${num}<i>/${scale}</i></div>${rtPill(label)}<span class="sk-rs-go">See all stocks <span class="sk-chev">›</span></span></a>`);
     if (d.keyn) tile('KEYN', 'KEYN Score: how likely the stock is to beat the S&P 500, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.', d.keyn.label, d.keyn.score, 10);
     if (d.technical) tile('Technical', 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.', d.technical.label, d.technical.rating.toFixed(2), 5);
@@ -1530,7 +1530,7 @@
   function renderGrades(g) {
     if (!g || !g.rows.length) return;
     $('sk-gr-title').textContent = `Grades vs. the ${g.sector} sector`;
-    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<a class="sk-tp sk-gr" href="screener.html?by=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
+    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<a class="sk-tp sk-gr" href="screen.html?id=all&sort=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
       <div class="sk-tp-bar"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-tp-v">${Math.round(r.pct * 100)}%<em> of the sector</em></span></a>`).join('');
     $('sk-gr-card').hidden = false;
   }
@@ -1603,43 +1603,55 @@
   const MOAT_ICON = {
     Widening: '<path d="M4 15l5-5 3 3 6-6M14 7h4v4"/>',
     Narrowing: '<path d="M4 9l5 5 3-3 6 6M14 17h4v-4"/>',
-    'Holding steady': '<path d="M4 12h14M14 8l4 4-4 4"/>',
+    Stable: '<path d="M4 12h14M14 8l4 4-4 4"/>',
   };
   const ICON = p => `<svg viewBox="0 0 22 22" aria-hidden="true">${p}</svg>`;
-
-  // 0-10 in ten cells, grouped into No moat / Narrow / Wide
-  function moatMeter(score) {
-    const zones = [['No moat', 0, 3], ['Narrow', 4, 6], ['Wide', 7, 10]];
-    return `<div class="sk-mm">${zones.map(([label, a, b]) => {
-      const on = score >= a && score <= b;
-      const cells = Array.from({ length: b - a + 1 }, (_, i) => `<i class="${a + i <= score && a + i > 0 ? 'f' : ''}"></i>`).join('');
-      return `<div class="sk-mm-z${on ? ' on' : ''}" style="flex:${b - a + 1}"><div class="sk-mm-c">${cells}</div><span>${label}</span></div>`;
-    }).join('')}</div>`;
-  }
+  const MOAT_LEVELS = ['None', 'Thin', 'Narrow', 'Wide'];
+  const bullets = pts => `<ul class="sk-mb">${(pts || []).map(p => `<li><b>${esc(p.lead)}.</b> ${esc(p.text)}</li>`).join('')}</ul>`;
 
   function renderMoat() {
     const d = moatData;
     if (!d) return;
     $('sk-moat-fy').textContent = `FY${d.fy}`;
     const scored = d.score != null;
-    const rank = d.rank && d.rank.pct != null
-      ? `<span class="sk-mh-chip">Higher than ${Math.min(99, Math.round(d.rank.pct * 100))}% of ${esc(d.rank.group)}</span>` : '';
-    const trend = d.trend ? `<span class="sk-mh-chip t-${d.trend.split(' ')[0].toLowerCase()}">${ICON(MOAT_ICON[d.trend])}${esc(d.trend)}</span>` : '';
+    if (!scored) {
+      $('sk-moat-hero').innerHTML = `<div class="sk-mv-p"><div class="sk-mv-l">Moat size</div><div class="sk-mv-big">${esc(d.level)}</div><p class="sk-mv-s">${esc(d.desc)}</p></div>`;
+      $('sk-moat-card').hidden = false;
+      return;
+    }
+    const lv = MOAT_LEVELS.indexOf(d.level);
+    const rank = d.rank && d.rank.pct != null ? `Higher than ${Math.min(99, Math.round(d.rank.pct * 100))}% of ${esc(d.rank.group)}` : '';
+    const sz = d.size || {}, dir = d.direction;
     $('sk-moat-hero').innerHTML = `
-      <div class="sk-mh-top">
-        ${scored ? `<div class="sk-mh-score"><b>${d.score}</b><span>/10</span></div>` : ''}
-        <div class="sk-mh-text"><div class="sk-ph-name">${esc(d.name)}</div><div class="sk-mh-desc">${esc(d.desc)}</div></div>
+      <div class="sk-mv-p">
+        <div class="sk-mv-l">Moat size</div>
+        <div class="sk-mv-top"><div class="sk-mv-big lv${lv}">${esc(d.level)}</div><div class="sk-mv-sc"><b>${d.score.toFixed(1)}</b>/10</div></div>
+        <div class="sk-mv-m" role="img" aria-label="${esc(d.level)} moat">${MOAT_LEVELS.map((l, i) => `<div class="${i <= lv ? 'f' : ''}${i === lv ? ' on' : ''}"><i></i><span>${l}</span></div>`).join('')}</div>
+        <p class="sk-mv-s">${esc(sz.summary || d.desc)}</p>
+        ${bullets(sz.points)}
+        ${rank ? `<div class="sk-mv-f">${rank}</div>` : ''}
       </div>
-      ${scored ? moatMeter(d.score) : ''}
-      ${trend || rank ? `<div class="sk-mh-chips">${trend}${rank}</div>` : ''}`;
+      <div class="sk-mv-p">
+        <div class="sk-mv-l">Direction</div>
+        ${dir ? `<div class="sk-mv-top"><div class="sk-mv-big d-${dir.level.toLowerCase()}">${ICON(MOAT_ICON[dir.level])}${esc(dir.level)}</div></div>
+        <p class="sk-mv-s">${esc(dir.summary)}</p>${bullets(dir.points)}
+        <div class="sk-mv-f">Last 3 years against the 3 before</div>`
+        : `<div class="sk-mv-top"><div class="sk-mv-big muted">Not yet known</div></div><p class="sk-mv-s">Needs at least 5 years of results to compare.</p>`}
+      </div>`;
     $('sk-moat-card').hidden = false;
 
     const src = d.sources || [];
-    $('sk-moat-src').innerHTML = src.map(s => `<div class="sk-ms${s.pts === s.max ? ' full' : s.pts === 0 ? ' none' : ''}">
-        <div class="sk-ms-h"><span>${esc(s.title)}</span><div class="sk-ms-dots" aria-label="${s.pts} of ${s.max}">${Array.from({ length: s.max }, (_, i) => `<i class="${i < s.pts ? 'f' : ''}"></i>`).join('')}</div></div>
-        <div class="sk-ms-v">${esc(s.value)}</div>
-        <div class="sk-ms-n">${esc(s.note)}</div></div>`).join('');
+    const VERD = ['None', 'Some', 'Strong'];
+    $('sk-moat-src').innerHTML = src.map(s => `<div class="sk-mx-c v${s.verdict == null ? 'x' : s.verdict}">
+        <div class="sk-mx-h"><div><b>${esc(s.title)}</b><span>${esc(s.q)}</span></div>
+          <div class="sk-mx-v" aria-label="${s.verdict == null ? 'No data' : VERD[s.verdict]}">${VERD.map((v, i) => `<i class="${i === s.verdict ? 'on' : ''}">${v}</i>`).join('')}</div></div>
+        <div class="sk-mx-k">${esc((s.value || '').replace(/^./, c => c.toUpperCase()))}</div>
+        ${bullets(s.points)}</div>`).join('');
     $('sk-moat-src-card').hidden = !src.length;
+
+    const w = d.watch || [];
+    $('sk-moat-risks').innerHTML = w.map(t => `<div class="sk-mr">${ICON('<circle cx="11" cy="11" r="8"/><path d="M11 7v4.5l3 2"/>')}<span><b>${esc(t.lead)}.</b> ${esc(t.text)}</span></div>`).join('');
+    $('sk-moat-risk-card').hidden = !w.length;
 
     $('sk-moat-ct').textContent = d.measure;
     $('sk-moat-cs').textContent = d.financial ? `Profit earned each year on shareholders’ money, against the typical company in ${d.compare || 'its industry'}`
@@ -1653,15 +1665,21 @@
         <span class="sk-mp-r">${i + 1}</span>
         <span class="sk-mp-n"><b>${esc(p.symbol)}</b><em>${esc(shortName((p.name || '').replace(/\s*\(.*$/, '').replace(/\s+American Depositary.*$/i, '').replace(/\s+-\s+Class .*$/i, '')))}</em></span>
         <span class="sk-mp-bar"><i style="width:${p.score * 10}%"></i></span>
-        <span class="sk-mp-s">${p.score}</span>
-        <span class="sk-mp-l">${esc(p.level.replace(' moat', ''))}</span></a>`).join('');
+        <span class="sk-mp-s">${p.score.toFixed(1)}</span>
+        <span class="sk-mp-l">${esc(p.level)}</span></a>`).join('');
     $('sk-moat-peer-card').hidden = peers.length < 2;
 
-    const w = d.warnings || [];
-    $('sk-moat-risks').innerHTML = w.length
-      ? w.map(t => `<div class="sk-mr">${ICON('<path d="M11 4l8 14H3z"/><path d="M11 10v3.5M11 16v.01"/>')}<span>${esc(t)}</span></div>`).join('')
-      : `<div class="sk-mr ok">${ICON('<circle cx="11" cy="11" r="8"/><path d="M7.5 11.5l2.5 2.5 4.5-5"/>')}<span>No warning signs in the numbers.</span></div>`;
-    $('sk-moat-risk-card').hidden = !scored;
+    const pr = d.proof;
+    if (pr && pr.levels) {
+      const mx = Math.max(...pr.levels.map(l => l.fut_ret), 0.01);
+      $('sk-moat-proof').innerHTML = `<p class="sk-mq-t">Typical ${esc(pr.measure.toLowerCase())} over the next 5 years, for companies we would have rated at each level in ${pr.period}</p>
+        ${pr.levels.map(l => `<div class="sk-mq-r${l.level === d.level ? ' me' : ''}"><span class="sk-mq-l">${esc(l.level)}</span>
+          <span class="sk-mq-b"><i style="width:${Math.max(1, l.fut_ret / mx * 100)}%"></i></span>
+          <span class="sk-mq-v">${(l.fut_ret * 100).toFixed(0)}%</span>
+          <span class="sk-mq-n">10%+ in ${Math.round(l.above * 100)}% of years</span></div>`).join('')}
+        <p class="sk-mq-f">${esc(pr.note)}</p>`;
+      $('sk-moat-proof-card').hidden = false;
+    }
   }
 
   // SEC industry names, tidied (matches the server's list titles)
