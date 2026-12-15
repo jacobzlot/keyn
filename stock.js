@@ -1382,14 +1382,12 @@
       <div class="sk-rx-h"><span class="sk-rx-k sk-dotted"${tipAttr(o.tip)}>${o.name}</span><span class="sk-rx-n"><b>${o.num}</b>/${o.scale}</span></div>
       <div class="sk-rx-v ${RT_CLS[o.label] || 'h'}">${esc(o.label)}</div>
       ${o.meter}
-      <p class="sk-rx-d">${o.desc}</p>
-      <div class="sk-rx-f"><span>${o.meta || ''}</span><span class="sk-rx-go">Rank all stocks<span class="sk-chev">›</span></span></div></a>`);
+      <div class="sk-rx-f"><span>${o.meta || ''}</span><span class="sk-rx-go">View rankings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></span></div></a>`);
     if (d.keyn) {
-      const s = d.keyn.score, cls = KEYN_CLS(s);
+      const s = d.keyn.score;
       col({ name: 'KEYN Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
         tip: 'How likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
-        desc: cls === 'b' || cls === 'sb' ? 'Likely to beat the S&amp;P 500 over the next 12 months.' : cls === 'h' ? 'Likely to roughly match the S&amp;P 500 over the next 12 months.' : 'Likely to trail the S&amp;P 500 over the next 12 months.',
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
     }
     const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), (r - 1) / 4 * 100);
@@ -1398,21 +1396,13 @@
       col({ name: 'Technical', sort: 'technical', num: t.rating.toFixed(2), scale: 5, label: t.label,
         tip: 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
         meter: five(t.rating),
-        desc: {
-          'Strong Buy': 'Among the strongest price trends of any US stock.',
-          'Buy': 'A stronger price trend than most US stocks.',
-          'Hold': 'A price trend in the middle of the pack.',
-          'Sell': 'A weaker price trend than most US stocks.',
-          'Strong Sell': 'Among the weakest price trends of any US stock.',
-        }[t.label] || '',
         meta: `Updated ${date(t.as_of, { month: 'short', day: 'numeric' })}` });
     }
     if (d.wall_street) {
-      const w = d.wall_street, tg = wsTarget();
+      const w = d.wall_street;
       col({ name: 'Wall Street', sort: 'wall_street', num: w.rating.toFixed(2), scale: 5, label: w.label,
         tip: `Average rating of ${w.analysts || 'the'} analysts covering the stock, from 1 (Strong Sell) to 5 (Strong Buy).`,
         meter: five(w.rating),
-        desc: tg ? `Average price target ${money(tg.target)}, <span class="${dirCls(tg.up)}">${tg.up >= 0 ? '+' : '−'}${Math.abs(tg.up * 100).toFixed(1)}%</span> from here.` : `The average view of the analysts who cover it.`,
         meta: w.analysts ? `${w.analysts} analysts` : '' });
     }
     if (!cols.length) return;
