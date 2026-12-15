@@ -154,6 +154,9 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         est.setdefault(r["symbol"], {})[r["period"]] = r
     inst = {r["symbol"]: r for r in q(
         "SELECT DISTINCT ON (symbol) symbol, holders, shares FROM inst_summary ORDER BY symbol, period DESC")}
+    # nightly technical ratings from jobs/technicals.py; the score file's copy fills any gaps
+    tech = {r["symbol"]: r["rating"] for r in q(
+        "SELECT symbol, rating FROM technical_ratings WHERE day >= CURRENT_DATE - 7")}
     latest = q("SELECT max(day) AS d FROM price_daily")
     perf = _perf(q, latest[0]["d"] if latest else None)
 
@@ -201,7 +204,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         row = {
             "symbol": sym, "name": b["name"], "sector": b["sector"], "industry": b["industry"],
             "exchange": b["exchange"], "cap": _cap(cap), "market_cap": cap, "ev": ev, "shares_out": so,
-            "keyn": st.get("s"), "technical": st.get("t"),
+            "keyn": st.get("s"), "technical": tech.get(sym, st.get("t")),
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
             "upside": targets[sym] / p - 1 if targets.get(sym) else None,
             "moat": m.get("score"), "moat_level": m.get("level") if m.get("score") is not None else None,

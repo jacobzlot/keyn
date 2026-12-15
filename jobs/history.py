@@ -1,5 +1,5 @@
 """
-Daily price history: two years of daily bars for every active ticker in `price_daily`, so charts,
+Daily price history: two years of daily bars (with dividend-adjusted closes) for every active ticker in `price_daily`, so charts,
 performance columns and technicals have stored data and don't depend on Yahoo being up.
 
 Each run fills tickers with no history yet (up to NEW_PER_RUN), then re-fetches the oldest-refreshed
@@ -21,7 +21,9 @@ WORKERS = 4
 def _bars(sym, yahoo_get):
     d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "2y", "interval": "1d"}, timeout=15)
     r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
-    q = (((r.get("indicators") or {}).get("quote") or [{}])[0]) or {}
+    ind = r.get("indicators") or {}
+    q = ((ind.get("quote") or [{}])[0]) or {}
+    adj = (((ind.get("adjclose") or [{}])[0]) or {}).get("adjclose") or []
     out = []
     for i, t in enumerate(r.get("timestamp") or []):
         c = num((q.get("close") or [None] * (i + 1))[i])
@@ -29,8 +31,9 @@ def _bars(sym, yahoo_get):
             continue
         g = lambda k: num((q.get(k) or [None] * (i + 1))[i])
         v = g("volume")
+        ac = num(adj[i]) if i < len(adj) else None
         out.append((sym, datetime.fromtimestamp(t, timezone.utc).date(), g("open"), g("high"), g("low"), c,
-                    int(v) if v is not None else None))
+                    int(v) if v is not None else None, ac if ac and ac > 0 else None))
     return out
 
 
@@ -49,10 +52,10 @@ def run(conn, limit=None, yahoo_get=None):
     symbols = new + [s for s in old if s not in set(new)]
     log(f"history: {len(new)} new, {len(symbols) - len(new)} to refresh")
 
-    sql = ("INSERT INTO price_daily (symbol, day, open, high, low, close, volume) "
-           "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (symbol, day) DO UPDATE SET "
+    sql = ("INSERT INTO price_daily (symbol, day, open, high, low, close, volume, adj_close) "
+           "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (symbol, day) DO UPDATE SET "
            "open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, "
-           "close = EXCLUDED.close, volume = EXCLUDED.volume")
+           "close = EXCLUDED.close, volume = EXCLUDED.volume, adj_close = EXCLUDED.adj_close")
 
     def fetch(sym):
         try:
