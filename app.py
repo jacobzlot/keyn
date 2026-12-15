@@ -1107,8 +1107,30 @@ def _grades_for(sym, sector):
     return {"sector": sector, "rows": rows} if rows else None
 
 
+def _technical_db(sym):
+    """The nightly rating from jobs/technicals.py, or None if missing or more than a week old."""
+    r = _db_rows("SELECT day, rating, label, parts, raw FROM technical_ratings "
+                 "WHERE symbol = %s AND day >= CURRENT_DATE - 7", (sym,))
+    if not r:
+        return None
+    r = r[0]
+    hist = _db_rows("SELECT day, rating FROM technical_history WHERE symbol = %s ORDER BY day", (sym,))
+    return {"rating": round(r["rating"], 2), "label": r["label"], "parts": r["parts"], "raw": r["raw"],
+            "as_of": r["day"].isoformat(), "history": [[h["day"].isoformat(), round(h["rating"], 2)] for h in hist],
+            "backtest": technical.ref()["backtest"]}
+
+
 def _technical(sym):
-    """Technical rating now, its parts, and its daily history for the last year."""
+    """Technical rating now, its parts, and its daily history for the last year: the stored nightly
+    rating when there is one, else computed from live Yahoo bars (new listings, first deploy)."""
+    if db.enabled():
+        try:
+            got = cached(f"techdb:{sym}", 1800, lambda: _technical_db(sym))
+            if got:
+                return got
+        except Exception as e:
+            print(f"[technical db] {sym}: {type(e).__name__}: {e}", flush=True)
+
     def load():
         d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "2y", "interval": "1d"}, timeout=10)
         r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
