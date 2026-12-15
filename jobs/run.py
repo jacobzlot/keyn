@@ -4,6 +4,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
 
   python -m jobs.run universe      # F-2, weekly
   python -m jobs.run prices        # F-3, nightly
+  python -m jobs.run history       # 2 years of daily bars per ticker (new tickers + monthly refresh)
   python -m jobs.run financials    # F-4, nightly (new 10-K/10-Q filers + backfill)
   python -m jobs.run business      # revenue breakdowns + customers from the latest 10-K/20-F
   python -m jobs.run insiders      # F-5, nightly (new Form 4 filings)
@@ -21,10 +22,10 @@ import sys
 import traceback
 
 import db
-from jobs import analysts, business, financials, insiders, institutions, news, prices, sp500, universe
+from jobs import analysts, business, financials, history, insiders, institutions, news, prices, sp500, universe
 from jobs.common import http, log
 
-JOBS = {"universe": universe.run, "prices": prices.run,
+JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run}
@@ -32,7 +33,8 @@ JOBS = {"universe": universe.run, "prices": prices.run,
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
-                 "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4}
+                 "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
+                 "history": 24 * 4}
 
 
 def alert(text):
@@ -111,6 +113,7 @@ def nightly():
     ok = run_job("institutions") and ok
     ok = run_job("analysts") and ok
     ok = run_job("news") and ok
+    ok = run_job("history") and ok   # last: the longest Yahoo job, and nothing above needs it
     return check() and ok
 
 

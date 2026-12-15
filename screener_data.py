@@ -47,7 +47,7 @@ def _perf(q, latest_day):
     out = {}
     if not latest_day:
         return out
-    targets = {"perf_1w": 7, "perf_1m": 30, "perf_3m": 91, "perf_6m": 182}
+    targets = {"perf_1w": 7, "perf_1m": 30, "perf_3m": 91, "perf_6m": 182, "perf_1y": 365}
     for key, days in targets.items():
         day = latest_day - dt.timedelta(days=days)
         for r in q("""SELECT DISTINCT ON (symbol) symbol, close FROM price_daily
@@ -161,7 +161,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "keyn", "technical", "wall_street", "analysts", "upside", "moat", "moat_level",
             *[n.lower() for n, _ in grade_keys],
             "price", "change_pct", "volume", "avg_volume", "rel_volume",
-            "perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "mom_12m", "off_high", "range_52w",
+            "perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y", "mom_12m", "off_high", "range_52w",
             "vs_ma50", "vs_ma200", "ma50", "ma200", "trend",
             "pe_ttm", "pe_fwd", "peg", "ps", "pb", "ev_sales", "ev_ebitda", "p_fcf", "fcf_yield",
             "div_yield", "payout", "div_3y", "div_5y", "div_years",
@@ -253,7 +253,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
                 row[k] = None
         for (name, _), g in zip(grade_keys, grades):
             row[name.lower()] = g
-        for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd"):
+        for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y"):
             row[k] = p / pf[k] - 1 if pf.get(k) else None
         for k in keys:
             cols[k].append(_num(row.get(k)))
