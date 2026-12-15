@@ -20,6 +20,7 @@ from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SECTOR_REL, S
 from research.score.portfolio import next_month
 from research.score.quant_lab import MOM
 from research.score.fetch import load, path
+import technical
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
 GROUP_LABEL = {
@@ -96,6 +97,27 @@ def load_price(t):
         return c[-1] if c else None
     except Exception:
         return None
+
+
+def tech_rating(t):
+    """Today's technical rating (1-5) from the stored daily prices; None if the history is short or stale."""
+    try:
+        P = load(path("prices", t + ".json.gz"))
+    except Exception:
+        return None
+    ts, c, a = P.get("t") or [], P.get("c") or [], P.get("a") or P.get("c") or []
+    if not ts or ts[-1] < pd.Timestamp.now().timestamp() - 10 * 86400:
+        return None
+    rows = [(x, y) for x, y in zip(c, a) if x and y and x > 0 and y > 0]
+    if len(rows) < technical.YEAR + 2:
+        return None
+    c, a = (list(z) for z in zip(*rows))
+    try:
+        v = technical.raw(c, a, len(c) - 1)
+        res = v and technical.rate(v)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return res and res["rating"]
 
 
 LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
@@ -211,6 +233,7 @@ def main():
             "s": int(score[i]),
             "p": round(float(np.searchsorted(rp, comb[i], side="right") / len(rp)), 4),   # percentile, for sector ranks
             "cov": round(float(have[i]), 2),
+            **({"t": tr} if (tr := tech_rating(row["ticker"])) is not None else {}),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
             "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
             "c": {k: round(float(v[i]), 3) for k, v in contrib.items()},   # effect on the score (rank points)

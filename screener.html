@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN – Screener</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/screener.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="sc">
+  <header class="sc-hero">
+    <h1 class="sc-title">Screener</h1>
+    <p class="sc-sub" id="sc-sub"></p>
+  </header>
+  <nav class="sc-tabs" id="sc-tabs" aria-label="Rank by"></nav>
+  <p class="sc-about" id="sc-about"></p>
+  <div class="sc-filters">
+    <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+      <input id="sc-q" type="search" placeholder="Ticker or company" autocomplete="off" spellcheck="false" /></label>
+    <select id="sc-rating" aria-label="Rating"></select>
+    <select id="sc-sector" aria-label="Sector"><option value="">All sectors</option></select>
+    <select id="sc-cap" aria-label="Size"><option value="">All sizes</option></select>
+    <button class="sc-reset" id="sc-reset" type="button" hidden>Clear</button>
+    <span class="sc-count" id="sc-count"></span>
+  </div>
+  <div class="sc-table-wrap">
+    <table class="sc-table" id="sc-table">
+      <thead id="sc-head"></thead>
+      <tbody id="sc-body"><tr><td colspan="13" class="sc-msg">Loading…</td></tr></tbody>
+    </table>
+  </div>
+  <button class="sc-more" id="sc-more" type="button" hidden>Show more</button>
+  <p class="sc-foot" id="sc-foot"></p>
+</main>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('screener');</script>
+<script src="screener.js"></script>
+</body>
+</html>

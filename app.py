@@ -1089,6 +1089,61 @@ def api_stock_ratings(sym):
     return json_response(out, 900)
 
 
+# ── Screener: every rated stock with its KEYN, Technical, Wall Street ratings and grades ──
+SCREEN_COLS = ["symbol", "name", "sector", "cap", "price", "change_pct", "market_cap",
+               "keyn", "keyn_p", "technical", "wall_street", "analysts"] + [n.lower() for n, _ in GRADE_KEYS]
+
+
+def _screener_rows():
+    import bisect
+
+    def load():
+        d = _score_data() or {}
+        stocks, ranks = d.get("stocks") or {}, _grade_ranks() or {}
+        ws = {r["symbol"]: r for r in _db_rows(
+            """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
+               WHERE day >= CURRENT_DATE - 7 AND rating_mean BETWEEN 1 AND 5 ORDER BY symbol, day DESC""")}
+        rows = []
+        for u in _universe()["rows"]:
+            sym = u["symbol"]
+            st, w = stocks.get(sym) or {}, ws.get(sym)
+            if not st.get("s") and not w:
+                continue
+            sr = ranks.get(u["sector"]) or {}
+            grades = []
+            for name, key in GRADE_KEYS:
+                v, ref = _grade_val(st, key), sr.get(name) or []
+                grades.append(None if v is None or len(ref) < 20 else
+                              round((bisect.bisect_left(ref, v) + bisect.bisect_right(ref, v)) / 2 / len(ref), 3))
+            rnd = lambda v, n: None if v is None else round(v, n)
+            rows.append([sym, u["name"], u["sector"], u["cap_key"], rnd(u["price"], 2), rnd(u["change_pct"], 2),
+                         rnd(u["market_cap"], -6), st.get("s"), st.get("p"), st.get("t"),
+                         round(6 - w["rating_mean"], 2) if w else None, w and w["analysts"]] + grades)
+        return {"as_of": d.get("as_of"), "cols": SCREEN_COLS, "rows": rows}
+    return cached("screener_rows", 600, load)
+
+
+@app.route("/api/screener/ratings")
+def api_screener_ratings():
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        data = _screener_rows()
+    except Exception as e:
+        return error_response(e)
+    import gzip
+    import json
+    body = cached("screener_rows_gz", 600, lambda: gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6))
+    if "gzip" in request.headers.get("Accept-Encoding", ""):
+        resp = app.response_class(body, mimetype="application/json")
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Vary"] = "Accept-Encoding"
+    else:
+        resp = jsonify(data)
+    resp.headers["Cache-Control"] = "public, max-age=600"
+    return resp
+
+
 @app.route("/api/stock/<sym>/profile")
 def api_stock_profile(sym):
     """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""

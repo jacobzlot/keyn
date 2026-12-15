@@ -1028,11 +1028,19 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-rs-t > b { font-size: 13px; font-weight: 600; color: #475467; }
 .sk-rs-n { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .sk-rs-n i { font-style: normal; font-size: 15px; font-weight: 600; color: #a3a8b2; letter-spacing: 0; }
+.sk-rs-t { color: var(--text); text-decoration: none; transition: background 0.15s, box-shadow 0.15s; }
+.sk-rs-t:hover { background: #f2f4f8; box-shadow: inset 0 0 0 1px rgba(47, 107, 220, 0.25); }
+.sk-rs-go { font-size: 12px; font-weight: 600; color: var(--accent); margin-top: 2px; display: inline-flex; gap: 4px; }
+.sk-rs-t:hover .sk-chev { transform: translateX(3px); }
+a.sk-gr { color: var(--text); text-decoration: none; }
+a.sk-gr:hover { background: #f8f9fb; }
+a.sk-gr:hover .sk-tp-n b { color: var(--accent); }
 @media (max-width: 760px) {
   .sk-rs { gap: 8px; }
   .sk-rs-t { padding: 12px; }
   .sk-rs-n { font-size: 24px; }
   .sk-rs-n i { font-size: 12px; }
+  .sk-rs-go { font-size: 11px; }
   .sk-rs .sk-rt-pill { min-width: 0; font-size: 10.5px; padding: 4px 8px; }
 }
 
