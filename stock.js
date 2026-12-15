@@ -264,6 +264,7 @@
       return;
     }
     $('sk-price').textContent = money(price);
+    document.title = price == null ? `Keyn | ${SYM}` : `Keyn | ${SYM} - ${money(price)}`;
     // a range other than 1D replaces the daily change; the status line names the range
     $('sk-delta').innerHTML = price == null ? '' : rangePerf ? deltaPair(rangePerf.chg, rangePerf.pct) : deltaPair(chg, pct);
 
@@ -2723,7 +2724,7 @@
       showNotice(SYM ? `“${esc(SYM)}” isn’t a valid ticker.` : 'Search for a stock in the bar above to open its page.');
       return;
     }
-    document.title = `KEYN – ${SYM}`;
+    document.title = `Keyn | ${SYM}`;
     const h1 = document.querySelector('.sk-title');
     if (h1 && KEYN.logo) h1.insertAdjacentHTML('afterbegin', KEYN.logo(SYM, 'sk-logo'));
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
