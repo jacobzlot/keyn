@@ -12,32 +12,22 @@
 <body>
 <div id="keyn-topbar-host"></div>
 <main class="sc">
-  <header class="sc-hero">
-    <h1 class="sc-title">Screener</h1>
-    <p class="sc-sub" id="sc-sub"></p>
+  <header class="sg-hero">
+    <div>
+      <h1 class="sc-title">Screener</h1>
+      <p class="sc-sub" id="sg-sub">Find stocks that fit how you invest. Start from one of ours or build your own.</p>
+    </div>
+    <a class="sc-btn primary" href="screen.html?id=new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New screen</a>
   </header>
-  <nav class="sc-tabs" id="sc-tabs" aria-label="Rank by"></nav>
-  <p class="sc-about" id="sc-about"></p>
-  <div class="sc-filters">
-    <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
-      <input id="sc-q" type="search" placeholder="Ticker or company" autocomplete="off" spellcheck="false" /></label>
-    <select id="sc-rating" aria-label="Rating"></select>
-    <select id="sc-sector" aria-label="Sector"><option value="">All sectors</option></select>
-    <select id="sc-cap" aria-label="Size"><option value="">All sizes</option></select>
-    <button class="sc-reset" id="sc-reset" type="button" hidden>Clear</button>
-    <span class="sc-count" id="sc-count"></span>
-  </div>
-  <div class="sc-table-wrap">
-    <table class="sc-table" id="sc-table">
-      <thead id="sc-head"></thead>
-      <tbody id="sc-body"><tr><td colspan="13" class="sc-msg">Loading…</td></tr></tbody>
-    </table>
-  </div>
-  <button class="sc-more" id="sc-more" type="button" hidden>Show more</button>
-  <p class="sc-foot" id="sc-foot"></p>
+  <nav class="sc-tabs" id="sg-tabs" aria-label="Screens">
+    <button type="button" class="sc-tab active" data-tab="keyn">KEYN screens</button>
+    <button type="button" class="sc-tab" data-tab="mine">My screens</button>
+  </nav>
+  <div id="sg-body"></div>
 </main>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('screener');</script>
+<script src="screener-lib.js"></script>
 <script src="screener.js"></script>
 </body>
 </html>

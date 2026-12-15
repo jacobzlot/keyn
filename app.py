@@ -21,6 +21,7 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 import business_score
 import phase_score
 import moat_score
+import screener_data
 import technical
 import sentiment_model
 
@@ -1090,56 +1091,39 @@ def api_stock_ratings(sym):
 
 
 # ── Screener: every rated stock with its KEYN, Technical, Wall Street ratings and grades ──
-SCREEN_COLS = ["symbol", "name", "sector", "cap", "price", "change_pct", "market_cap",
-               "keyn", "keyn_p", "technical", "wall_street", "analysts"] + [n.lower() for n, _ in GRADE_KEYS]
-
-
-def _screener_rows():
-    import bisect
-
+def _screen_table():
     def load():
-        d = _score_data() or {}
-        stocks, ranks = d.get("stocks") or {}, _grade_ranks() or {}
-        ws = {r["symbol"]: r for r in _db_rows(
-            """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
-               WHERE day >= CURRENT_DATE - 7 AND rating_mean BETWEEN 1 AND 5 ORDER BY symbol, day DESC""")}
-        rows = []
-        for u in _universe()["rows"]:
-            sym = u["symbol"]
-            st, w = stocks.get(sym) or {}, ws.get(sym)
-            if not st.get("s") and not w:
-                continue
-            sr = ranks.get(u["sector"]) or {}
-            grades = []
-            for name, key in GRADE_KEYS:
-                v, ref = _grade_val(st, key), sr.get(name) or []
-                grades.append(None if v is None or len(ref) < 20 else
-                              round((bisect.bisect_left(ref, v) + bisect.bisect_right(ref, v)) / 2 / len(ref), 3))
-            rnd = lambda v, n: None if v is None else round(v, n)
-            rows.append([sym, u["name"], u["sector"], u["cap_key"], rnd(u["price"], 2), rnd(u["change_pct"], 2),
-                         rnd(u["market_cap"], -6), st.get("s"), st.get("p"), st.get("t"),
-                         round(6 - w["rating_mean"], 2) if w else None, w and w["analysts"]] + grades)
-        return {"as_of": d.get("as_of"), "cols": SCREEN_COLS, "rows": rows}
-    return cached("screener_rows", 600, load)
+        try:
+            res = _moat_all()["res"]
+            moat = {c: {"score": r.get("score"), "level": r.get("level")} for c, r in res.items()}
+        except Exception:
+            moat = {}
+        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat)
+    return cached("screen_table", 600, load)
 
 
-@app.route("/api/screener/ratings")
-def api_screener_ratings():
+@app.route("/api/screener/data")
+def api_screener_data():
+    """Columns of the screener table: ?cols=symbol,price,... (symbol and name always included)."""
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
     try:
-        data = _screener_rows()
+        t = _screen_table()
     except Exception as e:
         return error_response(e)
+    want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
+    want = list(dict.fromkeys(["symbol", "name"] + want))
     import gzip
     import json
-    body = cached("screener_rows_gz", 600, lambda: gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6))
+    # not cached per column set: the combinations are unbounded, and gzip of a few columns is fast
+    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "cols": {k: t["cols"][k] for k in want}},
+                                    separators=(",", ":"), default=str).encode(), 5)
     if "gzip" in request.headers.get("Accept-Encoding", ""):
         resp = app.response_class(body, mimetype="application/json")
         resp.headers["Content-Encoding"] = "gzip"
         resp.headers["Vary"] = "Accept-Encoding"
     else:
-        resp = jsonify(data)
+        resp = app.response_class(gzip.decompress(body), mimetype="application/json")
     resp.headers["Cache-Control"] = "public, max-age=600"
     return resp
 

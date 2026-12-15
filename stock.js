@@ -1373,7 +1373,7 @@
 
   function renderRatingsSummary(d) {
     const tiles = [];
-    const tile = (name, tip, label, num, scale) => tiles.push(`<a class="sk-rs-t" href="screener.html${name === 'KEYN' ? '' : '?by=' + name.toLowerCase().replace(' ', '_')}"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
+    const tile = (name, tip, label, num, scale) => tiles.push(`<a class="sk-rs-t" href="screen.html?id=all&sort=${name.toLowerCase().replace(' ', '_')}"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
       <div class="sk-rs-n">${num}<i>/${scale}</i></div>${rtPill(label)}<span class="sk-rs-go">See all stocks <span class="sk-chev">›</span></span></a>`);
     if (d.keyn) tile('KEYN', 'KEYN Score: how likely the stock is to beat the S&P 500, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.', d.keyn.label, d.keyn.score, 10);
     if (d.technical) tile('Technical', 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.', d.technical.label, d.technical.rating.toFixed(2), 5);
@@ -1530,7 +1530,7 @@
   function renderGrades(g) {
     if (!g || !g.rows.length) return;
     $('sk-gr-title').textContent = `Grades vs. the ${g.sector} sector`;
-    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<a class="sk-tp sk-gr" href="screener.html?by=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
+    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<a class="sk-tp sk-gr" href="screen.html?id=all&sort=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
       <div class="sk-tp-bar"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-tp-v">${Math.round(r.pct * 100)}%<em> of the sector</em></span></a>`).join('');
     $('sk-gr-card').hidden = false;
   }
