@@ -54,6 +54,7 @@
     perf_3m:       ['3M Performance', 'Performance', 'chg', 'Price change over 3 months.', 'desc'],
     perf_6m:       ['6M Performance', 'Performance', 'chg', 'Price change over 6 months.', 'desc'],
     perf_ytd:      ['YTD Performance', 'Performance', 'chg', 'Price change since the start of the year.', 'desc'],
+    perf_1y:       ['1Y Performance', 'Performance', 'chg', 'Price change over 1 year.', 'desc'],
     mom_12m:       ['12M Momentum', 'Performance', 'chg', 'Price change over 12 months, leaving out the latest month.', 'desc'],
     off_high:      ['From 52W High', 'Performance', 'chg', 'How far the price is below its 52-week high.', 'desc'],
     range_52w:     ['52W Range Position', 'Performance', 'pct', 'Where the price sits between its 52-week low (0%) and high (100%).', 'desc'],

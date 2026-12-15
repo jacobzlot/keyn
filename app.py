@@ -9,7 +9,10 @@ on the site. If an upstream call fails, the last good response is served.
 """
 
 import datetime
+import json
+import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -62,9 +65,79 @@ _key_locks = {}
 STALE_FOR = 3600       # serve a stale value up to 1h old if upstream fails
 
 
+# Responses from outside sources (keys starting with these) are also saved to Postgres, so the
+# last good copy survives restarts and is served when the source is down, however long ago it was.
+PERSIST = ("quote:", "chart:", "screener:", "options:", "ipos:", "feargreed", "news:", "live:", "tech:",
+           "profile:", "extras:", "snews:", "marketmap:", "fred:", "sentiment:", "trending:")
+PERSIST_MAX_BYTES = 2_000_000
+PERSIST_KEEP_DAYS = 45
+_saved_at = {}           # key -> when we last wrote it to Postgres
+_save_q = queue.Queue(maxsize=500)
+_save_thread = None
+log = logging.getLogger("keyn")
+
+
+def _persistable(key):
+    return key.startswith(PERSIST) and db.enabled()
+
+
+def _save_worker():
+    """Writes snapshots off the request path; prunes old ones once a day."""
+    pruned = 0.0
+    while True:
+        key, body = _save_q.get()
+        try:
+            with db.pool().connection() as conn:
+                conn.execute("""INSERT INTO api_snapshots (key, body, saved_at) VALUES (%s, %s, now())
+                                ON CONFLICT (key) DO UPDATE SET body = EXCLUDED.body, saved_at = now()""",
+                             (key, body))
+                if time.time() - pruned > 86400:
+                    conn.execute("DELETE FROM api_snapshots WHERE saved_at < now() - make_interval(days => %s)",
+                                 (PERSIST_KEEP_DAYS,))
+                    pruned = time.time()
+        except Exception as e:
+            log.warning("snapshot save failed for %s: %s", key, e)
+
+
+def _persist(key, ttl, value):
+    now = time.time()
+    if now - _saved_at.get(key, 0) < max(ttl, 600):   # at most every 10 minutes per key
+        return
+    try:
+        body = json.dumps(value, separators=(",", ":"))
+        # only values that come back exactly as they went in (no dates, tuples or tuple keys)
+        if len(body) > PERSIST_MAX_BYTES or json.loads(body) != value:
+            return
+    except (TypeError, ValueError):
+        return
+    _saved_at[key] = now
+    global _save_thread
+    if _save_thread is None:
+        with _cache_lock:
+            if _save_thread is None:
+                _save_thread = threading.Thread(target=_save_worker, name="snapshot-saver", daemon=True)
+                _save_thread.start()
+    try:
+        _save_q.put_nowait((key, body))
+    except queue.Full:
+        _saved_at.pop(key, None)
+
+
+def _snapshot(key):
+    """The last saved copy of key from Postgres, or None."""
+    try:
+        with db.pool().connection() as conn:
+            row = conn.execute("SELECT body FROM api_snapshots WHERE key = %s", (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+    except Exception as e:
+        log.warning("snapshot read failed for %s: %s", key, e)
+        return None
+
+
 def cached(key, ttl, fn):
     """Return fn() cached for ttl seconds. Only one thread fetches a given key
-    at a time; others wait and reuse the result. On failure, serve stale."""
+    at a time; others wait and reuse the result. On failure, serve stale: from
+    memory up to STALE_FOR old, then the last copy saved in Postgres."""
     now = time.time()
     hit = _cache.get(key)
     if hit and hit[0] > now:
@@ -80,8 +153,15 @@ def cached(key, ttl, fn):
         except Exception:
             if hit and hit[0] + STALE_FOR > time.time():
                 return hit[1]
+            if _persistable(key):
+                snap = _snapshot(key)
+                if snap is not None:
+                    _cache[key] = (time.time() + min(ttl, 60), snap)   # retry the source within a minute
+                    return snap
             raise
         _cache[key] = (time.time() + ttl, value)
+        if _persistable(key):
+            _persist(key, ttl, value)
         if len(_cache) > 5000:  # crude bound on memory
             cutoff = time.time() - STALE_FOR
             for k in [k for k, v in list(_cache.items()) if v[0] < cutoff]:
@@ -479,7 +559,50 @@ def api_chart():
             {"interval": interval, "range": rng, "includePrePost": "true"}))
         return json_response(data, ttl)
     except Exception as e:
-        return error_response(e)
+        try:
+            data = _chart_from_db(symbol.upper(), interval, rng)
+        except Exception:
+            data = None
+        return json_response(data, 60) if data else error_response(e)
+
+
+CHART_DAYS = {"5d": 7, "1mo": 31, "3mo": 92, "6mo": 183, "1y": 366, "2y": 731, "5y": 1827, "10y": 3653, "max": 36500}
+
+
+def _chart_from_db(sym, interval, rng):
+    """Daily, weekly or monthly bars from stored price_daily, shaped like Yahoo's chart reply.
+    Used only when Yahoo fails and no saved copy exists."""
+    if not db.enabled() or interval not in ("1d", "1wk", "1mo") or (rng not in CHART_DAYS and rng != "ytd"):
+        return None
+    today = datetime.date.today()
+    start = datetime.date(today.year, 1, 1) if rng == "ytd" else today - datetime.timedelta(days=CHART_DAYS[rng])
+    rows = _db_rows("SELECT day, open, high, low, close, volume FROM price_daily "
+                    "WHERE symbol = %s AND day >= %s ORDER BY day", (sym, start))
+    if len(rows) < 2:
+        return None
+    if interval != "1d":   # first bar of each week / month, carrying that period's close
+        groups = {}
+        for r in rows:
+            k = r["day"].isocalendar()[:2] if interval == "1wk" else (r["day"].year, r["day"].month)
+            g = groups.get(k)
+            if g is None:
+                groups[k] = dict(r)
+            else:
+                g.update(high=max((x for x in (g["high"], r["high"]) if x is not None), default=None),
+                         low=min((x for x in (g["low"], r["low"]) if x is not None), default=None),
+                         close=r["close"], volume=(g["volume"] or 0) + (r["volume"] or 0))
+        rows = list(groups.values())
+    ts = [int(datetime.datetime(r["day"].year, r["day"].month, r["day"].day, 14, 30,
+                                tzinfo=datetime.timezone.utc).timestamp()) for r in rows]
+    col = lambda k: [r[k] for r in rows]
+    return {"chart": {"error": None, "result": [{
+        "meta": {"symbol": sym, "currency": "USD", "dataGranularity": interval, "range": rng,
+                 "regularMarketPrice": rows[-1]["close"], "chartPreviousClose": rows[0]["close"],
+                 "previousClose": rows[-2]["close"], "regularMarketTime": ts[-1], "fromStore": True},
+        "timestamp": ts,
+        "indicators": {"quote": [{"open": col("open"), "high": col("high"), "low": col("low"),
+                                  "close": col("close"), "volume": col("volume")}],
+                       "adjclose": [{"adjclose": col("close")}]}}]}}
 
 
 # ── API: Yahoo Finance screener ───────────────────────────────────────────────
