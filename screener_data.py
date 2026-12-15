@@ -257,4 +257,5 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             row[k] = p / pf[k] - 1 if pf.get(k) else None
         for k in keys:
             cols[k].append(_num(row.get(k)))
-    return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols}
+    counts = {k: sum(v is not None for v in cols[k]) for k in keys}   # stocks with a value, per column
+    return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts}
