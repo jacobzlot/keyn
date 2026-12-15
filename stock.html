@@ -29,16 +29,6 @@
       </header>
 
       <div class="sk-layout">
-        <!-- ── Left column: about the company (sticky) ─────────────────── -->
-        <aside class="sk-side" id="sk-side">
-          <section class="sk-quick" id="sk-quick" hidden></section>
-          <section class="sk-about" id="sk-about-card" hidden>
-            <h2 class="sk-side-title" id="sk-about-title">About</h2>
-            <p class="sk-about-text" id="sk-about-text"></p>
-            <div class="sk-facts" id="sk-facts"></div>
-          </section>
-        </aside>
-
         <!-- ── Right column: price, chart, stats, then the section tabs ── -->
         <div class="sk-main">
           <div class="sk-price-row">
@@ -80,8 +70,8 @@
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
             <button type="button" class="sk-nav-tab" data-tab="ratings" hidden>Ratings</button>
             <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
-            <button type="button" class="sk-nav-tab" data-tab="phase" hidden>Phase</button>
             <button type="button" class="sk-nav-tab" data-tab="moat" hidden>Moat</button>
+            <button type="button" class="sk-nav-tab" data-tab="phase" hidden>Phase</button>
             <button type="button" class="sk-nav-tab" data-tab="financials" hidden>Financials</button>
             <button type="button" class="sk-nav-tab" data-tab="earnings" hidden>Earnings</button>
             <button type="button" class="sk-nav-tab" data-tab="analysts" hidden>Analysts</button>
@@ -96,60 +86,13 @@
 
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="overview">
-
-        <!-- ── News ─────────────────────────────────────────────────────── -->
-        <section class="sk-sec" id="sk-news-preview" hidden>
-          <h2 class="sk-sec-title"><a href="#news" data-goto="news">News<span class="sk-chev">›</span></a></h2>
-          <div class="sk-news-list sk-news-grid" id="sk-news-preview-list"></div>
-        </section>
-
-        <!-- ── Earnings ─────────────────────────────────────────────────── -->
-        <section class="sk-sec" id="sk-ov-earn" hidden>
-          <h2 class="sk-sec-title"><a href="#earnings" data-goto="earnings">Earnings<span class="sk-chev">›</span></a></h2>
-          <div class="sk-oe-grid">
-            <div class="sk-oe-next" id="sk-oe-next"></div>
-            <div class="sk-oe-chart">
-              <div class="sk-sub-title">EPS: estimate vs actual</div>
-              <div class="sk-bars-wrap sk-oe-wrap" id="sk-oe-wrap"><canvas id="sk-oe-chart"></canvas></div>
-              <div class="sk-legend">
-                <span><i class="sk-ring"></i>Estimate</span><span><i class="sk-dot sk-dot-beat"></i>Beat</span><span><i class="sk-dot sk-dot-miss"></i>Missed</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ── Financials ───────────────────────────────────────────────── -->
-        <section class="sk-sec" id="sk-ov-fin" hidden>
-          <div class="sk-sec-hdr">
-            <h2 class="sk-sec-title" id="sk-of-title"><a href="#financials" data-goto="financials">Financials<span class="sk-chev">›</span></a></h2>
-            <div class="pp-time-tabs" id="sk-of-tabs">
-              <span class="pp-tab active" data-period="Q">Quarterly</span>
-              <span class="pp-tab" data-period="A">Annual</span>
-            </div>
-          </div>
-          <div id="sk-of-body">
-            <div class="sk-of-grid">
-              <div class="sk-of-cell">
-                <div class="sk-sub-title" data-tip="Each bar is total sales; the filled part is the profit kept after all costs. The label on top is sales growth versus a year earlier." tabindex="0">Revenue &amp; profit</div>
-                <div class="sk-of-wrap" id="sk-of-perf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
-                <div class="sk-legend"><span><i class="sk-dot" style="background:rgba(47,107,220,0.35)"></i>Revenue</span><span><i class="sk-dot" style="background:#0a9f3c"></i>Net income (profit)</span><span><i class="sk-dot" style="background:#d92d20"></i>Loss</span></div>
-              </div>
-              <div class="sk-of-cell">
-                <div class="sk-sub-title" data-tip="Where each dollar of revenue goes on its way to net income, for the latest period." tabindex="0">Revenue to profit</div>
-                <div class="sk-of-wrap" id="sk-of-wf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
-                <div class="sk-legend" id="sk-of-wf-note"></div>
-              </div>
-              <div class="sk-of-cell">
-                <div class="sk-sub-title" data-tip="Debt next to the cash on hand and the free cash flow that can pay it down. Cash or FCF bars taller than debt are a good sign." tabindex="0">Debt and coverage</div>
-                <div class="sk-of-wrap" id="sk-of-debt"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
-                <div class="sk-legend"><span><i class="sk-dot" style="background:#d92d20"></i>Debt</span><span><i class="sk-dot" style="background:#0a9f3c"></i>Free cash flow</span><span><i class="sk-dot" style="background:#2f6bdc"></i>Cash</span></div>
-              </div>
-              <div class="sk-of-cell">
-                <div class="sk-sub-title" data-tip="Cents kept from each dollar of sales, compared with the typical (median) company in the same industry. Gross: after making the product. Operating: after running the business. Net: after everything, including taxes." tabindex="0">Profitability vs industry</div>
-                <div class="sk-pm" id="sk-of-marg"></div>
-                <div class="sk-legend" id="sk-pm-legend"></div>
-              </div>
-            </div>
+        <section class="sk-ovs" id="sk-snap" hidden></section>
+        <section class="sk-sec sk-ov-stats" id="sk-quick" hidden></section>
+        <section class="sk-sec sk-about" id="sk-about-card" hidden>
+          <h2 class="sk-sec-title" id="sk-about-title">About</h2>
+          <div class="sk-about-grid">
+            <p class="sk-about-text" id="sk-about-text"></p>
+            <div class="sk-facts" id="sk-facts"></div>
           </div>
         </section>
 
@@ -170,43 +113,39 @@
       <div class="sk-tab" data-tab="ratings" hidden>
         <section class="sk-card" id="sk-rs-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Ratings</h2></div>
-          <div class="sk-rs" id="sk-rs"></div>
+          <div class="sk-rx" id="sk-rs"></div>
+        </section>
+        <section class="sk-card" id="sk-gr-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title" id="sk-gr-title">Grades</h2></div>
+          <div class="sk-gx" id="sk-gr-rows"></div>
         </section>
         <section class="sk-card sk-score" id="sk-score" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">KEYN Score</h2></div>
-          <div class="sk-score-top">
-            <div class="sk-score-num" id="sk-score-num"></div>
-            <div class="sk-score-head">
-              <div class="sk-score-lbl" id="sk-score-lbl"></div>
-              <div class="sk-score-sub" id="sk-score-sub">vs. the S&amp;P 500 over the next 12 months</div>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">KEYN Score</h2><span class="sk-card-note" id="sk-score-asof"></span></div>
+          <div class="sk-kx-ranks" id="sk-score-ranks" hidden></div>
+          <div class="sk-kx">
+            <div class="sk-kx-col">
+              <h3 class="sk-kx-t">What moves it</h3>
+              <div class="sk-kx-drv" id="sk-score-factors"></div>
+            </div>
+            <div class="sk-kx-col">
+              <h3 class="sk-kx-t">Inputs</h3>
+              <div class="sk-kx-keys" id="sk-score-keys"></div>
             </div>
           </div>
-          <div class="sk-score-bar" id="sk-score-bar"></div>
-          <div class="sk-fact sk-score-lc" id="sk-score-lc" hidden></div>
-          <div class="sk-fact sk-score-lc" id="sk-score-sr" hidden></div>
           <div class="sk-kb" id="sk-kb" hidden>
-            <h3 class="sk-kb-t" id="sk-kb-t"></h3>
+            <h3 class="sk-kx-t" id="sk-kb-t"></h3>
             <div class="sk-kb-stats" id="sk-kb-stats"></div>
             <div class="sk-tr-chart sk-kb-chart" id="sk-kb-chart"></div>
             <p class="sk-tr-note" id="sk-kb-note"></p>
           </div>
-          <details class="sk-score-more" id="sk-score-more" open>
-            <summary>What drives this score<span class="sk-score-caret">▾</span></summary>
-            <div class="sk-score-factors" id="sk-score-factors"></div>
-            <div class="sk-facts sk-score-keys" id="sk-score-keys"></div>
-            <p class="sk-score-note" id="sk-score-note"></p>
-          </details>
+          <p class="sk-tr-note" id="sk-score-note"></p>
         </section>
         <section class="sk-card" id="sk-tr-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note" id="sk-tr-asof"></span></div>
-          <div id="sk-tr-hero"></div>
+          <div class="sk-tx" id="sk-tr-parts"></div>
+          <h3 class="sk-kx-t sk-tr-ht">Past year</h3>
           <div class="sk-tr-chart" id="sk-tr-chart"></div>
-          <div class="sk-tr-parts" id="sk-tr-parts"></div>
           <p class="sk-tr-note" id="sk-tr-note"></p>
-        </section>
-        <section class="sk-card" id="sk-gr-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title" id="sk-gr-title">Grades</h2></div>
-          <div class="sk-tr-parts" id="sk-gr-rows"></div>
         </section>
       </div>
 
@@ -246,20 +185,6 @@
         </section>
       </div>
 
-      <!-- ══ PHASE ═════════════════════════════════════════════════════════ -->
-      <div class="sk-tab" data-tab="phase" hidden>
-        <section class="sk-card" id="sk-ph-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">What phase is it in?</h2><span class="sk-card-note" id="sk-ph-fy"></span></div>
-          <div class="sk-ph-name" id="sk-ph-name"></div>
-          <div class="sk-ph-desc" id="sk-ph-desc"></div>
-          <div class="sk-ph-chart" id="sk-ph-chart"></div>
-        </section>
-        <section class="sk-card" id="sk-ph-proof" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">How we know</h2></div>
-          <div class="sk-ph-grid" id="sk-ph-grid"></div>
-        </section>
-      </div>
-
       <!-- ══ MOAT ══════════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="moat" hidden>
         <section class="sk-card" id="sk-moat-card" hidden>
@@ -289,11 +214,60 @@
         </section>
       </div>
 
+      <!-- ══ PHASE ═════════════════════════════════════════════════════════ -->
+      <div class="sk-tab" data-tab="phase" hidden>
+        <section class="sk-card" id="sk-ph-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">What phase is it in?</h2><span class="sk-card-note" id="sk-ph-fy"></span></div>
+          <div class="sk-ph-name" id="sk-ph-name"></div>
+          <div class="sk-ph-desc" id="sk-ph-desc"></div>
+          <div class="sk-ph-chart" id="sk-ph-chart"></div>
+        </section>
+        <section class="sk-card" id="sk-ph-proof" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">How we know</h2></div>
+          <div class="sk-ph-grid" id="sk-ph-grid"></div>
+        </section>
+      </div>
+
       <!-- ══ FINANCIALS ════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="financials" hidden>
+        <!-- ── Financials at a glance ──────────────────────────────────── -->
+        <section class="sk-card" id="sk-ov-fin" hidden>
+          <div class="sk-card-hdr">
+            <h2 class="sk-card-title" id="sk-of-title">Financials</h2>
+            <div class="pp-time-tabs" id="sk-of-tabs">
+              <span class="pp-tab active" data-period="Q">Quarterly</span>
+              <span class="pp-tab" data-period="A">Annual</span>
+            </div>
+          </div>
+          <div id="sk-of-body">
+            <div class="sk-of-grid">
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Each bar is total sales; the filled part is the profit kept after all costs. The label on top is sales growth versus a year earlier." tabindex="0">Revenue &amp; profit</div>
+                <div class="sk-of-wrap" id="sk-of-perf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend"><span><i class="sk-dot" style="background:rgba(47,107,220,0.35)"></i>Revenue</span><span><i class="sk-dot" style="background:#0a9f3c"></i>Net income (profit)</span><span><i class="sk-dot" style="background:#d92d20"></i>Loss</span></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Where each dollar of revenue goes on its way to net income, for the latest period." tabindex="0">Revenue to profit</div>
+                <div class="sk-of-wrap" id="sk-of-wf"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend" id="sk-of-wf-note"></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Debt next to the cash on hand and the free cash flow that can pay it down. Cash or FCF bars taller than debt are a good sign." tabindex="0">Debt and coverage</div>
+                <div class="sk-of-wrap" id="sk-of-debt"><canvas></canvas><div class="sk-mini-tip" hidden></div></div>
+                <div class="sk-legend"><span><i class="sk-dot" style="background:#d92d20"></i>Debt</span><span><i class="sk-dot" style="background:#0a9f3c"></i>Free cash flow</span><span><i class="sk-dot" style="background:#2f6bdc"></i>Cash</span></div>
+              </div>
+              <div class="sk-of-cell">
+                <div class="sk-sub-title" data-tip="Cents kept from each dollar of sales, compared with the typical (median) company in the same industry. Gross: after making the product. Operating: after running the business. Net: after everything, including taxes." tabindex="0">Profitability vs industry</div>
+                <div class="sk-pm" id="sk-of-marg"></div>
+                <div class="sk-legend" id="sk-pm-legend"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="sk-card" id="sk-fin-card" hidden>
           <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Financials</h2>
+            <h2 class="sk-card-title">Statements</h2>
             <div class="pp-time-tabs" id="sk-fin-tabs">
               <span class="pp-tab active" data-period="Q">Quarterly</span>
               <span class="pp-tab" data-period="A">Annual</span>
