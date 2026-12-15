@@ -31,12 +31,7 @@
       <div class="sk-layout">
         <!-- ── Left column: about the company (sticky) ─────────────────── -->
         <aside class="sk-side" id="sk-side">
-          <section class="sk-rt" id="sk-rt" hidden>
-            <h2 class="sk-side-title"><a href="#ratings" data-goto="ratings">Ratings<span class="sk-chev">›</span></a></h2>
-            <div class="sk-rt-rows" id="sk-rt-rows"></div>
-            <div class="sk-rt-gh" id="sk-rt-gh"></div>
-            <div class="sk-rt-rows sk-rt-grades" id="sk-rt-grades"></div>
-          </section>
+          <section class="sk-quick" id="sk-quick" hidden></section>
           <section class="sk-about" id="sk-about-card" hidden>
             <h2 class="sk-side-title" id="sk-about-title">About</h2>
             <p class="sk-about-text" id="sk-about-text"></p>
@@ -77,29 +72,6 @@
             <div class="sk-chart-msg" id="sk-chart-msg">Loading chart…</div>
           </div>
 
-          <!-- Key stats · Analyst insights -->
-          <section class="sk-panels" id="sk-panels">
-            <div class="sk-panel" id="sk-quick" hidden></div>
-          <!-- ── Analyst insights ─────────────────────────────────────────── -->
-          <div class="sk-panel sk-panel-ai" id="sk-ai-sec" hidden>
-            <h3 class="sk-panel-title"><a href="#analysts" data-goto="analysts">Analyst Insights<span class="sk-chev">›</span></a></h3>
-            <div class="sk-ai-grid">
-              <div class="sk-ai-rating">
-                <div class="sk-donut" id="sk-ai-donut"></div>
-                <div class="sk-ai-legend" id="sk-ai-legend"></div>
-                <p class="sk-ai-note" id="sk-ai-note"></p>
-              </div>
-              <div class="sk-ai-target">
-                <div class="sk-ai-head">
-                  <div class="sk-ai-big" id="sk-ai-target"></div>
-                  <p class="sk-ai-text" id="sk-ai-text"></p>
-                </div>
-                <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
-                <div class="sk-meter" id="sk-ai-meter"></div>
-              </div>
-            </div>
-          </div>
-          </section>
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
       <nav class="sk-nav" id="sk-nav">
@@ -196,12 +168,9 @@
 
       <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="ratings" hidden>
-        <section class="sk-card" id="sk-tr-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note" id="sk-tr-asof"></span></div>
-          <div id="sk-tr-hero"></div>
-          <div class="sk-tr-chart" id="sk-tr-chart"></div>
-          <div class="sk-tr-parts" id="sk-tr-parts"></div>
-          <p class="sk-tr-note" id="sk-tr-note"></p>
+        <section class="sk-card" id="sk-rs-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Ratings</h2></div>
+          <div class="sk-rs" id="sk-rs"></div>
         </section>
         <section class="sk-card sk-score" id="sk-score" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">KEYN Score</h2></div>
@@ -227,6 +196,13 @@
             <div class="sk-facts sk-score-keys" id="sk-score-keys"></div>
             <p class="sk-score-note" id="sk-score-note"></p>
           </details>
+        </section>
+        <section class="sk-card" id="sk-tr-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note" id="sk-tr-asof"></span></div>
+          <div id="sk-tr-hero"></div>
+          <div class="sk-tr-chart" id="sk-tr-chart"></div>
+          <div class="sk-tr-parts" id="sk-tr-parts"></div>
+          <p class="sk-tr-note" id="sk-tr-note"></p>
         </section>
         <section class="sk-card" id="sk-gr-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title" id="sk-gr-title">Grades</h2></div>
@@ -374,6 +350,24 @@
 
       <!-- ══ ANALYSTS ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="analysts" hidden>
+        <section class="sk-card" id="sk-ai-sec" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Analyst Insights</h2></div>
+          <div class="sk-ai-grid">
+            <div class="sk-ai-rating">
+              <div class="sk-donut" id="sk-ai-donut"></div>
+              <div class="sk-ai-legend" id="sk-ai-legend"></div>
+              <p class="sk-ai-note" id="sk-ai-note"></p>
+            </div>
+            <div class="sk-ai-target">
+              <div class="sk-ai-head">
+                <div class="sk-ai-big" id="sk-ai-target"></div>
+                <p class="sk-ai-text" id="sk-ai-text"></p>
+              </div>
+              <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
+              <div class="sk-meter" id="sk-ai-meter"></div>
+            </div>
+          </div>
+        </section>
         <section class="sk-card" id="sk-an-card" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Analyst Ratings</h2>

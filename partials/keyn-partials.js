@@ -11,7 +11,7 @@
  *   <script src="partials/keyn-partials.js"></script>
  *   <script>KEYN.initPage('portfolio');</script>
  *
- * Page IDs: dashboard | portfolio | laboratory | community | settings | profile
+ * Page IDs: dashboard | screener | portfolio | laboratory | community | settings | profile
  *           | login | signup | stock
  *
  * Signed-in state: real accounts arrive with F-8. Until then "signed in" means
@@ -31,6 +31,7 @@
 
   // ── Nav links ─────────────────────────────────────────────────────────────
   const NAV_SIGNED_IN = [
+    { id: 'screener',   label: 'Screener',   href: 'screener.html'   },
     { id: 'portfolio',  label: 'Portfolio',  href: 'portfolio.html'  },
     { id: 'laboratory', label: 'Laboratory', href: 'laboratory.html' },
     { id: 'community',  label: 'Community',  href: 'community.html'  },
@@ -38,6 +39,7 @@
     { id: 'profile',    label: 'Profile',    href: 'profile.html'    },
   ];
   const NAV_SIGNED_OUT = [
+    { id: 'screener', label: 'Screener', href: 'screener.html' },
     { id: 'login',  label: 'Login',   href: 'login.html'  },
     { id: 'signup', label: 'Sign Up', href: 'signup.html', cls: 'kh-cta' },
   ];

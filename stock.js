@@ -109,7 +109,8 @@
 
   function redrawVisible() {
     drawChart();   // the price chart sits above the tabs, so it's on every tab
-    if (tab === 'overview') { drawForecast(); drawEpsChart('sk-oe-wrap', 'sk-oe-chart'); drawOvFin(); }
+    if (tab === 'overview') { drawEpsChart('sk-oe-wrap', 'sk-oe-chart'); drawOvFin(); }
+    if (tab === 'analysts') drawForecast();
     if (tab === 'financials') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
     if (tab === 'moat' && moatData) renderMoatChart(moatData);
@@ -361,6 +362,17 @@
     $('sk-quick').innerHTML = html ? `<h3 class="sk-panel-title">Key Stats</h3><div class="sk-panel-grid">${html}</div>` : '';
     $('sk-quick').hidden = !html;
   }
+
+  // Key Stats sit at the top of the sidebar; below 1100px the sidebar drops under every tab,
+  // so they move to the top of the Overview tab instead
+  const wideMQ = matchMedia('(min-width: 1101px)');
+  function placeQuick() {
+    const q = $('sk-quick');
+    if (wideMQ.matches) $('sk-side').prepend(q);
+    else pane('overview').prepend(q);
+  }
+  placeQuick();
+  wideMQ.addEventListener('change', placeQuick);
 
   // ── Price chart ───────────────────────────────────────────────────────────
   const RANGES = {
@@ -1352,25 +1364,23 @@
   async function loadRatings() {
     if (isOther) return;
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
-    renderRatingsSide(ratings);
+    renderRatingsSummary(ratings);
     renderTech(ratings.technical);
     renderGrades(ratings.grades);
     renderKeynBacktest(ratings.keyn);
     updateTabs();
   }
 
-  function renderRatingsSide(d) {
-    const rows = [];
-    const row = (name, tip, label, num) => rows.push(`<div class="sk-rt-row"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>${rtPill(label)}<span class="sk-rt-n">${num}</span></div>`);
-    if (d.keyn) row('KEYN', 'KEYN Score: how likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10.', d.keyn.label, `${d.keyn.score}<i>/10</i>`);
-    if (d.technical) row('Technical', 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy).', d.technical.label, `${d.technical.rating.toFixed(2)}<i>/5</i>`);
-    if (d.wall_street) row('Wall Street', `Average rating of ${d.wall_street.analysts || 'the'} analysts covering the stock, from 1 (Strong Sell) to 5 (Strong Buy).`, d.wall_street.label, `${d.wall_street.rating.toFixed(2)}<i>/5</i>`);
-    if (!rows.length) return;
-    $('sk-rt-rows').innerHTML = rows.join('');
-    const g = d.grades;
-    $('sk-rt-gh').textContent = g ? `Grades vs. ${g.sector}` : '';
-    $('sk-rt-grades').innerHTML = g ? g.rows.map(r => `<div class="sk-rt-row"><b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b>${gradeChip(r.grade)}</div>`).join('') : '';
-    $('sk-rt').hidden = false;
+  function renderRatingsSummary(d) {
+    const tiles = [];
+    const tile = (name, tip, label, num, scale) => tiles.push(`<a class="sk-rs-t" href="screener.html${name === 'KEYN' ? '' : '?by=' + name.toLowerCase().replace(' ', '_')}"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
+      <div class="sk-rs-n">${num}<i>/${scale}</i></div>${rtPill(label)}<span class="sk-rs-go">See all stocks <span class="sk-chev">›</span></span></a>`);
+    if (d.keyn) tile('KEYN', 'KEYN Score: how likely the stock is to beat the S&P 500, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.', d.keyn.label, d.keyn.score, 10);
+    if (d.technical) tile('Technical', 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.', d.technical.label, d.technical.rating.toFixed(2), 5);
+    if (d.wall_street) tile('Wall Street', `Average rating of ${d.wall_street.analysts || 'the'} analysts covering the stock, from 1 (Strong Sell) to 5 (Strong Buy).`, d.wall_street.label, d.wall_street.rating.toFixed(2), 5);
+    if (!tiles.length) return;
+    $('sk-rs').innerHTML = tiles.join('');
+    $('sk-rs-card').hidden = false;
   }
 
   function rtMeter(r) {
@@ -1520,8 +1530,8 @@
   function renderGrades(g) {
     if (!g || !g.rows.length) return;
     $('sk-gr-title').textContent = `Grades vs. the ${g.sector} sector`;
-    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<div class="sk-tp sk-gr"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
-      <div class="sk-tp-bar"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-tp-v">${Math.round(r.pct * 100)}%<em> of the sector</em></span></div>`).join('');
+    $('sk-gr-rows').innerHTML = `<div class="sk-tp-h"><span>Graded against ${esc(g.sector)} stocks</span><span>Better than</span></div>` + g.rows.map(r => `<a class="sk-tp sk-gr" href="screener.html?by=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}"><div class="sk-tp-n">${gradeChip(r.grade)}<b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b></div>
+      <div class="sk-tp-bar"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-tp-v">${Math.round(r.pct * 100)}%<em> of the sector</em></span></a>`).join('');
     $('sk-gr-card').hidden = false;
   }
 
@@ -2233,6 +2243,7 @@
     if (!c || !(c.analysts || c.target_mean)) return;
     const buy = (c.strong_buy || 0) + (c.buy || 0), hold = c.hold || 0, sell = (c.sell || 0) + (c.strong_sell || 0);
     const total = buy + hold + sell;
+    if (!total && !c.target_mean) return;   // nothing beyond the Analyst Ratings card
     let mean = c.rating_mean;
     if (mean == null && total) mean = ((c.strong_buy || 0) + 2 * (c.buy || 0) + 3 * hold + 4 * (c.sell || 0) + 5 * (c.strong_sell || 0)) / total;
     const lbl = ratingLabel(mean);
