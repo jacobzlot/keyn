@@ -1116,7 +1116,7 @@ def api_screener_data():
     import gzip
     import json
     # not cached per column set: the combinations are unbounded, and gzip of a few columns is fast
-    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "cols": {k: t["cols"][k] for k in want}},
+    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "counts": t["counts"], "cols": {k: t["cols"][k] for k in want}},
                                     separators=(",", ":"), default=str).encode(), 5)
     if "gzip" in request.headers.get("Accept-Encoding", ""):
         resp = app.response_class(body, mimetype="application/json")

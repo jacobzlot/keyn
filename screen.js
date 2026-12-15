@@ -52,7 +52,7 @@
   // ── Filter chips ──
   function renderChips() {
     const fs = cur.filters.filter(SCR.active);
-    $('ss-chips').innerHTML = fs.map(f => `<span class="ss-chip"><button type="button" data-edit="${f.k}">${esc(SCR.describe(f))}</button>
+    $('ss-chips').innerHTML = fs.map(f => `<span class="ss-chip${SCR.cache.counts[f.k] === 0 ? ' warn' : ''}"${SCR.cache.counts[f.k] === 0 ? ' title="No data yet"' : ''}><button type="button" data-edit="${f.k}">${esc(SCR.describe(f))}</button>
         <button type="button" class="ss-chip-x" data-rm="${f.k}" aria-label="Remove filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span>`).join('')
       + `<button type="button" class="ss-add" data-add-filter><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>Add filter</button>`;
   }
@@ -79,8 +79,13 @@
         <td class="sc-c-rank">${page * PAGE + i + 1}</td>
         <td class="sc-c-co"><div class="ss-co">${KEYN.logo(r.symbol, 'ss-logo', 28)}<div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a><div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
         ${cur.cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
-      || `<tr><td colspan="${cur.cols.length + 3}" class="sc-msg">No stocks match. Try loosening a filter.</td></tr>`;
+      || `<tr><td colspan="${cur.cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
     renderPager(pages);
+  }
+  function emptyWhy() {
+    const none = cur.filters.filter(f => SCR.active(f) && SCR.cache.counts[f.k] === 0).map(f => METRICS[f.k].label);
+    if (none.length) return `No stocks match: ${none.join(' and ')} ${none.length > 1 ? 'have' : 'has'} no data yet. It fills in after the next nightly update.`;
+    return 'No stocks match. Try loosening a filter.';
   }
   const thCls = k => { const f = METRICS[k].fmt; return f === 'keyn' || f === 'five' || f === 'text' || f === 'level' || f === 'trend' || f === 'moat' ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
   function renderPager(pages) {
@@ -194,6 +199,15 @@
     const ready = SCR.needs(draft).every(k => !METRICS[k] || SCR.cache.have.has(k));
     if (!ready) { SCR.load(SCR.needs(draft)).then(r => { rows = r; count(); }).catch(() => {}); return; }
     const n = SCR.run(draft, rows).length;
+    // how many stocks each filter lets through on its own, so the one emptying the list is plain to see
+    for (const box of $('ss-dlg-b').querySelectorAll('.ss-flt[data-k]')) {
+      const f = draft.filters.find(x => x.k === box.dataset.k), el = box.querySelector('.ss-flt-n');
+      if (!f || !el) continue;
+      const have = SCR.cache.counts[f.k];
+      el.textContent = have === 0 ? 'No data yet' : SCR.active(f)
+        ? `${rows.reduce((a, r) => a + (SCR.test(f, r[f.k]) ? 1 : 0), 0).toLocaleString()} match alone` : '';
+      el.classList.toggle('warn', have === 0);
+    }
     $('ss-dlg-n').textContent = `${n.toLocaleString()} ${n === 1 ? 'result' : 'results'}`;
     $('ss-apply').textContent = n ? `Show ${n.toLocaleString()} ${n === 1 ? 'stock' : 'stocks'}` : 'Show results';
   }
@@ -207,7 +221,7 @@
     const on = k => mode === 'cols' ? draft.cols.includes(k) : draft.filters.some(f => f.k === k);
     return `<div class="ss-mets">${ks.map(k => `<button type="button" class="ss-met${on(k) ? ' on' : ''}" data-met="${k}">
         <span class="ss-box">${on(k) ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>' : ''}</span>
-        <span class="ss-met-t"><b>${esc(METRICS[k].label)}</b>${t ? `<em>${esc(METRICS[k].cat)}</em>` : ''}<small>${esc(METRICS[k].desc)}</small></span></button>`).join('')
+        <span class="ss-met-t"><b>${esc(METRICS[k].label)}</b>${t ? `<em>${esc(METRICS[k].cat)}</em>` : ''}${SCR.cache.counts[k] === 0 ? '<em class="warn">No data yet</em>' : ''}<small>${esc(METRICS[k].desc)}</small></span></button>`).join('')
       || '<p class="ss-empty">Nothing matches that search.</p>'}</div>`;
   }
   const search = () => `<label class="sc-search ss-find"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
@@ -277,7 +291,7 @@
   function activeFilters() {
     return `<div class="ss-sel-h">Filters <span>${draft.filters.length}</span>${draft.filters.length ? '<button type="button" class="ss-clear" data-clear>Clear all</button>' : ''}</div>
       ${draft.filters.map(f => `<div class="ss-flt${SCR.active(f) ? '' : ' idle'}" data-k="${f.k}">
-        <div class="ss-flt-h"><b>${esc(METRICS[f.k].label)}</b><button type="button" class="ss-rm" data-unf="${f.k}" aria-label="Remove filter"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+        <div class="ss-flt-h"><b>${esc(METRICS[f.k].label)}</b><span class="ss-flt-n"></span><button type="button" class="ss-rm" data-unf="${f.k}" aria-label="Remove filter"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
         ${editor(f)}</div>`).join('') || '<p class="ss-empty">Pick a measure on the left to filter by it.</p>'}`;
   }
 

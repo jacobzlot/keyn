@@ -398,7 +398,7 @@
   const newId = () => 'my-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   // ── Data ── one request per set of columns; rows are cached by key so later requests add columns
-  const cache = { rows: null, have: new Set(), asOf: null };
+  const cache = { rows: null, have: new Set(), asOf: null, counts: {} };
   async function load(keys) {
     const want = keys.filter(k => METRICS[k] && !cache.have.has(k));
     if (cache.rows && !want.length) return cache.rows;
@@ -413,6 +413,7 @@
       cache.have.add(k);
     }
     cache.asOf = d.as_of;
+    cache.counts = d.counts || cache.counts;
     return cache.rows;
   }
 
