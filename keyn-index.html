@@ -18,7 +18,7 @@
   <header class="ki-hero">
     <div class="ki-eyebrow">KEYN Index</div>
     <h1 class="ki-title">Top Rated</h1>
-    <p class="ki-sub">Every stock rated 9 or 10, weighted by market cap.</p>
+    <p class="ki-sub">Every stock rated 9 or 10, weighted by market cap with no stock above 5%.</p>
     <div class="ki-quote">
       <span class="ki-level" id="ki-level">&nbsp;</span>
       <span class="ki-day" id="ki-day"></span>
@@ -52,7 +52,7 @@
 
   <section class="ki-how">
     <div><h3>Members</h3><p>Every US-listed stock with a KEYN Score of 9 or 10, a market cap of at least $300M and a price of at least $3.</p></div>
-    <div><h3>Weighting</h3><p>By market cap, set on the first trading day of each month. Weights drift with prices until the next rebalance.</p></div>
+    <div><h3>Weighting</h3><p>By market cap, capped at 5% per stock with the excess spread over the rest by size. Set on the first trading day of each month; weights drift with prices until the next rebalance.</p></div>
     <div><h3>History</h3><p id="ki-hist">Before going live, returns are a backtest using the ratings available at each month end. It covers stocks still listed today and excludes costs.</p></div>
   </section>
 </main>

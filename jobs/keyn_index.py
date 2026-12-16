@@ -4,7 +4,7 @@ KEYN Top Rated index, live: every stock rated 9 or 10, weighted by market cap, r
 Continues the daily backtest in data/keyn_index.json from its last day. On the first live day and
 the first run of each month the portfolio is rebuilt at that day's close from the current KEYN Scores (data/score.json)
 and market caps (quotes), with the same eligibility as the backtest (≥ $300M, ≥ $3, one share
-class per company). Between rebuilds weights drift with prices, like a market-cap index.
+class per company) and no stock above MAX_WEIGHT. Between rebuilds weights drift with prices, like a market-cap index.
 
 The whole live stretch is recomputed every run from price_daily, so history re-fetched after a
 split or a correction fixes past levels too. A one-day move above SPLIT_JUMP on a bar without an
@@ -22,6 +22,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKTEST = os.path.join(ROOT, "data", "keyn_index.json")
 SCORES = os.path.join(ROOT, "data", "score.json")
 MIN_CAP, MIN_PRICE, MIN_MEMBERS = 3e8, 3.0, 20
+MAX_WEIGHT = 0.05     # no stock above 5% at a rebuild, like a capped ETF index
+
+
+def cap_weights(caps, cap=MAX_WEIGHT):
+    """Market-cap weights with no stock above cap: the excess of capped stocks is spread over the
+    rest in proportion to their size, repeated until none is over. {symbol: market cap} → {symbol: weight}."""
+    tot = sum(caps.values())
+    w = {s: c / tot for s, c in caps.items()}
+    fixed = set()
+    while True:
+        over = {s for s, v in w.items() if v > cap + 1e-12 and s not in fixed}
+        if not over:
+            return w
+        fixed |= over
+        free = sum(v for s, v in w.items() if s not in fixed)
+        left = 1 - cap * len(fixed)
+        w = {s: cap if s in fixed else (v / free * left if free else 0.0) for s, v in w.items()}
 
 
 def _load(fp):
@@ -43,10 +60,10 @@ def _build(conn, day):
         if co not in seen:
             seen.add(co)
             rows.append((sym, cap))
-    tot = sum(float(c) for _, c in rows)
-    if len(rows) < MIN_MEMBERS or not tot:
+    if len(rows) < MIN_MEMBERS:
         raise RuntimeError(f"only {len(rows)} eligible stocks rated 9 or 10 on {day}")
-    return [(s, top[s], float(c) / tot) for s, c in rows]
+    w = cap_weights({s: float(c) for s, c in rows})
+    return [(s, top[s], w[s]) for s, _ in rows]
 
 
 def _prices(conn, symbols, start):
@@ -70,8 +87,12 @@ def run(conn, limit=None):
     bt = _load(BACKTEST)
     start = date.fromisoformat(bt["dates"][-1])
     lvl0, spy0 = bt["index"][-1], bt["spy"][-1]
-    if not conn.execute("SELECT 1 FROM keyn_index_portfolios LIMIT 1").fetchone():
-        # the backtest's last portfolio, as it stood on its last day, carries on live
+    seed = {s: w for s, w in conn.execute("SELECT symbol, weight FROM keyn_index_portfolios WHERE formed = %s", (start,))}
+    want = {h["symbol"]: h["weight"] for h in bt["holdings"]}
+    if set(seed) != set(want) or any(abs(seed[s] - want[s]) > 1e-4 for s in want):
+        # first run, or the backtest was rebuilt (new start or method): the backtest's last portfolio,
+        # as it stood on its last day, carries on live, and the live stretch starts over from it
+        conn.execute("DELETE FROM keyn_index_portfolios")
         conn.cursor().executemany("INSERT INTO keyn_index_portfolios (formed, symbol, score, weight) VALUES (%s, %s, %s, %s)",
                                   [(start, h["symbol"], h["score"], h["weight"]) for h in bt["holdings"]])
     days = [r[0] for r in conn.execute(
