@@ -1,10 +1,10 @@
 """
-KEYN Top Rated index, live: every stock rated 9 or 10, weighted by market cap, rebuilt monthly.
+KEYN Top Rated index, live: every stock rated 9 or 10, weighted by market cap, rebuilt daily.
 
-Continues the daily backtest in data/keyn_index.json from its last day. On the first live day and
-the first run of each month the portfolio is rebuilt at that day's close from the current KEYN Scores (data/score.json)
-and market caps (quotes), with the same eligibility as the backtest (≥ $300M, ≥ $3, one share
-class per company) and no stock above MAX_WEIGHT. Between rebuilds weights drift with prices, like a market-cap index.
+Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
+portfolio is rebuilt from the current KEYN Scores (data/score.json) and market caps (quotes), with
+the same eligibility as the backtest (≥ $300M, ≥ $3, one share class per company) and no stock above
+MAX_WEIGHT. During the day weights drift with prices, like a market-cap index.
 
 The whole live stretch is recomputed every run from price_daily, so history re-fetched after a
 split or a correction fixes past levels too. A one-day move above SPLIT_JUMP on a bar without an
@@ -101,9 +101,9 @@ def run(conn, limit=None):
         days = [start] + [d for d in days if d > start]
     latest = days[-1]
     formed = max(r[0] for r in conn.execute("SELECT formed FROM keyn_index_portfolios"))
-    # rebuilt on the first trading day of each month, and on the first live day so the live
-    # portfolio comes from the site's own ratings rather than the backtest's
-    if latest > formed and (formed == start or (latest.year, latest.month) != (formed.year, formed.month)):
+    # rebuilt at every new close from that night's ratings, so the members are always the stocks
+    # rated 9 or 10 (the backtest rebuilds monthly: its ratings are month-end only)
+    if latest > formed:
         members = _build(conn, latest)
         conn.cursor().executemany("INSERT INTO keyn_index_portfolios (formed, symbol, score, weight) VALUES (%s, %s, %s, %s) "
                                   "ON CONFLICT DO NOTHING", [(latest, s, sc, w) for s, sc, w in members])

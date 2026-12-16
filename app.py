@@ -448,6 +448,8 @@ def _fetch_quote(sym):
 
 def _quote(sym):
     try:
+        if sym.upper() == KEYN_SYM:
+            return _keyn_quote()
         return cached(f"quote:{sym}", QUOTE_TTL, lambda: _fetch_quote(sym))
     except Exception as e:
         return {"symbol": sym, "error": str(e)}
@@ -553,6 +555,11 @@ def api_chart():
     if interval not in INTERVALS or rng not in RANGES:
         return jsonify({"error": "invalid interval or range"}), 400
     ttl = chart_ttl(interval)
+    if symbol.upper() == KEYN_SYM:
+        try:
+            return json_response(cached(f"chart:{KEYN_SYM}:{interval}:{rng}", 30, lambda: _keyn_chart(interval, rng)), 30)
+        except Exception as e:
+            return error_response(e)
     try:
         data = cached(f"chart:{symbol}:{interval}:{rng}", ttl, lambda: yahoo_get(
             f"/v8/finance/chart/{symbol}",
@@ -994,6 +1001,11 @@ def _yraw(v):
 def api_stock_live(sym):
     """Fresh quote incl. pre/after-hours and day range (Yahoo v7)."""
     sym = valid_symbol(sym).upper()
+    if sym == KEYN_SYM:
+        try:
+            return json_response(_keyn_live_quote(), 20)
+        except Exception as e:
+            return error_response(e)
 
     def load():
         res = (yahoo_get("/v7/finance/quote", {"symbols": sym}, crumb=True, timeout=8)
@@ -1069,27 +1081,41 @@ def _index_backtest():
     return _index_file["data"]
 
 
-def _index_holdings():
-    """Latest portfolio with weights drifted by price since it was formed."""
+def _index_holdings(live_from):
+    """Current members, rated 9 or 10 when the portfolio was built, with weights drifted by price
+    since. Before the nightly job has built one from the site's ratings, they are worked out now
+    from the current ratings and market caps, so the list never shows the backtest's picks."""
+    if not db.enabled():
+        return [], None
     rows = _db_rows("""
         WITH p AS (SELECT * FROM keyn_index_portfolios
-                    WHERE formed = (SELECT max(formed) FROM keyn_index_portfolios))
-        SELECT p.symbol, p.weight, p.formed,
+                    WHERE formed = (SELECT max(formed) FROM keyn_index_portfolios) AND formed > %s)
+        SELECT p.symbol, p.weight, p.score, p.formed,
                (SELECT close FROM price_daily d WHERE d.symbol = p.symbol AND d.day <= p.formed
                  ORDER BY day DESC LIMIT 1) AS p0,
                (SELECT close FROM price_daily d WHERE d.symbol = p.symbol
-                 ORDER BY day DESC LIMIT 1) AS p1,
-               t.name, q.price, q.change_pct
-        FROM p LEFT JOIN tickers t ON t.symbol = p.symbol
-               LEFT JOIN quotes q ON q.symbol = p.symbol""") if db.enabled() else []
+                 ORDER BY day DESC LIMIT 1) AS p1
+        FROM p""", (datetime.date.fromisoformat(live_from),))
+    if rows:
+        formed = rows[0]["formed"].isoformat()
+    else:
+        from jobs.keyn_index import _build
+        with db.pool().connection() as conn:
+            rows = [{"symbol": sym, "score": sc, "weight": w, "p0": None, "p1": None}
+                    for sym, sc, w in _build(conn, datetime.date.today())]
+        formed = datetime.date.today().isoformat()
+    q = {r["symbol"]: r for r in _db_rows(
+        "SELECT t.symbol, t.name, q.price, q.change_pct FROM tickers t LEFT JOIN quotes q USING (symbol) "
+        "WHERE t.symbol = ANY(%s)", ([r["symbol"] for r in rows],))}
     out = []
     for r in rows:
         g = (r["p1"] / r["p0"]) if r["p0"] and r["p1"] else 1.0
         if not 1 / 1.6 < g < 1.6:   # likely an unadjusted split: keep the formation weight
             g = 1.0
-        out.append({"symbol": r["symbol"], "name": r["name"], "w": r["weight"] * g,
-                    "price": r["price"], "chg": r["change_pct"]})
-    return out, (rows[0]["formed"].isoformat() if rows else None)
+        x = q.get(r["symbol"]) or {}
+        out.append({"symbol": r["symbol"], "name": x.get("name"), "w": r["weight"] * g, "score": r["score"],
+                    "price": x.get("price"), "chg": x.get("change_pct")})
+    return out, formed
 
 
 def _index_stats(dates, idx, spy):
@@ -1114,21 +1140,10 @@ def _index_payload():
             dates.append(r["day"].isoformat())
             idx.append(round(r["level"], 3))
             spy.append(round(r["spy"], 3))
-    hold, formed = _index_holdings()
-    if not hold:   # no live portfolio yet: the backtest's last one
-        formed = bt["last_formed"]
-        hold = [{"symbol": h["symbol"], "w": h["weight"]} for h in bt["holdings"]]
-        q = {r["symbol"]: r for r in _db_rows(
-            "SELECT q.symbol, t.name, q.price, q.change_pct FROM quotes q LEFT JOIN tickers t USING (symbol) "
-            "WHERE q.symbol = ANY(%s)", ([h["symbol"] for h in hold],))} if db.enabled() else {}
-        for h in hold:
-            r = q.get(h["symbol"]) or {}
-            h.update(name=r.get("name"), price=r.get("price"), chg=r.get("change_pct"))
+    hold, formed = _index_holdings(live_from)
     tot = sum(h["w"] for h in hold) or 1
-    stocks = (_score_data() or {}).get("stocks", {})
     for h in hold:
         h["w"] = round(h["w"] / tot, 6)
-        h["score"] = (stocks.get(h["symbol"]) or {}).get("s")
     hold.sort(key=lambda h: -h["w"])
     return {"dates": dates, "index": idx, "spy": spy, "live_from": live_from, "formed": formed,
             "holdings": hold, "stats": _index_stats(dates, idx, spy)}
@@ -1235,6 +1250,114 @@ def api_index_keyn_intraday():
         return json_response(cached("index:keyn:intraday", 30, load), 30)
     except Exception as e:
         return error_response(e)
+
+
+# ── The index as a symbol: ^KEYN on the stock page, search and quotes ─────────
+# Served from our own data in the shapes Yahoo uses, so stock.html shows it like any index.
+
+KEYN_SYM, KEYN_NAME = "^KEYN", "KEYN Top Rated"
+
+
+def _close_ts(day):
+    return int(datetime.datetime.combine(day, datetime.time(16, 0), NY).timestamp())
+
+
+def _keyn_daily():
+    p = cached("index:keyn", 600, _index_payload)
+    return [datetime.date.fromisoformat(d) for d in p["dates"]], p["index"]
+
+
+def _keyn_sessions():
+    """{day: [(epoch seconds, % change from the previous close)]} for the stored sessions."""
+    def load():
+        out = {}
+        for r in _db_rows("SELECT day, extract(epoch FROM ts)::bigint AS t, chg FROM keyn_index_intraday ORDER BY ts"):
+            out.setdefault(r["day"].isoformat(), []).append((r["t"], r["chg"]))
+        return out
+    return cached("index:keyn:sessions", 30, load) if db.enabled() else {}
+
+
+def _keyn_now():
+    """The latest level and the session it belongs to."""
+    days, lv = _keyn_daily()
+    last = days[-1].isoformat()
+    try:
+        lq = _index_live()
+    except Exception:
+        lq = {"chg": None}
+    sess = _keyn_sessions()
+    if lq.get("chg") is not None and lq["day"] > last:
+        chg, day, t, state = lq["chg"], lq["day"], lq["t"], lq.get("state")
+    elif sess and max(sess) > last:   # live quotes down: the latest stored minute
+        day = max(sess)
+        t, chg = sess[day][-1]
+        state = None
+    else:                             # nothing since the last close
+        return {"price": lv[-1], "prev": lv[-2], "day": last, "t": _close_ts(days[-1]),
+                "state": lq.get("state") or "CLOSED", "base_i": len(lv) - 2}
+    return {"price": lv[-1] * (1 + chg / 100), "prev": lv[-1], "day": day, "t": t, "state": state,
+            "base_i": len(lv) - 1}
+
+
+def _keyn_live_quote():
+    days, lv = _keyn_daily()
+    now = _keyn_now()
+    p, prev = now["price"], now["prev"]
+    sess = [prev * (1 + c / 100) for _, c in _keyn_sessions().get(now["day"], [])] + [p]
+    year = lv[-252:] + [p]
+    return {"price": round(p, 2), "change": round(p - prev, 2), "changePct": (p / prev - 1) * 100,
+            "prevClose": round(prev, 2), "open": round(prev, 2), "dayHigh": round(max(sess), 2),
+            "dayLow": round(min(sess), 2), "volume": None, "avgVolume": None,
+            "high52": round(max(year), 2), "low52": round(min(year), 2), "marketCap": None,
+            "time": now["t"], "state": now["state"], "currency": "USD", "exchange": "KEYN",
+            "type": "INDEX", "name": KEYN_NAME}
+
+
+def _keyn_quote():
+    q = _keyn_live_quote()
+    return {"symbol": KEYN_SYM, "name": KEYN_NAME, "price": q["price"], "change": q["change"],
+            "changePct": round(q["changePct"], 4), "prevClose": q["prevClose"], "currency": "USD"}
+
+
+def _keyn_chart(interval, rng):
+    days, lv = _keyn_daily()
+    now = _keyn_now()
+    level = dict(zip(days, lv))
+    meta = {"symbol": KEYN_SYM, "currency": "USD", "exchangeTimezoneName": "America/New_York",
+            "instrumentType": "INDEX", "dataGranularity": interval, "range": rng,
+            "regularMarketPrice": now["price"], "regularMarketTime": now["t"], "previousClose": now["prev"]}
+    pts = []
+    if rng in ("1d", "5d"):
+        sess = _keyn_sessions()
+        keep = [d for d in sorted(sess) if d <= now["day"]][-(1 if rng == "1d" else 5):]
+        for d in keep:
+            dd = datetime.date.fromisoformat(d)
+            base = max((x for x in days if x < dd), default=None)
+            if base is None:
+                continue
+            step = 1 if rng == "1d" else 5
+            rows = sess[d][::step] + ([sess[d][-1]] if (len(sess[d]) - 1) % step else [])
+            pts += [(t, level[base] * (1 + c / 100)) for t, c in rows]
+        if rng == "1d":
+            meta["chartPreviousClose"] = now["prev"]
+            if keep and keep[-1] != now["day"]:
+                pts = []
+    if rng not in ("1d", "5d") or (rng == "5d" and len(pts) < 2):
+        today = datetime.date.fromisoformat(now["day"])
+        start = (datetime.date(today.year, 1, 1) - datetime.timedelta(days=1) if rng == "ytd"
+                 else days[0] if rng == "max" else today - datetime.timedelta(days=CHART_DAYS.get(rng, 366)))
+        daily = [(d, v) for d, v in zip(days, lv) if d >= start]
+        if interval in ("1wk", "1mo"):   # the last close of each week or month
+            key = (lambda d: d.isocalendar()[:2]) if interval == "1wk" else (lambda d: (d.year, d.month))
+            daily = [x for i, x in enumerate(daily) if i == len(daily) - 1 or key(daily[i + 1][0]) != key(x[0])]
+        pts = [(_close_ts(d), v) for d, v in daily]
+        if now["day"] > days[-1].isoformat():
+            pts.append((now["t"], now["price"]))
+    if len(pts) < 2:
+        return {"chart": {"error": None, "result": [{"meta": meta, "timestamp": [], "indicators": {"quote": [{}]}}]}}
+    return {"chart": {"error": None, "result": [{
+        "meta": meta, "timestamp": [t for t, _ in pts],
+        "indicators": {"quote": [{"close": [round(v, 3) for _, v in pts], "volume": [0] * len(pts)}]}}]}}
 
 
 # ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
