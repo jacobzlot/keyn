@@ -1142,30 +1142,97 @@ def api_index_keyn():
         return error_response(e)
 
 
+NY = __import__("zoneinfo").ZoneInfo("America/New_York")
+
+
+def _index_live_load():
+    hold = cached("index:keyn", 600, _index_payload)["holdings"]
+    live = _live_quotes([h["symbol"] for h in hold] + ["SPY"])
+    num = den = 0.0
+    for h in hold:
+        c = (live.get(h["symbol"]) or {}).get("regularMarketChangePercent")
+        if c is not None:
+            num += h["w"] * c
+            den += h["w"]
+    spy = live.get("SPY") or {}
+    t = spy.get("regularMarketTime")
+    if den < 0.8 or t is None or spy.get("regularMarketChangePercent") is None:
+        return {"chg": None}
+    day = datetime.datetime.fromtimestamp(t, NY).date().isoformat()
+    quotes = {s: {"price": q.get("regularMarketPrice"), "chg": q.get("regularMarketChangePercent")}
+              for s, q in live.items()}
+    return {"day": day, "t": t, "chg": num / den, "spy_chg": spy["regularMarketChangePercent"],
+            "state": spy.get("marketState"), "quotes": quotes}
+
+
+def _index_live():
+    """Today's move from live quotes, weighted like the index (one Yahoo fetch a minute, shared)."""
+    return cached("index:keyn:live", 55, _index_live_load)
+
+
 @app.route("/api/index/keyn/live")
 def api_index_keyn_live():
-    """Today's move from live quotes, weighted like the index. The page adds it as a
-    point only when the quotes' trading day is after the last stored day."""
-    def load():
-        hold = cached("index:keyn", 600, _index_payload)["holdings"]
-        live = _live_quotes([h["symbol"] for h in hold] + ["SPY"])
-        num = den = 0.0
-        for h in hold:
-            c = (live.get(h["symbol"]) or {}).get("regularMarketChangePercent")
-            if c is not None:
-                num += h["w"] * c
-                den += h["w"]
-        spy = live.get("SPY") or {}
-        t = spy.get("regularMarketTime")
-        if den < 0.8 or t is None or spy.get("regularMarketChangePercent") is None:
-            return {"chg": None}
-        day = datetime.datetime.fromtimestamp(t, __import__("zoneinfo").ZoneInfo("America/New_York")).date().isoformat()
-        quotes = {s: {"price": q.get("regularMarketPrice"), "chg": q.get("regularMarketChangePercent")}
-                  for s, q in live.items()}
-        return {"day": day, "chg": num / den, "spy_chg": spy["regularMarketChangePercent"],
-                "state": spy.get("marketState"), "quotes": quotes}
+    """The page adds it as a point only when the quotes' trading day is after the last stored day."""
     try:
-        return json_response(cached("index:keyn:live", 60, load), 60)
+        return json_response(_index_live(), 30)
+    except Exception as e:
+        return error_response(e)
+
+
+def _session(day):
+    """(open, close) of a regular session as epoch seconds."""
+    o = datetime.datetime.combine(day, datetime.time(9, 30), NY)
+    return int(o.timestamp()), int(o.timestamp()) + 390 * 60
+
+
+def _index_tick():
+    """Record the index's move once a minute during the regular session, so every visitor
+    shares one intraday series rather than each browser fetching ~200 quotes."""
+    now = datetime.datetime.now(NY)
+    if now.weekday() >= 5:
+        return
+    op, cl = _session(now.date())
+    if not op <= now.timestamp() <= cl + 300:   # a few minutes past 4pm to catch the close
+        return
+    lv = _index_live()
+    if lv.get("chg") is None or lv["day"] != now.date().isoformat():   # holiday: quotes are from an earlier day
+        return
+    ts = min(int(now.timestamp()) // 60 * 60, cl)
+    with db.pool().connection() as conn:
+        conn.execute("""INSERT INTO keyn_index_intraday (ts, day, chg, spy_chg) VALUES (to_timestamp(%s), %s, %s, %s)
+                        ON CONFLICT (ts) DO UPDATE SET chg = EXCLUDED.chg, spy_chg = EXCLUDED.spy_chg""",
+                     (ts, now.date(), lv["chg"], lv["spy_chg"]))
+        conn.execute("DELETE FROM keyn_index_intraday WHERE day < %s", (now.date() - datetime.timedelta(days=10),))
+    _cache.pop("index:keyn:intraday", None)
+
+
+def _index_sampler():
+    time.sleep(15)
+    while True:
+        try:
+            _index_tick()
+        except Exception as e:
+            print(f"[index] intraday tick failed: {type(e).__name__}: {e}", flush=True)
+        time.sleep(60 - time.time() % 60 + 5)   # a few seconds after each minute
+
+
+if db.enabled():
+    threading.Thread(target=_index_sampler, name="index-sampler", daemon=True).start()
+
+
+@app.route("/api/index/keyn/intraday")
+def api_index_keyn_intraday():
+    """The latest session's minute points: [epoch seconds, index % change, S&P 500 % change]."""
+    def load():
+        rows = _db_rows("""SELECT extract(epoch FROM ts)::bigint AS t, day, chg, spy_chg FROM keyn_index_intraday
+                           WHERE day = (SELECT max(day) FROM keyn_index_intraday) ORDER BY ts""") if db.enabled() else []
+        if not rows:
+            return {"day": None, "points": []}
+        op, cl = _session(rows[0]["day"])
+        return {"day": rows[0]["day"].isoformat(), "open": op, "close": cl,
+                "points": [[r["t"], round(r["chg"], 4), round(r["spy_chg"], 4)] for r in rows]}
+    try:
+        return json_response(cached("index:keyn:intraday", 30, load), 30)
     except Exception as e:
         return error_response(e)
 
