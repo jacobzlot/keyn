@@ -389,7 +389,8 @@
       const ts = result?.timestamp || [];
       const qd = result?.indicators?.quote?.[0] || {};
       const close = qd.close || [], vol = qd.volume || [];
-      let pts = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0 })).filter(x => x.p != null);
+      const cmpR = result?.comparisons?.[0], cmpC = (cmpR && cmpR.close) || [];   // e.g. the S&P 500 under ^KEYN
+      let pts = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0, c: cmpC[i] })).filter(x => x.p != null);
       const meta = result?.meta || {};
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
         && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta.instrumentType);
@@ -404,7 +405,9 @@
       }
       const base = range === '1D' ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p;
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
-      chartData = { pts, base, session, intraday: ['1D', '5D', '1M'].includes(range) };
+      const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
+      const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase } : null;
+      chartData = { pts, base, session, cmp, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
       $('sk-chart-msg').hidden = true;
     } catch (e) {
@@ -475,14 +478,16 @@
     chartLabel.hidden = true;
     if (!chartData) return;
 
-    const { pts, base, session } = chartData;
+    const { pts, base, session, cmp } = chartData;
     const n = pts.length;
     const PADX = 16, PADT = 40, PADB = 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
     let xs = session
       ? pts.map(p => PADX + (p.t - session.start) / (session.end - session.start) * plotW)
       : pts.map((p, i) => PADX + i / (n - 1) * plotW);
-    const vals = pts.map(p => p.p).concat(base != null ? [base] : []);
+    // comparison (S&P 500) rescaled to start where this line starts, so both show % change from there
+    const cv = cmp ? pts.map(p => base * p.c / cmp.base) : null;
+    const vals = pts.map(p => p.p).concat(base != null ? [base] : [], cv || []);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (hi === lo) { hi += 1; lo -= 1; }
     const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
@@ -534,6 +539,16 @@
     ctx.fillStyle = grad; ctx.fill();
     ctx.restore();
 
+    if (cv) {
+      const cy = cv.map(y);
+      ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(134,134,139,0.75)';
+      ctx.beginPath(); smoothPath(ctx, xs, cy); ctx.stroke();
+      if (hv != null) {
+        ctx.fillStyle = 'rgba(134,134,139,0.95)';
+        ctx.beginPath(); ctx.arc(xs[hv], cy[hv], 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.strokeStyle = color;
     ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
@@ -564,6 +579,22 @@
 
     geom = { xs, ys, W, H, pts };
 
+    // legend for the comparison: each line's change over the range, or to the hovered point
+    const cmpPct = i => cv ? (cv[i] / base - 1) * 100 : null;
+    const cmpTxt = i => cv ? `, ${cmp.name} ${signed(cmpPct(i), v => v.toFixed(2) + '%')}` : '';
+    if (cv && hv == null && a == null) {   // while hovering, the header carries both
+      const i = n - 1, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
+      const items = [[color, live && live.name || SYM, (pts[i].p / base - 1) * 100], ['rgba(134,134,139,0.9)', cmp.name, cmpPct(i)]];
+      ctx.font = '600 12px Inter, sans-serif'; ctx.textBaseline = 'middle';
+      let x = PADX;
+      for (const [c, name, v] of items) {
+        ctx.fillStyle = c; ctx.fillRect(x, 13, 12, 3);
+        const t = `${name} ${f(v)}`;
+        ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.fillText(t, x + 18, 15);
+        x += 18 + ctx.measureText(t).width + 20;
+      }
+    }
+
     const cursor = (i, labelText) => {
       ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(Math.round(xs[i]) + 0.5, PADT - 6); ctx.lineTo(Math.round(xs[i]) + 0.5, H); ctx.stroke();
@@ -588,7 +619,7 @@
     } else if (hv != null) {
       cursor(hv, tipLabel(pts[hv].t));
       const chg = pts[hv].p - base, pct = base ? chg / base * 100 : null;
-      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') });
+      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') + cmpTxt(hv) });
     } else {
       setHover(null);
     }
