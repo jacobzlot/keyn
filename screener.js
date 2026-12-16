@@ -34,6 +34,29 @@
         <svg class="sg-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
     </a>`;
   }
+  // featured: the KEYN Top Rated index, with its past year against the S&P 500
+  let idx = null;
+  function indexCard() {
+    let spark = '', stats = '';
+    if (idx) {
+      const d = idx.dates, n = d.length, cut = new Date(d[n - 1] + 'T12:00:00');
+      cut.setFullYear(cut.getFullYear() - 1);
+      let i0 = d.findIndex(x => new Date(x + 'T12:00:00') >= cut);
+      i0 = Math.max(0, i0 - 1);
+      const k = idx.index.slice(i0).map(v => v / idx.index[i0] - 1), sp = idx.spy.slice(i0).map(v => v / idx.spy[i0] - 1);
+      const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 240, H = 64;
+      const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
+      spark = `<svg class="sg-ix-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>`;
+      const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
+      stats = `<div class="sg-ix-st"><span>1Y</span><b class="${k[k.length - 1] >= 0 ? 'up' : 'dn'}">${f(k[k.length - 1])}</b><span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div>`;
+    }
+    return `<a class="sg-ix" href="keyn-index.html">
+      <div class="sg-ix-t"><span class="sg-ix-e">KEYN Index</span><h3>Top Rated</h3><p>Every stock rated 9 or 10 as one market-cap weighted index, tracked daily against the S&amp;P 500.</p></div>
+      <div class="sg-ix-r">${spark}${stats}<svg class="sg-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+    </a>`;
+  }
+  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { if (d) { idx = d; if (tab === 'keyn') render(); } }).catch(() => {});
+
   const describeFilters = s => s.filters.length ? s.filters.map(SCR.describe).join(', ') : 'No filters';
 
   function render() {
@@ -47,7 +70,7 @@
         ${mine.length ? '' : '<p class="sg-note">Screens you save are kept in this browser.</p>'}`;
       return;
     }
-    $('sg-body').innerHTML = GROUPS.map(g => `<section class="sg-sec"><h2>${esc(GROUP_NAMES[g])}</h2>
+    $('sg-body').innerHTML = indexCard() + GROUPS.map(g => `<section class="sg-sec"><h2>${esc(GROUP_NAMES[g])}</h2>
       <div class="sg-grid">${SCREENS.filter(s => s.group === g).map(card).join('')}
       ${g === 'Start here' ? `<a class="sg-card sg-new" href="screen.html?id=new">${icon('grid', 'sg-ic')}<h3>Build your own</h3>
         <p>Pick filters and columns from ${Object.keys(METRICS).length} measures across ${SCR.CATEGORIES.length} groups, then save it.</p></a>` : ''}</div></section>`).join('');

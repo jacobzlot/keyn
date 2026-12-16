@@ -1052,6 +1052,124 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
+# ── KEYN Top Rated index: every 9-10 rated stock, market-cap weighted ─────────
+# History before the live start is a backtest (research/score/index_backtest.py,
+# month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
+
+INDEX_FILE = os.path.join(ROOT, "data", "keyn_index.json")
+_index_file = {"mtime": None, "data": None}
+
+
+def _index_backtest():
+    m = os.path.getmtime(INDEX_FILE)
+    if _index_file["mtime"] != m:
+        with open(INDEX_FILE) as f:
+            _index_file["data"] = json.load(f)
+        _index_file["mtime"] = m
+    return _index_file["data"]
+
+
+def _index_holdings():
+    """Latest portfolio with weights drifted by price since it was formed."""
+    rows = _db_rows("""
+        WITH p AS (SELECT * FROM keyn_index_portfolios
+                    WHERE formed = (SELECT max(formed) FROM keyn_index_portfolios))
+        SELECT p.symbol, p.weight, p.formed,
+               (SELECT close FROM price_daily d WHERE d.symbol = p.symbol AND d.day <= p.formed
+                 ORDER BY day DESC LIMIT 1) AS p0,
+               (SELECT close FROM price_daily d WHERE d.symbol = p.symbol
+                 ORDER BY day DESC LIMIT 1) AS p1,
+               t.name, q.price, q.change_pct
+        FROM p LEFT JOIN tickers t ON t.symbol = p.symbol
+               LEFT JOIN quotes q ON q.symbol = p.symbol""") if db.enabled() else []
+    out = []
+    for r in rows:
+        g = (r["p1"] / r["p0"]) if r["p0"] and r["p1"] else 1.0
+        if not 1 / 1.6 < g < 1.6:   # likely an unadjusted split: keep the formation weight
+            g = 1.0
+        out.append({"symbol": r["symbol"], "name": r["name"], "w": r["weight"] * g,
+                    "price": r["price"], "chg": r["change_pct"]})
+    return out, (rows[0]["formed"].isoformat() if rows else None)
+
+
+def _index_stats(dates, idx, spy):
+    def cagr(a):
+        yrs = (datetime.date.fromisoformat(dates[-1]) - datetime.date.fromisoformat(dates[0])).days / 365.25
+        return (a[-1] / a[0]) ** (1 / yrs) - 1 if yrs > 0 else None
+    peak, mdd = idx[0], 0.0
+    for v in idx:
+        peak = max(peak, v)
+        mdd = min(mdd, v / peak - 1)
+    return {"total": idx[-1] / idx[0] - 1, "spy_total": spy[-1] / spy[0] - 1,
+            "cagr": cagr(idx), "spy_cagr": cagr(spy), "max_dd": mdd}
+
+
+def _index_payload():
+    bt = _index_backtest()
+    dates, idx, spy = list(bt["dates"]), list(bt["index"]), list(bt["spy"])
+    live_from = bt["dates"][-1]
+    if db.enabled():
+        for r in _db_rows("SELECT day, level, spy FROM keyn_index_daily WHERE day > %s ORDER BY day",
+                          (datetime.date.fromisoformat(live_from),)):
+            dates.append(r["day"].isoformat())
+            idx.append(round(r["level"], 3))
+            spy.append(round(r["spy"], 3))
+    hold, formed = _index_holdings()
+    if not hold:   # no live portfolio yet: the backtest's last one
+        formed = bt["last_formed"]
+        hold = [{"symbol": h["symbol"], "w": h["weight"]} for h in bt["holdings"]]
+        q = {r["symbol"]: r for r in _db_rows(
+            "SELECT q.symbol, t.name, q.price, q.change_pct FROM quotes q LEFT JOIN tickers t USING (symbol) "
+            "WHERE q.symbol = ANY(%s)", ([h["symbol"] for h in hold],))} if db.enabled() else {}
+        for h in hold:
+            r = q.get(h["symbol"]) or {}
+            h.update(name=r.get("name"), price=r.get("price"), chg=r.get("change_pct"))
+    tot = sum(h["w"] for h in hold) or 1
+    stocks = (_score_data() or {}).get("stocks", {})
+    for h in hold:
+        h["w"] = round(h["w"] / tot, 6)
+        h["score"] = (stocks.get(h["symbol"]) or {}).get("s")
+    hold.sort(key=lambda h: -h["w"])
+    return {"dates": dates, "index": idx, "spy": spy, "live_from": live_from, "formed": formed,
+            "holdings": hold, "stats": _index_stats(dates, idx, spy)}
+
+
+@app.route("/api/index/keyn")
+def api_index_keyn():
+    try:
+        return json_response(cached("index:keyn", 600, _index_payload), 300)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/index/keyn/live")
+def api_index_keyn_live():
+    """Today's move from live quotes, weighted like the index. The page adds it as a
+    point only when the quotes' trading day is after the last stored day."""
+    def load():
+        hold = cached("index:keyn", 600, _index_payload)["holdings"]
+        live = _live_quotes([h["symbol"] for h in hold] + ["SPY"])
+        num = den = 0.0
+        for h in hold:
+            c = (live.get(h["symbol"]) or {}).get("regularMarketChangePercent")
+            if c is not None:
+                num += h["w"] * c
+                den += h["w"]
+        spy = live.get("SPY") or {}
+        t = spy.get("regularMarketTime")
+        if den < 0.8 or t is None or spy.get("regularMarketChangePercent") is None:
+            return {"chg": None}
+        day = datetime.datetime.fromtimestamp(t, __import__("zoneinfo").ZoneInfo("America/New_York")).date().isoformat()
+        quotes = {s: {"price": q.get("regularMarketPrice"), "chg": q.get("regularMarketChangePercent")}
+                  for s, q in live.items()}
+        return {"day": day, "chg": num / den, "spy_chg": spy["regularMarketChangePercent"],
+                "state": spy.get("marketState"), "quotes": quotes}
+    try:
+        return json_response(cached("index:keyn:live", 60, load), 60)
+    except Exception as e:
+        return error_response(e)
+
+
 # ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
 
 GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
