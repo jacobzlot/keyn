@@ -358,7 +358,6 @@
     if (isKeyn && keyn) {
       const st = keyn.stats || {}, h = keyn.holdings || [], since = keyn.dates[0].slice(0, 4);
       items.push([lab('Holdings'), num(h.length, 0)]);
-      items.push([lab('Top 10 Weight', 'Share of the index in its 10 largest holdings'), (h.slice(0, 10).reduce((a, x) => a + x.w, 0) * 100).toFixed(1) + '%']);
       items.push([lab(`Per Year Since ${since}`, 'Yearly return including the backtest'), st.cagr != null ? signed(st.cagr * 100, v => v.toFixed(1) + '%') : null]);
       items.push([lab(`S&amp;P 500 Since ${since}`, 'Yearly return of the S&P 500 with dividends'), st.spy_cagr != null ? signed(st.spy_cagr * 100, v => v.toFixed(1) + '%') : null]);
       items.push([lab('Max Drawdown', 'Largest fall from a high since the start'), st.max_dd != null ? (st.max_dd * 100).toFixed(1) + '%' : null]);
@@ -913,13 +912,13 @@
   }
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
-    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock with a KEYN Score of 9 or 10, weighted by market cap with no stock above 5%. `
+    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock with a KEYN Score of 10, each at an equal weight. `
       + `It is rebuilt after every close from that day's ratings, so it always shows how the stocks we rate highest are doing together. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it covers stocks still listed today and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
       fact('Holdings', num((keyn.holdings || []).length, 0)),
-      fact('Weighting', 'Market cap, 5% max'),
+      fact('Weighting', 'Equal'),
       fact('Rebuilt', 'Every trading day'),
       fact('Benchmark', '<a href="stock.html?s=%5EGSPC">S&amp;P 500</a>'),
       fact('Live since', date(keyn.live_from)),

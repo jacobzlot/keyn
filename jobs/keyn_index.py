@@ -1,10 +1,10 @@
 """
-KEYN Top Rated index, live: every stock rated 9 or 10, weighted by market cap, rebuilt daily.
+KEYN Top Rated index, live: every stock rated 10, equally weighted, rebuilt daily.
 
 Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
-portfolio is rebuilt from the current KEYN Scores (data/score.json) and market caps (quotes), with
-the same eligibility as the backtest (≥ $300M, ≥ $3, one share class per company) and no stock above
-MAX_WEIGHT. During the day weights drift with prices, like a market-cap index.
+portfolio is rebuilt from the current KEYN Scores (data/score.json) and quotes, with the same
+eligibility as the backtest (≥ $300M, ≥ $3, one share class per company), each stock at the same
+weight. Between rebuilds weights drift with prices.
 
 The whole live stretch is recomputed every run from price_daily, so history re-fetched after a
 split or a correction fixes past levels too. A one-day move above SPLIT_JUMP on a bar without an
@@ -22,23 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKTEST = os.path.join(ROOT, "data", "keyn_index.json")
 SCORES = os.path.join(ROOT, "data", "score.json")
 MIN_CAP, MIN_PRICE, MIN_MEMBERS = 3e8, 3.0, 20
-MAX_WEIGHT = 0.05     # no stock above 5% at a rebuild, like a capped ETF index
-
-
-def cap_weights(caps, cap=MAX_WEIGHT):
-    """Market-cap weights with no stock above cap: the excess of capped stocks is spread over the
-    rest in proportion to their size, repeated until none is over. {symbol: market cap} → {symbol: weight}."""
-    tot = sum(caps.values())
-    w = {s: c / tot for s, c in caps.items()}
-    fixed = set()
-    while True:
-        over = {s for s, v in w.items() if v > cap + 1e-12 and s not in fixed}
-        if not over:
-            return w
-        fixed |= over
-        free = sum(v for s, v in w.items() if s not in fixed)
-        left = 1 - cap * len(fixed)
-        w = {s: cap if s in fixed else (v / free * left if free else 0.0) for s, v in w.items()}
+MIN_SCORE = 10        # only the top rating: in the backtest the 9s diluted the 10s
 
 
 def _load(fp):
@@ -47,9 +31,9 @@ def _load(fp):
 
 
 def _build(conn, day):
-    """Today's members and market-cap weights: [(symbol, score, weight)]."""
+    """Today's members, equally weighted: [(symbol, score, weight)]."""
     stocks = _load(SCORES)["stocks"]
-    top = {s: v["s"] for s, v in stocks.items() if (v.get("s") or 0) >= 9}
+    top = {s: v["s"] for s, v in stocks.items() if (v.get("s") or 0) >= MIN_SCORE}
     found = conn.execute(
         """SELECT q.symbol, q.market_cap, coalesce(t.cik::text, q.symbol) FROM quotes q JOIN tickers t USING (symbol)
            WHERE q.symbol = ANY(%s) AND t.active AND NOT t.is_etf AND q.market_cap >= %s AND q.price >= %s""",
@@ -61,9 +45,8 @@ def _build(conn, day):
             seen.add(co)
             rows.append((sym, cap))
     if len(rows) < MIN_MEMBERS:
-        raise RuntimeError(f"only {len(rows)} eligible stocks rated 9 or 10 on {day}")
-    w = cap_weights({s: float(c) for s, c in rows})
-    return [(s, top[s], w[s]) for s, _ in rows]
+        raise RuntimeError(f"only {len(rows)} eligible stocks rated {MIN_SCORE} on {day}")
+    return [(s, top[s], 1 / len(rows)) for s, _ in rows]
 
 
 def _prices(conn, symbols, start):
@@ -102,7 +85,7 @@ def run(conn, limit=None):
     latest = days[-1]
     formed = max(r[0] for r in conn.execute("SELECT formed FROM keyn_index_portfolios"))
     # rebuilt at every new close from that night's ratings, so the members are always the stocks
-    # rated 9 or 10 (the backtest rebuilds monthly: its ratings are month-end only)
+    # rated 10 (the backtest rebuilds monthly: its ratings are month-end only)
     if latest > formed:
         members = _build(conn, latest)
         conn.cursor().executemany("INSERT INTO keyn_index_portfolios (formed, symbol, score, weight) VALUES (%s, %s, %s, %s) "

@@ -11,7 +11,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
   python -m jobs.run technicals    # technical rating per ticker from stored daily prices
-  python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt monthly
+  python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt daily
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
