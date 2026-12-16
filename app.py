@@ -1064,7 +1064,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── KEYN Top Rated index: every 9-10 rated stock, market-cap weighted ─────────
+# ── KEYN Top Rated index: every 10-rated stock, equally weighted ─────────────
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1082,9 +1082,9 @@ def _index_backtest():
 
 
 def _index_holdings(live_from):
-    """Current members, rated 9 or 10 when the portfolio was built, with weights drifted by price
+    """Current members, rated 10 when the portfolio was built, with weights drifted by price
     since. Before the nightly job has built one from the site's ratings, they are worked out now
-    from the current ratings and market caps, so the list never shows the backtest's picks."""
+    from the current ratings, so the list never shows the backtest's picks."""
     if not db.enabled():
         return [], None
     rows = _db_rows("""
