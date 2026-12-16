@@ -50,7 +50,7 @@
       const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
       stats = `<div class="sg-ix-st"><span>1Y</span><b class="${k[k.length - 1] >= 0 ? 'up' : 'dn'}">${f(k[k.length - 1])}</b><span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div>`;
     }
-    return `<a class="sg-ix" href="keyn-index.html">
+    return `<a class="sg-ix" href="stock.html?s=%5EKEYN">
       <div class="sg-ix-t"><span class="sg-ix-e">KEYN Index</span><h3>Top Rated</h3><p>Every stock rated 9 or 10 as one index, weighted by market cap up to 5% each, tracked daily against the S&amp;P 500.</p></div>
       <div class="sg-ix-r">${spark}${stats}<svg class="sg-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
     </a>`;

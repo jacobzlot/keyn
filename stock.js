@@ -67,6 +67,7 @@
   let biz = null;             // /api/stock/<sym>/business (revenue mix, customers, scorecard)
   let bizAxis = null;
   const isIndex = SYM.startsWith('^');
+  const isKeyn = SYM === '^KEYN';   // our own index, served from /api/index/keyn
   const isOther = isIndex || SYM.includes('=') || SYM.endsWith('-USD');
 
   function showNotice(html) {
@@ -82,7 +83,7 @@
 
   function updateTabs() {
     document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = !paneHasContent(b.dataset.tab);
+      if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = isKeyn || !paneHasContent(b.dataset.tab);
     });
     const want = location.hash.slice(1);
     if (want && want !== tab && TABS.includes(want) && paneHasContent(want)) showTab(want, false);
@@ -353,6 +354,14 @@
         dy ? pctPts(dy) : (stock && !isEtf && q.price ? '0.00%' : null)]);
       const ne = prof && prof.earnings && prof.earnings.next_date;
       items.push([lab('Next Earnings'), ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null]);
+    }
+    if (isKeyn && keyn) {
+      const st = keyn.stats || {}, h = keyn.holdings || [], since = keyn.dates[0].slice(0, 4);
+      items.push([lab('Holdings'), num(h.length, 0)]);
+      items.push([lab('Top 10 Weight', 'Share of the index in its 10 largest holdings'), (h.slice(0, 10).reduce((a, x) => a + x.w, 0) * 100).toFixed(1) + '%']);
+      items.push([lab(`Per Year Since ${since}`, 'Yearly return including the backtest'), st.cagr != null ? signed(st.cagr * 100, v => v.toFixed(1) + '%') : null]);
+      items.push([lab(`S&amp;P 500 Since ${since}`, 'Yearly return of the S&P 500 with dividends'), st.spy_cagr != null ? signed(st.spy_cagr * 100, v => v.toFixed(1) + '%') : null]);
+      items.push([lab('Max Drawdown', 'Largest fall from a high since the start'), st.max_dd != null ? (st.max_dd * 100).toFixed(1) + '%' : null]);
     }
     items.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price)]);
     items.push([lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price)]);
@@ -831,6 +840,61 @@
     $('sk-score').hidden = false;
     if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
     updateTabs();
+  }
+
+  // ── KEYN Top Rated index: holdings, about, stats ──────────────────────────
+  let keyn = null, keynQuotes = {}, keynAll = false;
+  async function loadKeyn() {
+    try { keyn = await getJSON('/api/index/keyn'); } catch (e) { return; }
+    renderKeynHoldings();
+    renderKeynAbout();
+    renderQuick();
+    refreshKeynQuotes();
+  }
+  async function refreshKeynQuotes() {
+    try {
+      const l = await getJSON('/api/index/keyn/live');
+      if (l && l.quotes) { keynQuotes = l.quotes; renderKeynHoldings(); }
+    } catch (e) { /* keep the stored prices */ }
+    if (live && live.state === 'REGULAR') setTimeout(refreshKeynQuotes, 60000);
+  }
+  const KEYN_LBL = s => s >= 9 ? 'Strong Buy' : s === 8 ? 'Buy' : s >= 4 ? 'Hold' : s === 3 ? 'Sell' : 'Strong Sell';
+  function renderKeynHoldings() {
+    const h = keyn.holdings || [];
+    if (!h.length) return;
+    const rows = keynAll ? h : h.slice(0, 25), maxW = h[0].w;
+    $('sk-hold-meta').textContent = `${h.length} stocks, rebuilt ${date(keyn.formed, { month: 'short', day: 'numeric' })}`;
+    $('sk-hold-table').innerHTML = `<thead><tr><th class="n">#</th><th>Stock</th><th>Score</th><th class="w">Weight</th><th class="r p">Price</th><th class="r">Today</th></tr></thead><tbody>` +
+      rows.map((r, i) => {
+        const q = keynQuotes[r.symbol] || {}, price = q.price ?? r.price, chg = q.chg ?? r.chg;
+        return `<tr data-sym="${esc(r.symbol)}">
+          <td class="n">${i + 1}</td>
+          <td><a class="sk-hold-stk" href="stock.html?s=${encodeURIComponent(r.symbol)}">${KEYN.logo(r.symbol, 'sk-hold-logo', 28)}<span><b>${esc(r.symbol)}</b><em>${esc((r.name || '').split(' - ')[0])}</em></span></a></td>
+          <td>${r.score != null ? `<span class="sk-hold-sc">${r.score}<span>${KEYN_LBL(r.score)}</span></span>` : NA}</td>
+          <td class="w"><div class="sk-hold-wc"><div class="sk-hold-wb"><i style="width:${(r.w / maxW * 100).toFixed(1)}%"></i></div><span>${(r.w * 100).toFixed(2)}%</span></div></td>
+          <td class="r p">${price != null ? '$' + num(price) : NA}</td>
+          <td class="r ${dirCls(chg)}">${chg != null ? signed(chg, v => v.toFixed(2) + '%') : NA}</td></tr>`;
+      }).join('') + '</tbody>';
+    const more = $('sk-hold-more');
+    more.hidden = h.length <= 25;
+    more.textContent = keynAll ? 'Show top 25' : `Show all ${h.length}`;
+    $('sk-hold').hidden = false;
+  }
+  function renderKeynAbout() {
+    $('sk-about-title').textContent = 'About';
+    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock with a KEYN Score of 9 or 10, weighted by market cap with no stock above 5%. `
+      + `It is rebuilt after every close from that day's ratings, so it always shows how the stocks we rate highest are doing together. It is an index to follow, not a fund you can buy. `
+      + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it covers stocks still listed today and excludes costs.`;
+    const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
+    $('sk-facts').innerHTML = [
+      fact('Holdings', num((keyn.holdings || []).length, 0)),
+      fact('Weighting', 'Market cap, 5% max'),
+      fact('Rebuilt', 'Every trading day'),
+      fact('Benchmark', '<a href="stock.html?s=%5EGSPC">S&amp;P 500</a>'),
+      fact('Live since', date(keyn.live_from)),
+      fact('Base', `100 on ${date(keyn.dates[0])}`),
+    ].join('');
+    $('sk-about-card').hidden = false;
   }
 
   function renderAbout() {
@@ -2726,22 +2790,32 @@
     }
     document.title = `Keyn | ${SYM}`;
     const h1 = document.querySelector('.sk-title');
-    if (h1 && KEYN.logo) h1.insertAdjacentHTML('afterbegin', KEYN.logo(SYM, 'sk-logo'));
+    if (h1 && isKeyn) h1.insertAdjacentHTML('afterbegin', '<span class="klogo sk-logo ok"><img src="content/apple-touch-icon.png" alt=""></span>');
+    else if (h1 && KEYN.logo) h1.insertAdjacentHTML('afterbegin', KEYN.logo(SYM, 'sk-logo'));
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
-    $('sk-thesis-btn').hidden = false;
+    $('sk-thesis-btn').hidden = isKeyn;
     $('sk-symbol').textContent = (CUR || '') + SYM;
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 
     const livePromise = loadLive();
     loadStock(livePromise);
     loadChart();
-    loadProfile();
-    loadBusiness();
-    loadPhase();
-    loadMoat();
-    loadRatings();
-    loadNews();
-    loadScore();
+    if (isKeyn) {
+      loadKeyn();
+      $('sk-hold-more').addEventListener('click', () => { keynAll = !keynAll; renderKeynHoldings(); });
+      $('sk-hold-table').addEventListener('click', e => {
+        const tr = e.target.closest('tr[data-sym]');
+        if (tr && !e.target.closest('a')) location.href = 'stock.html?s=' + encodeURIComponent(tr.dataset.sym);
+      });
+    } else {
+      loadProfile();
+      loadBusiness();
+      loadPhase();
+      loadMoat();
+      loadRatings();
+      loadNews();
+      loadScore();
+    }
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 

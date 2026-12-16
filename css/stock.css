@@ -1207,3 +1207,35 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-tab[data-tab="ratings"] > .sk-card:first-child { padding-top: 32px; }
 .sk-tab[data-tab="ratings"] .sk-card-hdr { margin-bottom: 20px; }
 @media (max-width: 760px) { .sk-tab[data-tab="ratings"] > .sk-card { padding-top: 40px; } }
+
+/* ── KEYN Top Rated index: holdings (Overview) ── */
+.sk-hold-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sk-hold-table th { text-align: left; font-size: 12px; font-weight: 600; color: #86868b; padding: 8px; border-bottom: 1px solid #eaecf0; white-space: nowrap; }
+.sk-hold-table td { padding: 10px 8px; border-bottom: 1px solid #f2f4f7; white-space: nowrap; }
+.sk-hold-table tbody tr { cursor: pointer; transition: background 0.12s; }
+.sk-hold-table tbody tr:hover { background: #f9fafb; }
+.sk-hold-table .n { width: 32px; color: #98a2b3; text-align: right; padding-right: 12px; }
+.sk-hold-table .r { text-align: right; }
+.sk-hold-table .w { width: 28%; }
+.sk-hold-stk { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.sk-hold-stk > span { display: flex; flex-direction: column; min-width: 0; }
+.sk-hold-stk b { font-weight: 700; }
+.sk-hold-stk em { font-style: normal; font-size: 12px; color: #86868b; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.sk-hold-logo { flex: none; }
+.sk-hold-sc { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--green); }
+.sk-hold-sc::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.sk-hold-sc span { font-weight: 500; font-size: 13px; color: #475467; }
+.sk-hold-wc { display: flex; align-items: center; gap: 10px; }
+.sk-hold-wb { flex: 1; height: 6px; background: #f2f4f7; border-radius: 3px; overflow: hidden; min-width: 60px; }
+.sk-hold-wb i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.sk-hold-wc span { width: 56px; text-align: right; font-weight: 600; }
+.sk-hold-table .sk-up { color: var(--green); }
+.sk-hold-table .sk-dn { color: var(--red); }
+.sk-hold-more { display: block; margin: 16px auto 0; }
+@media (max-width: 760px) {
+  .sk-hold-table { font-size: 13px; }
+  .sk-hold-table td, .sk-hold-table th { padding-left: 6px; padding-right: 6px; }
+  .sk-hold-table .n, .sk-hold-table .p, .sk-hold-logo, .sk-hold-sc span, .sk-hold-wb { display: none; }
+  .sk-hold-table .w { width: auto; }
+  .sk-hold-stk em { max-width: 110px; }
+}
