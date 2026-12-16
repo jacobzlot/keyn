@@ -1262,17 +1262,18 @@ def _close_ts(day):
     return int(datetime.datetime.combine(day, datetime.time(16, 0), NY).timestamp())
 
 
-def _keyn_daily():
+def _keyn_daily(spy=False):
     p = cached("index:keyn", 600, _index_payload)
-    return [datetime.date.fromisoformat(d) for d in p["dates"]], p["index"]
+    out = [datetime.date.fromisoformat(d) for d in p["dates"]], p["index"]
+    return out + (p["spy"],) if spy else out
 
 
 def _keyn_sessions():
-    """{day: [(epoch seconds, % change from the previous close)]} for the stored sessions."""
+    """{day: [(epoch seconds, index and S&P 500 % change from the previous close)]} for the stored sessions."""
     def load():
         out = {}
-        for r in _db_rows("SELECT day, extract(epoch FROM ts)::bigint AS t, chg FROM keyn_index_intraday ORDER BY ts"):
-            out.setdefault(r["day"].isoformat(), []).append((r["t"], r["chg"]))
+        for r in _db_rows("SELECT day, extract(epoch FROM ts)::bigint AS t, chg, spy_chg FROM keyn_index_intraday ORDER BY ts"):
+            out.setdefault(r["day"].isoformat(), []).append((r["t"], r["chg"], r["spy_chg"]))
         return out
     return cached("index:keyn:sessions", 30, load) if db.enabled() else {}
 
@@ -1287,23 +1288,23 @@ def _keyn_now():
         lq = {"chg": None}
     sess = _keyn_sessions()
     if lq.get("chg") is not None and lq["day"] > last:
-        chg, day, t, state = lq["chg"], lq["day"], lq["t"], lq.get("state")
+        chg, spy_chg, day, t, state = lq["chg"], lq["spy_chg"], lq["day"], lq["t"], lq.get("state")
     elif sess and max(sess) > last:   # live quotes down: the latest stored minute
         day = max(sess)
-        t, chg = sess[day][-1]
+        t, chg, spy_chg = sess[day][-1]
         state = None
     else:                             # nothing since the last close
         return {"price": lv[-1], "prev": lv[-2], "day": last, "t": _close_ts(days[-1]),
-                "state": lq.get("state") or "CLOSED", "base_i": len(lv) - 2}
+                "state": lq.get("state") or "CLOSED", "spy_chg": None}
     return {"price": lv[-1] * (1 + chg / 100), "prev": lv[-1], "day": day, "t": t, "state": state,
-            "base_i": len(lv) - 1}
+            "spy_chg": spy_chg}
 
 
 def _keyn_live_quote():
     days, lv = _keyn_daily()
     now = _keyn_now()
     p, prev = now["price"], now["prev"]
-    sess = [prev * (1 + c / 100) for _, c in _keyn_sessions().get(now["day"], [])] + [p]
+    sess = [prev * (1 + c / 100) for _, c, _ in _keyn_sessions().get(now["day"], [])] + [p]
     year = lv[-252:] + [p]
     return {"price": round(p, 2), "change": round(p - prev, 2), "changePct": (p / prev - 1) * 100,
             "prevClose": round(prev, 2), "open": round(prev, 2), "dayHigh": round(max(sess), 2),
@@ -1320,13 +1321,15 @@ def _keyn_quote():
 
 
 def _keyn_chart(interval, rng):
-    days, lv = _keyn_daily()
+    """Yahoo-shaped chart for ^KEYN, with the S&P 500 (SPY, dividends in) as a comparison series
+    on the same timestamps, like Yahoo's comparisons."""
+    days, lv, sv = _keyn_daily(spy=True)
     now = _keyn_now()
-    level = dict(zip(days, lv))
+    level, spy = dict(zip(days, lv)), dict(zip(days, sv))
     meta = {"symbol": KEYN_SYM, "currency": "USD", "exchangeTimezoneName": "America/New_York",
             "instrumentType": "INDEX", "dataGranularity": interval, "range": rng,
             "regularMarketPrice": now["price"], "regularMarketTime": now["t"], "previousClose": now["prev"]}
-    pts = []
+    pts, spy_prev = [], None   # (time, index level, S&P 500 level)
     if rng in ("1d", "5d"):
         sess = _keyn_sessions()
         keep = [d for d in sorted(sess) if d <= now["day"]][-(1 if rng == "1d" else 5):]
@@ -1337,7 +1340,8 @@ def _keyn_chart(interval, rng):
                 continue
             step = 1 if rng == "1d" else 5
             rows = sess[d][::step] + ([sess[d][-1]] if (len(sess[d]) - 1) % step else [])
-            pts += [(t, level[base] * (1 + c / 100)) for t, c in rows]
+            pts += [(t, level[base] * (1 + c / 100), spy[base] * (1 + sc / 100)) for t, c, sc in rows]
+            spy_prev = spy[base]
         if rng == "1d":
             meta["chartPreviousClose"] = now["prev"]
             if keep and keep[-1] != now["day"]:
@@ -1346,18 +1350,20 @@ def _keyn_chart(interval, rng):
         today = datetime.date.fromisoformat(now["day"])
         start = (datetime.date(today.year, 1, 1) - datetime.timedelta(days=1) if rng == "ytd"
                  else days[0] if rng == "max" else today - datetime.timedelta(days=CHART_DAYS.get(rng, 366)))
-        daily = [(d, v) for d, v in zip(days, lv) if d >= start]
+        daily = [(d, v, spy[d]) for d, v in zip(days, lv) if d >= start]
         if interval in ("1wk", "1mo"):   # the last close of each week or month
             key = (lambda d: d.isocalendar()[:2]) if interval == "1wk" else (lambda d: (d.year, d.month))
             daily = [x for i, x in enumerate(daily) if i == len(daily) - 1 or key(daily[i + 1][0]) != key(x[0])]
-        pts = [(_close_ts(d), v) for d, v in daily]
+        pts = [(_close_ts(d), v, sp) for d, v, sp in daily]
         if now["day"] > days[-1].isoformat():
-            pts.append((now["t"], now["price"]))
+            pts.append((now["t"], now["price"], sv[-1] * (1 + (now["spy_chg"] or 0) / 100)))
     if len(pts) < 2:
         return {"chart": {"error": None, "result": [{"meta": meta, "timestamp": [], "indicators": {"quote": [{}]}}]}}
     return {"chart": {"error": None, "result": [{
-        "meta": meta, "timestamp": [t for t, _ in pts],
-        "indicators": {"quote": [{"close": [round(v, 3) for _, v in pts], "volume": [0] * len(pts)}]}}]}}
+        "meta": meta, "timestamp": [t for t, _, _ in pts],
+        "indicators": {"quote": [{"close": [round(v, 3) for _, v, _ in pts], "volume": [0] * len(pts)}]},
+        "comparisons": [{"symbol": "SPY", "name": "S&P 500", "previousClose": spy_prev,
+                         "close": [round(x, 3) for _, _, x in pts]}]}]}}
 
 
 # ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
