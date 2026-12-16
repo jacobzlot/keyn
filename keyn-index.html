@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn | Top Rated Index</title>
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-index.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="ki">
+  <header class="ki-hero">
+    <div class="ki-eyebrow">KEYN Index</div>
+    <h1 class="ki-title">Top Rated</h1>
+    <p class="ki-sub">Every stock rated 9 or 10, weighted by market cap.</p>
+    <div class="ki-quote">
+      <span class="ki-level" id="ki-level">&nbsp;</span>
+      <span class="ki-day" id="ki-day"></span>
+    </div>
+  </header>
+
+  <section class="ki-card">
+    <div class="ki-bar">
+      <div class="ki-legend">
+        <span><i class="ki-sw k"></i>KEYN Top Rated</span>
+        <span><i class="ki-sw s"></i>S&amp;P 500</span>
+      </div>
+      <div class="ki-ranges" id="ki-ranges" role="tablist">
+        <button data-r="1M">1M</button><button data-r="3M">3M</button><button data-r="YTD">YTD</button>
+        <button data-r="1Y">1Y</button><button data-r="3Y">3Y</button><button data-r="5Y">5Y</button>
+        <button data-r="ALL">All</button>
+      </div>
+    </div>
+    <div class="ki-chart" id="ki-chart"></div>
+    <div class="ki-stats" id="ki-stats"></div>
+  </section>
+
+  <section class="ki-card">
+    <div class="ki-h">
+      <h2>Holdings</h2>
+      <span class="ki-h-meta" id="ki-h-meta"></span>
+    </div>
+    <div class="ki-tbl-wrap"><table class="ki-tbl" id="ki-tbl"></table></div>
+    <button class="ki-more" id="ki-more" hidden></button>
+  </section>
+
+  <section class="ki-how">
+    <div><h3>Members</h3><p>Every US-listed stock with a KEYN Score of 9 or 10, a market cap of at least $300M and a price of at least $3.</p></div>
+    <div><h3>Weighting</h3><p>By market cap, set on the first trading day of each month. Weights drift with prices until the next rebalance.</p></div>
+    <div><h3>History</h3><p id="ki-hist">Before going live, returns are a backtest using the ratings available at each month end. It covers stocks still listed today and excludes costs.</p></div>
+  </section>
+</main>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('screener');</script>
+<script src="keyn-index.js"></script>
+</body>
+</html>

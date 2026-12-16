@@ -11,6 +11,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
   python -m jobs.run technicals    # technical rating per ticker from stored daily prices
+  python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt monthly
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
@@ -23,19 +24,19 @@ import sys
 import traceback
 
 import db
-from jobs import analysts, business, financials, history, insiders, institutions, news, prices, sp500, technicals, universe
+from jobs import analysts, business, financials, history, insiders, institutions, news, prices, sp500, technicals, keyn_index, universe
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
-        "news": news.run, "business": business.run, "technicals": technicals.run}
+        "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run}
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
-                 "history": 24 * 4, "technicals": 24 * 4}
+                 "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4}
 
 
 def alert(text):
@@ -116,6 +117,7 @@ def nightly():
     ok = run_job("news") and ok
     ok = run_job("history") and ok   # the longest Yahoo job, and nothing above needs it
     ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
+    ok = run_job("keyn_index") and ok   # KEYN Top Rated index, from stored prices and scores
     return check() and ok
 
 

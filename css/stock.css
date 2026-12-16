@@ -1118,6 +1118,9 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-rx-go svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
 .sk-rx-c:hover .sk-rx-go { background: var(--accent); color: #fff; }
 .sk-rx-c:hover .sk-rx-go svg { transform: translateX(2px); }
+.sk-kb-go { margin-top: 14px; text-decoration: none; }
+.sk-kb-go:hover { background: var(--accent); color: #fff; }
+.sk-kb-go:hover svg { transform: translateX(2px); }
 
 /* Grades: one tile per grade */
 .sk-gx { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
