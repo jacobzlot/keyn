@@ -1081,7 +1081,7 @@ def _index_backtest():
     return _index_file["data"]
 
 
-def _index_holdings(live_from):
+def _index_holdings(live_from, live=True):
     """Current members, rated 10 when the portfolio was built, with weights drifted by price
     since. Before the nightly job has built one from the site's ratings, they are worked out now
     from the current ratings, so the list never shows the backtest's picks."""
@@ -1095,7 +1095,7 @@ def _index_holdings(live_from):
                  ORDER BY day DESC LIMIT 1) AS p0,
                (SELECT close FROM price_daily d WHERE d.symbol = p.symbol
                  ORDER BY day DESC LIMIT 1) AS p1
-        FROM p""", (datetime.date.fromisoformat(live_from),))
+        FROM p""", (datetime.date.fromisoformat(live_from),)) if live else []
     if rows:
         formed = rows[0]["formed"].isoformat()
     else:
@@ -1130,17 +1130,47 @@ def _index_stats(dates, idx, spy):
             "cagr": cagr(idx), "spy_cagr": cagr(spy), "max_dd": mdd}
 
 
+_index_sync = {"lock": threading.Lock(), "tried": None}
+
+
+def _index_live_in_step(bt):
+    """True when the stored live days continue this backtest. A deploy that changes the backtest
+    (new method or start) leaves days computed the old way until the nightly job reruns; joined
+    to the new backtest they show a jump that never happened. Then the live stretch is recomputed
+    here, once per backtest file; if that fails, live days are left out rather than shown wrong."""
+    start = datetime.date.fromisoformat(bt["dates"][-1])
+
+    def ok():
+        r = _db_rows("SELECT level FROM keyn_index_daily WHERE day = %s", (start,))
+        return bool(r) and abs(r[0]["level"] / bt["index"][-1] - 1) < 1e-6
+    if ok():
+        return True
+    with _index_sync["lock"]:
+        if ok():
+            return True
+        if _index_sync["tried"] != _index_file["mtime"]:
+            _index_sync["tried"] = _index_file["mtime"]
+            try:
+                from jobs import keyn_index
+                with db.pool().connection() as conn:
+                    keyn_index.run(conn)
+            except Exception:
+                log.exception("KEYN index: live recompute failed")
+        return ok()
+
+
 def _index_payload():
     bt = _index_backtest()
     dates, idx, spy = list(bt["dates"]), list(bt["index"]), list(bt["spy"])
     live_from = bt["dates"][-1]
-    if db.enabled():
+    live = db.enabled() and _index_live_in_step(bt)
+    if live:
         for r in _db_rows("SELECT day, level, spy FROM keyn_index_daily WHERE day > %s ORDER BY day",
                           (datetime.date.fromisoformat(live_from),)):
             dates.append(r["day"].isoformat())
             idx.append(round(r["level"], 3))
             spy.append(round(r["spy"], 3))
-    hold, formed = _index_holdings(live_from)
+    hold, formed = _index_holdings(live_from, live)
     tot = sum(h["w"] for h in hold) or 1
     for h in hold:
         h["w"] = round(h["w"] / tot, 6)

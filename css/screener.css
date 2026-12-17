@@ -131,10 +131,18 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .ss-count span { color: #a3a8b2; margin-left: 6px; }
 .ss-table th { vertical-align: bottom; }
 .ss-th { display: inline-flex; align-items: center; gap: 2px; }
-.ss-th-x { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: 0; }
+.ss-th-x { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: 0; color: #98a2b3; }
 .ss-th-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .ss-table th:hover .ss-th-x, .ss-th-x:focus-visible { opacity: 1; }
 .ss-th-x:hover { background: #f2f4f7; color: #b42318; }
+@media (hover: none) { .ss-th-x { opacity: 0.7; } }
+.sx-dragcol { cursor: grab; }
+.sx-dragcol.sx-dragging { opacity: 0.35; }
+body.sx-grabbing, body.sx-grabbing * { cursor: grabbing !important; user-select: none; }
+.sx-drag-ghost { position: fixed; z-index: 1000; pointer-events: none; display: flex; align-items: center; height: 34px; padding: 0 12px; background: #fff; border-radius: 8px;
+  font-size: 12px; font-weight: 600; color: #101828; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16), 0 0 0 1px rgba(16, 24, 40, 0.06);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: rotate(-1.5deg); }
+.sx-drag-mark { position: fixed; z-index: 999; width: 2px; background: var(--accent); border-radius: 2px; pointer-events: none; }
 .ss-th-add { width: 40px; text-align: center !important; }
 .ss-th-add button { width: 26px; height: 26px; display: inline-grid !important; place-items: center; border-radius: 8px; border: 1px solid #e4e7ec !important; color: #475467 !important; }
 .ss-th-add button:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
