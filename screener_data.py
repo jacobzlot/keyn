@@ -195,48 +195,56 @@ def _band(v, cuts):
 
 def health_score(r, fin):
     """Financial health, 0-100 (higher is safer): leverage, interest cover, liquidity, cash generation
-    and profit record. Banks and insurers are left out: their balance sheets are built on debt."""
+    and profit record. Banks and insurers are left out: their balance sheets are built on debt.
+    Weights from research/verdicts (2009-2023, dead companies included): cash generation and a
+    profit record told most about later dilution, losses, dividend cuts and deep drawdowns, and
+    having no debt only counts in full when the business pays its own way."""
     if fin or r["market_cap"] is None:
         return None
     nd, eb, fcf = r["net_debt"], r["ebitda"], r["fcf"]
     have = sum(x is not None for x in (nd, eb, fcf, r["current_ratio"], r["profit_years"]))
     if have < 3:
         return None
+    burning, losing = fcf is not None and fcf < 0, (r["net_income"] or 0) <= 0
     if nd is not None and nd <= 0:
-        lev = 30
+        lev = 10 if burning else 20          # net cash, but a cash burner is spending it
     elif nd is None or eb is None:
-        lev = 12
+        lev = 8
     elif eb <= 0:
         lev = 0
     else:
-        lev = _band(-nd / eb, [(-1, 25), (-2, 18), (-3, 10), (-4, 4)])
+        lev = _band(-nd / eb, [(-1, 17), (-2, 12), (-3, 7), (-4, 3)])
     ic = r["int_cover"]
-    cov = 20 if (r["debt"] or 0) <= 0 else 10 if ic is None else _band(ic, [(10, 20), (5, 15), (3, 10), (1.5, 5)])
+    cov = ((8 if losing else 15) if (r["debt"] or 0) <= 0 else 8 if ic is None
+           else _band(ic, [(10, 15), (5, 11), (3, 8), (1.5, 4)]))
     cr = r["current_ratio"]
     liq = 8 if cr is None else _band(cr, [(2, 15), (1.5, 12), (1, 8), (-1e9, 2)])
     if fcf is None:
-        cash = 10
+        cash = 12
     elif fcf > 0:
-        cash = 20
+        cash = 25
     else:
-        cash = _band(r["cash_runway"] or 0, [(3, 10), (1.5, 5)])
+        cash = _band(r["cash_runway"] or 0, [(3, 12), (1.5, 6)])
     py = r["profit_years"]
-    prof = (_band(py, [(5, 15), (4, 12), (3, 8), (2, 4)]) if py is not None
-            else 10 if (r["net_income"] or 0) > 0 else 0)
+    prof = (_band(py, [(5, 25), (4, 20), (3, 13), (2, 7)]) if py is not None
+            else 17 if (r["net_income"] or 0) > 0 else 0)
     return lev + cov + liq + cash + prof
 
 
 def risk_score(r):
     """How much could go wrong, 0-100 (higher is riskier): price swings, financial health, losses,
-    how steady sales are, reliance on one customer, and how heavily the stock is shorted."""
+    how steady sales are, reliance on one customer, and how heavily the stock is shorted.
+    Price swings carry the most weight: in research/verdicts (2009-2023) past volatility told the
+    most about the next year's swings and worst drop; health and losses add the risk of a
+    company getting into trouble."""
     v, h = r["vol_1y"], r["health_score"]
     if v is None and h is None:
         return None
-    pts = 15 if v is None else _band(v, [(0.65, 30), (0.45, 24), (0.30, 16), (0.20, 8)])
-    pts += 12 if h is None else _band(-h, [(-20, 25), (-40, 20), (-60, 12), (-80, 5)])
-    pts += 15 if (r["net_income"] or 0) <= 0 else 0
+    pts = 22 if v is None else _band(v, [(0.65, 45), (0.45, 36), (0.30, 24), (0.20, 12)])
+    pts += 10 if h is None else _band(-h, [(-20, 20), (-40, 16), (-60, 10), (-80, 4)])
+    pts += 10 if (r["net_income"] or 0) <= 0 else 0
     pts += {"Steady": 0, "Mixed": 5, "Volatile": 10}.get(r["predictability"], 5)
-    pts += _band(r["top_customer"] or 0, [(0.25, 10), (0.10, 5)])
+    pts += _band(r["top_customer"] or 0, [(0.25, 5), (0.10, 2)])
     pts += _band(r["short_pct"] or 0, [(0.20, 10), (0.10, 5)])
     return pts
 

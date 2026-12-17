@@ -18,6 +18,44 @@ function catalog() {
   return ctx.window.SCR;
 }
 
+// Backtest results (research/verdicts/backtest.py) turn 'BT:<key>' proofs into plain lines.
+const BT = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'verdicts_backtest.json'), 'utf8'));
+const pc = (v, sign) => (v == null ? 'n/a' : `${sign && v > 0 ? '+' : ''}${(v * 100).toFixed(1).replace(/\.0$/, '')}%`);
+const row = (key, field, sign) => BT[key].table.filter(r => r[field] != null && r.n).map(r => `${r.label} ${pc(r[field], sign)}`).join(', ');
+function proof(p) {
+  if (!p.startsWith('BT:')) return [p];
+  const k = p.slice(3), m = BT.meta;
+  const span = `${m.first_fy}–${m.last_fy}, ${m.company_years.toLocaleString('en-US')} company-years from ${m.companies.toLocaleString('en-US')} companies, including ones that later failed or were acquired.`;
+  const g = BT.grades;
+  return {
+    health: [span,
+      `Share hitting trouble within 2 years (25%+ dilution, dividend cut or negative equity): ${row('health', 'distress')}.`,
+      `Worst drop over the next year: ${row('health', 'mdd_f')}.`,
+      `Rank correlation with trouble ${BT.health.ic.distress.ic} (t ${BT.health.ic.distress.t}); the old formula scored −0.147, interest cover alone −0.202.`],
+    risk: [span,
+      `Volatility over the next year: ${row('risk', 'vol_f')}.`,
+      `Worst drop over the next year: ${row('risk', 'mdd_f')}.`,
+      `Trouble within 2 years: ${row('risk', 'distress')}.`,
+      `Tradeoff: past volatility alone ranks next-year swings slightly better (0.795 vs ${BT.risk.ic.vol_f.ic}); the score adds company trouble, which volatility misses.`],
+    mgmt: [span,
+      `ROIC over the next 3 years: ${row('mgmt', 'roic_f')}.`,
+      `3-year return vs S&P 500: ${row('mgmt', 'xret36', true)}.`,
+      `Trouble within 2 years: ${row('mgmt', 'distress')}.`,
+      `Rank correlation with 3-year return ${BT.mgmt.ic.xret36.ic} (t ${BT.mgmt.ic.xret36.t}).`],
+    phase: [span,
+      `Revenue growth over the next 3 years: ${row('phase', 'rev_f3')}.`,
+      `ROIC over the next 3 years: ${row('phase', 'roic_f')}.`,
+      `Trouble within 2 years: ${row('phase', 'distress')}.`,
+      'Descriptive, not a buy signal: Hypergrowth companies grew fastest but lagged the S&P 500 by 6.8% a year.'],
+    moat_direction: [`${BT.moat_direction.years}, ${BT.moat_direction.table.reduce((a, r) => a + r.n, 0).toLocaleString('en-US')} company-years.`,
+      `Return gap vs industry 3 years later: ${row('moat_direction', 'fut_gap', true)}.`,
+      'The label ranks the future level correctly, but part of a narrowing reverses: changes tend to revert toward the industry.'],
+    grades: ['Monthly sector-percentile grades, 2010–2025. Rank correlation with next-12-month return vs S&P 500:',
+      ...Object.entries(g).map(([n, v]) => `${n} ${v.ic.ic} (t ${v.ic.t})${Math.abs(v.ic.t) < 2 ? ', not reliable' : ''}.`),
+      'Grades describe a company; none is a dependable return signal on its own.'],
+  }[k] || (() => { throw new Error('No backtest result for ' + p); })();
+}
+
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 // formula text: × ÷ − and ^ get a little room and color
 const math = s => esc(s).replace(/ ([×÷−+]) /g, ' <i class="op">$1</i> ').replace(/\^\(([^)]+)\)/g, '<sup>$1</sup>');
@@ -62,7 +100,7 @@ function build() {
       ${d.data ? `<h4>Data</h4><p>${esc(d.data)}</p>` : ''}
       ${d.how ? `<h4>Method</h4><ol>${d.how.map(x => `<li>${math(x)}</li>`).join('')}</ol>` : ''}
       ${d.table ? `<h4>${d.how ? 'Inputs' : 'Scoring'}</h4>${grid(d.table)}` : ''}
-      ${d.proof ? `<div class="box ok"><b>Tested</b>${esc(d.proof)}</div>` : ''}
+      ${d.proof ? `<div class="box ok"><b>Tested</b>${proof(d.proof).map(esc).join('<br>')}</div>` : ''}
       ${d.gaps ? `<div class="box gap"><b>Gaps and next data</b>${esc(d.gaps)}</div>` : ''}
     </article>`;
   };
