@@ -1473,7 +1473,7 @@
   }
   function renderRatingsSummary(d) {
     const cols = [];
-    const col = (o) => cols.push(`<a class="sk-rx-c" href="screen.html?id=all&sort=${o.sort}">
+    const col = (o) => cols.push(`<a class="sk-rx-c" href="screener.html?sort=${o.sort}">
       <div class="sk-rx-h"><span class="sk-rx-k sk-dotted"${tipAttr(o.tip)}>${o.name}</span><span class="sk-rx-n"><b>${o.num}</b>/${o.scale}</span></div>
       <div class="sk-rx-v ${RT_CLS[o.label] || 'h'}">${esc(o.label)}</div>
       ${o.meter}
@@ -1656,7 +1656,7 @@
   function renderGrades(g) {
     if (!g || !g.rows.length) return;
     $('sk-gr-title').textContent = `Grades vs. ${g.sector}`;
-    $('sk-gr-rows').innerHTML = g.rows.map(r => `<a class="sk-gx-c" href="screen.html?id=all&sort=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}">
+    $('sk-gr-rows').innerHTML = g.rows.map(r => `<a class="sk-gx-c" href="screener.html?sort=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}">
       <span class="sk-gx-g g${r.grade[0]}">${esc(r.grade)}</span><b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b>
       <div class="sk-gx-bar g${r.grade[0]}"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(r.pct * 100)}%</b> of the sector</span></a>`).join('');
     $('sk-gr-card').hidden = false;

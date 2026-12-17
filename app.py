@@ -1554,7 +1554,15 @@ def _screen_table():
     def load():
         try:
             res = _moat_all()["res"]
-            moat = {c: {"score": r.get("score"), "level": r.get("level")} for c, r in res.items()}
+            moat = {}
+            for c, r in res.items():
+                src = {x["key"]: x.get("verdict") for x in r.get("sources") or []}
+                ser = r.get("series") or []
+                last = ser[-1] if ser else {}
+                then = next((x for x in ser if x.get("fy") == (last.get("fy") or 0) - 3), {})
+                moat[c] = {"score": r.get("score"), "level": r.get("level"), "trend": r.get("trend"),
+                           "roic": last.get("ret"), "roic_3y_ago": then.get("ret"),
+                           "financial": r.get("financial"), **src}
         except Exception:
             moat = {}
         return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat)
