@@ -152,7 +152,7 @@
     const cols = shownCols(), sk = cur.sort, arrow = k => k === sk ? `<i>${cur.dir === 'asc' ? '▲' : '▼'}</i>` : '<i></i>';
     $('sx-thead').innerHTML = `<tr><th class="sc-c-rank">#</th>
       <th class="sc-c-co"><button type="button" data-sort="symbol">Company${arrow('symbol')}</button></th>
-      ${cols.map(k => `<th class="${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"><span class="ss-th"><button type="button" data-sort="${k}">${esc(SCR.head(k))}${arrow(k)}</button><button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
+      ${cols.map(k => `<th data-col="${k}" class="sx-dragcol ${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"><span class="ss-th"><button type="button" data-sort="${k}">${esc(SCR.head(k))}${arrow(k)}</button><button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
       <th class="ss-th-add"><button type="button" data-addcol aria-label="Add column" title="Add column"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></th></tr>`;
     if (!rows || !cols.every(k => SCR.cache.have.has(k))) return;
     const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
@@ -373,7 +373,67 @@
     if (!b) return;
     view = b.dataset.view; refresh();
   });
+  // Drag a column header sideways to move the column (mouse and pen; touch keeps scrolling the table)
+  let hdrag = null, noClickUntil = 0;
+  const endHDrag = commit => {
+    const d = hdrag;
+    hdrag = null;
+    if (!d || !d.on) return;
+    d.ghost.remove(); d.mark.remove(); d.th.classList.remove('sx-dragging');
+    document.body.classList.remove('sx-grabbing');
+    noClickUntil = Date.now() + 300;
+    if (!commit || d.to == null) return;
+    const cols = shownCols().slice(), from = cols.indexOf(d.k);
+    let to = d.to > from ? d.to - 1 : d.to;
+    if (from < 0 || to === from) return;
+    cols.splice(from, 1);
+    cols.splice(to, 0, d.k);
+    cur.cols = cols; view = 'screen'; refresh();
+  };
+  const moveHDrag = x => {
+    const d = hdrag, ths = [...$('sx-thead').querySelectorAll('th[data-col]')];
+    d.ghost.style.left = (x - d.dx) + 'px';
+    const i = ths.findIndex(th => { const r = th.getBoundingClientRect(); return x < r.left + r.width / 2; });
+    d.to = i < 0 ? ths.length : i;
+    const ref = ths[Math.min(d.to, ths.length - 1)].getBoundingClientRect(), tb = d.table.getBoundingClientRect();
+    d.mark.style.left = ((d.to < ths.length ? ref.left : ref.right) - 1) + 'px';
+    d.mark.style.top = tb.top + 'px';
+    d.mark.style.height = Math.min(tb.height, innerHeight - tb.top) + 'px';
+    const w = d.table.closest('.sc-table-wrap'), wr = w && w.getBoundingClientRect();   // scroll near the edges
+    if (wr && w.scrollWidth > w.clientWidth) w.scrollLeft += x < wr.left + 40 ? -12 : x > wr.right - 40 ? 12 : 0;
+  };
+  $('sx-thead').addEventListener('pointerdown', e => {
+    const th = e.target.closest('th[data-col]');
+    if (!th || e.button !== 0 || e.pointerType === 'touch' || e.target.closest('[data-rmcol]')) return;
+    hdrag = { k: th.dataset.col, th, x0: e.clientX, id: e.pointerId, on: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!hdrag || e.pointerId !== hdrag.id) return;
+    if (!hdrag.on) {
+      if (Math.abs(e.clientX - hdrag.x0) < 6) return;
+      const r = hdrag.th.getBoundingClientRect();
+      Object.assign(hdrag, { on: true, dx: hdrag.x0 - r.left, table: hdrag.th.closest('table'),
+                            ghost: document.createElement('div'), mark: document.createElement('div') });
+      hdrag.ghost.className = 'sx-drag-ghost';
+      hdrag.ghost.textContent = SCR.head(hdrag.k);
+      const lb = hdrag.th.querySelector('[data-sort]').getBoundingClientRect();
+      hdrag.ghost.style.top = (lb.top + lb.height / 2 - 17) + 'px';
+      hdrag.ghost.style.width = Math.max(r.width, 90) + 'px';
+      hdrag.mark.className = 'sx-drag-mark';
+      document.body.append(hdrag.ghost, hdrag.mark);
+      hdrag.th.classList.add('sx-dragging');
+      document.body.classList.add('sx-grabbing');
+    }
+    e.preventDefault();
+    moveHDrag(e.clientX);
+  });
+  window.addEventListener('pointerup', e => { if (hdrag && e.pointerId === hdrag.id) endHDrag(true); });
+  window.addEventListener('pointercancel', () => endHDrag(false));
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && hdrag) endHDrag(false); });
+  $('sx-thead').addEventListener('dragstart', e => e.preventDefault());
+
   $('sx-thead').addEventListener('click', e => {
+    if (Date.now() < noClickUntil) return;   // the click that ends a drag doesn't sort
     const s = e.target.closest('[data-sort]'), x = e.target.closest('[data-rmcol]');
     if (x) { cur.cols = shownCols().filter(k => k !== x.dataset.rmcol); view = 'screen'; refresh(); return; }
     if (e.target.closest('[data-addcol]')) { openCols(); return; }
