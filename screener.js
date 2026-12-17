@@ -1,96 +1,528 @@
-// Screener gallery: KEYN's ready-made screens and the visitor's own, each with live counts and leaders.
-// Old links (screener.html?by=valuation&sector=…) open All stocks sorted that way.
+// Screener: every stock as one open table. Screens on the left set filters and columns; the filter
+// builder works on any of ~110 measures, with live counts; the URL always holds the full state.
+//   screener.html?id=<screen>            a KEYN or saved screen
+//   &s=<state>                           edits on top of it (filters, columns, sort), so links share exactly
+//   &sort=<column>&sector=<name>         older links from the stock page
 (function () {
   'use strict';
-  const { SCREENS, GROUPS, GROUP_NAMES, METRICS, esc, icon } = SCR;
+  const { METRICS, CATEGORIES, POPULAR, TAGS, VIEWS, PRESETS, LABELS, CAPS, CAP_TIP, TRENDS, SCREENS, GROUPS, GROUP_NAMES, esc, icon } = SCR;
   const $ = id => document.getElementById(id);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const PAGE = 50;
+  const TABS = [...CATEGORIES.map(c => [c, c]), ['all', 'All']];
+  const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
 
+  // ── State ──
   const qs = new URLSearchParams(location.search);
-  if (qs.get('by')) {
-    const p = new URLSearchParams({ id: 'all', sort: qs.get('by') });
-    if (qs.get('sector')) p.set('sector', qs.get('sector'));
-    location.replace('screen.html?' + p);
-    return;
-  }
+  let cur, base, isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
+  const strip = s => ({ name: s.name, cols: s.cols, filters: s.filters.filter(SCR.active), sort: s.sort, dir: s.dir });
+  const dirty = () => JSON.stringify(strip(cur)) !== base;
+  const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const dec = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
 
-  let tab = location.hash === '#mine' ? 'mine' : 'keyn', rows = null;
-
-  function stat(s, list) {
-    if (!rows) return { n: null, top: [] };
-    const out = SCR.run(s, rows);
-    return { n: out.length, top: out.slice(0, 3) };
+  function open(id, state) {
+    const s = SCR.find(id) || SCR.find('all');
+    cur = s; isMine = s.group === 'Mine';
+    base = JSON.stringify(strip(cur));
+    if (state) {
+      if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]);
+      if (Array.isArray(state.c)) cur.cols = state.c.filter(k => METRICS[k]);
+      if (state.o && (METRICS[state.o] || state.o === 'symbol')) { cur.sort = state.o; cur.dir = state.d === 'asc' ? 'asc' : 'desc'; }
+      if (state.n) cur.name = String(state.n).slice(0, 60);
+    }
+    view = 'screen'; page = 0;
   }
-
-  function card(s) {
-    const { n, top } = stat(s);
-    const k = s.sort && METRICS[s.sort] && !['market_cap', 'price', 'change_pct'].includes(s.sort) ? s.sort
-      : s.sort === 'change_pct' ? 'change_pct' : 'market_cap';
-    const lead = top.map(r => `<li>${KEYN.logo(r.symbol, 'sg-logo', 22)}<b>${esc(r.symbol)}</b><span>${esc(SCR.shortName(r.name))}</span><em>${SCR.cell(k, r[k])}</em></li>`).join('');
-    return `<a class="sg-card g-${s.group.toLowerCase().replace(/\s+/g, '-')}" href="screen.html?id=${encodeURIComponent(s.id)}">
-      <div class="sg-top">${icon(s.icon, 'sg-ic')}<div class="sg-t"><h3>${esc(s.name)}</h3><p>${esc(s.desc || describeFilters(s))}</p></div></div>
-      <ul class="sg-lead${rows ? '' : ' loading'}">${rows ? lead || '<li class="sg-none">No stocks match right now</li>' : '<li></li><li></li><li></li>'}</ul>
-      <div class="sg-foot"><span>${n == null ? '&nbsp;' : `<b>${n.toLocaleString()}</b> ${n === 1 ? 'stock' : 'stocks'}`}</span>
-        <span class="sg-by">${rows && top.length ? 'by ' + esc(SCR.head(k)) : ''}</span>
-        <svg class="sg-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
-    </a>`;
+  open(qs.get('id') || 'all', (() => { try { return qs.get('s') ? dec(qs.get('s')) : null; } catch (e) { return null; } })());
+  // older links: ?sort=valuation&sector=Technology, or ?by=… from the first screener
+  const legacy = qs.get('sort') || qs.get('by');
+  if (legacy && METRICS[legacy]) {
+    cur.sort = legacy; cur.dir = METRICS[legacy].dir;
+    if (!cur.cols.includes(legacy)) cur.cols.splice(Math.min(3, cur.cols.length), 0, legacy);
   }
-  // featured: the KEYN Top Rated index, with its past year against the S&P 500
+  if (qs.get('sector')) cur.filters.push({ k: 'sector', in: [qs.get('sector')] });
+
+  function syncUrl() {
+    const p = new URLSearchParams();
+    if (cur.id) p.set('id', cur.id);
+    if (dirty()) p.set('s', enc({ f: cur.filters.filter(SCR.active), c: cur.cols, o: cur.sort, d: cur.dir, n: cur.id ? undefined : cur.name }));
+    history.replaceState(null, '', 'screener.html' + (p.toString() ? '?' + p : ''));
+  }
+  const shownCols = () => view === 'screen' ? cur.cols : (VIEWS.find(v => v[0] === view) || VIEWS[0])[2];
+
+  // ── Data ──
+  async function need(keys) {
+    const want = keys.filter(k => METRICS[k] && !SCR.cache.have.has(k));
+    if (rows && !want.length) return;
+    rows = await SCR.load(keys);
+  }
+  const results = () => {
+    let out = SCR.run(Object.assign({}, cur, { sort: cur.sort }), rows);
+    const t = q.trim().toLowerCase();
+    if (t) out = out.filter(r => r.symbol.toLowerCase().startsWith(t) || (r.name || '').toLowerCase().includes(t));
+    return out;
+  };
+  // rows passing every active filter except one key: the base for that filter's counts
+  const others = k => { const fs = cur.filters.filter(f => f.k !== k && SCR.active(f)); return rows.filter(r => fs.every(f => SCR.test(f, r[f.k]))); };
+
+  // ── Rail: KEYN index, my screens, KEYN screens ──
   let idx = null;
-  function indexCard() {
-    let spark = '', stats = '';
+  function railItem(s) {
+    const n = rows && SCR.needs(s).every(k => SCR.cache.have.has(k)) ? SCR.run(s, rows).length : null;
+    return `<a class="sx-ri${cur.id === s.id ? ' on' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}" title="${esc(s.desc || '')}">
+      ${icon(s.icon, 'sx-ri-ic g-' + (s.group || 'mine').toLowerCase().replace(/\s+/g, '-'))}<span>${esc(s.name)}</span><em>${n == null ? '' : n.toLocaleString()}</em></a>`;
+  }
+  function renderRail() {
+    let ix = '';
     if (idx) {
       const d = idx.dates, n = d.length, cut = new Date(d[n - 1] + 'T12:00:00');
       cut.setFullYear(cut.getFullYear() - 1);
-      let i0 = d.findIndex(x => new Date(x + 'T12:00:00') >= cut);
-      i0 = Math.max(0, i0 - 1);
+      const i0 = Math.max(0, d.findIndex(x => new Date(x + 'T12:00:00') >= cut) - 1);
       const k = idx.index.slice(i0).map(v => v / idx.index[i0] - 1), sp = idx.spy.slice(i0).map(v => v / idx.spy[i0] - 1);
-      const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 240, H = 64;
+      const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 200, H = 34;
       const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
-      spark = `<svg class="sg-ix-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>`;
-      const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
-      stats = `<div class="sg-ix-st"><span>1Y</span><b class="${k[k.length - 1] >= 0 ? 'up' : 'dn'}">${f(k[k.length - 1])}</b><span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div>`;
+      const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%', last = k[k.length - 1];
+      ix = `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>KEYN Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
+        <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
     }
-    return `<a class="sg-ix" href="stock.html?s=%5EKEYN">
-      <div class="sg-ix-t"><span class="sg-ix-e">KEYN Index</span><h3>Top Rated</h3><p>Every stock rated 10 as one index, equally weighted, tracked daily against the S&amp;P 500.</p></div>
-      <div class="sg-ix-r">${spark}${stats}<svg class="sg-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
-    </a>`;
+    const mine = SCR.mine().map(m => SCR.find(m.id));
+    $('sx-rail').innerHTML = `${ix}
+      <div class="sx-rg"><div class="sx-rg-h">My screens<button type="button" class="sx-new" data-new title="New screen" aria-label="New screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
+        ${mine.map(railItem).join('') || '<button type="button" class="sx-ri sx-ri-empty" data-new>Build and save your own</button>'}</div>
+      ${GROUPS.map(g => `<div class="sx-rg"><div class="sx-rg-h">${esc(GROUP_NAMES[g])}</div>${SCREENS.filter(s => s.group === g).map(railItem).join('')}</div>`).join('')}`;
   }
-  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { if (d) { idx = d; if (tab === 'keyn') render(); } }).catch(() => {});
 
-  const describeFilters = s => s.filters.length ? s.filters.map(SCR.describe).join(', ') : 'No filters';
+  // ── Header ──
+  function renderHead() {
+    document.title = `KEYN – ${cur.name}`;
+    $('sx-icon').innerHTML = icon(cur.icon, 'sx-ic g-' + (cur.group || 'mine').toLowerCase().replace(/\s+/g, '-'));
+    $('sx-kicker').textContent = isMine ? 'My screen' : cur.id ? 'KEYN screen' : 'New screen';
+    $('sx-name').textContent = cur.name;
+    $('sx-desc').textContent = cur.desc || '';
+    $('sx-desc').hidden = !cur.desc;
+    const d = dirty();
+    $('sx-dirty').hidden = !d || !cur.id;
+    $('sx-save').textContent = isMine ? 'Save' : 'Save as my screen';
+    $('sx-save').disabled = isMine && !d;
+    const items = [];
+    if (isMine) items.push(['rename', 'Rename']);
+    if (d && cur.id) items.push(['reset', 'Undo changes']);
+    if (isMine) items.push(['dup', 'Duplicate'], ['del', 'Delete screen']);
+    items.push(['clear', 'Start from all stocks']);
+    $('sx-menu').innerHTML = items.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'del' ? ' class="danger"' : ''}>${l}</button>`).join('');
+  }
 
-  function render() {
-    document.querySelectorAll('#sg-tabs .sc-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    const mine = SCR.mine();
-    document.querySelector('[data-tab="mine"]').textContent = mine.length ? `My screens (${mine.length})` : 'My screens';
-    if (tab === 'mine') {
-      $('sg-body').innerHTML = `<div class="sg-grid">${mine.map(m => card(Object.assign(SCR.find(m.id), { group: 'Mine' }))).join('')}
-        <a class="sg-card sg-new" href="screen.html?id=new">${icon('grid', 'sg-ic')}<h3>Build a screen</h3>
-          <p>Pick filters and columns from ${Object.keys(METRICS).length} measures, then save it here.</p></a></div>
-        ${mine.length ? '' : '<p class="sg-note">Screens you save are kept in this browser.</p>'}`;
+  // ── Filter builder ──
+  const fOf = k => cur.filters.find(f => f.k === k);
+  function summary(k) {
+    const f = fOf(k);
+    if (!f || !SCR.active(f)) return null;
+    const d = SCR.describe(f), i = d.indexOf(':');
+    return i >= 0 && d.slice(0, i) === METRICS[k].label ? d.slice(i + 2) : d.replace(METRICS[k].label, '').trim();
+  }
+  function renderBuilder() {
+    const nOn = t => keysOf(t).filter(k => { const f = fOf(k); return f && SCR.active(f); }).length;
+    $('sx-btabs').innerHTML = TABS.map(([id, l]) => { const n = nOn(id);
+      return `<button type="button" role="tab" data-tab="${esc(id)}" class="${id === tab && !fq ? 'on' : ''}">${esc(l)}${n ? `<b>${n}</b>` : ''}</button>`; }).join('');
+    const t = fq.trim().toLowerCase();
+    const ks = t ? Object.keys(METRICS).filter(k => (METRICS[k].label + ' ' + METRICS[k].cat + ' ' + (SCR.head(k))).toLowerCase().includes(t)) : keysOf(tab);
+    $('sx-fields').innerHTML = ks.map(k => {
+      const v = summary(k), none = SCR.cache.counts[k] === 0;
+      return `<button type="button" class="sx-f${v ? ' on' : ''}" data-f="${k}" title="${esc(METRICS[k].desc)}"${none ? ' data-none' : ''}>
+        <span class="sx-f-l">${esc(METRICS[k].label)}</span><span class="sx-f-v">${v ? esc(v) : none ? 'No data yet' : 'Any'}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>`;
+    }).join('') || '<p class="sx-empty">No filter matches that search.</p>';
+  }
+  function renderActive() {
+    const fs = cur.filters.filter(SCR.active);
+    $('sx-active').innerHTML = fs.length ? fs.map(f => `<span class="ss-chip"><button type="button" data-chip="${f.k}">${esc(SCR.describe(f))}</button>
+        <button type="button" class="ss-chip-x" data-rm="${f.k}" aria-label="Remove filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span>`).join('')
+      + '<button type="button" class="sx-clear" data-clearall>Clear all</button>' : '';
+    $('sx-active').hidden = !fs.length;
+  }
+
+  // ── Table ──
+  const thCls = k => { const f = METRICS[k].fmt; return ['keyn', 'five', 'text', 'tag', 'trend', 'moat', 'cap'].includes(f) ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
+  function renderViews() {
+    const custom = view === 'screen';
+    $('sx-views').innerHTML = `<button type="button" data-view="screen" class="${custom ? 'on' : ''}">${cur.id === 'all' && !dirty() ? 'Default' : 'Screen'}</button>`
+      + VIEWS.map(([id, l]) => `<button type="button" data-view="${id}" class="${view === id ? 'on' : ''}">${l}</button>`).join('');
+  }
+  function renderTable() {
+    const cols = shownCols(), sk = cur.sort, arrow = k => k === sk ? `<i>${cur.dir === 'asc' ? '▲' : '▼'}</i>` : '<i></i>';
+    $('sx-thead').innerHTML = `<tr><th class="sc-c-rank">#</th>
+      <th class="sc-c-co"><button type="button" data-sort="symbol">Company${arrow('symbol')}</button></th>
+      ${cols.map(k => `<th class="${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"><span class="ss-th"><button type="button" data-sort="${k}">${esc(SCR.head(k))}${arrow(k)}</button><button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
+      <th class="ss-th-add"><button type="button" data-addcol aria-label="Add column" title="Add column"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></th></tr>`;
+    if (!rows || !cols.every(k => SCR.cache.have.has(k))) return;
+    const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
+    page = Math.min(page, pages - 1);
+    $('sx-count').innerHTML = `<b>${out.length.toLocaleString()}</b> ${out.length === 1 ? 'stock' : 'stocks'}`;
+    $('sx-tbody').innerHTML = out.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => `<tr data-s="${esc(r.symbol)}">
+        <td class="sc-c-rank">${page * PAGE + i + 1}</td>
+        <td class="sc-c-co"><div class="ss-co">${KEYN.logo(r.symbol, 'ss-logo', 28)}<div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a><div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
+        ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
+      || `<tr><td colspan="${cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
+    renderPager(pages, out.length);
+  }
+  function emptyWhy() {
+    const none = cur.filters.filter(f => SCR.active(f) && SCR.cache.counts[f.k] === 0).map(f => METRICS[f.k].label);
+    if (none.length) return `No stocks match: ${none.join(' and ')} ${none.length > 1 ? 'have' : 'has'} no data yet. It fills in after the next nightly update.`;
+    return q ? 'No stocks match that search.' : 'No stocks match. Try loosening a filter.';
+  }
+  function renderPager(pages, n) {
+    if (pages <= 1) { $('sx-pager').innerHTML = ''; return; }
+    const nums = new Set([0, pages - 1, page - 1, page, page + 1].filter(x => x >= 0 && x < pages));
+    let last = -1, html = `<span class="sx-range">${(page * PAGE + 1).toLocaleString()}–${Math.min(n, (page + 1) * PAGE).toLocaleString()} of ${n.toLocaleString()}</span>`
+      + `<button type="button" data-page="${page - 1}"${page === 0 ? ' disabled' : ''} aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`;
+    for (const x of [...nums].sort((a, b) => a - b)) {
+      if (x - last > 1) html += '<span>…</span>';
+      html += `<button type="button" data-page="${x}"${x === page ? ' class="on" aria-current="page"' : ''}>${x + 1}</button>`;
+      last = x;
+    }
+    html += `<button type="button" data-page="${page + 1}"${page >= pages - 1 ? ' disabled' : ''} aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+    $('sx-pager').innerHTML = html;
+  }
+
+  function render() { renderHead(); renderBuilder(); renderActive(); renderViews(); renderTable(); renderRail(); syncUrl(); }
+  // after a filter or column change: load what's missing, then redraw
+  let busy = 0;
+  async function refresh() {
+    const n = ++busy;
+    render();
+    try { await need([...SCR.needs(cur), ...shownCols()]); }
+    catch (e) { $('sx-tbody').innerHTML = `<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>`; return; }
+    if (n === busy) render();
+  }
+
+  // ── Filter popover ──
+  let popKey = null, popAnchor = null;
+  function closePop() { $('sx-pop').hidden = true; popKey = null; if (popAnchor) popAnchor.classList.remove('open'); popAnchor = null; }
+  async function openPop(k, anchor) {
+    if (popKey === k) { closePop(); return; }
+    closePop();
+    popKey = k; popAnchor = anchor; anchor.classList.add('open');
+    const pop = $('sx-pop');
+    pop.innerHTML = '<p class="sx-pop-load">Loading…</p>';
+    pop.hidden = false; place();
+    try { await need([k]); } catch (e) { pop.innerHTML = '<p class="sx-pop-load">Couldn’t load this measure.</p>'; return; }
+    if (popKey !== k) return;
+    if (!fOf(k)) {
+      const kind = SCR.kindOf(k);
+      cur.filters.push(kind === 'num' ? { k, min: null, max: null } : kind === 'date' ? { k, days: 0 } : { k, in: [] });
+    }
+    drawPop(); place();
+  }
+  function place() {
+    if (!popAnchor) return;
+    const pop = $('sx-pop'), r = popAnchor.getBoundingClientRect(), w = Math.min(340, innerWidth - 24);
+    pop.style.width = w + 'px';
+    pop.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + scrollX + 'px';
+    pop.style.top = r.bottom + 6 + scrollY + 'px';
+  }
+  const fmtNum = (k, v) => SCR.plain(k, v) || '0';
+  function hist(k, f, base) {
+    const v = base.map(r => r[k]).filter(x => x != null).sort((a, b) => a - b);
+    if (v.length < 20) return '';
+    const lo = v[Math.floor(v.length * 0.03)], hi = v[Math.floor(v.length * 0.97)];
+    if (!(hi > lo)) return '';
+    const B = 28, bins = new Array(B).fill(0), w = (hi - lo) / B;
+    for (const x of v) bins[Math.max(0, Math.min(B - 1, Math.floor((x - lo) / w)))]++;
+    const mx = Math.max(...bins);
+    const inR = i => { const a = lo + i * w, b = a + w; return (f.min == null || b > f.min) && (f.max == null || a < f.max); };
+    const act = f.min != null || f.max != null;
+    return `<div class="sx-hist">${bins.map((n, i) => `<i class="${act && inR(i) ? 'in' : ''}" style="height:${Math.max(2, n / mx * 100)}%"></i>`).join('')}</div>
+      <div class="sx-hist-ax"><span>${esc(fmtNum(k, lo))}</span><span>Typical ${esc(fmtNum(k, v[Math.floor(v.length / 2)]))}</span><span>${esc(fmtNum(k, hi))}</span></div>`;
+  }
+  function drawPop() {
+    const k = popKey, f = fOf(k), m = METRICS[k], kind = SCR.kindOf(k), base = others(k);
+    const has = r => r[k] != null && r[k] !== '';
+    const total = base.filter(has).length;
+    let body = '';
+    if (kind === 'num') {
+      const u = SCR.unit(k), val = v => v == null ? '' : +(v * u.m).toFixed(6);
+      const same = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 1e-9);
+      const pick = list => list.map(([l, mn, mx]) => {
+        const n = base.reduce((a, r) => a + (r[k] != null && (mn == null || r[k] >= mn) && (mx == null || r[k] <= mx) ? 1 : 0), 0);
+        const on = same(f.min, mn) && same(f.max, mx);
+        const hint = l.startsWith('Best') || l.startsWith('Better') || l.startsWith('Worst') ? `<small>${mn != null ? '≥ ' + esc(fmtNum(k, mn)) : '≤ ' + esc(fmtNum(k, mx))}</small>` : '';
+        return `<button type="button" class="sx-opt${on ? ' on' : ''}" data-min="${mn == null ? '' : mn}" data-max="${mx == null ? '' : mx}"><span>${esc(l)}${hint}</span><em>${n.toLocaleString()}</em></button>`;
+      }).join('');
+      body = hist(k, f, base)
+        + (PRESETS[k] ? `<div class="sx-opts">${pick(PRESETS[k])}</div>` : '')
+        + `<div class="sx-sub">Compared with other stocks</div><div class="sx-opts">${pick(SCR.relative(rows, k))}</div>`
+        + `<div class="sx-sub">Custom range</div><div class="ss-rng"><label><span>Min</span><input type="number" step="any" inputmode="decimal" data-b="min" value="${val(f.min)}" placeholder="Any" />${u.s ? `<i>${u.s.trim()}</i>` : ''}</label>
+        <span class="ss-to">to</span><label><span>Max</span><input type="number" step="any" inputmode="decimal" data-b="max" value="${val(f.max)}" placeholder="Any" />${u.s ? `<i>${u.s.trim()}</i>` : ''}</label></div>`;
+    } else if (kind === 'date') {
+      body = `<div class="sx-opts">${[7, 14, 30, 90].map(d => { const n = base.filter(r => SCR.test({ k, days: d }, r[k])).length;
+        return `<button type="button" class="sx-opt${f.days === d ? ' on' : ''}" data-days="${d}"><span>Next ${d} days</span><em>${n.toLocaleString()}</em></button>`; }).join('')}</div>`;
+    } else {
+      let opts;
+      if (kind === 'rating') opts = LABELS.map(l => [l, l]);
+      else if (kind === 'grade') opts = ['A', 'B', 'C', 'D', 'F'].map(g => [g, g]);
+      else if (k === 'cap') opts = Object.keys(CAPS).map(v => [v, CAPS[v], CAP_TIP[v]]);
+      else if (k === 'trend') opts = ['1', '0', '-1'].map(v => [v, TRENDS[v]]);
+      else if (TAGS[k]) opts = TAGS[k].map(([v]) => [v, v]);
+      else opts = [...new Set(base.map(r => r[k]).filter(Boolean))].sort().map(v => [v, v]);
+      const cnt = v => base.reduce((a, r) => a + (SCR.test({ k, in: [v] }, r[k]) ? 1 : 0), 0);
+      const list = opts.map(([v, l, tip]) => [v, l, tip, cnt(v)]).filter(o => o[3] || f.in.includes(o[0]));
+      const tone = TAGS[k] ? Object.fromEntries(TAGS[k]) : null;
+      body = (list.length > 12 ? `<input class="sx-opt-q" type="search" placeholder="Search ${esc(m.label.toLowerCase())}" data-optq />` : '')
+        + `<div class="sx-opts sx-check${list.length > 12 ? ' long' : ''}">${list.map(([v, l, tip, n]) => `<button type="button" class="sx-opt${f.in.includes(v) ? ' on' : ''}" data-tg="${esc(v)}"${tip ? ` title="${esc(tip)}"` : ''}>
+          <span class="sx-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg></span><span>${tone ? `<span class="sc-tag t-${tone[v] || 'n'}">${esc(l)}</span>` : kind === 'rating' ? `<span class="sc-pill ${{ 'Strong Buy': 'sb', Buy: 'b', Hold: 'h', Sell: 's', 'Strong Sell': 'ss' }[v]}">${esc(l)}</span>` : esc(l)}${tip ? `<small>${esc(tip)}</small>` : ''}</span><em>${n.toLocaleString()}</em></button>`).join('')}</div>`;
+    }
+    const n = rows.filter(r => cur.filters.every(x => !SCR.active(x) || SCR.test(x, r[x.k]))).length;
+    $('sx-pop').innerHTML = `<div class="sx-pop-h"><div><b>${esc(m.label)}</b><p>${esc(m.desc)}</p></div></div>
+      <div class="sx-pop-b">${total ? body : '<p class="sx-pop-load">No stocks have this measure yet.</p>'}</div>
+      <div class="sx-pop-f"><span>${total.toLocaleString()} have data</span><button type="button" class="sc-btn" data-popclear${SCR.active(f) ? '' : ' disabled'}>Clear</button><button type="button" class="sc-btn primary" data-popdone>Show ${n.toLocaleString()}</button></div>`;
+  }
+  function changed() {   // a filter moved: results, counts and the open popover follow live
+    page = 0;
+    const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.b;
+    renderHead(); renderBuilder(); renderActive(); renderTable(); renderRail(); syncUrl();
+    if (popKey) {
+      if (keep) { refreshPopCounts(); return; }   // typing a bound: don't redraw the input under the cursor
+      drawPop();
+      if (popAnchor && !document.body.contains(popAnchor)) { popAnchor = $('sx-fields').querySelector(`[data-f="${popKey}"]`) || $('sx-active'); popAnchor.classList.add('open'); }
+      place();
+    }
+  }
+  function refreshPopCounts() {
+    const n = rows.filter(r => cur.filters.every(x => !SCR.active(x) || SCR.test(x, r[x.k]))).length;
+    const done = $('sx-pop').querySelector('[data-popdone]');
+    if (done) done.textContent = `Show ${n.toLocaleString()}`;
+    const cl = $('sx-pop').querySelector('[data-popclear]');
+    if (cl) cl.disabled = !SCR.active(fOf(popKey));
+    const h = $('sx-pop').querySelector('.sx-hist');
+    if (h) { const t = document.createElement('div'); t.innerHTML = hist(popKey, fOf(popKey), others(popKey)); h.nextElementSibling.remove(); h.replaceWith(...t.children); }
+  }
+  $('sx-pop').addEventListener('click', e => {
+    const t = e.target, f = fOf(popKey);
+    if (!f) return;
+    const o = t.closest('[data-min]');
+    if (o) {
+      const mn = o.dataset.min === '' ? null : +o.dataset.min, mx = o.dataset.max === '' ? null : +o.dataset.max;
+      const on = o.classList.contains('on');
+      f.min = on ? null : mn; f.max = on ? null : mx;
+      changed(); return;
+    }
+    const tg = t.closest('[data-tg]');
+    if (tg) { const v = tg.dataset.tg; f.in = f.in.includes(v) ? f.in.filter(x => x !== v) : [...f.in, v]; changed(); return; }
+    const dd = t.closest('[data-days]');
+    if (dd) { f.days = f.days === +dd.dataset.days ? 0 : +dd.dataset.days; changed(); return; }
+    if (t.closest('[data-popclear]')) { cur.filters = cur.filters.filter(x => x.k !== popKey); cur.filters.push(SCR.kindOf(popKey) === 'num' ? { k: popKey, min: null, max: null } : SCR.kindOf(popKey) === 'date' ? { k: popKey, days: 0 } : { k: popKey, in: [] }); changed(); return; }
+    if (t.closest('[data-popdone]')) { closePop(); $('sx-results-anchor'); document.querySelector('.sx-results').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  });
+  let typing;
+  $('sx-pop').addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.b) {
+      const f = fOf(popKey), u = SCR.unit(popKey), v = t.value.trim() === '' ? null : parseFloat(t.value);
+      f[t.dataset.b] = v == null || !isFinite(v) ? null : v / u.m;
+      clearTimeout(typing); typing = setTimeout(changed, 150);
       return;
     }
-    $('sg-body').innerHTML = indexCard() + GROUPS.map(g => `<section class="sg-sec"><h2>${esc(GROUP_NAMES[g])}</h2>
-      <div class="sg-grid">${SCREENS.filter(s => s.group === g).map(card).join('')}
-      ${g === 'Start here' ? `<a class="sg-card sg-new" href="screen.html?id=new">${icon('grid', 'sg-ic')}<h3>Build your own</h3>
-        <p>Pick filters and columns from ${Object.keys(METRICS).length} measures across ${SCR.CATEGORIES.length} groups, then save it.</p></a>` : ''}</div></section>`).join('');
-  }
+    if (t.dataset.optq != null) {
+      const s = t.value.trim().toLowerCase();
+      $('sx-pop').querySelectorAll('[data-tg]').forEach(b => { b.hidden = !!s && !b.textContent.toLowerCase().includes(s); });
+    }
+  });
+  document.addEventListener('mousedown', e => {
+    if (popKey && !$('sx-pop').contains(e.target) && !(popAnchor && popAnchor.contains(e.target))) closePop();
+  });
+  addEventListener('resize', place);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('ss-modal').hidden) closeCols(); else closePop(); } });
 
-  $('sg-tabs').addEventListener('click', e => {
+  // ── Page events ──
+  $('sx-btabs').addEventListener('click', e => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
-    tab = b.dataset.tab;
-    history.replaceState(null, '', tab === 'mine' ? '#mine' : location.pathname);
-    render();
+    tab = b.dataset.tab; fq = ''; $('sx-fq').value = ''; closePop(); renderBuilder();
+  });
+  $('sx-fq').addEventListener('input', e => { fq = e.target.value; closePop(); renderBuilder(); });
+  $('sx-fields').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) openPop(b.dataset.f, b); });
+  $('sx-active').addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]'), ch = e.target.closest('[data-chip]');
+    if (rm) { cur.filters = cur.filters.filter(f => f.k !== rm.dataset.rm); if (popKey === rm.dataset.rm) closePop(); changed(); }
+    else if (ch) {
+      const k = ch.dataset.chip;
+      if (!keysOf(tab).includes(k)) { tab = METRICS[k].cat; fq = ''; $('sx-fq').value = ''; renderBuilder(); }
+      const b = $('sx-fields').querySelector(`[data-f="${k}"]`);
+      if (b) openPop(k, b);
+    } else if (e.target.closest('[data-clearall]')) { cur.filters = []; closePop(); changed(); }
+  });
+  $('sx-rail').addEventListener('click', e => {
+    if (e.target.closest('[data-new]')) { e.preventDefault(); newScreen(); return; }
+    const a = e.target.closest('[data-open]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (dirty() && !confirm('Leave this screen? Your edits aren’t saved.')) return;
+    open(a.dataset.open); q = ''; $('sx-q').value = ''; closePop();
+    refresh();
+    if (innerWidth < 900) document.querySelector('.sx-main').scrollIntoView({ block: 'start' });
+  });
+  function newScreen() {
+    if (dirty() && !confirm('Leave this screen? Your edits aren’t saved.')) return;
+    open('all');
+    Object.assign(cur, { id: null, name: 'New screen', desc: 'Pick filters below, then save it to My screens.', icon: 'grid', group: 'Mine' });
+    isMine = false; base = JSON.stringify(strip(cur)); closePop();
+    refresh();
+  }
+  $('sx-views').addEventListener('click', e => {
+    const b = e.target.closest('[data-view]');
+    if (!b) return;
+    view = b.dataset.view; refresh();
+  });
+  $('sx-thead').addEventListener('click', e => {
+    const s = e.target.closest('[data-sort]'), x = e.target.closest('[data-rmcol]');
+    if (x) { cur.cols = shownCols().filter(k => k !== x.dataset.rmcol); view = 'screen'; refresh(); return; }
+    if (e.target.closest('[data-addcol]')) { openCols(); return; }
+    if (!s) return;
+    const k = s.dataset.sort;
+    if (cur.sort === k) cur.dir = cur.dir === 'asc' ? 'desc' : 'asc';
+    else { cur.sort = k; cur.dir = k === 'symbol' ? 'asc' : METRICS[k].dir; }
+    page = 0; refresh();
+  });
+  $('sx-pager').addEventListener('click', e => {
+    const b = e.target.closest('[data-page]');
+    if (!b || b.disabled) return;
+    page = +b.dataset.page; renderTable();
+    document.querySelector('.sx-results').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  let qt;
+  $('sx-q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value; page = 0; renderTable(); }, 120); });
+  $('sx-tbody').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-s]');
+    if (tr && !e.target.closest('a')) location.href = `stock.html?s=${encodeURIComponent(tr.dataset.s)}`;
+  });
+  $('sx-save').addEventListener('click', save);
+  $('sx-share').addEventListener('click', async () => {
+    syncUrl();
+    try { await navigator.clipboard.writeText(location.href); toast('Link copied. It opens this exact screen.'); }
+    catch (e) { prompt('Copy this link:', location.href); }
+  });
+  $('sx-csv').addEventListener('click', csv);
+  $('sx-cols').addEventListener('click', openCols);
+  $('sx-more').addEventListener('click', e => { e.stopPropagation(); $('sx-menu').hidden = !$('sx-menu').hidden; });
+  document.addEventListener('click', () => { $('sx-menu').hidden = true; });
+  $('sx-menu').addEventListener('click', e => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    const act = a.dataset.act;
+    if (act === 'rename') { const n = prompt('Screen name', cur.name); if (n && n.trim()) { cur.name = n.trim().slice(0, 60); save(); } }
+    if (act === 'reset') { open(cur.id); refresh(); }
+    if (act === 'dup') { const c = SCR.upsert(Object.assign(clone(cur), { id: SCR.newId(), name: cur.name + ' copy' })); if (c) { open(c.id); refresh(); toast('Duplicated'); } }
+    if (act === 'del' && confirm(`Delete “${cur.name}”?`)) { SCR.remove(cur.id); open('all'); refresh(); }
+    if (act === 'clear') newScreen();
   });
 
+  function save() {
+    const s = clone(cur);
+    s.filters = s.filters.filter(SCR.active);
+    if (!isMine) {
+      const n = prompt('Name your screen', cur.id ? `My ${cur.name}` : '');
+      if (n == null) return;
+      s.name = n.trim().slice(0, 60) || 'My screen';
+      s.id = SCR.newId();
+    }
+    if (view !== 'screen') s.cols = shownCols().slice();
+    const c = SCR.upsert(s);
+    if (!c) { alert('Couldn’t save in this browser. Check that site storage is allowed.'); return; }
+    open(c.id);
+    refresh();
+    toast('Saved to My screens');
+  }
+  function toast(t) {
+    const el = document.createElement('div');
+    el.className = 'ss-toast'; el.textContent = t;
+    document.body.appendChild(el);
+    setTimeout(() => el.classList.add('out'), 2200);
+    setTimeout(() => el.remove(), 2600);
+  }
+  function csv() {
+    if (!rows) return;
+    const out = results(), cols = ['symbol', 'name', ...shownCols()];
+    const cellText = (k, v) => k === 'symbol' || k === 'name' ? (v || '') : SCR.plain(k, v);
+    const quote = v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    const text = [cols.map(k => k === 'symbol' ? 'Symbol' : k === 'name' ? 'Name' : METRICS[k].label).map(quote).join(','),
+                  ...out.map(r => cols.map(k => quote(String(cellText(k, r[k])))).join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = cur.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ── Columns dialog ──
+  let draft = null, cat = CATEGORIES[0], find = '';
+  function openCols() { draft = shownCols().slice(); find = ''; closePop(); $('ss-modal').hidden = false; document.body.classList.add('ss-lock'); drawCols(); }
+  function closeCols() { $('ss-modal').hidden = true; document.body.classList.remove('ss-lock'); draft = null; }
+  function drawCols() {
+    const t = find.trim().toLowerCase();
+    const ks = Object.keys(METRICS).filter(k => t ? (METRICS[k].label + ' ' + METRICS[k].cat).toLowerCase().includes(t) : METRICS[k].cat === cat);
+    $('ss-dlg-b').innerHTML = `<label class="sc-search ss-find"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+        <input id="ss-find" type="search" placeholder="Search ${Object.keys(METRICS).length} measures" value="${esc(find)}" autocomplete="off" spellcheck="false" /></label>
+      <div class="ss-pick"><div class="ss-cats" role="tablist">${CATEGORIES.map(c => `<button type="button" data-cat="${esc(c)}" class="${c === cat && !t ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
+      <div class="ss-mets">${ks.map(k => `<button type="button" class="ss-met${draft.includes(k) ? ' on' : ''}" data-met="${k}">
+        <span class="ss-box">${draft.includes(k) ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>' : ''}</span>
+        <span class="ss-met-t"><b>${esc(METRICS[k].label)}</b>${t ? `<em>${esc(METRICS[k].cat)}</em>` : ''}<small>${esc(METRICS[k].desc)}</small></span></button>`).join('') || '<p class="ss-empty">Nothing matches that search.</p>'}</div>
+      <div class="ss-sel"><div class="ss-sel-h">Shown <span>${draft.length}</span></div>
+      <ol class="ss-cols">${draft.map(k => `<li data-k="${k}"><span class="ss-grip" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.3"/><circle cx="15" cy="7" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="17" r="1.3"/><circle cx="15" cy="17" r="1.3"/></svg></span>
+        <span class="ss-col-n">${esc(METRICS[k].label)}</span>
+        <button type="button" class="ss-mv" data-up="${k}" aria-label="Move up"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button>
+        <button type="button" class="ss-mv" data-down="${k}" aria-label="Move down"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+        <button type="button" class="ss-rm" data-uncol="${k}" aria-label="Remove"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join('')}</ol>
+      ${draft.length ? '<p class="ss-hint">Drag to reorder.</p>' : '<p class="ss-empty">Pick measures to show as columns.</p>'}</div></div>`;
+    if (t) { const i = $('ss-find'); i.focus(); i.setSelectionRange(find.length, find.length); }
+  }
+  $('ss-modal').addEventListener('click', e => {
+    if (e.target === $('ss-modal') || e.target.closest('[data-close]')) { closeCols(); return; }
+    const t = e.target, c = t.closest('[data-cat]');
+    if (c) { cat = c.dataset.cat; find = ''; drawCols(); return; }
+    const m = t.closest('[data-met]');
+    if (m) { const k = m.dataset.met; draft = draft.includes(k) ? draft.filter(x => x !== k) : [...draft, k]; drawCols(); return; }
+    const un = t.closest('[data-uncol]');
+    if (un) { draft = draft.filter(x => x !== un.dataset.uncol); drawCols(); return; }
+    const mv = t.closest('[data-up],[data-down]');
+    if (mv) {
+      const k = mv.dataset.up || mv.dataset.down, i = draft.indexOf(k), j = i + (mv.dataset.up ? -1 : 1);
+      if (j >= 0 && j < draft.length) { [draft[i], draft[j]] = [draft[j], draft[i]]; drawCols(); }
+    }
+  });
+  $('ss-modal').addEventListener('input', e => {
+    if (e.target.id !== 'ss-find') return;
+    find = e.target.value; drawCols();
+  });
+  $('ss-apply').addEventListener('click', () => { cur.cols = draft; view = 'screen'; closeCols(); refresh(); });
+  let drag = null;   // drag to reorder (pointer events, so touch works too)
+  $('ss-modal').addEventListener('pointerdown', e => {
+    const g = e.target.closest('.ss-grip');
+    if (!g) return;
+    const li = g.closest('li');
+    drag = { li, list: li.parentNode };
+    li.classList.add('drag');
+    g.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  $('ss-modal').addEventListener('pointermove', e => {
+    if (!drag) return;
+    const items = [...drag.list.children].filter(x => x !== drag.li);
+    const after = items.find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    drag.list.insertBefore(drag.li, after || null);
+  });
+  const endDrag = () => { if (!drag) return; drag.li.classList.remove('drag'); draft = [...drag.list.children].map(li => li.dataset.k); drag = null; };
+  $('ss-modal').addEventListener('pointerup', endDrag);
+  $('ss-modal').addEventListener('pointercancel', endDrag);
+
+  // ── Start ──
   render();
-  const keys = new Set();
-  for (const s of [...SCREENS, ...SCR.mine().map(m => SCR.find(m.id))]) for (const k of SCR.needs(s)) keys.add(k);
-  SCR.load([...keys]).then(r => {
-    rows = r;
-    const asOf = SCR.cache.asOf ? new Date(SCR.cache.asOf + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    $('sg-sub').textContent = `Find stocks that fit how you invest. ${rows.length.toLocaleString()} US stocks${asOf ? `, ratings updated ${asOf}` : ''}.`;
+  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { if (d) { idx = d; renderRail(); } }).catch(() => {});
+  (async () => {
+    try { await need([...SCR.needs(cur), ...shownCols()]); } catch (e) { $('sx-tbody').innerHTML = '<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>'; return; }
     render();
-  }).catch(() => {});
+    // every screen's filters, so the rail can count them
+    const keys = new Set();
+    for (const s of [...SCREENS, ...SCR.mine().map(m => SCR.find(m.id))]) for (const k of SCR.needs(s)) keys.add(k);
+    try { await need([...keys]); renderRail(); } catch (e) { /* counts stay blank */ }
+  })();
 })();

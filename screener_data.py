@@ -1,4 +1,4 @@
-"""Screener table: one row per active US stock, ~70 metrics, built from data we already store.
+"""Screener table: one row per active US stock, ~120 metrics, built from data we already store.
 
 build() returns {"as_of", "keys", "cols": {key: [values in row order]}}. The column catalog
 (labels, categories, formats) lives in screener-lib.js; keys here must match it.
@@ -6,6 +6,9 @@ build() returns {"as_of", "keys", "cols": {key: [values in row order]}}. The col
 import bisect
 import datetime as dt
 import math
+
+import business_score
+import phase_score
 
 CAPS = [(200e9, "mega"), (10e9, "large"), (2e9, "mid"), (300e6, "small"), (50e6, "micro"), (0, "nano")]
 
@@ -61,15 +64,24 @@ def _perf(q, latest_day):
     return out
 
 
-def _history(q):
-    """Per company: revenue CAGRs, dividend streak and payout from annual_history; EPS and
-    dividend-per-share growth and interest cover from annual financials."""
-    out = {}
-    cur, rows = None, []
+PHASE_NAMES = {k: v[0] for k, v in phase_score.PHASES.items()}
+VERDICT = {2: "Strong", 1: "Some", 0: "None"}
+PREDICT = {2: "Steady", 1: "Mixed", 0: "Volatile"}
 
-    def flush():
-        if cur is None or not rows:
-            return
+
+def _yoy_chg(a, b):
+    return b / a - 1 if a and b is not None and a > 0 else None
+
+
+def _annual(q):
+    """Per company, from up to 20 years of annual_history: long-run growth, dividends, share count,
+    spending mix, margin trend, lifecycle phase and how steady sales have been."""
+    meta = {r["cik"]: r for r in q("""SELECT DISTINCT ON (cik) cik, sector, industry FROM tickers
+                                       WHERE cik IS NOT NULL AND active ORDER BY cik, symbol""")}
+    cur_of = {r["cik"]: r["currency"] for r in q("SELECT cik, currency FROM business_facts")}
+    out = {}
+
+    def one(cik, rows):
         by = {}
         for r in rows:   # one row per fiscal year, the latest filing wins
             if r["fiscal_year"] is not None:
@@ -77,7 +89,8 @@ def _history(q):
         ys = sorted(by)
         if not ys:
             return
-        last, d = by[ys[-1]], {}
+        hist = [by[y] for y in ys]
+        last, prev, d = hist[-1], by.get(ys[-1] - 1), {}
         for n in (3, 5):
             if ys[-1] - n in by:
                 d[f"rev_{n}y"] = _cagr(by[ys[-1] - n]["revenue"], last["revenue"], n)
@@ -89,15 +102,62 @@ def _history(q):
         d["div_years"] = streak
         if (last["dividends_paid"] or 0) > 0 and (last["net_income"] or 0) > 0:
             d["payout"] = last["dividends_paid"] / last["net_income"]
-        out[cur] = d
+        # sales up every year, counting back from the latest
+        run = 0
+        for i in range(len(ys) - 1, 0, -1):
+            a, b = by[ys[i - 1]], by[ys[i]]
+            if ys[i] - ys[i - 1] != 1 or not a["revenue"] or not b["revenue"] or b["revenue"] <= a["revenue"]:
+                break
+            run += 1
+        d["rev_streak"] = run if last["revenue"] else None
+        if prev:
+            d["gp_growth"] = _yoy_chg(prev["gross_profit"], last["gross_profit"])
+            sh0, sh1 = prev["shares_diluted"], last["shares_diluted"]
+            if sh0 and sh1 and 0.5 < sh1 / sh0 < 2:   # outside that, a split the filing didn't restate
+                d["shares_1y"] = sh1 / sh0 - 1
+        b3 = by.get(ys[-1] - 3)
+        if b3:
+            sh0, sh1 = b3["shares_diluted"], last["shares_diluted"]
+            if sh0 and sh1 and 0.4 < sh1 / sh0 < 2.5:
+                d["shares_3y"] = (sh1 / sh0) ** (1 / 3) - 1
+            f0, f1 = [(r["op_cash_flow"] - (r["capex"] or 0)) if r["op_cash_flow"] is not None else None for r in (b3, last)]
+            d["fcf_3y"] = _cagr(f0, f1, 3)
+            g0, g1 = _div(b3["gross_profit"], b3["revenue"]), _div(last["gross_profit"], last["revenue"])
+            if g0 is not None and g1 is not None and b3["revenue"] > 0 and last["revenue"] > 0 and -1 <= g0 <= 1 and -1 <= g1 <= 1:
+                d["gm_trend"] = g1 - g0
+        last5 = [by[y] for y in ys[-5:] if y > ys[-1] - 5]
+        if len(last5) == 5 and all(r["net_income"] is not None for r in last5):
+            d["profit_years"] = sum(r["net_income"] > 0 for r in last5)
+        rev = last["revenue"]
+        if rev and rev > 0:
+            for k, col in (("rnd_pct", "rnd"), ("sga_pct", "sga")):
+                if last[col] is not None and 0 <= last[col] / rev <= 3:
+                    d[k] = last[col] / rev
+        d["ocf"] = last["op_cash_flow"]
+        d["buybacks"] = abs(last["buybacks"]) if last["buybacks"] is not None else None
+        m = meta.get(cik) or {}
+        fin = m.get("sector") == "Financial" and bool(phase_score.FINANCIAL_RE.search(m.get("industry") or ""))
+        if m.get("industry") not in (None, "", "Blank Checks"):
+            ph = [x for x in hist if x["revenue"] is not None or x["net_income"] is not None]
+            if ph:
+                p = phase_score.classify(phase_score.metrics(ph, len(ph) - 1, fin), (cur_of.get(cik) or "USD") == "USD")
+                d["phase"] = PHASE_NAMES.get(p)
+            pr = business_score.predictability(hist)["grade"]
+            d["predictability"] = PREDICT.get(pr)
+            d["recession"] = business_score.worst_recession_growth(hist)
+        out[cik] = d
 
-    for r in q("""SELECT cik, fiscal_year, revenue, net_income, dividends_paid
+    cur, rows = None, []
+    for r in q("""SELECT cik, period_end, fiscal_year, revenue, gross_profit, operating_income, net_income,
+                         op_cash_flow, capex, dividends_paid, buybacks, shares_diluted, rnd, sga
                   FROM annual_history ORDER BY cik, period_end"""):
         if r["cik"] != cur:
-            flush()
+            if cur is not None and rows:
+                one(cur, rows)
             cur, rows = r["cik"], []
         rows.append(r)
-    flush()
+    if cur is not None and rows:
+        one(cur, rows)
 
     cur, rows = None, []
 
@@ -128,6 +188,148 @@ def _history(q):
     return out
 
 
+def _band(v, cuts):
+    """Points for v: cuts = [(threshold, points), ...] tried in order with v >= threshold."""
+    return next((p for t, p in cuts if v >= t), 0)
+
+
+def health_score(r, fin):
+    """Financial health, 0-100 (higher is safer): leverage, interest cover, liquidity, cash generation
+    and profit record. Banks and insurers are left out: their balance sheets are built on debt."""
+    if fin or r["market_cap"] is None:
+        return None
+    nd, eb, fcf = r["net_debt"], r["ebitda"], r["fcf"]
+    have = sum(x is not None for x in (nd, eb, fcf, r["current_ratio"], r["profit_years"]))
+    if have < 3:
+        return None
+    if nd is not None and nd <= 0:
+        lev = 30
+    elif nd is None or eb is None:
+        lev = 12
+    elif eb <= 0:
+        lev = 0
+    else:
+        lev = _band(-nd / eb, [(-1, 25), (-2, 18), (-3, 10), (-4, 4)])
+    ic = r["int_cover"]
+    cov = 20 if (r["debt"] or 0) <= 0 else 10 if ic is None else _band(ic, [(10, 20), (5, 15), (3, 10), (1.5, 5)])
+    cr = r["current_ratio"]
+    liq = 8 if cr is None else _band(cr, [(2, 15), (1.5, 12), (1, 8), (-1e9, 2)])
+    if fcf is None:
+        cash = 10
+    elif fcf > 0:
+        cash = 20
+    else:
+        cash = _band(r["cash_runway"] or 0, [(3, 10), (1.5, 5)])
+    py = r["profit_years"]
+    prof = (_band(py, [(5, 15), (4, 12), (3, 8), (2, 4)]) if py is not None
+            else 10 if (r["net_income"] or 0) > 0 else 0)
+    return lev + cov + liq + cash + prof
+
+
+def risk_score(r):
+    """How much could go wrong, 0-100 (higher is riskier): price swings, financial health, losses,
+    how steady sales are, reliance on one customer, and how heavily the stock is shorted."""
+    v, h = r["vol_1y"], r["health_score"]
+    if v is None and h is None:
+        return None
+    pts = 15 if v is None else _band(v, [(0.65, 30), (0.45, 24), (0.30, 16), (0.20, 8)])
+    pts += 12 if h is None else _band(-h, [(-20, 25), (-40, 20), (-60, 12), (-80, 5)])
+    pts += 15 if (r["net_income"] or 0) <= 0 else 0
+    pts += {"Steady": 0, "Mixed": 5, "Volatile": 10}.get(r["predictability"], 5)
+    pts += _band(r["top_customer"] or 0, [(0.25, 10), (0.10, 5)])
+    pts += _band(r["short_pct"] or 0, [(0.20, 10), (0.10, 5)])
+    return pts
+
+
+def mgmt_score(r, m):
+    """Capital allocation, 0-100: what management has done with shareholders' money. Returns on
+    capital and their trend, share count discipline, cash behind reported profit, insider buying
+    and debt discipline. The parts of management quality that show up in the numbers."""
+    ret = r["roic"] if r["roic"] is not None else r["roe"]
+    if ret is None:
+        return None
+    pts = _band(ret, [(0.25, 30), (0.15, 24), (0.10, 16), (0.05, 8)])
+    a, b = m.get("roic_3y_ago"), m.get("roic")
+    pts += 7 if a is None or b is None else _band(b - a, [(0.03, 15), (-0.03, 10)])
+    sh = r["shares_3y"]
+    pts += 10 if sh is None else _band(-sh, [(0.02, 20), (-0.005, 15), (-0.03, 8)])
+    fc = r["fcf_conv"]
+    pts += 7 if fc is None else _band(fc, [(0.9, 15), (0.6, 10), (0, 5)])
+    net, cap = r["ins_net"], r["market_cap"]
+    pts += 5 if net is None else 10 if net > 0 else 0 if cap and net < -0.005 * cap else 5
+    nd, de = r["net_debt"], r["debt_ebitda"]
+    pts += 10 if nd is not None and nd <= 0 else 5 if de is None else _band(-de, [(-2, 10), (-4, 5)])
+    return pts
+
+
+def _label(v, cuts):
+    return None if v is None else next(l for t, l in cuts if v >= t)
+
+
+def verdicts(r, m, b, f, read10k, fin):  # noqa: ARG001 (b, f kept for future inputs)
+    """Plain-language verdicts and KEYN composites, from the row's own numbers (see docs/KEYN-Metrics.pdf)."""
+    r["val_view"] = _label(r["valuation"], [(0.8, "Undervalued"), (0.6, "Slightly undervalued"), (0.4, "Fairly valued"),
+                                            (0.2, "Slightly overvalued"), (-1, "Overvalued")])
+    g = [x for x in (r["rev_growth"], r["rev_3y"]) if x is not None]
+    r["growth_view"] = _label(sum(g) / len(g) if g else None,
+                              [(0.4, "Hypergrowth"), (0.15, "Fast"), (0.05, "Steady"), (0, "Slow"), (-9, "Shrinking")])
+    ni = r["net_income"]
+    r["profitable"] = None if ni is None else "Yes" if ni > 0 else "No"
+    r["health_score"] = health_score(r, fin)
+    r["health"] = _label(r["health_score"], [(80, "Strong"), (60, "Solid"), (40, "Fair"), (20, "Weak"), (0, "Distressed")])
+    r["risk_score"] = risk_score(r)
+    r["risk"] = _label(r["risk_score"], [(60, "Very high"), (40, "High"), (20, "Moderate"), (0, "Low")])
+    r["mgmt_score"] = mgmt_score(r, m)
+    r["mgmt"] = _label(r["mgmt_score"], [(75, "Excellent"), (55, "Good"), (35, "Mixed"), (0, "Poor")])
+    r["resilience"] = _label(r["recession"], [(-0.02, "Resilient"), (-0.12, "Cyclical"), (-9, "Highly cyclical")])
+    tc = r["top_customer"]
+    r["concentration"] = ("Concentrated" if tc is not None and tc >= 0.25 else "Some" if tc is not None
+                          else "Diversified" if read10k else None)
+    dy, yrs, d3, d5 = r["div_yield"], r["div_years"], r["div_3y"], r["div_5y"]
+    if not dy and not yrs:
+        r["div_status"] = "None" if yrs is not None or dy is not None else None
+    elif d3 is not None and d3 < -0.02:
+        r["div_status"] = "Cut"
+    elif (yrs or 0) >= 10 and (d5 or 0) > 0:
+        r["div_status"] = "Grower"
+    elif (yrs or 0) >= 5:
+        r["div_status"] = "Established"
+    else:
+        r["div_status"] = "Starter"
+    # composites
+    if r["rev_3y"] is not None and r["shares_3y"] is not None:
+        r["rps_3y"] = (1 + r["rev_3y"]) / (1 + r["shares_3y"]) - 1
+    if r["ev_sales"] is not None and r["rev_growth"] is not None and r["rev_growth"] > 0.01:
+        r["gevs"] = r["ev_sales"] / (r["rev_growth"] * 100)
+    if r["perf_1y"] is not None and r["vol_1y"]:
+        r["ret_risk"] = r["perf_1y"] / r["vol_1y"]
+    if r["net_debt"] is not None and r["market_cap"]:
+        r["net_cash_pct"] = max(-5.0, -r["net_debt"] / r["market_cap"])
+    if r["fcf_yield"] is not None and r["shares_1y"] is not None:   # new shares (mostly stock pay) dilute the yield
+        r["adj_fcf_yield"] = r["fcf_yield"] - max(0.0, r["shares_1y"])
+    if r["ins_net"] is not None and r["market_cap"]:
+        r["ins_cap"] = r["ins_net"] / r["market_cap"]
+    if r["analysts"] and r["eps_up"] is not None and r["eps_down"] is not None:
+        r["net_rev"] = max(-1.0, min(1.0, (r["eps_up"] - r["eps_down"]) / r["analysts"]))
+
+
+def quality_value(cols):
+    """Quality + Value score (0-100): the average of each stock's percentile on earnings yield
+    (EBIT / EV) and on return on invested capital, over stocks that have both. Greenblatt's idea:
+    good businesses at cheap prices."""
+    ev, roic = cols["ev_ebit"], cols["roic"]
+    idx = [i for i in range(len(ev)) if ev[i] is not None and ev[i] > 0 and roic[i] is not None]
+    if len(idx) < 20:
+        return
+    ey = sorted(1 / ev[i] for i in idx)
+    rr = sorted(roic[i] for i in idx)
+    n = len(idx)
+    for i in idx:
+        a = bisect.bisect_left(ey, 1 / ev[i]) / n
+        b = bisect.bisect_left(rr, roic[i]) / n
+        cols["quality_value"][i] = round((a + b) / 2 * 100)
+
+
 def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=None):
     """q(sql, params) -> list of dict rows. score: data/score.json. moat: {cik: {score, level}}."""
     score = score or {}
@@ -140,7 +342,13 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
                 WHERE t.active AND NOT t.is_etf AND q.market_cap > 0 AND q.price > 0
                 ORDER BY q.market_cap DESC""")
     fund = {r["cik"]: r for r in q("SELECT * FROM fundamentals")}
-    hist = _history(q)
+    hist = _annual(q)
+    top_cust, read10k = {}, set()
+    for r in q("SELECT cik, customers FROM business_facts WHERE accession IS NOT NULL"):
+        read10k.add(r["cik"])
+        c = r["customers"] or []
+        if c and c[0].get("pct") is not None:
+            top_cust[r["cik"]] = c[0]["pct"]
     cons = {r["symbol"]: r for r in q(
         """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 ORDER BY symbol, day DESC""")}
@@ -161,20 +369,27 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     perf = _perf(q, latest[0]["d"] if latest else None)
 
     keys = ["symbol", "name", "sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
-            "keyn", "technical", "wall_street", "analysts", "upside", "moat", "moat_level",
+            "phase", "keyn", "technical", "wall_street", "analysts", "upside",
+            "moat", "moat_level", "moat_dir", "pricing", "cost_adv", "lockin", "scale_adv",
+            "predictability", "recession", "top_customer",
             *[n.lower() for n, _ in grade_keys],
             "price", "change_pct", "volume", "avg_volume", "rel_volume",
             "perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y", "mom_12m", "off_high", "range_52w",
             "vs_ma50", "vs_ma200", "ma50", "ma200", "trend",
-            "pe_ttm", "pe_fwd", "peg", "ps", "pb", "ev_sales", "ev_ebitda", "p_fcf", "fcf_yield",
-            "div_yield", "payout", "div_3y", "div_5y", "div_years",
-            "rev_growth", "rev_fwd", "rev_3y", "rev_5y", "eps_growth", "eps_fwd", "eps_3y",
+            "pe_ttm", "pe_fwd", "peg", "ps", "p_gp", "pb", "ev_sales", "ev_ebitda", "ev_ebit", "p_fcf", "p_ocf",
+            "fcf_yield", "earn_yield",
+            "div_yield", "payout", "div_3y", "div_5y", "div_years", "buyback_yield", "sh_yield", "shares_1y", "shares_3y",
+            "rev_growth", "rev_fwd", "rev_3y", "rev_5y", "rev_streak", "gp_growth", "eps_growth", "eps_fwd", "eps_3y",
+            "fcf_3y", "rule40", "gm_trend",
             "revenue", "net_income", "fcf", "ebitda", "gross_margin", "op_margin", "net_margin", "fcf_margin",
-            "roe", "roa",
+            "roe", "roa", "roic", "profit_years", "fcf_conv", "rnd_pct", "sga_pct",
             "earnings_at", "eps_up", "eps_down", "eps_rev",
             "short_pct", "vol_1y",
             "inst_pct", "inst_holders", "ins_net", "ins_buyers",
-            "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover"]
+            "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover", "cash_runway",
+            "val_view", "growth_view", "profitable", "health", "health_score", "risk", "risk_score", "mgmt", "mgmt_score",
+            "resilience", "concentration", "div_status",
+            "rps_3y", "quality_value", "gevs", "ret_risk", "net_cash_pct", "adj_fcf_yield", "ins_cap", "net_rev"]
     cols = {k: [] for k in keys}
     ranks = grade_ranks or {}
     for b in base:
@@ -186,6 +401,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         debt, cash = f.get("total_debt"), f.get("cash")
         ev = cap + (debt or 0) - (cash or 0) if f else None
         ebitda, fcf, rev = f.get("ebitda_ttm"), f.get("fcf_ttm"), f.get("revenue_ttm")
+        gp, ebit = f.get("gross_profit_ttm"), f.get("operating_income_ttm")
         hi, lo = b["high_52w"], b["low_52w"]
         m = (moat or {}).get(cik) or {}
         sr = ranks.get(b["sector"]) or {}
@@ -208,6 +424,12 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
             "upside": targets[sym] / p - 1 if targets.get(sym) else None,
             "moat": m.get("score"), "moat_level": m.get("level") if m.get("score") is not None else None,
+            "moat_dir": m.get("trend") if m.get("score") is not None else None,
+            "pricing": VERDICT.get(m.get("pricing")), "cost_adv": VERDICT.get(m.get("cost")),
+            "lockin": VERDICT.get(m.get("lockin")), "scale_adv": VERDICT.get(m.get("scale")),
+            "roic": m.get("roic") if not m.get("financial") else None,
+            "phase": h.get("phase"), "predictability": h.get("predictability"), "recession": h.get("recession"),
+            "top_customer": top_cust.get(cik),
             "price": p, "change_pct": b["change_pct"] / 100 if b["change_pct"] is not None else None, "volume": b["volume"], "avg_volume": b["avg_volume_3m"],
             "rel_volume": _div(b["volume"], b["avg_volume_3m"]),
             "mom_12m": kk.get("mom_12_1"),
@@ -224,6 +446,17 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "ev_ebitda": _div(ev, ebitda) if ebitda and ebitda > 0 and ev else None,
             "p_fcf": _div(cap, fcf) if fcf and fcf > 0 else None,
             "fcf_yield": _div(fcf, cap),
+            "p_gp": _div(cap, gp) if gp and gp > 0 else None,
+            "ev_ebit": _div(ev, ebit) if ebit and ebit > 0 and ev else None,
+            "p_ocf": _div(cap, h.get("ocf")) if (h.get("ocf") or 0) > 0 else None,
+            "earn_yield": _div(b["eps_ttm"], p) if b["eps_ttm"] is not None else None,
+            "buyback_yield": _div(h.get("buybacks"), cap),
+            "shares_1y": h.get("shares_1y"), "shares_3y": h.get("shares_3y"),
+            "rev_streak": h.get("rev_streak"), "gp_growth": h.get("gp_growth"), "fcf_3y": h.get("fcf_3y"),
+            "gm_trend": h.get("gm_trend"), "profit_years": h.get("profit_years"),
+            "rnd_pct": h.get("rnd_pct"), "sga_pct": h.get("sga_pct"),
+            "fcf_conv": _div(fcf, f.get("net_income_ttm")) if (f.get("net_income_ttm") or 0) > 0 and fcf is not None else None,
+            "cash_runway": cash / -fcf if fcf is not None and fcf < 0 and cash is not None else None,
             "div_yield": (b["dividend_yield"] or 0) / 100,
             "payout": h.get("payout"), "div_3y": h.get("div_3y"), "div_5y": h.get("div_5y"),
             "div_years": h.get("div_years"),
@@ -254,11 +487,22 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         for k in ("roe", "roa"):
             if row[k] is not None and abs(row[k]) > 10:
                 row[k] = None
+        if row["rev_growth"] is not None and row["fcf_margin"] is not None:
+            row["rule40"] = row["rev_growth"] + row["fcf_margin"]
+        row["sh_yield"] = (row["div_yield"] or 0) + (row["buyback_yield"] or 0) if row["buyback_yield"] is not None else None
+        if row["fcf_conv"] is not None and not -5 <= row["fcf_conv"] <= 5:
+            row["fcf_conv"] = None
+        if row["earn_yield"] is not None and not -1 <= row["earn_yield"] <= 1:
+            row["earn_yield"] = None
+        if row["buyback_yield"] is not None and row["buyback_yield"] > 0.3:   # currency or unit mismatch
+            row["buyback_yield"] = row["sh_yield"] = None
         for (name, _), g in zip(grade_keys, grades):
             row[name.lower()] = g
         for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y"):
             row[k] = p / pf[k] - 1 if pf.get(k) else None
+        verdicts(row, m, b, f, cik in read10k, fin=b["sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or "")))
         for k in keys:
             cols[k].append(_num(row.get(k)))
+    quality_value(cols)
     counts = {k: sum(v is not None for v in cols[k]) for k in keys}   # stocks with a value, per column
     return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts}
