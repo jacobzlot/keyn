@@ -26,7 +26,7 @@ const TTM = 'last 12 months (sum of the latest 4 quarters)';
 
 const S = {
   // ── At a Glance ─────────────────────────────────────────────────────────────
-  val_view:      { t: 'judgment', s: 'model', f: 'Valuation Grade percentile, in words: 80%+ Undervalued, 60%+ Slightly undervalued, 40%+ Fairly valued, 20%+ Slightly overvalued, below 20% Overvalued.' },
+  val_view:      { t: 'judgment', s: 'model', f: 'Valuation Grade percentile, in words: 80%+ Cheap, 60%+ Slightly cheap, 40%+ In line, 20%+ Slightly expensive, below 20% Expensive. Describes price against the sector, not future return: backtest rank correlation with the next 12 months 0.011.' },
   growth_view:   { t: 'judgment', s: 'calc', f: 'g = average of Revenue Growth and Revenue Growth 3Y (whichever exist). 40%+ Hypergrowth, 15%+ Fast, 5%+ Steady, 0%+ Slow, below 0% Shrinking.' },
   profitable:    { t: 'fact', s: 'sec', f: `Yes when net income over the ${TTM} is above zero, otherwise No.` },
   health:        { t: 'judgment', s: 'calc', f: 'Health Score in words: 80+ Strong, 60+ Solid, 40+ Fair, 20+ Weak, below 20 Distressed. See Financial Health below.', more: 'health' },

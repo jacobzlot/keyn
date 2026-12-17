@@ -185,7 +185,7 @@ function build() {
     <p>Facts and opinions are not the only two kinds of number in a screener. Analysts’ forecasts are opinions that aren’t ours, and our own composites are new formulas rather than judgments, so the guide uses four groups.</p>
     <ol>${tiers.map(t => `<li><b>${TIERS[t].name}</b>: ${esc(TIERS[t].desc)}</li>`).join('')}</ol>
     <div class="callout"><b>Why Forecasts are their own group</b>A forward P/E or a price target looks like a fact but rests on analysts’ guesses. Mixing them with reported numbers hides that. Keeping them apart also keeps our own judgments separate from Wall Street’s.</div>
-    <div class="callout"><b>On wording</b>Overweight, Equal weight and Underweight are how brokers say Buy, Hold and Sell: they describe what to do, not what something is. For valuation we use the analysts’ own valuation terms, Undervalued, Fairly valued and Overvalued, and keep Buy-to-Sell words for ratings.</div>
+    <div class="callout"><b>On wording</b>Overweight, Equal weight and Underweight are how brokers say Buy, Hold and Sell: they describe what to do, not what something is. Valuation says Cheap, In line or Expensive against the sector, not Undervalued or Overvalued: in our backtest the grade barely predicted returns, so it describes price, not opportunity. Buy-to-Sell words stay with ratings.</div>
     <h4>Terms used throughout</h4>
     <ul>
       <li><b>Last 12 months (TTM)</b>: the sum of the latest four quarters from 10-Q and 10-K filings.</li>

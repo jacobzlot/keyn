@@ -21,7 +21,7 @@
   // formats: text | cap | big (dollars) | price | pct | chg (signed %) | pts (signed points) | x (multiple)
   //          n (count) | yrs | yrs1 | of5 | vol (shares) | ratio | keyn | five | grade | moat | tag | date | trend
   const M = {
-    val_view:      ['Valuation', 'At a Glance', 'tag', 'Undervalued to Overvalued: the Valuation Grade (cheapness against the sector) in plain words.', 'desc'],
+    val_view:      ['Valuation', 'At a Glance', 'tag', 'Cheap to Expensive against its own sector: the Valuation Grade in plain words. Describes price, not future return.', 'desc'],
     growth_view:   ['Growth', 'At a Glance', 'tag', 'Hypergrowth (40%+), Fast (15%+), Steady (5%+), Slow or Shrinking: average of last year’s and 3-year sales growth.', 'desc'],
     profitable:    ['Profitable', 'At a Glance', 'tag', 'Yes when net income over the last 12 months is above zero.', 'desc'],
     health:        ['Financial Health', 'At a Glance', 'tag', 'Strong to Distressed, from debt against earnings, interest cover, liquidity, cash flow and profit record.', 'desc'],
@@ -184,7 +184,7 @@
     lockin: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     scale_adv: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     predictability: [['Steady', 'g'], ['Mixed', 'm'], ['Volatile', 'b']],
-    val_view: [['Undervalued', 'g'], ['Slightly undervalued', 'g'], ['Fairly valued', 'm'], ['Slightly overvalued', 'l'], ['Overvalued', 'b']],
+    val_view: [['Cheap', 'g'], ['Slightly cheap', 'g'], ['In line', 'm'], ['Slightly expensive', 'l'], ['Expensive', 'b']],
     growth_view: [['Hypergrowth', 'g'], ['Fast', 'g'], ['Steady', 'm'], ['Slow', 'l'], ['Shrinking', 'b']],
     profitable: [['Yes', 'g'], ['No', 'b']],
     health: [['Strong', 'g'], ['Solid', 'g'], ['Fair', 'm'], ['Weak', 'l'], ['Distressed', 'b']],
@@ -341,6 +341,11 @@
   }
 
   // A filter counts once it has a bound, a choice or a window
+  // Labels renamed since a screen or link was saved
+  const RENAMED = { val_view: { 'Undervalued': 'Cheap', 'Slightly undervalued': 'Slightly cheap', 'Fairly valued': 'In line',
+                                'Slightly overvalued': 'Slightly expensive', 'Overvalued': 'Expensive' } };
+  const upgrade = f => (RENAMED[f.k] && Array.isArray(f.in) ? { ...f, in: f.in.map(v => RENAMED[f.k][v] || v) } : f);
+
   function active(f) {
     const kind = kindOf(f.k);
     if (kind === 'num') return f.min != null || f.max != null;
@@ -594,7 +599,7 @@
   function saveMine(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch (e) { return false; } }
   function clean(s) {   // keep only known columns and well-formed filters
     const cols = (s.cols || []).filter(k => METRICS[k]);
-    const filters = (s.filters || []).filter(f => f && METRICS[f.k]);
+    const filters = (s.filters || []).filter(f => f && METRICS[f.k]).map(upgrade);
     return { id: s.id, group: 'Mine', icon: 'user', name: String(s.name || 'My screen').slice(0, 60),
              desc: String(s.desc || '').slice(0, 200), cols, filters,
              sort: METRICS[s.sort] || s.sort === 'symbol' ? s.sort : 'market_cap', dir: s.dir === 'asc' ? 'asc' : 'desc',
@@ -634,7 +639,7 @@
     return cache.rows;
   }
 
-  window.SCR = { METRICS, CATEGORIES, POPULAR, TAGS, TONE, VIEWS, PRESETS, relative, keynLabel, fiveLabel,
+  window.SCR = { upgrade, METRICS, CATEGORIES, POPULAR, TAGS, TONE, VIEWS, PRESETS, relative, keynLabel, fiveLabel,
                  SCREENS, GROUPS, GROUP_NAMES, LABELS, CAPS, CAP_TIP, MOAT_LEVELS, TRENDS,
                  head, shortName, cell, plain, kindOf, test, active, unit, describe, run, needs, icon, esc, grade,
                  mine, find, upsert, remove, newId, load, cache };

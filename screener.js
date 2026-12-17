@@ -25,7 +25,7 @@
     cur = s; isMine = s.group === 'Mine';
     base = JSON.stringify(strip(cur));
     if (state) {
-      if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]);
+      if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]).map(SCR.upgrade);
       if (Array.isArray(state.c)) cur.cols = state.c.filter(k => METRICS[k]);
       if (state.o && (METRICS[state.o] || state.o === 'symbol')) { cur.sort = state.o; cur.dir = state.d === 'asc' ? 'asc' : 'desc'; }
       if (state.n) cur.name = String(state.n).slice(0, 60);
