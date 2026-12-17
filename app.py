@@ -1251,9 +1251,68 @@ def _index_tick():
     _cache.pop("index:keyn:intraday", None)
 
 
+def _minute_bars(sym):
+    """(previous close, {epoch minute: close}) for the latest session from Yahoo's 1-minute bars."""
+    r = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "1d", "interval": "1m"})["chart"]["result"][0]
+    closes = (r.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    return (r["meta"].get("chartPreviousClose") or r["meta"].get("previousClose"),
+            {t // 60 * 60: c for t, c in zip(r.get("timestamp") or [], closes) if c})
+
+
+_backfilled = {"key": None}
+
+
+def _index_backfill():
+    """Rebuild the latest session's minute series from 1-minute bars of the current members, so
+    the 1D chart runs from the open even when the sampler started late (a deploy or restart) and
+    never mixes two sets of holdings. Runs again whenever the session or the holdings change."""
+    hold = cached("index:keyn", 600, _index_payload)["holdings"]
+    syms = [h["symbol"] for h in hold]
+    key = (datetime.datetime.now(NY).date(), tuple(sorted((h["symbol"], h["w"]) for h in hold)))
+    if not hold or _backfilled["key"] == key:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        bars = dict(zip(syms + ["SPY"], ex.map(lambda s: _safe(_minute_bars, s), syms + ["SPY"])))
+    spy = bars.get("SPY")
+    if not spy or not spy[0] or not spy[1]:
+        return
+    grid = sorted(spy[1])
+    day = datetime.datetime.fromtimestamp(grid[0], NY).date()
+    op, cl = _session(day)
+    grid = [t for t in grid if op <= t <= cl]
+    rows, last = [], {}
+    for t in grid:
+        num = den = 0.0
+        for h in hold:
+            b = bars.get(h["symbol"])
+            if not b or not b[0]:
+                continue
+            last[h["symbol"]] = b[1].get(t, last.get(h["symbol"], b[0]))   # not traded yet: unchanged
+            num += h["w"] * (last[h["symbol"]] / b[0] - 1)
+            den += h["w"]
+        sp = spy[1][t]
+        if den >= 0.8 and sp:
+            rows.append((t, day, num / den * 100, (sp / spy[0] - 1) * 100))
+    if len(rows) < 2:
+        return
+    with db.pool().connection() as conn:
+        conn.execute("DELETE FROM keyn_index_intraday WHERE day = %s", (day,))
+        conn.cursor().executemany("INSERT INTO keyn_index_intraday (ts, day, chg, spy_chg) "
+                                  "VALUES (to_timestamp(%s), %s, %s, %s) ON CONFLICT (ts) DO NOTHING", rows)
+    for k in ("index:keyn:intraday", "index:keyn:sessions"):
+        _cache.pop(k, None)
+    _backfilled["key"] = key
+    print(f"[index] backfilled {day}: {len(rows)} minutes", flush=True)
+
+
 def _index_sampler():
     time.sleep(15)
     while True:
+        try:
+            _index_backfill()
+        except Exception as e:
+            print(f"[index] intraday backfill failed: {type(e).__name__}: {e}", flush=True)
         try:
             _index_tick()
         except Exception as e:
@@ -1370,6 +1429,12 @@ def _keyn_chart(interval, rng):
                 continue
             step = 1 if rng == "1d" else 5
             rows = sess[d][::step] + ([sess[d][-1]] if (len(sess[d]) - 1) % step else [])
+            if dd in level and rows:   # closed session: ease the minutes onto the official close
+                op, cl = _session(dd)
+                off = (level[dd] / level[base] - 1) * 100 - rows[-1][1]
+                soff = (spy[dd] / spy[base] - 1) * 100 - rows[-1][2]
+                f = lambda t: min(1, max(0, (t - op) / (cl - op)))
+                rows = [(t, c + off * f(t), sc + soff * f(t)) for t, c, sc in rows]
             pts += [(t, level[base] * (1 + c / 100), spy[base] * (1 + sc / 100)) for t, c, sc in rows]
             spy_prev = spy[base]
         if rng == "1d":
