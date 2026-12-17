@@ -305,6 +305,12 @@ def verdicts(r, m, b, f, read10k, fin):  # noqa: ARG001 (b, f kept for future in
         r["ret_risk"] = r["perf_1y"] / r["vol_1y"]
     if r["net_debt"] is not None and r["market_cap"]:
         r["net_cash_pct"] = max(-5.0, -r["net_debt"] / r["market_cap"])
+    if r["fcf_yield"] is not None and r["shares_1y"] is not None:   # new shares (mostly stock pay) dilute the yield
+        r["adj_fcf_yield"] = r["fcf_yield"] - max(0.0, r["shares_1y"])
+    if r["ins_net"] is not None and r["market_cap"]:
+        r["ins_cap"] = r["ins_net"] / r["market_cap"]
+    if r["analysts"] and r["eps_up"] is not None and r["eps_down"] is not None:
+        r["net_rev"] = max(-1.0, min(1.0, (r["eps_up"] - r["eps_down"]) / r["analysts"]))
 
 
 def quality_value(cols):
@@ -383,7 +389,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover", "cash_runway",
             "val_view", "growth_view", "profitable", "health", "health_score", "risk", "risk_score", "mgmt", "mgmt_score",
             "resilience", "concentration", "div_status",
-            "rps_3y", "quality_value", "gevs", "ret_risk", "net_cash_pct"]
+            "rps_3y", "quality_value", "gevs", "ret_risk", "net_cash_pct", "adj_fcf_yield", "ins_cap", "net_rev"]
     cols = {k: [] for k in keys}
     ranks = grade_ranks or {}
     for b in base:
