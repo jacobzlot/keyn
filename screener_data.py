@@ -276,8 +276,8 @@ def _label(v, cuts):
 
 def verdicts(r, m, b, f, read10k, fin):  # noqa: ARG001 (b, f kept for future inputs)
     """Plain-language verdicts and KEYN composites, from the row's own numbers (see docs/KEYN-Metrics.pdf)."""
-    r["val_view"] = _label(r["valuation"], [(0.8, "Undervalued"), (0.6, "Slightly undervalued"), (0.4, "Fairly valued"),
-                                            (0.2, "Slightly overvalued"), (-1, "Overvalued")])
+    r["val_view"] = _label(r["valuation"], [(0.8, "Cheap"), (0.6, "Slightly cheap"), (0.4, "In line"),
+                                            (0.2, "Slightly expensive"), (-1, "Expensive")])
     g = [x for x in (r["rev_growth"], r["rev_3y"]) if x is not None]
     r["growth_view"] = _label(sum(g) / len(g) if g else None,
                               [(0.4, "Hypergrowth"), (0.15, "Fast"), (0.05, "Steady"), (0, "Slow"), (-9, "Shrinking")])
