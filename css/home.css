@@ -324,6 +324,14 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-mover-tabs { align-self: center; }
 @media (max-width: 1100px) { .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px)  { .hm-cards { grid-template-columns: minmax(0, 1fr); } }
+/* Placeholder cards shown while a list is still loading: grey bars where the text will be */
+.kc-skel { cursor: default; pointer-events: none; }
+.kc-skel i { display: block; height: 11px; margin: 3.4px 0; border-radius: 4px; background: rgba(16,24,40,0.09);
+             animation: hm-skel 0.9s ease-in-out infinite alternate; }
+.kc-skel .kc-r i { margin-left: auto; }
+.kc-skel i.kc-skel-logo { width: 28px; height: 28px; margin: 0; border-radius: 50%; flex-shrink: 0; }
+@keyframes hm-skel { to { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .kc-skel i { animation: none; } }
 .hm-mover-tabs .hm-map-tab { white-space: nowrap; }
 @media (max-width: 760px) {
   .hm-mover-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
