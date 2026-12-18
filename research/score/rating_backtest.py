@@ -53,7 +53,7 @@ def main():
     for k, r in sm.iterrows():
         stats[k] = {c: (None if pd.isna(r[c]) else float(r[c])) for c in ("total", "cagr", "vs_spy_yr", "years_ahead", "max_dd")}
     cum = (1 + ret.fillna(0)).cumprod()
-    start = ret.index[0] - pd.offsets.MonthEnd(0)
+    start = ret.index[0] + pd.offsets.MonthEnd(0)   # formation dates are last trading days
     out = {
         "period": f"{ret.index[0].year}–{ret.index[-1].year}",
         "stock_months": int(len(o)),
@@ -61,7 +61,7 @@ def main():
         "large": {"n": LARGE, **beat(big)},
         "portfolios": {
             "cost": COST,
-            "dates": [str(start.date())] + [str((d + pd.offsets.MonthEnd(1)).date()) for d in ret.index],
+            "dates": [str(start.date())] + [str((d + pd.offsets.MonthEnd(0) + pd.offsets.MonthEnd(1)).date()) for d in ret.index],
             "growth": {k: [1.0] + [round(float(v), 4) for v in cum[k]] for k in cum.columns},
             "stats": stats,
         },
