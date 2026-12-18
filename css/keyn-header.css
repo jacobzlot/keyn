@@ -31,19 +31,14 @@
 
 .kh-logo {
   display: inline-flex;
-  align-items: flex-start;
-  font-family: 'Zain', sans-serif;
-  font-size: 26px;
-  font-weight: 700;
+  align-items: center;
   line-height: 1;
-  color: var(--accent);
   text-decoration: none;
-  letter-spacing: -0.5px;
 }
-.kh-logo-y {
-  height: 21px;
+.kh-logo-img {       /* outlined wordmark, content/brand/svg */
+  display: block;
+  height: 34px;
   width: auto;
-  margin: 5px 1px 0 2px;
 }
 
 /* Search: fixed slot in the grid; the container opens downward over content */
@@ -128,8 +123,8 @@
     grid-template-areas: "logo menu" "search search";
     row-gap: 14px;
   }
-  .kh-logo { grid-area: logo; font-size: 28px; }
-  .kh-logo-y { height: 24px; margin-top: 6px; }
+  .kh-logo { grid-area: logo; }
+  .kh-logo-img { height: 36px; }
   .kh .search-wrap.kh-search { grid-area: search; }
   .kh-menu-btn { display: flex; grid-area: menu; }
   .kh-nav {

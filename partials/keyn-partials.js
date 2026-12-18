@@ -56,7 +56,7 @@
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
       <header class="kh" id="kh"><div class="kh-inner">
-        <a class="kh-logo" href="/" aria-label="KEYN home">ke<img src="content/keyn-y.png" alt="" class="kh-logo-y" />n</a>
+        <a class="kh-logo" href="/" aria-label="KEYN home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">
