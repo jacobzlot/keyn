@@ -1,13 +1,14 @@
 """
-KEYN Top Rated index, backtested daily: every stock rated 10, equally weighted.
+KEYN Top Rated index, backtested daily: the best-rated fifth of US stocks worth $10B+, weighted by
+market cap (jobs/keyn_index.pick).
 
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.sf_lab          (out-of-sample ratings, 2016 →)
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.lab10           (out-of-sample ratings, 2016 →)
   SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest
 
-At each month-end the walk-forward rating (trained only on earlier data) picks every eligible stock
-(≥ $300M, ≥ $3) scoring 10. They get equal weights that day and are held with drifting weights until
-the next month-end, using daily dividend-adjusted prices. A company with several share classes counts
-once: the best-rated class, then the larger. No trading costs: it is an index, not a fund. Output data/keyn_index.json: daily levels (100 at the start) for the index and the
+At each month-end the walk-forward rating (trained only on earlier data) ranks every eligible stock
+(≥ $10B, ≥ $3); the top fifth is bought at market-cap weights that day and held with drifting weights
+until the next month-end, using daily dividend-adjusted prices. A company with several share classes
+counts once: the best-rated class, then the larger. No trading costs: it is an index, not a fund. Output data/keyn_index.json: daily levels (100 at the start) for the index and the
 S&P 500 (SPY, dividends in), and the last portfolio's weights on the last day. jobs/keyn_index.py
 carries the index forward live from that day.
 The data is survivorship-free (research/score/sharadar.py): a stock that is delisted mid-month is
@@ -21,11 +22,10 @@ import pandas as pd
 
 from research.score.export import to_score
 from research.score.fetch import load, path
-from jobs.keyn_index import MIN_SCORE
+from jobs.keyn_index import MIN_CAP, MIN_PRICE, pick
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_index.json")
-COL = "p_v2_all"
-MIN_CAP, MIN_PRICE = 3e8, 3.0     # as the live index (jobs/keyn_index.py)
+SRC, COL = "lab10.parquet", "v2"
 MIN_MEMBERS = 20
 
 
@@ -38,17 +38,20 @@ def adj_series(sym, folder="prices"):
 
 
 def main():
-    o = pd.read_parquet(path("sf_lab.parquet"), columns=["date", "ticker", "mcap", COL]).dropna(subset=[COL])
-    px0 = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "price"])
-    o = o.merge(px0, on=["date", "ticker"], how="left")
+    o = pd.read_parquet(path(SRC), columns=["date", "ticker", "mcap", "price", COL]).dropna(subset=[COL])
     size = o.groupby("date").size()
     full = [d for d in size[size > 1000].index if (d + pd.offsets.MonthEnd(0) - d).days <= 4]
     o = o[o["date"].isin(full)]          # full month-end cross-sections only
-    o["sc"] = to_score(o.groupby("date")[COL].rank(pct=True))   # rated against every stock, as live
-    m = o[(o["sc"] >= MIN_SCORE) & (o["mcap"] >= MIN_CAP) & (o["price"] >= MIN_PRICE)].copy()
+    o["pct"] = o.groupby("date")[COL].rank(pct=True)
+    o["sc"] = to_score(o["pct"])          # rated against every stock, as live
     cik = {t["ticker"]: t["cik"] for t in load(path("tickers.json.gz"))}
-    m["co"] = m["ticker"].map(cik).fillna(m["ticker"])
-    m = m.sort_values(["sc", "mcap"], ascending=False).drop_duplicates(["date", "co"])
+    o["co"] = o["ticker"].map(cik).fillna(o["ticker"])
+    el = o[(o["mcap"] >= MIN_CAP) & (o["price"] >= MIN_PRICE)]
+    rows = []
+    for d, g in el.groupby("date"):
+        for s, sc, w in pick(list(zip(g["ticker"], g["pct"], g["sc"], g["mcap"], g["co"]))):
+            rows.append({"date": d, "ticker": s, "sc": int(sc), "w": w})
+    m = pd.DataFrame(rows)
     n = m.groupby("date").size()
     forms = sorted(n[n >= MIN_MEMBERS].index)
 
@@ -73,7 +76,7 @@ def main():
         if fi < len(forms) and t >= forms[fi]:      # month-end close: rebuild from that day's ratings
             g = port[forms[fi]]
             g = g.loc[[x for x in g.index if x in px.columns and pd.notna(px.at[t, x])]]   # priced that day
-            vals = pd.Series(1.0 / len(g), index=g.index)
+            vals = g["w"] / g["w"].sum()
             last = forms[fi]
             fi += 1
     w = vals / vals.sum()

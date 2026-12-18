@@ -31,6 +31,7 @@ const S = {
   profitable:    { t: 'fact', s: 'sec', f: `Yes when net income over the ${TTM} is above zero, otherwise No.` },
   health:        { t: 'judgment', s: 'calc', f: 'Health Score in words: 80+ Strong, 60+ Solid, 40+ Fair, 20+ Weak, below 20 Distressed. See Financial Health below.', more: 'health' },
   risk:          { t: 'judgment', s: 'calc', f: 'Risk Score in words: 60+ Very high, 40+ High, 20+ Moderate, below 20 Low. See Risk below.', more: 'risk' },
+  fail_risk:     { t: 'judgment', s: 'model', f: 'Machine-learning model of the chance of a delisting for bankruptcy, liquidation or failing exchange rules within 12 months, from price behaviour, size, profits, cash, debt and Financial Health. Below 0.5% Low, 0.5–2% Elevated, 2–10% High, 10%+ Very high. In 2016–2026 tests 0.2%, 3%, 8% and 25% of stocks at those levels failed within a year. Stocks under $10M or $0.50 are not rated.' },
   mgmt:          { t: 'judgment', s: 'calc', f: 'Capital Allocation Score in words: 75+ Excellent, 55+ Good, 35+ Mixed, below 35 Poor. See Capital Allocation below.', more: 'mgmt' },
   resilience:    { t: 'judgment', s: 'calc', f: 'Recession Sales Change in words: −2% or better Resilient, −12% or better Cyclical, worse Highly cyclical.' },
   concentration: { t: 'judgment', s: 'tenk', f: 'Concentrated when the largest named customer is 25%+ of sales; Some when one is 10–25%; Diversified when we read the 10-K and it names none at 10%+ (the SEC requires companies to name any customer at 10%+).' },
@@ -195,7 +196,7 @@ const DETAIL = {
       'Combined = average of the two models’ ranks, placed against every stock of $10M and up.',
       'The combined value’s percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
     ],
-    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.8% a year; 9–10s returned 11.6% a year against 14.9% for the S&P 500 (after 0.3% trading costs) and beat it over the next 12 months 44% of the time, against 38% for all stocks and 14% for 1s.',
+    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value, the best-rated fifth of $10B+ stocks beat it by 3.7% a year (the KEYN Top Rated index).',
   },
   grades: {
     title: 'Factor Grades',

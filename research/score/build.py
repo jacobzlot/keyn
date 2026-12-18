@@ -255,6 +255,39 @@ def price_behavior(i, a, c, v, ra, rs):
 PRICE_BEHAVIOR = ["beta", "idio_vol", "max_ret", "skew", "corr_spy", "amihud", "vol_chg", "log_price", "dd_52w"]
 
 
+def earnings_reaction(days, a, v, sa, q_end, filed, t):
+    """Abnormal 3-day return (vs SPY) around the latest earnings release: the heaviest-volume day
+    between the quarter's end and its 10-Q/10-K filing (the release comes first, by 8-K)."""
+    if q_end is None or filed is None or _days(filed, t) > 100:
+        return np.nan
+    lo = bisect.bisect_right(days, q_end)
+    hi = min(bisect.bisect_right(days, filed) + 1, bisect.bisect_right(days, t))
+    if hi - lo < 1 or lo < 60:
+        return np.nan
+    j = lo + int(np.argmax(v[lo:hi] / max(1.0, float(np.mean(v[lo - 60:lo])))))
+    j0, j1 = j - 2, min(j + 1, len(a) - 1, bisect.bisect_right(days, t) - 1)
+    if j0 < 0 or j1 <= j0 or not (a[j0] > 0 and sa[j0] > 0):
+        return np.nan
+    return (a[j1] / a[j0] - 1) - (sa[j1] / sa[j0] - 1)
+
+
+def residual_momentum(i, ra, rs):
+    """12-1 momentum of the stock's own moves (market moves taken out), per unit of their volatility."""
+    lo, hi = max(0, i - 252), i - 21
+    if hi - lo < 150:
+        return np.nan
+    x, m = ra[lo:i], rs[lo:i]
+    ok = ~np.isnan(x) & ~np.isnan(m)
+    if ok.sum() < 150:
+        return np.nan
+    vm = m[ok].var(ddof=1)
+    beta = np.cov(x[ok], m[ok])[0, 1] / vm if vm > 0 else 0.0
+    res = (x - beta * m)[: hi - lo]
+    res = res[~np.isnan(res)]
+    sd = res.std(ddof=1)
+    return float(res.sum() / (sd * math.sqrt(len(res)))) if sd > 0 else np.nan
+
+
 def _build_one(tick, meta):
     pp = path("prices", tick + ".json.gz")
     if not os.path.exists(pp):
@@ -370,7 +403,7 @@ def _build_one(tick, meta):
         elig = k >= 12 and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
         if not elig and not is_live and not (KEEP_SMALL and k >= 12 and mcap):
             continue
-        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap, "elig": elig,
+        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "sic": meta.get("sic"), "mcap": mcap, "elig": elig,
              "price": raw_price}
         ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 else np.nan
         # forward 12m total return (month-end to month-end)
@@ -396,6 +429,8 @@ def _build_one(tick, meta):
         ass, eq, debt = ASS.at(t), EQ.at(t), DEBT.at(t)
         rev4 = REVt.at(t, 4)
         r["sales_g"] = rev / rev4 - 1 if rev and rev4 and rev4 > 0 else np.nan
+        rev1, rev5 = REVt.at(t, 1), REVt.at(t, 5)
+        r["sales_accel"] = (r["sales_g"] - (rev1 / rev5 - 1)) if rev1 and rev5 and rev5 > 0 and r["sales_g"] == r["sales_g"] else np.nan
         ni4 = NIt.at(t, 4)
         r["ni_g"] = (ni - ni4) / abs(ni4) if ni is not None and ni4 else np.nan
         r["gross_m"] = gp / rev if gp is not None and rev and rev > 0 else np.nan
@@ -430,6 +465,8 @@ def _build_one(tick, meta):
                 sd = np.std([x[1] for x in ch[:-1]])
                 r["sue"] = ch[-1][1] / sd if sd > 0 else np.nan
             r["days_since_q"] = _days(lat[2], t)
+        r["ear"] = earnings_reaction(days, a, v, sa, lat[0], lat[2], t) if lat else np.nan
+        r["res_mom"] = residual_momentum(i, ra, rs)
         # analysts
         tt = int(datetime(t.year, t.month, t.day, 23, 59, tzinfo=timezone.utc).timestamp())
         j = bisect.bisect_right(A_t, tt)
@@ -476,6 +513,19 @@ def _build_one(tick, meta):
                 r["inst_holders_chg"] = INST[j][2] / INST[j - 1][2] - 1 if INST[j - 1][2] else np.nan
         rows.append(r)
     return rows
+
+
+def industry_momentum(df):
+    """Average 6-month momentum of the stock's industry peers (3-digit SIC; 2-digit when the
+    industry has under 5 stocks that month), the stock itself left out."""
+    m = df["mom_6_1"]
+    sic = pd.to_numeric(df["sic"], errors="coerce")
+    out = {}
+    for digits in (3, 2):
+        g = m.groupby([df["date"], sic // 10 ** (4 - digits)])
+        peers = g.transform("count") - m.notna()
+        out[digits] = ((g.transform("sum") - m.fillna(0)) / peers).where(peers >= 4)
+    return out[3].fillna(out[2])
 
 
 def main():
@@ -529,7 +579,7 @@ def main():
         seen.add(t["ticker"])
         s = sic.get(str(t["cik"])) or [None, None]
         sector = sector_for(int(s[0])) if s[0] else None
-        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "delist_pen": t.get("delist_pen"), "ins": ins.get(t["cik"], []),
+        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "sic": int(s[0]) if s[0] else None, "delist_pen": t.get("delist_pen"), "ins": ins.get(t["cik"], []),
                                    "inst": sorted(inst.get(t["ticker"], {}).items()), "si": si.get(t["ticker"], [])}))
     rows, errs = [], []
     with ProcessPoolExecutor(max(1, os.cpu_count() - 1)) as ex:
@@ -550,6 +600,7 @@ def main():
               for d, e in zip(df["date"], df[f"fwd_end{h}"])]
         df[f"xret{h}"] = df[f"fwd{h}"] - np.array(sp, dtype=float)
     df["date"] = pd.to_datetime(df["date"])
+    df["ind_mom"] = industry_momentum(df)
     df.drop(columns=["fwd_end", "fwd_end1", "fwd_end3", "fwd_end6"]).to_parquet(path(os.environ.get("PANEL", "panel.parquet")))
     print(f"panel: {len(df)} rows, {df['ticker'].nunique()} stocks, {df['date'].nunique()} months; "
           f"{len(errs)} errors {errs[:5]}")
