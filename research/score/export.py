@@ -38,6 +38,7 @@ EXPLAIN = {
     "Financial Strength": list(VERDICT),
 }
 BACKTEST = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
+FAILURE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_distress_lab.json")
 
 
 def r(v, n=4):
@@ -148,6 +149,23 @@ def shapley(model, Xc, feats, pred, rg, ref):
     return {k: pd.Series(p * scale, index=pred.index) for k, p in phi.items()}
 
 
+def failure_levels(df, f):
+    """Failure risk level per row (research/score/distress.py): the saved model's chance of a
+    delisting for bankruptcy or failed exchange rules within 12 months, as Low … Very high.
+    SPACs are left out (they wind down by returning their trust cash), as are stocks outside the
+    model's training universe (under $10M or $0.50)."""
+    from research.score.distress import MODEL, inputs, level
+    if not os.path.exists(MODEL):
+        return {}
+    import pickle
+    with open(MODEL, "rb") as fh:
+        D = pickle.load(fh)
+    p = pd.Series(D["model"].predict_proba(inputs(df, f)[D["feats"]])[:, 1], index=df.index)
+    from research.score.model import universe
+    spac = pd.to_numeric(df["sic"], errors="coerce") == 6770 if "sic" in df else pd.Series(False, index=df.index)
+    return {i: level(v) for i, v in p[universe(df) & ~spac].items()}
+
+
 def main():
     from research.score.model import annual_from_facts, live_matrix, load_model, universe, verdict_inputs, against
     from research.score.v2_lab import company_years
@@ -164,6 +182,8 @@ def main():
     cy = company_years(annual_from_facts(df["cik"].dropna().unique()))
     f, _ = verdict_inputs(df, cy)
     X = live_matrix(df, f, ref)
+    fail = failure_levels(df, f)
+    from research.score.rating_backtest import tier
     models, rgs = [], []
     for h in ("12", "1"):                              # next 12 months, next month
         g = M["models"][h]
@@ -210,6 +230,8 @@ def main():
             "cov": round(float(have[i]), 2),
             **({"t": tr} if (tr := tech_rating(row["ticker"])) is not None else {}),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
+            **({"f": fail[i]} if fail.get(i) else {}),
+            **({"z": z} if (z := tier(row["mcap"])) else {}),
             "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
             "c": {k: round(float(v[i]), 3) for k, v in contrib.items()},   # effect on the score (rank points)
             "k": {
@@ -227,6 +249,7 @@ def main():
         "as_of": str(last.date()),
         "horizon_months": 12,
         "backtest": json.load(open(BACKTEST)),
+        "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
         "stocks": stocks,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

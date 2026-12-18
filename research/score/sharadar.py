@@ -108,7 +108,8 @@ def meta(t):
         w = why.get(r.ticker, "other") if r.isdelisted == "Y" else None
         rows.append({"cik": int(r.cik), "ticker": r.ticker, "name": r.name, "exchange": r.exchange,
                      "delisted": r.isdelisted == "Y", "last": r.lastpricedate, "why": w,
-                     "delist_pen": PENALTY[w] if w else None})
+                     # a SPAC that winds down hands back its trust cash: no loss
+                     "delist_pen": (0.0 if r.siccode == 6770 else PENALTY[w]) if w else None})
     _dump(os.path.join(OUT, "tickers.json.gz"), rows)
     sic = {str(int(c)): [str(int(s)), n] for c, s, n in zip(t["cik"], t["siccode"], t["sicindustry"]) if pd.notna(s)}
     _dump(os.path.join(OUT, "sic.json.gz"), sic)

@@ -912,13 +912,13 @@
   }
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
-    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock with a KEYN Score of 10, each at an equal weight. `
-      + `It is rebuilt after every close from that day's ratings, so it always shows how the stocks we rate highest are doing together. It is an index to follow, not a fund you can buy. `
+    $('sk-about-text').textContent = `KEYN Top Rated holds the best-rated fifth of US-listed stocks worth $10 billion or more, weighted by market value with no stock above 10%. `
+      + `It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
       fact('Holdings', num((keyn.holdings || []).length, 0)),
-      fact('Weighting', 'Equal'),
+      fact('Weighting', 'Market value, 10% max'),
       fact('Rebuilt', 'Every trading day'),
       fact('Benchmark', '<a href="stock.html?s=%5EGSPC">S&amp;P 500</a>'),
       fact('Live since', date(keyn.live_from)),
@@ -1431,6 +1431,7 @@
   // ── Ratings: KEYN Score, technical rating, Wall Street, grades vs sector ──
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
+  const FAIL_CLS = { 'Low': 'sb', 'Elevated': 'h', 'High': 's', 'Very high': 'ss' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   const GRADE_TIP = {
     Valuation: 'Price compared with earnings, sales, cash flow and book value. Cheaper scores higher.',
@@ -1515,6 +1516,9 @@
     const r = ratings || {};
     if (r.keyn) card('ratings', 'KEYN Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
       r.keyn.score >= 8 ? 'Likely to beat the S&amp;P 500' : r.keyn.score <= 3 ? 'Likely to trail the S&amp;P 500' : 'Likely to match the S&amp;P 500');
+    const fr = r.keyn && r.keyn.failure;
+    if (fr) card('ratings', 'Failure Risk', fr.level, FAIL_CLS[fr.level] || 'h', '',
+      `${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% of similar stocks were delisted within a year`);
     if (r.wall_street) {
       const tg = wsTarget();
       card('analysts', 'Wall Street', r.wall_street.label, RT_CLS[r.wall_street.label] || 'h', `${r.wall_street.rating.toFixed(2)}/5`,
@@ -1595,6 +1599,16 @@
   function renderKeynBacktest(k) {
     if (!k) return;
     renderScoreRanks();
+    const o = k.outlook;
+    if (o) {
+      const TIER = { Mega: 'mega-cap ($200B+)', Large: 'large-cap ($10B+)', Mid: 'mid-cap ($2B+)', Small: 'small-cap ($300M+)', Micro: 'micro-cap ($50M+)', Nano: 'nano-cap' };
+      $('sk-ko-t').textContent = `How ${TIER[o.tier] || ''} stocks rated ${k.score} did`;
+      $('sk-ko-stats').innerHTML = `<div><span>Beat the S&amp;P 500</span><b>${Math.round(o.beat * 100)}%</b></div>
+        <div><span>Median 12-month return</span><b class="${o.median >= 0 ? 'sk-up' : 'sk-dn'}">${pctTxt(o.median)}</b></div>
+        <div><span>Worst 1 in 10</span><b class="${o.p10 >= 0 ? 'sk-up' : 'sk-dn'}">${pctTxt(o.p10)}</b></div>`;
+      $('sk-ko-note').textContent = `Every month since 2016, ${num(o.n, 0)} times in all: the next 12 months of stocks this size with this rating, including those that later went bust. Backtest, not live results.`;
+      $('sk-ko').hidden = false;
+    }
     const b = k.backtest;
     if (!b) return;
     const g = b.group, me = b.stats[g], sp = b.stats['S&P 500'];

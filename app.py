@@ -1064,7 +1064,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── KEYN Top Rated index: every 10-rated stock, equally weighted ─────────────
+# ── KEYN Top Rated index: best-rated fifth of $10B+ stocks, by market value ───
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1082,7 +1082,7 @@ def _index_backtest():
 
 
 def _index_holdings(live_from, live=True):
-    """Current members, rated 10 when the portfolio was built, with weights drifted by price
+    """Current members as of the latest rebuild, with weights drifted by price
     since. Before the nightly job has built one from the site's ratings, they are worked out now
     from the current ratings, so the list never shows the backtest's picks."""
     if not db.enabled():
@@ -1605,8 +1605,15 @@ def _load_ratings(sym):
             out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
                                        "growth": {k: pf["growth"][k] for k in (grp, "S&P 500")},
                                        "stats": {k: pf["stats"][k] for k in (grp, "S&P 500")}}
+            # how stocks of this score and size did over the next 12 months
+            cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
+            if cell:
+                out["keyn"]["outlook"] = {"tier": st["z"], **cell}
         except (OSError, KeyError, ValueError) as e:
             print(f"[keyn backtest] {type(e).__name__}: {e}", flush=True)
+        lv = (d.get("failure") or {}).get(st.get("f") or "")
+        if lv:
+            out["keyn"]["failure"] = {"level": st["f"], "rate": lv["failed"]}
     try:
         out["technical"] = _technical(sym)
     except Exception as e:
