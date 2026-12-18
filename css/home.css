@@ -61,7 +61,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 
 .hm-ad {
   height: 150px; flex-shrink: 0; border-radius: 8px; position: relative; overflow: hidden;
-  background: linear-gradient(110deg, #c9d4fb 0%, #b8c7f7 55%, #a9bcf3 100%);
+  background: linear-gradient(110deg, #cdeee0 0%, #b9e6d4 55%, #a6dec8 100%);
   display: flex; align-items: center; justify-content: center;
 }
 .hm-ad-tag {
@@ -97,7 +97,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-region-picker {
   position: absolute; left: 44px; top: 50%; transform: translateY(-50%); z-index: 50;
   display: flex; gap: 8px; padding: 8px 12px; background: #ffffff; border-radius: 14px;
-  border: 1px solid rgba(47,107,220,0.12); box-shadow: 0 8px 32px rgba(16,24,40,0.21);
+  border: 1px solid rgba(var(--accent-rgb), 0.12); box-shadow: 0 8px 32px rgba(16,24,40,0.21);
 }
 .hm-region-picker button { background: none; border: none; cursor: pointer; padding: 2px; border-radius: 50%; }
 .hm-region-picker button.active { box-shadow: 0 0 0 2px var(--accent); }
@@ -244,9 +244,9 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .hm-chip {
   font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;
-  background: rgba(47,107,220,0.12); color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12); color: var(--accent);
 }
-.hm-chip:hover { background: rgba(47,107,220,0.25); }
+.hm-chip:hover { background: rgba(var(--accent-rgb), 0.25); }
 
 /* Trending stocks */
 .hm-movers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -268,7 +268,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* Tooltip (map tiles + gauge info) */
 .hm-tip {
   position: fixed; z-index: 1000; pointer-events: none; max-width: 280px;
-  background: var(--bg); border: 1px solid rgba(47,107,220,0.25); border-radius: 8px;
+  background: var(--bg); border: 1px solid rgba(var(--accent-rgb), 0.25); border-radius: 8px;
   box-shadow: 0 8px 28px rgba(16,24,40,0.21); padding: 9px 12px; font-size: 13px; line-height: 1.4;
   color: rgba(16,24,40,0.85);
 }
