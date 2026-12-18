@@ -1,0 +1,125 @@
+{
+ "$50M+ (small or under $3)": {
+  "stock_months": 91955,
+  "ic": 0.2667,
+  "share_rated_10": 0.0311,
+  "10s": {
+   "n_month": 19.7,
+   "xret12_median": -0.0424,
+   "xret12_mean": 0.1802,
+   "beat": 0.473,
+   "crash": 0.0764,
+   "vs_spy_yr": 0.1608,
+   "max_dd": -0.379
+  },
+  "9+": {
+   "n_month": 45.7,
+   "xret12_median": -0.059,
+   "xret12_mean": 0.1464,
+   "beat": 0.458,
+   "crash": 0.0765,
+   "vs_spy_yr": 0.1399,
+   "max_dd": -0.311
+  },
+  "all": {
+   "n_month": 593.3,
+   "xret12_median": -0.1665,
+   "xret12_mean": -0.031,
+   "beat": 0.367,
+   "crash": 0.167,
+   "vs_spy_yr": -0.0435,
+   "max_dd": -0.444
+  },
+  "1-3": {
+   "n_month": 241.8,
+   "xret12_median": -0.348,
+   "xret12_mean": -0.1872,
+   "beat": 0.276,
+   "crash": 0.2983,
+   "vs_spy_yr": -0.2229,
+   "max_dd": -0.806
+  }
+ },
+ "eligible": {
+  "stock_months": 310076,
+  "ic": 0.0833,
+  "share_rated_10": 0.0203,
+  "10s": {
+   "n_month": 42.0,
+   "xret12_median": -0.046,
+   "xret12_mean": 0.0441,
+   "beat": 0.444,
+   "crash": 0.0358,
+   "vs_spy_yr": 0.0505,
+   "max_dd": -0.31
+  },
+  "9+": {
+   "n_month": 145.4,
+   "xret12_median": -0.0602,
+   "xret12_mean": 0.0013,
+   "beat": 0.421,
+   "crash": 0.036,
+   "vs_spy_yr": 0.0007,
+   "max_dd": -0.296
+  },
+  "all": {
+   "n_month": 2067.2,
+   "xret12_median": -0.0732,
+   "xret12_mean": -0.0301,
+   "beat": 0.405,
+   "crash": 0.0548,
+   "vs_spy_yr": -0.0145,
+   "max_dd": -0.308
+  },
+  "1-3": {
+   "n_month": 360.4,
+   "xret12_median": -0.1428,
+   "xret12_mean": -0.0834,
+   "beat": 0.345,
+   "crash": 0.129,
+   "vs_spy_yr": -0.1254,
+   "max_dd": -0.44
+  }
+ },
+ "under $50M": {
+  "stock_months": 64248,
+  "ic": 0.4733,
+  "share_rated_10": 0.0326,
+  "10s": {
+   "n_month": 14.4,
+   "xret12_median": -0.0527,
+   "xret12_mean": 0.1854,
+   "beat": 0.455,
+   "crash": 0.0529,
+   "vs_spy_yr": 0.6681,
+   "max_dd": -0.305
+  },
+  "9+": {
+   "n_month": 28.2,
+   "xret12_median": -0.053,
+   "xret12_mean": 0.1856,
+   "beat": 0.451,
+   "crash": 0.058,
+   "vs_spy_yr": 0.5272,
+   "max_dd": -0.322
+  },
+  "all": {
+   "n_month": 437.1,
+   "xret12_median": -0.3477,
+   "xret12_mean": -0.115,
+   "beat": 0.298,
+   "crash": 0.3042,
+   "vs_spy_yr": 1.3238,
+   "max_dd": -0.538
+  },
+  "1-3": {
+   "n_month": 255.3,
+   "xret12_median": -0.5887,
+   "xret12_mean": -0.315,
+   "beat": 0.205,
+   "crash": 0.4596,
+   "vs_spy_yr": 0.6528,
+   "max_dd": -0.806
+  }
+ }
+}

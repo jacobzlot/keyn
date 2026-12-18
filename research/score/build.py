@@ -30,6 +30,9 @@ from research.score.fetch import DATA, load, path
 FIRST, LAST_FWD = "2010-12-31", None  # first formation month-end
 MIN_CAP = 300e6
 MIN_PRICE = 3.0
+# research: KEEP_SMALL=1 also keeps months below the training universe (flagged elig=False), to test
+# how the rating does on stocks it was not trained on; PANEL names the output file
+KEEP_SMALL = os.environ.get("KEEP_SMALL") == "1"
 
 REV = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
        "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet"]
@@ -332,7 +335,7 @@ def _build_one(tick, meta):
         sh = SH.at(t) or SHd.at(t)
         mcap = c[i] * sh if sh and sh > 0 else None
         elig = k >= 12 and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
-        if not elig and not is_live:
+        if not elig and not is_live and not (KEEP_SMALL and k >= 12 and mcap):
             continue
         r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap, "elig": elig}
         ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 else np.nan
@@ -515,7 +518,7 @@ def main():
               for d, e in zip(df["date"], df[f"fwd_end{h}"])]
         df[f"xret{h}"] = df[f"fwd{h}"] - np.array(sp, dtype=float)
     df["date"] = pd.to_datetime(df["date"])
-    df.drop(columns=["fwd_end", "fwd_end3", "fwd_end6"]).to_parquet(path("panel.parquet"))
+    df.drop(columns=["fwd_end", "fwd_end3", "fwd_end6"]).to_parquet(path(os.environ.get("PANEL", "panel.parquet")))
     print(f"panel: {len(df)} rows, {df['ticker'].nunique()} stocks, {df['date'].nunique()} months; "
           f"{len(errs)} errors {errs[:5]}")
 

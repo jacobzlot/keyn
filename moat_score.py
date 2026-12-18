@@ -265,6 +265,8 @@ def size_score(sig, ref):
 
 # ── Words ─────────────────────────────────────────────────────────────────────
 def _p(v):
+    if v is None:
+        return "n/a"
     s = f"{v * 100:.1f}%" if abs(v) < 0.1 else f"{round(v * 100)}%"
     return s.replace("-", "−")
 
@@ -436,7 +438,8 @@ def score(st, ctx=None, industry_name=None, cik=None, ref=None, usd=True, name="
                     "Returns above its industry" if g5 is not None and g5 >= 0.02 else
                     "Returns in line with its industry" if g5 is not None and g5 > -0.02 else
                     "Returns below its industry" if g5 is not None else "Returns",
-            "text": f"{out['measure']} was typically {_p(sig['ret_med'])} over the last {min(5, n)} years"
+            "text": (f"{out['measure']} was typically {_p(sig['ret_med'])} over the last {min(5, n)} years"
+                     if sig["ret_med"] is not None else f"No {out['measure'].lower()} figures in the last 5 years")
                     + (f", {_pts(g5, 'points')} against the typical company in {grp}" if g5 is not None else "")
                     + f". It earned {_p(GOOD)} or more in {k} of {n} years."}]
     strong = sorted([x for x in src if x["verdict"]], key=lambda x: -x["verdict"])
@@ -507,12 +510,17 @@ def score_all(stats_by_cik, meta):
     Returns ({cik: result}, industry contexts, signal reference)."""
     ctx = industry_context(stats_by_cik, meta)
     ref = reference(stats_by_cik, ctx, meta)
-    out = {}
+    out, failed = {}, []
     for cik, st in stats_by_cik.items():
         if st:
             m = meta.get(cik) or {}
-            out[cik] = score(st, pick_context(ctx, m.get("industry"), m.get("sector"))[0], None, cik, ref,
-                             m.get("currency") == "USD")
+            try:   # one company's odd figures must not blank the moat for every company
+                out[cik] = score(st, pick_context(ctx, m.get("industry"), m.get("sector"))[0], None, cik, ref,
+                                 m.get("currency") == "USD")
+            except Exception as e:
+                failed.append((cik, f"{type(e).__name__}: {e}"))
+    if failed:
+        print(f"[moat] {len(failed)} companies failed to score, e.g. {failed[:3]}", flush=True)
     return out, ctx, ref
 
 

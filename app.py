@@ -1659,6 +1659,7 @@ def _screen_table():
                            "roic": last.get("ret"), "roic_3y_ago": then.get("ret"),
                            "financial": r.get("financial"), **src}
         except Exception:
+            log.exception("screener: moat scores unavailable")
             moat = {}
         return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat)
     return cached("screen_table", 600, load)
