@@ -16,6 +16,8 @@
 
   const $ = id => document.getElementById(id);
   const signedIn = window.KEYN && KEYN.auth.signedIn();
+  // Tell the loading screen (home.html) a section has finished its first load, data or not
+  const loaded = k => { if (window.KEYN_LOADER) KEYN_LOADER.done(k); };
 
   // ── Formatting ────────────────────────────────────────────────────────────
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -339,8 +341,8 @@
       active = d.default && regions[d.default] ? d.default : 'us';
       if (regions[active]) { flag.src = regions[active].flag; flag.alt = regions[active].label; }
       buildPicker();
-      every(60000, () => load(active));
-    }).catch(e => console.warn('[home] regions:', e.message));
+      every(60000, () => load(active).finally(() => loaded('indexes')));
+    }).catch(e => { console.warn('[home] regions:', e.message); loaded('indexes'); });
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -493,7 +495,7 @@
         render();
       } catch (e) {
         if (id === reqId && !items.length) box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
-      }
+      } finally { loaded('map'); }
     }
     every(60000, load);
   }
@@ -624,6 +626,7 @@
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }
       catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
+      finally { loaded('sentiment'); }
     });
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
@@ -658,7 +661,7 @@
         }).join('');
       } catch (e) {
         if (!box.querySelector('.hm-story')) box.innerHTML = '<div class="hm-empty">Headlines are unavailable right now.</div>';
-      }
+      } finally { loaded('news'); }
     });
   }
 
@@ -668,12 +671,13 @@
   function initMovers() {
     const box = $('hm-cards');
     const sets = { gainers: [], losers: [], searched: [], ipos: [] };   // [{symbol, changePct?, note?}]
-    let cards = {}, active = 'gainers';
+    let cards = {}, active = 'gainers', iposReady = false;
     function render() {
       const list = sets[active].map(x => cards[x.symbol] && Object.assign({}, cards[x.symbol],
         x.name && cards[x.symbol].name === x.symbol ? { name: x.name } : {},
         x.changePct !== undefined ? { changePct: x.changePct } : {}, x.note ? { note: x.note } : {})).filter(Boolean);
-      box.innerHTML = list.length ? list.map(KEYN.stockCard).join('') : '<div class="hm-empty">Nothing to show right now.</div>';
+      box.innerHTML = list.length ? list.map(KEYN.stockCard).join('')
+        : `<div class="hm-empty">${active === 'ipos' && !iposReady ? 'Loading recent IPOs…' : 'Nothing to show right now.'}</div>`;
     }
     $('hm-mover-tabs').addEventListener('click', e => {
       const b = e.target.closest('[data-set]');
@@ -684,21 +688,34 @@
     });
     const screener = scr => getJSON(`/api/screener?id=${scr}&count=8`)
       .then(d => (d?.finance?.result?.[0]?.quotes || []).map(q => ({ symbol: q.symbol, name: q.shortName || q.longName })));
+    // The IPO list is the slowest call on the page (several seconds), so it is fetched on its own,
+    // after everything else has drawn, instead of holding the other three lists back
+    async function loadIpos() {
+      try {
+        const d = await getJSON('/api/trending/ipos');
+        const ipos = (d.ipos || []).slice(0, 8).map(i => ({
+          symbol: i.symbol, name: i.name, changePct: i.sinceIpo,
+          note: `Since IPO at $${fmtPrice(i.ipoPrice)}${i.date ? ' on ' + new Date(i.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}`,
+        }));
+        Object.assign(cards, await KEYN.loadCards(ipos.map(x => x.symbol)));
+        sets.ipos = ipos;
+      } catch (e) { console.warn('[home] ipos:', e.message); }
+      iposReady = true;
+      if (active === 'ipos') render();
+    }
     async function refresh(withIpos) {
-      const jobs = [screener('day_gainers'), screener('day_losers'),
-        getJSON('/api/trending/tickers').then(d => (d.tickers || []).slice(0, 8).map(t => ({ symbol: t.symbol, name: t.name })))];
-      if (withIpos) jobs.push(getJSON('/api/trending/ipos').then(d => (d.ipos || []).slice(0, 8).map(i => ({
-        symbol: i.symbol, name: i.name, changePct: i.sinceIpo,
-        note: `Since IPO at $${fmtPrice(i.ipoPrice)}${i.date ? ' on ' + new Date(i.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}`,
-      }))));
-      const res = await Promise.allSettled(jobs);
-      ['gainers', 'losers', 'searched', 'ipos'].forEach((k, i) => { if (res[i] && res[i].status === 'fulfilled') sets[k] = res[i].value; });
+      const res = await Promise.allSettled([screener('day_gainers'), screener('day_losers'),
+        getJSON('/api/trending/tickers').then(d => (d.tickers || []).slice(0, 8).map(t => ({ symbol: t.symbol, name: t.name })))]);
+      ['gainers', 'losers', 'searched'].forEach((k, i) => { if (res[i].status === 'fulfilled') sets[k] = res[i].value; });
       try {
         cards = await KEYN.loadCards(Object.values(sets).flat().map(x => x.symbol));
+        render();
       } catch (e) {
-        if (!Object.keys(cards).length) { box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>'; return; }
+        if (!Object.keys(cards).length) box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>';
+        else render();
       }
-      render();
+      loaded('movers');
+      if (withIpos) setTimeout(loadIpos, sets.ipos.length ? 0 : 1500);   // first visit: let the rest of the page finish first
     }
     let n = 0;
     every(120000, () => refresh(n++ % 8 === 0));   // IPO list every ~16 minutes
