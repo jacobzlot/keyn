@@ -205,6 +205,28 @@ def estimates():
 
 
 # ── SEC ────────────────────────────────────────────────────────────────────
+def extract_facts(d):
+    """SEC companyfacts JSON → the concept subset the panel uses."""
+    out = {}
+    for ns, names in CONCEPTS.items():
+        for n in names:
+            c = ((d.get("facts") or {}).get(ns) or {}).get(n)
+            if not c:
+                continue
+            for unit, rows in c["units"].items():
+                out[n] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
+                break
+    ifrs = (d.get("facts") or {}).get("ifrs-full") or {}
+    for n, key in IFRS.items():
+        c = ifrs.get(n)
+        if c and key not in out:
+            unit, rows = next(iter(c["units"].items()))
+            out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
+            if unit not in ("USD", "shares"):
+                out["_ccy"] = unit
+    return out
+
+
 def facts():
     def one(cik):
         p = path("facts", f"{cik}.json.gz")
@@ -217,24 +239,7 @@ def facts():
                 save(p, {})
                 return
             raise
-        out = {}
-        for ns, names in CONCEPTS.items():
-            for n in names:
-                c = ((d.get("facts") or {}).get(ns) or {}).get(n)
-                if not c:
-                    continue
-                for unit, rows in c["units"].items():
-                    out[n] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
-                    break
-        ifrs = (d.get("facts") or {}).get("ifrs-full") or {}
-        for n, key in IFRS.items():
-            c = ifrs.get(n)
-            if c and key not in out:
-                unit, rows = next(iter(c["units"].items()))
-                out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
-                if unit not in ("USD", "shares"):
-                    out["_ccy"] = unit
-        save(p, out)
+        save(p, extract_facts(d))
     ciks = sorted({t["cik"] for t in _tick()})
     if os.environ.get("REFETCH_EMPTY"):  # re-download companies saved without any income data
         for cik in ciks:
