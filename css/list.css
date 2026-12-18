@@ -43,3 +43,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .cp-sec:hover { color: var(--accent); text-decoration: underline; }
 [hidden] { display: none !important; }
 .cp-grp { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* Skeleton rows while the list loads (bars are .ksk, see keyn-dashboard.css) */
+.cp-table tbody tr.cp-skel { cursor: default; pointer-events: none; }
+.cp-skel .cp-name .ksk { height: 8px; }

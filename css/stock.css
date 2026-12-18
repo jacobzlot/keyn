@@ -1239,3 +1239,29 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-hold-table .w { width: auto; }
   .sk-hold-stk em { max-width: 110px; }
 }
+
+/* ── Skeletons while the page loads (bars are .ksk, see keyn-dashboard.css) ────
+   #sk-content and #sk-nav carry .sk-loading until the first round of data is in.
+   Each .sk-skel block sits right after the real section it stands in for, and shows
+   only while that section is still hidden. */
+.sk-skel { pointer-events: none; }
+.sk-content:not(.sk-loading) .sk-skel, :not([hidden]) + .sk-skel { display: none !important; }
+.sk-tab > .sk-ovs.sk-skel { margin-top: 28px; }
+.sk-skel .sk-sn { cursor: default; }
+.sk-skel .sk-sn-k { min-height: 13.5px; align-items: center; }
+.sk-skel .sk-sn-v .ksk { height: 24px; margin: 3.5px 0; }
+.sk-skel .sk-q-lbl { min-height: 13px; align-items: center; }
+.sk-skel .sk-q-val { min-height: 21px; align-items: center; }
+.sk-skel .sk-about-text .ksk { height: 11px; margin: 7px 0 14.5px; }
+.sk-skel .sk-fact span { overflow: visible; }
+.sk-tags.sk-skel { margin-top: 12px; }
+.sk-name .ksk, .sk-price .ksk { height: 0.62em; }
+.sk-chart-skel { position: absolute; inset: 0; pointer-events: none; }
+.sk-chart-skel svg { width: 100%; height: 100%; display: block; fill: rgba(16,24,40,0.06); animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+/* tabs that have no content yet hold their place as bars */
+.sk-nav.sk-loading .sk-nav-tab[hidden] { display: block !important; position: relative; color: transparent; pointer-events: none; }
+.sk-nav.sk-loading .sk-nav-tab[hidden]::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 10px; margin-top: -5px; border-radius: 4px;
+  background: rgba(16,24,40,0.09); animation: ksk-pulse 0.9s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) { .sk-chart-skel svg, .sk-nav.sk-loading .sk-nav-tab[hidden]::after { animation: none; } }

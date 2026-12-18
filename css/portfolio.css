@@ -572,3 +572,13 @@ html, body { overflow: hidden; height: 100%; }
 input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+/* ── Skeletons while prices load (see .ksk in keyn-dashboard.css) ── */
+.pp-chart-skel { position: absolute; inset: 0; pointer-events: none; }
+.pp-chart-skel svg { width: 100%; height: 100%; display: block; fill: rgba(16,24,40,0.06); animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+/* a row's sparkline: a bar across the middle of its canvas */
+canvas.pp-spark-skel {
+  box-sizing: border-box; padding: 21px 0; border-radius: 4px; background: rgba(16,24,40,0.09) content-box;
+  animation: ksk-pulse 0.9s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) { .pp-chart-skel svg, canvas.pp-spark-skel { animation: none; } }

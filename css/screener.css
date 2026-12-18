@@ -449,3 +449,9 @@ body.ss-lock { overflow: hidden; }
   .sx-tools .sc-search input { width: 100%; box-sizing: border-box; }
 }
 @media (max-width: 900px) { .sx-ri-empty { display: none; } }
+
+/* ── Skeletons while data loads (bars are .ksk, see keyn-dashboard.css) ── */
+.sc-table tbody tr.sx-skel { cursor: default; pointer-events: none; }
+.sx-skel .sc-name .ksk { height: 8px; }
+.sx-ix.sx-skel { pointer-events: none; }
+.sx-pop-f .ksk { vertical-align: middle; }

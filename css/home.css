@@ -327,11 +327,42 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* Placeholder cards shown while a list is still loading: grey bars where the text will be */
 .kc-skel { cursor: default; pointer-events: none; }
 .kc-skel i { display: block; height: 11px; margin: 3.4px 0; border-radius: 4px; background: rgba(16,24,40,0.09);
-             animation: hm-skel 0.9s ease-in-out infinite alternate; }
+             animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
 .kc-skel .kc-r i { margin-left: auto; }
 .kc-skel i.kc-skel-logo { width: 28px; height: 28px; margin: 0; border-radius: 50%; flex-shrink: 0; }
-@keyframes hm-skel { to { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .kc-skel i { animation: none; } }
+
+/* ── Skeletons for the other sections (bars are .ksk, see keyn-dashboard.css) ── */
+/* index strip: no scrolling until the numbers are in */
+.hm-index-track.loading { animation: none; }
+/* market map: grey tiles laid out like the real map */
+.hm-map[aria-busy="true"] { animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+.hm-skel-tile { position: absolute; box-shadow: inset 0 0 0 1px var(--bg); }
+.hm-sector-label .ksk { height: 8px; }
+/* sentiment dials */
+.hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-label::before,
+.hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-count::before {
+  content: ''; display: inline-block; vertical-align: middle; height: 0.72em; border-radius: 4px;
+  background: rgba(16,24,40,0.09); animation: ksk-pulse 0.9s ease-in-out infinite alternate;
+}
+.hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-label::before { width: 96px; }
+.hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-count::before { width: 64px; }
+/* headlines */
+.hm-nsk { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 12px; padding: 12px 10px; }
+.hm-nsk .ksk-b { margin: 0 0 9px; height: 12px; }
+.hm-nsk-img { width: 76px; height: 76px; border-radius: 6px; }
+.hm-nsk.lead { grid-template-columns: 1fr; padding: 0 0 14px; margin-bottom: 6px; background: var(--panel); border-radius: 8px; overflow: hidden; }
+.hm-nsk.lead .hm-nsk-body { padding: 0 14px; }
+.hm-nsk.lead .ksk-b { height: 15px; }
+.hm-nsk.lead .hm-nsk-img { width: 100%; height: 170px; margin: 0; border-radius: 0; }
+/* signed-in portfolio card */
+.hm-port-skel { position: absolute; inset: 22px 0 0; pointer-events: none; }
+.hm-port-skel svg { width: 100%; height: 100%; display: block; animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+.hm-stock-row .ksk-spark { display: block; width: 100%; height: 14px; margin: 10px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-map[aria-busy="true"], .hm-port-skel svg,
+  .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-label::before, .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-count::before { animation: none; }
+}
 .hm-mover-tabs .hm-map-tab { white-space: nowrap; }
 @media (max-width: 760px) {
   .hm-mover-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }

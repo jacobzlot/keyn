@@ -465,7 +465,8 @@ function renderList() {
 
     row.addEventListener('click', () => openModal(p.ticker));
 
-    sparkline(row.querySelector('canvas'), p.prices, isUp ? 'up' : 'dn', pc);
+    if (fetching > 0 && (!p.prices || p.prices.length < 2)) row.querySelector('canvas').classList.add('pp-spark-skel');
+    else sparkline(row.querySelector('canvas'), p.prices, isUp ? 'up' : 'dn', pc);
     listEl.appendChild(row);
   });
 }
@@ -581,9 +582,20 @@ function formatTimeLabel(ts, range, tz) {
 }
 
 // Fetch 1D fresh — always, no cache, no date filter (Yahoo range=1d gives current/last trading day)
+// Placeholders (skeletons): while a fetch is running and there is nothing to draw yet, the chart
+// area shows a grey chart shape and each row without prices shows a bar where its sparkline goes.
+const chartSkelEl = document.getElementById('pp-chart-skel');
+let fetching = 0;
+function syncSkeleton() {
+  chartSkelEl.hidden = !(fetching > 0 && positions.length && !positions.some(p => getRangeData(p).prices.length >= 2));
+}
+
 async function fetch1D() {
   if (!positions.length) return;
   let anyUpdated = false;
+  fetching++;
+  syncSkeleton();
+  if (positions.some(p => !p.prices || p.prices.length < 2)) renderList();
 
   await Promise.allSettled(positions.map(async p => {
     try {
@@ -630,11 +642,15 @@ async function fetch1D() {
   if (anyUpdated) {
     try { localStorage.setItem('keyn_portfolio', JSON.stringify(positions)); } catch(e) {}
   }
+  fetching--;
+  syncSkeleton();
   return anyUpdated;
 }
 
 async function fetchAndDraw(range) {
   canvasEl.style.cursor = 'wait';
+  fetching++;
+  syncSkeleton();
 
   if (range === '1D') {
     await fetch1D();
@@ -668,6 +684,8 @@ async function fetchAndDraw(range) {
   }
 
   canvasEl.style.cursor = 'crosshair';
+  fetching--;
+  syncSkeleton();
   renderAll();
   drawChart();
   updateRangeDelta();

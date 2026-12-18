@@ -15,6 +15,8 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
+  // one grey placeholder bar (skeleton), w wide: stands in for a value that is still loading
+  const bar = (w, h) => `<i class="ksk" style="width:${w}${h ? ';height:' + h : ''}"></i>`;
   const signedIn = window.KEYN && KEYN.auth.signedIn();
 
   // ── Formatting ────────────────────────────────────────────────────────────
@@ -206,13 +208,20 @@
       const empty = !positions.length;
       $('hm-port-empty').hidden = !empty;
       $('hm-ranges').style.visibility = empty ? 'hidden' : '';
-      if (empty) { series = null; draw(); setHeader(0, 0); return; }
+      if (empty) { series = null; $('hm-port-skel').hidden = true; draw(); setHeader(0, 0); return; }
       const cur = positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice || 0) * p.shares, 0);
-      if (!series) setHeader(cur, cur);
+      if (!series) {   // first load: last known value, with placeholders for the change and the chart
+        $('hm-port-val').textContent = fmtMoney(cur);
+        $('hm-port-delta').className = 'hm-port-delta';
+        $('hm-port-delta').innerHTML = bar('150px');
+        $('hm-port-skel').hidden = false;
+      }
       const rg = range;
       await Promise.allSettled(positions.map(p => fetchChart(p.ticker, rg)));
       if (rg !== range) return;
+      $('hm-port-skel').hidden = true;
       series = buildSeries(rg);
+      if (!series) setHeader(cur, cur);
       if (series) setHeader(series.vals[series.vals.length - 1], series.ref);
       draw();
     }
@@ -253,12 +262,16 @@
         list.innerHTML = '<div class="hm-stocks-empty">Track your holdings here. Add a stock to get started.</div>';
         return;
       }
+      const who = r => `<div><div class="hm-stock-tk">${esc(r.ticker)}</div><span class="hm-stock-sh">${fmtShares(r.shares)} share${r.shares === 1 ? '' : 's'}</span></div>`;
+      if (!list.querySelector('canvas')) {   // first load: the holdings, with placeholders for chart and change
+        list.innerHTML = rows.map(r => `<div class="hm-stock-row" data-ticker="${esc(r.ticker)}">${who(r)}
+          <i class="ksk ksk-spark"></i><div class="hm-stock-pct">${bar('44px')}</div></div>`).join('');
+      }
       await Promise.allSettled(rows.map(r => fetchChart(r.ticker, '1D')));
       list.innerHTML = rows.map((r, i) => {
         const d = cache[r.ticker + ':1D'];
         const pct = d && d.prevClose && d.prices.length ? (d.prices[d.prices.length - 1] / d.prevClose - 1) * 100 : null;
-        return `<div class="hm-stock-row" data-ticker="${esc(r.ticker)}">
-          <div><div class="hm-stock-tk">${esc(r.ticker)}</div><span class="hm-stock-sh">${fmtShares(r.shares)} share${r.shares === 1 ? '' : 's'}</span></div>
+        return `<div class="hm-stock-row" data-ticker="${esc(r.ticker)}">${who(r)}
           <canvas class="hm-stock-spark" data-i="${i}"></canvas>
           <div class="hm-stock-pct ${dirOf(pct)}">${fmtPct(pct)}</div></div>`;
       }).join('');
@@ -292,7 +305,10 @@
     const track = $('hm-index-track'), picker = $('hm-region-picker'), flag = $('hm-flag-img');
     let regions = {}, active = 'us';
 
-    function card(t, q) {
+    function card(t, q, pending) {
+      if (pending) return `<div class="hm-idx" data-ticker="${esc(t.symbol)}" title="${esc(t.symbol)}">
+        <span class="hm-idx-name">${esc(t.name)}</span><span class="hm-idx-pct">${bar('54px')}</span>
+        <span class="hm-idx-chg">${bar('44px')}</span><span class="hm-idx-price">${bar('50px')}</span></div>`;
       q = q || {};
       const d = dirOf(q.changePct);
       const tri = d === 'up' ? '▲ ' : d === 'dn' ? '▼ ' : '';
@@ -303,18 +319,22 @@
         <span class="hm-idx-chg">${chg}</span>
         <span class="hm-idx-price">${fmtPrice(q.price)}</span></div>`;
     }
-    function build(tickers, quotes) {
-      const set = tickers.map(t => card(t, quotes[t.symbol])).join('');
+    function build(tickers, quotes) {   // quotes null: still loading, so names with placeholder bars
+      const set = tickers.map(t => card(t, quotes && quotes[t.symbol], !quotes)).join('');
       track.innerHTML = set + set;   // doubled for a seamless loop
+      track.classList.toggle('loading', !quotes);
     }
     async function load(key) {
       const reg = regions[key];
       if (!reg) return;
-      if (!track.children.length || track.dataset.region !== key) build(reg.tickers, {});
+      if (track.dataset.region !== key) build(reg.tickers, null);
       track.dataset.region = key;
       try {
         build(reg.tickers, await getJSON('/api/quotes?symbols=' + encodeURIComponent(reg.tickers.map(t => t.symbol).join(','))));
-      } catch (e) { console.warn('[home] index quotes:', e.message); }
+      } catch (e) {
+        console.warn('[home] index quotes:', e.message);
+        if (track.classList.contains('loading')) build(reg.tickers, {});   // show dashes, not bars that never fill
+      }
     }
     function buildPicker() {
       picker.innerHTML = Object.entries(regions).filter(([k]) => k !== 'edit')
@@ -340,7 +360,7 @@
       if (regions[active]) { flag.src = regions[active].flag; flag.alt = regions[active].label; }
       buildPicker();
       every(60000, () => load(active));
-    }).catch(e => console.warn('[home] regions:', e.message));
+    }).catch(e => { console.warn('[home] regions:', e.message); track.innerHTML = ''; });
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -415,7 +435,7 @@
       try { localStorage.setItem('keyn_map_set', set); } catch (err) {}
       tabs.querySelectorAll('.hm-map-tab').forEach(x => x.classList.toggle('active', x === b));
       items = [];
-      box.innerHTML = '<div class="hm-loading">Loading…</div>';
+      skeleton();
       load();
     });
 
@@ -425,8 +445,28 @@
         .map(v => `<span style="background:${mapColor(v * 3 / scale)}">${v > 0 ? '+' : ''}${+v.toFixed(1)}%</span>`).join('');
     }
 
+    // Placeholder map while a set loads: grey tiles laid out by the same treemap as the real one
+    const SKEL = [[30, 6], [13, 4], [12, 5], [10, 6], [9, 5], [8, 4], [6, 4], [5, 3], [3, 3], [2, 2], [2, 2]];   // [sector size, tiles]
+    function skeleton() {
+      const W = box.clientWidth, H = box.clientHeight;
+      let html = '', n = 0;
+      squarify(SKEL.map(([v, k]) => ({ v, k })), 0, 0, W, H).forEach(({ it, x, y, w, h }) => {
+        const label = w > 70 && h > 44, LH = label ? 18 : 0;
+        html += `<div class="hm-sector" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">`;
+        if (label) html += `<div class="hm-sector-label">${bar(Math.min(120, w * 0.5) + 'px')}</div>`;
+        squarify(Array.from({ length: it.k }, (_, i) => ({ v: 1 / (i + 1.4) })), 0, LH, w, h - LH).forEach(t => {
+          html += `<div class="hm-skel-tile" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:rgba(16,24,40,${0.05 + (n++ % 4) * 0.018})"></div>`;
+        });
+        html += '</div>';
+      });
+      box.innerHTML = html;
+      box.setAttribute('aria-busy', 'true');
+    }
+    skeleton();
+
     function render() {
-      if (!items.length) return;
+      if (!items.length) { if (box.getAttribute('aria-busy')) skeleton(); return; }
+      box.removeAttribute('aria-busy');
       const W = box.clientWidth, H = box.clientHeight;
       const sectors = {};
       items.forEach((it, i) => {
@@ -492,7 +532,11 @@
         $('hm-map-key').textContent = `${MAP_SETS[which].sub}, color: % change ${when}`;
         render();
       } catch (e) {
-        if (id === reqId && !items.length) box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
+        if (id === reqId && !items.length) {
+          box.removeAttribute('aria-busy');
+          box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
+          $('hm-map-legend').innerHTML = $('hm-map-breadth').innerHTML = $('hm-map-key').innerHTML = '';
+        }
       }
     }
     every(60000, load);
@@ -624,6 +668,7 @@
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }
       catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
+      dials.removeAttribute('aria-busy');
     });
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
@@ -659,6 +704,7 @@
       } catch (e) {
         if (!box.querySelector('.hm-story')) box.innerHTML = '<div class="hm-empty">Headlines are unavailable right now.</div>';
       }
+      box.removeAttribute('aria-busy');
     });
   }
 

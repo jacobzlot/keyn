@@ -263,6 +263,11 @@
     async function renderTrending() {
       dropdown.innerHTML = '';
       if (trending === null) {
+        // first open: placeholder rows (skeleton) until the list arrives
+        const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
+        dropdown.innerHTML = '<div aria-hidden="true"><div class="search-section-label">Most active</div><div class="search-section">'
+          + [0, 1, 2, 3, 4, 5].map(i => `<div class="search-result-row search-skel"><i class="ksk ksk-round sr-logo" style="width:18px;height:18px"></i><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span><span class="sr-pct">${bar(40)}</span></div>`).join('')
+          + '</div></div>';
         try {
           const res = await fetch('/api/search');
           trending = ((await res.json()).results || []).map(toItem);

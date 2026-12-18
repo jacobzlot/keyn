@@ -1915,3 +1915,20 @@
 /* Numbers line up in columns (tabular figures) */
 .hm-idx, .hm-tile, .sk-price-block, .sk-stat-val, .sk-stats, .kc-price, .kc-chg, .hm-map-breadth, .sk-price, .sk-sub-line, .sk-q, .sk-stat,
 .sr-pct, table td, table th, .kc-r { font-variant-numeric: tabular-nums; }
+
+/* ── Skeletons ───────────────────────────────────────────────────────────────
+   Grey placeholder shapes that stand where content will be while it loads.
+   <i class="ksk" style="width:80px"></i> is one bar, sized like a line of the text
+   around it; set a height for anything that is not a line of text. */
+.ksk {
+  display: inline-block; vertical-align: middle; height: 0.72em; min-width: 8px; max-width: 100%;
+  border-radius: 4px; background: rgba(16,24,40,0.09);
+  animation: ksk-pulse 0.9s ease-in-out infinite alternate;
+}
+.ksk-b { display: block; }
+.ksk-round { border-radius: 50%; }
+.ksk-pill { border-radius: 999px; }
+@keyframes ksk-pulse { to { opacity: 0.4; } }
+.search-skel { pointer-events: none; }
+.search-skel .ksk { height: 10px; }
+@media (prefers-reduced-motion: reduce) { .ksk { animation: none; } }
