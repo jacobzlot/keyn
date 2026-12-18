@@ -914,7 +914,7 @@
     $('sk-about-title').textContent = 'About';
     $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock with a KEYN Score of 10, each at an equal weight. `
       + `It is rebuilt after every close from that day's ratings, so it always shows how the stocks we rate highest are doing together. It is an index to follow, not a fund you can buy. `
-      + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it covers stocks still listed today and excludes costs.`;
+      + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
       fact('Holdings', num((keyn.holdings || []).length, 0)),
@@ -1603,7 +1603,7 @@
     $('sk-kb-stats').innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
       <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
       <div><span>Per year vs. S&amp;P 500</span><b class="${gap >= 0 ? 'sk-up' : 'sk-dn'}">${gap >= 0 ? '+' : '−'}${Math.abs(gap * 100).toFixed(1)}%</b></div>`;
-    $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${b.period.split('–')[0]}, equally weighted and rebalanced monthly after ${(b.cost * 100).toFixed(1)}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results). Our price data covers companies still listed today, so stocks that went bust are missing; that flatters low-rated stocks most, so the real gap below the market was likely wider. Past results do not guarantee future returns.`;
+    $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${b.period.split('–')[0]}, equally weighted and rebalanced monthly after ${(b.cost * 100).toFixed(1)}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
     $('sk-kb').hidden = false;
     if (tab === 'ratings') renderKeynChart(b);
   }

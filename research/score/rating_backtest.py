@@ -1,14 +1,13 @@
 """
 Walk-forward results of the KEYN rating, for the stock page: data/keyn_backtest.json.
 
-  python -m research.score.quant_lab        (out-of-sample predictions, 2015 →)
-  python -m research.score.rating_backtest
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.sf_lab          (out-of-sample ratings, 2016 →)
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.rating_backtest
 
 Each month-end the rating (average rank of the 1-month and 12-month models, both trained only on
-earlier data) puts every eligible stock (≥ $300M, ≥ $3) on the 1–10 scale. Equal-weight portfolios
-of each label are held for a month, with 0.2% trading cost each way, and compounded.
-Caveat: the research data holds only companies still listed today, so stocks that went bust are
-missing; that flatters every group, the low-rated ones most.
+earlier data) puts every stock of $10M+ and $0.50+ on the 1–10 scale. Equal-weight portfolios of
+each label are held for a month, with 0.3% trading cost each way, and compounded. The data is
+survivorship-free: stocks that later went bust or were taken over are in it (research/score/sharadar.py).
 """
 import json
 import os
@@ -21,8 +20,8 @@ from research.score.fetch import path
 from research.score.portfolio import monthly, summary
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
-COL = "p_blend_1_12"
-COST = 0.002
+COL = os.environ.get("RATING_COL", "p_v2_all")
+COST = 0.003
 GROUPS = {"Strong Buy": (9, 10), "Buy or better": (8, 10), "Hold": (4, 7), "Sell or worse": (1, 3), "Strong Sell": (1, 2)}
 
 
@@ -37,9 +36,7 @@ def beat(d):
 
 
 def main():
-    o = pd.read_parquet(path("quant_lab.parquet")).dropna(subset=[COL])
-    spy = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "spy_fwd"])
-    o = o.merge(spy.rename(columns={"spy_fwd": "spy12"}), on=["date", "ticker"], how="left")
+    o = pd.read_parquet(path("sf_lab.parquet")).dropna(subset=[COL]).rename(columns={"spy_fwd": "spy12"})
     o["sc"] = to_score(o.groupby("date")[COL].rank(pct=True))
     big = o[o.groupby("date")["mcap"].rank(ascending=False) <= LARGE].copy()
     big["sc"] = big.groupby("date")[COL].transform(lambda v: np.ceil(v.rank(pct=True) * 10).clip(1, 10)).astype(int)

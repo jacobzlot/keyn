@@ -22,7 +22,6 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 import screener_data as sd
 from research.score.backtest import FACTORS, NOT_IN_MODEL, SECTOR_REL, ranks
-from research.score.export import CUTS, LARGE, to_score
 from research.score.fetch import load, path
 from research.score.portfolio import monthly, next_month, summary
 from research.score.quant_lab import MOM, gbm
@@ -44,12 +43,14 @@ MARKET = ["spy_mom6", "spy_sma200", "vix", "curve"]
 
 
 # ── Verdict inputs per company-year, point in time ───────────────────────────
-def company_years():
+def company_years(an=None):
+    """`an`: annual rows like $BT_DATA/annual.parquet (research.verdicts.extract); default: that file."""
     import research.verdicts.backtest as vb
     from jobs.sic import sector_for
     from phase_score import FINANCIAL_RE
     vb.FIRST_FY, vb.LAST_FY, vb.MIN_REV = 2008, 2100, 0       # every year, every size: features, not outcomes
-    an = pd.read_parquet(os.path.join(BT, "annual.parquet"))
+    if an is None:
+        an = pd.read_parquet(os.path.join(BT, "annual.parquet"))
     an = an.sort_values(["cik", "period_end", "filed"]).drop_duplicates(["cik", "period_end"], keep="last")
     an["period_end"] = an["period_end"].dt.date
     an["filed"] = an["filed"].dt.date
@@ -202,6 +203,7 @@ def walk(df, f, variants):
 # ── Judging a rating ─────────────────────────────────────────────────────────
 def guard(o, lab, col, rule):
     """Scores after a guardrail: a stock failing the rule can't rate above `cap`."""
+    from research.score.export import to_score
     sc = to_score(o.groupby("date")[col].rank(pct=True))
     sc = pd.Series(sc, index=o.index)
     if rule == "none":
@@ -226,6 +228,7 @@ def guard(o, lab, col, rule):
 
 
 def judge(o, sc, col, lab):
+    from research.score.export import LARGE
     o = o.assign(sc=sc.values)
     xr = o["fwd"] - o["spy_fwd"]
     res = {}

@@ -224,7 +224,18 @@ def extract_facts(d):
             out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
             if unit not in ("USD", "shares"):
                 out["_ccy"] = unit
+    out["_annual"] = annual_rows(d)
     return out
+
+
+def annual_rows(d):
+    """Yearly history for the Health, Risk and Capital Allocation inputs (as research.verdicts.extract)."""
+    from research.verdicts.extract import rows
+    try:
+        rs = rows(d)
+    except Exception:
+        return []
+    return [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()} for r in rs]
 
 
 def facts():

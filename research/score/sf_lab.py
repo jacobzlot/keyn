@@ -13,6 +13,7 @@ Versions compared:
   v2_all   + Financial Health, Risk, Capital Allocation and their inputs (v2_lab.py), every size
   v2_tier  v2_all, with scores handed out within each size tier (same share of 10s in each)
 Analyst inputs are left out: Yahoo has no history for delisted stocks, so they would leak survival.
+v2_all is the shipped model (model.py trains it on all months).
 """
 import json
 import os
@@ -22,19 +23,17 @@ import time
 import numpy as np
 import pandas as pd
 
-from research.score.backtest import FACTORS, NOT_IN_MODEL, SECTOR_REL, ranks
 from research.score.export import to_score
 from research.score.fetch import path
+from research.score.model import HORIZONS, V1, V2, matrix, sign, universe, verdict_inputs
 from research.score.portfolio import monthly, summary
-from research.score.quant_lab import MOM, gbm
-from research.score.v2_lab import VERDICT, attach, company_years, verdict_scores
+from research.score.quant_lab import gbm
+from research.score.v2_lab import company_years
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_sf_lab.json")
 FIRST_TEST = 2016
 HOLDOUT = 2022
-MIN_CAP, MIN_PRICE = 10e6, 0.5          # below this a stock can't sensibly be bought
 TIERS = [("Mega", 200e9), ("Large", 10e9), ("Mid", 2e9), ("Small", 300e6), ("Micro", 50e6), ("Nano", 0)]
-ANALYST = ["an_net", "an_pt_net", "an_upside", "an_cov"]
 COST = {"Mega": 0.001, "Large": 0.001, "Mid": 0.002, "Small": 0.003, "Micro": 0.006, "Nano": 0.01}
 
 
@@ -47,60 +46,22 @@ def tier(mcap):
 
 def build():
     df = pd.read_parquet(path("panel.parquet"))
-    df = df[df["sector"].notna() & (df["mcap"] >= MIN_CAP) & (df["price"] >= MIN_PRICE)].reset_index(drop=True)
+    df = df[universe(df)].reset_index(drop=True)
     df["r1"] = df["fwd1"]
     df["tier"] = tier(df["mcap"])
     df["elig"] = df["elig"].fillna(False).astype(bool)
-    t0 = time.time()
-    m = attach(df, company_years())
-    v = verdict_scores(m)
-    print(f"verdicts on {v['health_score'].notna().mean():.0%} of {len(df):,} stock-months ({time.time() - t0:.0f}s)", flush=True)
-    f = pd.DataFrame(index=df.index)
-    f[["health_score", "risk_score", "mgmt_score"]] = v
-    mc = df["mcap"].where(df["mcap"] > 0)
-    f["profit_years"] = m["profit_years"]
-    f["fcf_yield"] = m["fcf"] / mc
-    f["fcf_margin"] = m["fcf"] / m["revenue"].where(m["revenue"] > 0)
-    f["net_cash_pct"] = (m["cash"] - m["debt"].fillna(0)) / mc
-    f["cash_runway"] = m["cash_runway"].where(m["fcf"] < 0, 50.0)
-    f["int_cover"] = m["int_cover"].where(m["debt"].fillna(0) > 0, 100.0)
-    f["debt_ebitda"] = m["debt_ebitda"]
-    f["current_ratio"] = m["current_ratio"]
-    f["roic"] = m["roic"].astype(float).fillna(m["roe_a"].astype(float))
-    f["roic_chg"] = m["roic"] - m["roic_3y_ago"]
-    f["rev_3y"] = m["rev_3y"]
-    f["shares_3y"] = m["shares_3y"]
-    f["fcf_conv"] = m["fcf_conv"]
-    f["predict"] = m["predictability"].map({"Steady": 2, "Mixed": 1, "Volatile": 0})
-    f["recession"] = m["recession"]
-    f["div"] = m["div_status"].map({"Grower": 3, "Established": 2, "Starter": 1, "Cut": -1, "None": 0})
-    f = f.astype(float)
-    lab = pd.DataFrame({"health": v["health_score"], "risk": v["risk_score"],
-                        "profitable": (df["roe"] > 0) | (m["net_income"] > 0),
-                        "losing": m["net_income"] < 0, "shrinking": m["rev_growth"].astype(float) < 0})
+    f, lab = verdict_inputs(df, company_years())
     return df, f, lab
 
 
 def walk(df, f):
-    X = ranks(df)
-    for c in ANALYST:
-        X[c] = 0.5
-    gs = df.groupby(["date", "sector"])
-    for c in MOM:
-        X[c + "_sec"] = gs[c].rank(pct=True).fillna(0.5)
-    for c in VERDICT:
-        X[c] = f[c].groupby(df["date"]).rank(pct=True).fillna(0.5)
-        X[c + "_sec"] = f[c].groupby([df["date"], df["sector"]]).rank(pct=True).fillna(0.5)
-    base = [c for c in FACTORS if c not in NOT_IN_MODEL and c not in ANALYST] + [c + "_sec" for c in SECTOR_REL]
-    v1 = list(dict.fromkeys(base + ["vol_1y"] + [c + "_sec" for c in MOM]))
-    v2 = v1 + list(VERDICT) + ["health_score_sec", "mgmt_score_sec", "roic_sec", "fcf_yield_sec"]
-    sign = lambda c: FACTORS.get(c[:-4] if c.endswith("_sec") else c, VERDICT.get(c[:-4] if c.endswith("_sec") else c, 0))
-    targets = {h: df.groupby("date")[col].rank(pct=True) for h, col in (("1", "fwd1"), ("12", "fwd"))}
+    X = matrix(df, f)
+    targets = {h: df.groupby("date")[col].rank(pct=True) for h, col in HORIZONS}
     out = df[["date", "ticker", "sector", "mcap", "tier", "elig", "r1", "fwd", "spy_fwd"]].copy()
     years = range(FIRST_TEST, df["date"].dt.year.max() + 1)
-    for name, feats, train_on in (("now", v1, df["elig"]), ("v1_all", v1, None), ("v2_all", v2, None)):
+    for name, feats, train_on in (("now", V1, df["elig"]), ("v1_all", V1, None), ("v2_all", V2, None)):
         cst = [sign(c) for c in feats]
-        for h in ("1", "12"):
+        for h, _ in HORIZONS:
             col = f"p_{name}_{h}"
             out[col] = np.nan
             for Y in years:

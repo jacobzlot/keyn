@@ -17,7 +17,7 @@ const SOURCES = {   // key: [short name, refresh, full description for the appen
   f13:      ['SEC 13F', 'Quarterly', 'SEC 13F fund holdings, 45 days after each quarter'],
   finra:    ['FINRA', 'Twice a month', 'FINRA short interest'],
   sic:      ['SEC company record', 'Weekly', 'SEC company record (SIC industry code)'],
-  model:    ['KEYN model', 'Weekdays', 'KEYN rating model, rebuilt each weekday morning'],
+  model:    ['KEYN model', 'Weekdays', 'KEYN rating model, scored each weekday morning'],
   moat:     ['KEYN moat model', 'On each 10-K', 'KEYN moat model on SEC filings'],
   calc:     ['Derived', 'With its inputs', 'Derived from other measures'],
 };
@@ -50,7 +50,7 @@ const S = {
   net_rev:       { t: 'formula', s: 'calc', f: '(Estimates Raised (30D) − Estimates Cut (30D)) ÷ Analysts, within ±100%', why: 'Which way the analysts are leaning right now. Rising estimates have tended to lead prices.' },
 
   // ── Ratings ─────────────────────────────────────────────────────────────────
-  keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 40 factors. 1–10. Details under KEYN Rating below.', more: 'keyn' },
+  keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 60 inputs, including Financial Health, Risk and Capital Allocation. 1–10. Details under KEYN Rating below.', more: 'keyn' },
   technical:     { t: 'judgment', s: 'prices', f: 'Four price signals ranked against US stocks 2011–2026 and weighted: nearness to the 52-week high ×2, low 1-year volatility ×2, price vs 200-day average ×1, 6-month return skipping the last month ×1. Weighted percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
   wall_street:   { t: 'forecast', s: 'analysts', f: '6 − the average brokerage rating (brokers use 1 = Strong Buy to 5 = Strong Sell), so 5 = Strong Buy. Ratings older than 14 days are dropped.' },
   analysts:      { t: 'forecast', s: 'analysts', f: 'Count of analysts in the consensus.' },
@@ -189,13 +189,13 @@ const DETAIL = {
   keyn: {
     title: 'KEYN Rating',
     q: 'How likely is this stock to beat the S&P 500 over the next 12 months?',
-    data: 'About 40 factors per stock, each turned into a percentile rank every month: price momentum and trend, sales and earnings growth, earnings surprises, margins and returns, accruals, asset and share growth, valuation yields, analyst rating changes and target upside, insider buying, and how the stock trades (beta, idiosyncratic volatility, skew, drawdown). Nine of them are also ranked within the sector.',
+    data: 'About 60 inputs per stock, each turned into a percentile rank every month: price momentum and trend, sales and earnings growth, earnings surprises, margins and returns, accruals, asset and share growth, valuation yields, insider buying, how the stock trades (beta, idiosyncratic volatility, skew, drawdown), and Financial Health, Risk and Capital Allocation with their inputs (free cash flow, cash runway, debt cover, ROIC, years profitable, dilution). Many are also ranked within the sector.',
     how: [
-      'Two gradient-boosted tree models learn from every past month with a known outcome: one predicts next month’s return against the market, one the next 12 months. Each is held to sensible directions (cheaper, more profitable, stronger momentum can only help).',
-      'Combined = average of the two models’ ranks − 0.5 × short interest rank + 0.5 × (estimate revisions rank − 0.5).',
+      'Two gradient-boosted tree models, trained on every US stock of $10M and up from 2013 to 2026, including companies that later went bust or were taken over: one predicts next month’s return, one the next 12 months. Each is held to sensible directions (cheaper, more profitable, financially stronger can only help).',
+      'Combined = average of the two models’ ranks, placed against every stock of $10M and up.',
       'The combined value’s percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
     ],
-    proof: 'Walk-forward backtest, 2015 onward, never trained on the months it scores. An equal-weight portfolio of 10-rated stocks returned 20.3% a year against 13.3% for the S&P 500 before costs (16.9% after 0.2% trading costs).',
+    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.8% a year; 9–10s returned 11.6% a year against 14.9% for the S&P 500 (after 0.3% trading costs) and beat it over the next 12 months 44% of the time, against 38% for all stocks and 14% for 1s.',
   },
   grades: {
     title: 'Factor Grades',
