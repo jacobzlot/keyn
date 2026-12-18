@@ -143,6 +143,7 @@
       } else {
         showNotice('Company data is temporarily unavailable. Price and chart are still live.');
       }
+      if ($('sk-name').querySelector('.ksk')) $('sk-name').textContent = SYM;   // no name came back: don't leave the placeholder
       updateTabs();
       return;
     }
@@ -381,7 +382,7 @@
   async function loadChart(silent) {
     const id = ++chartReq;
     const [interval, r] = RANGES[range];
-    if (!silent && !chartData) { $('sk-chart-msg').textContent = 'Loading chart…'; $('sk-chart-msg').hidden = false; }
+    if (!silent && !chartData) { $('sk-chart-skel').hidden = false; $('sk-chart-msg').hidden = true; }   // placeholder chart
     try {
       const result = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}`))?.chart?.result?.[0];
       if (id !== chartReq) return;
@@ -408,10 +409,11 @@
       const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase } : null;
       chartData = { pts, base, session, cmp, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
-      $('sk-chart-msg').hidden = true;
+      $('sk-chart-msg').hidden = $('sk-chart-skel').hidden = true;
     } catch (e) {
       if (id !== chartReq) return;
       chartData = null;
+      $('sk-chart-skel').hidden = true;
       $('sk-chart-msg').textContent = 'Chart unavailable';
       $('sk-chart-msg').hidden = false;
     }
@@ -2824,11 +2826,20 @@
     paint();
   }
   // ── Boot (last, so every const above is initialised) ──────────────────────
+  // The first round of data is in (or failed): take down the placeholders that were not filled
+  function loaded() {
+    $('sk-content').classList.remove('sk-loading');
+    $('sk-nav').classList.remove('sk-loading');
+  }
+
   function boot() {
     if (!SYM || !VALID.test(SYM)) {
       $('sk-symbol').textContent = SYM || '—';
       $('sk-name').textContent = SYM ? 'Invalid ticker' : 'Stock';
       $('sk-chart-msg').textContent = '';
+      $('sk-chart-skel').hidden = true;
+      $('sk-price').textContent = '—'; $('sk-delta').textContent = $('sk-sub-line').textContent = '';
+      loaded();
       showNotice(SYM ? `“${esc(SYM)}” isn’t a valid ticker.` : 'Search for a stock in the bar above to open its page.');
       return;
     }
@@ -2842,24 +2853,21 @@
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 
     const livePromise = loadLive();
-    loadStock(livePromise);
+    const first = [loadStock(livePromise)];   // what the placeholders wait for
     loadChart();
     if (isKeyn) {
-      loadKeyn();
+      $('sk-nav').classList.remove('sk-loading');   // the index page has no other tabs to hold a place for
+      first.push(loadKeyn());
       $('sk-hold-more').addEventListener('click', () => { keynAll = !keynAll; renderKeynHoldings(); });
       $('sk-hold-table').addEventListener('click', e => {
         const tr = e.target.closest('tr[data-sym]');
         if (tr && !e.target.closest('a')) location.href = 'stock.html?s=' + encodeURIComponent(tr.dataset.sym);
       });
     } else {
-      loadProfile();
-      loadBusiness();
-      loadPhase();
-      loadMoat();
-      loadRatings();
-      loadNews();
-      loadScore();
+      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore());
     }
+    Promise.allSettled(first).then(loaded);
+    setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
@@ -2886,7 +2894,7 @@
       drawOvFin();
       renderFinancials();
     }));
-    document.querySelectorAll('.sk-nav-tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+    document.querySelectorAll('.sk-nav-tab').forEach(b => b.addEventListener('click', () => { if (!b.hidden) showTab(b.dataset.tab); }));
     document.addEventListener('click', e => {
       const g = e.target.closest('[data-goto]');
       if (g) showTab(g.dataset.goto);

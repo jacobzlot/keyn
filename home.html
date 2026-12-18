@@ -27,6 +27,7 @@
         </div>
         <div class="hm-port-chart" id="hm-port-chart">
           <canvas id="hm-port-canvas"></canvas>
+          <div class="hm-port-skel" id="hm-port-skel" hidden aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 78 C30 70 45 84 70 72 S110 58 135 66 170 80 195 60 235 34 260 44 300 30 325 22 370 28 400 12 V100 H0Z" fill="rgba(16,24,40,0.07)"/></svg></div>
           <div class="hm-port-hover" id="hm-port-hover" hidden></div>
           <div class="hm-port-empty" id="hm-port-empty" hidden>
             <p>Your portfolio is empty.</p>
@@ -65,7 +66,17 @@
     </button>
     <div class="hm-region-picker" id="hm-region-picker" hidden></div>
     <div class="hm-index-viewport">
-      <div class="hm-index-track" id="hm-index-track"></div>
+      <div class="hm-index-track loading" id="hm-index-track">
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+        <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
+      </div>
     </div>
   </section>
 
@@ -77,10 +88,10 @@
           <h2 class="hm-h2">Market Map</h2>
           <div class="hm-map-tabs" id="hm-map-tabs" role="tablist" aria-label="Map"></div>
         </div>
-        <div class="hm-map" id="hm-map"><div class="hm-loading">Loading the S&amp;P 500…</div></div>
+        <div class="hm-map" id="hm-map" aria-busy="true"></div>
         <div class="hm-map-foot">
-          <div class="hm-map-legend" id="hm-map-legend"></div>
-          <div class="hm-map-info"><div class="hm-map-breadth" id="hm-map-breadth"></div><div class="hm-map-key" id="hm-map-key"></div></div>
+          <div class="hm-map-legend" id="hm-map-legend"><i class="ksk" style="width:334px;height:22px"></i></div>
+          <div class="hm-map-info"><div class="hm-map-breadth" id="hm-map-breadth">&nbsp;<i class="ksk" style="width:240px;align-self:center"></i></div><div class="hm-map-key" id="hm-map-key"><i class="ksk" style="width:190px"></i></div></div>
         </div>
       </div>
 
@@ -88,7 +99,7 @@
         <div class="hm-block-head">
           <h2 class="hm-h2">Market Sentiment</h2>
         </div>
-        <div class="hm-dials" id="hm-dials"></div>
+        <div class="hm-dials" id="hm-dials" aria-busy="true"></div>
         <div class="hm-sent-detail" id="hm-sent-detail" hidden></div>
       </div>
     </div>
@@ -97,7 +108,14 @@
       <div class="hm-block-head">
         <h2 class="hm-h2">Trending</h2>
       </div>
-      <div class="hm-news" id="hm-news"><div class="hm-loading">Loading headlines…</div></div>
+      <div class="hm-news" id="hm-news" aria-busy="true">
+        <div class="hm-nsk lead" aria-hidden="true"><i class="ksk ksk-b hm-nsk-img"></i><div class="hm-nsk-body"><i class="ksk ksk-b" style="width:92%;margin-top:14px"></i><i class="ksk ksk-b" style="width:60%"></i><i class="ksk" style="width:120px;height:9px"></i></div></div>
+        <div class="hm-nsk" aria-hidden="true"><div><i class="ksk ksk-b" style="width:96%"></i><i class="ksk ksk-b" style="width:88%"></i><i class="ksk ksk-b" style="width:52%"></i><i class="ksk" style="width:110px;height:9px"></i></div><i class="ksk hm-nsk-img"></i></div>
+        <div class="hm-nsk" aria-hidden="true"><div><i class="ksk ksk-b" style="width:96%"></i><i class="ksk ksk-b" style="width:88%"></i><i class="ksk ksk-b" style="width:52%"></i><i class="ksk" style="width:110px;height:9px"></i></div><i class="ksk hm-nsk-img"></i></div>
+        <div class="hm-nsk" aria-hidden="true"><div><i class="ksk ksk-b" style="width:96%"></i><i class="ksk ksk-b" style="width:88%"></i><i class="ksk ksk-b" style="width:52%"></i><i class="ksk" style="width:110px;height:9px"></i></div><i class="ksk hm-nsk-img"></i></div>
+        <div class="hm-nsk" aria-hidden="true"><div><i class="ksk ksk-b" style="width:96%"></i><i class="ksk ksk-b" style="width:88%"></i><i class="ksk ksk-b" style="width:52%"></i><i class="ksk" style="width:110px;height:9px"></i></div><i class="ksk hm-nsk-img"></i></div>
+        <div class="hm-nsk" aria-hidden="true"><div><i class="ksk ksk-b" style="width:96%"></i><i class="ksk ksk-b" style="width:88%"></i><i class="ksk ksk-b" style="width:52%"></i><i class="ksk" style="width:110px;height:9px"></i></div><i class="ksk hm-nsk-img"></i></div>
+      </div>
     </aside>
   </section>
 

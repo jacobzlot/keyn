@@ -65,7 +65,7 @@
   const others = k => { const fs = cur.filters.filter(f => f.k !== k && SCR.active(f)); return rows.filter(r => fs.every(f => SCR.test(f, r[f.k]))); };
 
   // ── Rail: KEYN index, my screens, KEYN screens ──
-  let idx = null;
+  let idx = null, idxPending = true;   // the KEYN Top Rated card: null until /api/index/keyn answers
   function railItem(s) {
     const n = rows && SCR.needs(s).every(k => SCR.cache.have.has(k)) ? SCR.run(s, rows).length : null;
     return `<a class="sx-ri${cur.id === s.id ? ' on' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}" title="${esc(s.desc || '')}">
@@ -85,6 +85,8 @@
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
         <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
     }
+    if (!ix && idxPending) ix = `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>KEYN Top Rated</span>${bar(44)}</div>
+      <i class="ksk ksk-b" style="height:34px;margin:8px 0 6px;width:100%"></i><div class="sx-ix-f">Past year${bar(84)}</div></div>`;
     const mine = SCR.mine().map(m => SCR.find(m.id));
     $('sx-rail').innerHTML = `${ix}
       <div class="sx-rg"><div class="sx-rg-h">My screens<button type="button" class="sx-new" data-new title="New screen" aria-label="New screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
@@ -142,6 +144,7 @@
   }
 
   // ── Table ──
+  const bar = w => `<i class="ksk" style="width:${w}px"></i>`;   // one grey placeholder bar (skeleton)
   const thCls = k => { const f = METRICS[k].fmt; return ['keyn', 'five', 'text', 'tag', 'trend', 'moat', 'cap'].includes(f) ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
   function renderViews() {
     const custom = view === 'screen';
@@ -154,7 +157,14 @@
       <th class="sc-c-co"><button type="button" data-sort="symbol">Company${arrow('symbol')}</button></th>
       ${cols.map(k => `<th data-col="${k}" class="sx-dragcol ${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"><span class="ss-th"><button type="button" data-sort="${k}">${esc(SCR.head(k))}${arrow(k)}</button><button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
       <th class="ss-th-add"><button type="button" data-addcol aria-label="Add column" title="Add column"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></th></tr>`;
-    if (!rows || !cols.every(k => SCR.cache.have.has(k))) return;
+    if (!rows || !cols.every(k => SCR.cache.have.has(k))) {   // still loading: placeholder rows in the same columns
+      $('sx-count').innerHTML = bar(86);
+      $('sx-pager').innerHTML = '';
+      $('sx-tbody').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="sx-skel" aria-hidden="true"><td class="sc-c-rank">${bar(14)}</td>
+        <td class="sc-c-co"><div class="ss-co"><i class="ksk ksk-round" style="width:28px;height:28px"></i><div>${bar(40 + i * 7 % 18)}<div class="sc-name">${bar(84 + i * 29 % 70)}</div></div></div></td>
+        ${cols.map((k, j) => `<td class="${thCls(k)}">${bar(34 + (i * 13 + j * 17) % 30)}</td>`).join('')}<td></td></tr>`).join('');
+      return;
+    }
     const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
     page = Math.min(page, pages - 1);
     $('sx-count').innerHTML = `<b>${out.length.toLocaleString()}</b> ${out.length === 1 ? 'stock' : 'stocks'}`;
@@ -185,13 +195,17 @@
   }
 
   function render() { renderHead(); renderBuilder(); renderActive(); renderViews(); renderTable(); renderRail(); syncUrl(); }
+  function failed() {   // the data did not arrive: say so in place of the placeholder rows
+    $('sx-count').innerHTML = '';
+    $('sx-tbody').innerHTML = '<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>';
+  }
   // after a filter or column change: load what's missing, then redraw
   let busy = 0;
   async function refresh() {
     const n = ++busy;
     render();
     try { await need([...SCR.needs(cur), ...shownCols()]); }
-    catch (e) { $('sx-tbody').innerHTML = `<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>`; return; }
+    catch (e) { failed(); return; }
     if (n === busy) render();
   }
 
@@ -203,7 +217,10 @@
     closePop();
     popKey = k; popAnchor = anchor; anchor.classList.add('open');
     const pop = $('sx-pop');
-    pop.innerHTML = '<p class="sx-pop-load">Loading…</p>';
+    pop.innerHTML = `<div class="sx-pop-h"><div><b>${esc(METRICS[k].label)}</b><p>${esc(METRICS[k].desc)}</p></div></div>
+      <div class="sx-pop-b" aria-hidden="true"><i class="ksk ksk-b" style="height:56px;width:100%"></i>
+        <div class="sx-hist-ax">${bar(30)}${bar(30)}</div><i class="ksk ksk-b" style="height:36px;width:100%;margin-top:12px"></i></div>
+      <div class="sx-pop-f"><span>${bar(90)}</span></div>`;
     pop.hidden = false; place();
     try { await need([k]); } catch (e) { pop.innerHTML = '<p class="sx-pop-load">Couldn’t load this measure.</p>'; return; }
     if (popKey !== k) return;
@@ -576,9 +593,9 @@
 
   // ── Start ──
   render();
-  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { if (d) { idx = d; renderRail(); } }).catch(() => {});
+  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { idx = d || null; }).catch(() => {}).then(() => { idxPending = false; renderRail(); });
   (async () => {
-    try { await need([...SCR.needs(cur), ...shownCols()]); } catch (e) { $('sx-tbody').innerHTML = '<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>'; return; }
+    try { await need([...SCR.needs(cur), ...shownCols()]); } catch (e) { failed(); return; }
     render();
     // every screen's filters, so the rail can count them
     const keys = new Set();

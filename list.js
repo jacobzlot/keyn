@@ -20,6 +20,12 @@
   const bySector = qs.has('sector');   // sector pages show each company's industry instead
   const niceInd = s => (s || '').replace(/\s*\([^)]*\)/g, '').split(';')[0].replace(', NEC', '').trim();
 
+  // Placeholder rows (skeleton) in the table's own columns until the list arrives
+  const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
+  $('cp-body').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="cp-skel" aria-hidden="true">
+    <td class="cp-rank">${bar(14)}</td><td>${bar(38 + i * 7 % 16)}<div class="cp-name">${bar(96 + i * 37 % 110)}</div></td>
+    <td>${bar(58)}</td><td class="cp-hide-xs">${bar(46)}</td><td>${bar(54)}</td><td class="cp-hide-sm">${bar(38)}</td><td class="cp-hide-sm">${bar(84 + i * 23 % 40)}</td></tr>`).join('');
+
   fetch('/api/list?' + qs.toString()).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     document.title = `KEYN – ${d.title}`;
     $('cp-title').textContent = d.title;
@@ -48,6 +54,8 @@
       + (isCap ? '# is the overall rank by market cap among US-listed stocks (ETFs excluded). ' : '')
       + 'Updated nightly.';
   }).catch(() => {
+    $('cp-title').textContent = 'Stocks';
+    $('cp-tabs').innerHTML = '';
     $('cp-sub').textContent = '';
     $('cp-body').innerHTML = '<tr><td colspan="7" class="cp-msg">Couldn’t load this list. Check the link or try again shortly.</td></tr>';
   });

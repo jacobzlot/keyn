@@ -16,11 +16,11 @@
 <div class="layout">
   <div class="right-pane">
     <div id="keyn-topbar-host"></div>
-    <div class="sk-content" id="sk-content">
+    <div class="sk-content sk-loading" id="sk-content">
 
       <!-- ── Title row ──────────────────────────────────────────────────── -->
       <header class="sk-hero" id="sk-hero">
-        <h1 class="sk-title"><span class="sk-name" id="sk-name">Loading…</span> <span class="sk-symbol" id="sk-symbol"></span></h1>
+        <h1 class="sk-title"><span class="sk-name" id="sk-name"><i class="ksk" style="width:230px"></i></span> <span class="sk-symbol" id="sk-symbol"></span></h1>
         <div class="sk-hero-actions">
           <a class="sk-shortlist-btn sk-thesis-btn" id="sk-thesis-btn" href="thesis.html" hidden>
             <span class="sk-star">✎</span><span>Make a Thesis</span>
@@ -37,10 +37,10 @@
           <div class="sk-price-row">
             <div class="sk-price-block">
               <div class="sk-price-line">
-                <span class="sk-price" id="sk-price">—</span>
-                <span class="sk-delta" id="sk-delta"></span>
+                <span class="sk-price" id="sk-price"><i class="ksk" style="width:150px"></i></span>
+                <span class="sk-delta" id="sk-delta"><i class="ksk" style="width:104px"></i></span>
               </div>
-              <div class="sk-sub-line" id="sk-sub-line"></div>
+              <div class="sk-sub-line" id="sk-sub-line"><i class="ksk" style="width:56px"></i></div>
             </div>
             <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
               <button type="button" class="sk-range active" data-range="1D">1D</button>
@@ -55,6 +55,7 @@
             </div>
           </div>
           <div class="sk-tags" id="sk-tags" hidden></div>
+          <div class="sk-tags sk-skel" aria-hidden="true"><i class="ksk" style="width:66px;height:25px;border-radius:6px"></i><i class="ksk" style="width:190px;height:25px;border-radius:6px"></i><i class="ksk" style="width:140px;height:25px;border-radius:6px"></i></div>
 
           <!-- Not-found / no-data notice -->
           <section class="sk-card sk-notice" id="sk-notice" hidden></section>
@@ -62,12 +63,13 @@
           <div class="sk-chart-wrap" id="sk-chart-wrap">
             <canvas id="sk-chart"></canvas>
             <div class="sk-chart-label" id="sk-chart-label" hidden></div>
-            <div class="sk-chart-msg" id="sk-chart-msg">Loading chart…</div>
+            <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
+            <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
           </div>
 
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
-      <nav class="sk-nav" id="sk-nav">
+      <nav class="sk-nav sk-loading" id="sk-nav">
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
@@ -90,7 +92,9 @@
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="overview">
         <section class="sk-ovs" id="sk-snap" hidden></section>
+        <div class="sk-ovs sk-skel" aria-hidden="true"><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div></div>
         <section class="sk-sec sk-ov-stats" id="sk-quick" hidden></section>
+        <section class="sk-sec sk-ov-stats sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Key stats</h2><div class="sk-panel-grid"><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:84px"></i></div><div class="sk-q-val"><i class="ksk" style="width:70px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:46px"></i></div><div class="sk-q-val"><i class="ksk" style="width:54px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:104px"></i></div><div class="sk-q-val"><i class="ksk" style="width:64px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:70px"></i></div><div class="sk-q-val"><i class="ksk" style="width:44px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:64px"></i></div><div class="sk-q-val"><i class="ksk" style="width:52px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:100px"></i></div><div class="sk-q-val"><i class="ksk" style="width:96px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:76px"></i></div><div class="sk-q-val"><i class="ksk" style="width:100%"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:98px"></i></div><div class="sk-q-val"><i class="ksk" style="width:100%"></i></div></div></div></section>
         <section class="sk-sec" id="sk-hold" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Holdings</h2><span class="sk-card-note" id="sk-hold-meta"></span></div>
           <div class="sk-table-wrap"><table class="sk-hold-table" id="sk-hold-table"></table></div>
@@ -103,6 +107,7 @@
             <div class="sk-facts" id="sk-facts"></div>
           </div>
         </section>
+        <section class="sk-sec sk-about sk-skel" aria-hidden="true"><h2 class="sk-sec-title">About</h2><div class="sk-about-grid"><p class="sk-about-text"><i class="ksk ksk-b" style="width:100%"></i><i class="ksk ksk-b" style="width:97%"></i><i class="ksk ksk-b" style="width:99%"></i><i class="ksk ksk-b" style="width:94%"></i><i class="ksk ksk-b" style="width:58%"></i></p><div class="sk-facts"><div class="sk-fact"><b><i class="ksk" style="width:34px"></i></b><span><i class="ksk" style="width:90px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:78px"></i></b><span><i class="ksk" style="width:60px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:96px"></i></b><span><i class="ksk" style="width:104px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:58px"></i></b><span><i class="ksk" style="width:76px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:50px"></i></b><span><i class="ksk" style="width:84px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:62px"></i></b><span><i class="ksk" style="width:140px"></i></span></div></div></div></section>
 
         <!-- ── Similar companies ────────────────────────────────────────── -->
         <section class="sk-sec" id="sk-peers-card" hidden>
@@ -115,6 +120,7 @@
             <div class="sk-chips" id="sk-related"></div>
           </div>
         </section>
+        <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Similar Companies</h2><div class="sk-chips"><i class="ksk" style="width:118px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:114px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:108px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:104px;height:33px;border-radius:8px"></i><i class="ksk" style="width:100px;height:33px;border-radius:8px"></i></div></section>
       </div>
 
       <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
