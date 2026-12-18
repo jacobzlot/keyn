@@ -3,7 +3,10 @@
   :root {
     --bg: #ffffff;
     --panel: #f3f4f6;
-    --accent: #2f6bdc;
+    --accent: #0a7f54;          /* brand green: deeper shade of the logo green, readable as text on white */
+    --accent-rgb: 10,127,84;      /* same colour, for rgba(var(--accent-rgb), a) tints */
+    --accent-dark: #075e40;     /* hover / text on accent tints */
+    --accent-soft: #9dccbb;     /* muted bars next to an accent bar */
     --green: #0a9f3c;
     --red: #d92d20;
     --dark-green: #0a7a30;
@@ -116,7 +119,7 @@
     height: 32px;
     background: var(--accent);
     border-radius: 0 33px 33px 0;
-    box-shadow: 0 0 8px rgba(47,107,220,0.5);
+    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.5);
   }
   .nav-item.active .active-indicator {
     display: block;
@@ -161,7 +164,7 @@
   .avatar {
     width: 48px; height: 48px;
     border-radius: 28px;
-    background: linear-gradient(to bottom, #5e4fe5, #8eaaef);
+    background: linear-gradient(to bottom, var(--accent), #6fd9b0);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -380,7 +383,7 @@
     justify-content: center;
     flex-direction: column;
     gap: 6px;
-    border: 1.5px dashed rgba(47,107,220,0.25);
+    border: 1.5px dashed rgba(var(--accent-rgb), 0.25);
   }
   .ad-card img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 
@@ -991,7 +994,7 @@
   .news-spinner {
     width: 22px;
     height: 22px;
-    border: 2px solid rgba(47,107,220,0.15);
+    border: 2px solid rgba(var(--accent-rgb), 0.15);
     border-top-color: var(--accent);
     border-radius: 50%;
     animation: news-spin 0.75s linear infinite;
@@ -1028,7 +1031,7 @@
   transition: background 0.15s ease;
   flex-shrink: 0;
 }
-.picker-btn:hover { background: rgba(47,107,220,0.18); }
+.picker-btn:hover { background: rgba(var(--accent-rgb), 0.18); }
 .picker-btn img {
   width: 34px;
   height: 34px;
@@ -1110,13 +1113,13 @@
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(47,107,220,0.4);
+  color: rgba(var(--accent-rgb), 0.4);
   font-family: var(--font);
 }
 .ad-placeholder-text {
   font-size: 16px;
   font-weight: 400;
-  color: rgba(47,107,220,0.25);
+  color: rgba(var(--accent-rgb), 0.25);
   font-family: var(--font);
   text-align: center;
 }
@@ -1133,7 +1136,7 @@
 .ad-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(47,107,220,0.15);
+  background: rgba(var(--accent-rgb), 0.15);
   border-radius: 8px;
 }
 
@@ -1454,7 +1457,7 @@
   line-height: 1.5;
   padding: 8px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(47,107,220,.2);
+  border: 1px solid rgba(var(--accent-rgb), .2);
   box-shadow: 0 4px 20px rgba(16,24,40,0.21);
   z-index: 2147483647;
   pointer-events: none;
@@ -1838,7 +1841,7 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  border: 2px dashed rgba(47,107,220,0.2);
+  border: 2px dashed rgba(var(--accent-rgb), 0.2);
   display: flex;
   align-items: center;
   justify-content: center;

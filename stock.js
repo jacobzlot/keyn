@@ -985,11 +985,11 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-  // shades of KEYN blue (#2f6bdc): biggest line darkest, smallest lightest
+  // shades of KEYN green (#0a7f54): biggest line darkest, smallest lightest
   function bizShade(i, n) {
-    if (n < 2) return '#2f6bdc';
+    if (n < 2) return '#0a7f54';
     const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
-    return `rgb(${m(31, 164)},${m(74, 192)},${m(158, 240)})`;
+    return `rgb(${m(7, 160)},${m(94, 222)},${m(64, 196)})`;
   }
 
   function bizGrowth(g) {
@@ -1114,7 +1114,7 @@
     const shade = z => {
       if (z.unmapped) return '#e4e7ec';
       const t = z.share / max, m = (a, b) => Math.round(a + (b - a) * t);
-      return `rgb(${m(196, 18)},${m(214, 63)},${m(245, 140)})`;
+      return `rgb(${m(190, 7)},${m(232, 94)},${m(214, 64)})`;
     };
     // countries grouped per zone (one hover target each), grey where there is no sales data
     const groups = {};
@@ -1290,9 +1290,9 @@
     const sx = p === 3 ? 4.5 : 2.5, px = p === 5 ? 3.5 : 4.5;
     $('sk-ph-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Company life cycle, ${esc(d.name)}">
       <defs>
-        <linearGradient id="sk-ph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.2"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0.02"/></linearGradient>
+        <linearGradient id="sk-ph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.2"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0.02"/></linearGradient>
         <linearGradient id="sk-ph-base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101828" stop-opacity="0.035"/><stop offset="1" stop-color="#101828" stop-opacity="0"/></linearGradient>
-        <linearGradient id="sk-ph-col" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0.06"/></linearGradient>
+        <linearGradient id="sk-ph-col" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0.06"/></linearGradient>
       </defs>
       <path d="${line(sales)}L${W},${B}L0,${B}Z" fill="url(#sk-ph-base)"/>
       <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="sk-ph-zero"/>
@@ -1564,7 +1564,7 @@
     const xl = ticks.filter((_, k) => k % every === every - 1 || every === 1).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${mon(h[i][0])}</text>`).join('');
     const last = h[n - 1];
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Technical rating over the past year">
-      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.14"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.14"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0"/></linearGradient></defs>
       ${bands}
       <line x1="0" x2="${W - R + 8}" y1="${B}" y2="${B}" class="sk-tc-gl base"/>
       <path d="${line}L${X(n - 1)},${B}L${X(0)},${B}Z" fill="url(#sk-tc-area)"/>
@@ -1704,7 +1704,7 @@
     if (yInd != null && Math.abs(yMe - yInd) < gap) { const m = (yMe + yInd) / 2, up = yMe <= yInd ? -1 : 1; yMe = m + up * gap / 2; yInd = m - up * gap / 2; }
     const name = SYM;
     $('sk-moat-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.measure)} by year">
-      <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bdc" stop-opacity="0.16"/><stop offset="1" stop-color="#2f6bdc" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.16"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0"/></linearGradient></defs>
       ${grid}
       ${ind.length > 1 ? `<path d="${path(ind, 'ind')}" class="sk-moat-ind"/>` : ''}
       <path d="${path(pts, 'ret')}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
@@ -1951,12 +1951,12 @@
     ctx.textAlign = 'center';
     pts.forEach((p, i) => {
       const xx = x(i);
-      ctx.fillStyle = p.next ? 'rgba(47,107,220,0.9)' : 'rgba(16,24,40,0.45)';
+      ctx.fillStyle = p.next ? 'rgba(10,127,84,0.9)' : 'rgba(16,24,40,0.45)';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(p.lbl, xx, H - 22);
       if (p.next) { ctx.fillStyle = 'rgba(16,24,40,0.3)'; ctx.fillText('Upcoming', xx, H - 6); }
       if (p.est != null) {
-        ctx.strokeStyle = p.next ? '#2f6bdc' : 'rgba(16,24,40,0.55)';
+        ctx.strokeStyle = p.next ? '#0a7f54' : 'rgba(16,24,40,0.55)';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(xx, y(p.est), 9, 0, Math.PI * 2); ctx.stroke();
         ctx.lineWidth = 1;
@@ -1972,7 +1972,7 @@
         ctx.font = '11px Inter, sans-serif';
       } else if (p.est != null) {
         ctx.font = '600 12px Inter, sans-serif';
-        ctx.fillStyle = '#2f6bdc';
+        ctx.fillStyle = '#0a7f54';
         ctx.fillText(epsFmt(p.est), xx, y(p.est) - 16);
         ctx.font = '11px Inter, sans-serif';
       }
