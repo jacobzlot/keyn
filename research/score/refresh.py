@@ -14,8 +14,9 @@ Steps (each skips work that is already current):
   shortint    new FINRA settlement dates
   estimates   today's analyst EPS estimate snapshot
   news        GDELT daily news files since the last run
-then build the panel and export the scores. The model is retrained on every run (about 20 s);
-the backtest numbers shown on the card come from the last full backtest and do not change here.
+then build the panel and export the scores with the saved model (data/keyn_model.pkl, trained
+offline by research/score/model.py); the backtest numbers on the card come from the last full
+backtest and do not change here.
 """
 import os
 import time
@@ -105,8 +106,14 @@ def facts(st):
         p = path("facts", f"{cik}.json.gz")
         if os.path.exists(p):
             os.remove(p)
+    if not st.get("annual"):   # once: older files lack the yearly history the rating now uses
+        for cik in ours:
+            p = path("facts", f"{cik}.json.gz")
+            if os.path.exists(p) and "_annual" not in fetch.load(p):
+                os.remove(p)
     log(f"facts: {len(stale)} companies filed since {since}")
     fetch.facts()  # downloads every missing file
+    st["annual"] = True
     st["facts"] = str(date.today() - timedelta(days=1))  # SEC's index for today may still grow
 
 

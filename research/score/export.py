@@ -1,25 +1,23 @@
 """
-Train the chosen model on every month with a known 12-month outcome, score the
-latest month, and write data/score.json for the stock page.
+Score the latest month with the saved KEYN model (data/keyn_model.pkl, research/score/model.py)
+and write data/score.json for the stock page.
 
   python -m research.score.export
 
-Model: two gradient-boosted tree models on factor ranks, one predicting the next month and one
-the next 12 months, both held to economically sensible directions (monotone constraints); the
-rating is the average of their ranks. Walk-forward results: research/score/quant_lab.py and
-rating_backtest.py (data/keyn_backtest.json).
+Model: two gradient-boosted tree models, one predicting the next month and one the next 12 months,
+on factor ranks plus Financial Health, Risk and Capital Allocation, held to economically sensible
+directions; the rating is the average of their ranks. Trained on survivorship-free history of every
+size of stock; walk-forward results: sf_lab.py and rating_backtest.py (data/keyn_backtest.json).
 """
 import json
 import os
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
 
-from research.score.backtest import FACTORS, GROUPS, NOT_IN_MODEL, SECTOR_REL, SI_WEIGHT, ranks
-from research.score.portfolio import next_month
-from research.score.quant_lab import MOM
+from research.score.backtest import FACTORS, GROUPS
 from research.score.fetch import load, path
+from research.score.v2_lab import VERDICT
 import technical
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
@@ -35,8 +33,9 @@ GROUP_LABEL = {
 EXPLAIN = {
     "Price Momentum": GROUPS["Momentum & trend"], "Growth & Earnings": GROUPS["Growth & surprises"],
     "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
-    "Valuation": GROUPS["Valuation"], "Analyst Activity": GROUPS["Analysts"], "Insider Trading": GROUPS["Insiders"],
+    "Valuation": GROUPS["Valuation"], "Insider Trading": GROUPS["Insiders"],
     "Trading Behavior": GROUPS["Trading behaviour"] + ["vol_1y"],
+    "Financial Strength": list(VERDICT),
 }
 BACKTEST = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
 
@@ -53,10 +52,8 @@ def to_score(pct):
     return 1 + np.searchsorted(CUTS, np.asarray(pct, dtype=float), side="left")
 
 
-# Analyst estimate revisions: Yahoo keeps no history, so they cannot be backtested here; added as a
-# fixed tilt, the same size as short interest, on the strength of published research
-# (stocks whose EPS estimates are being raised have tended to beat the market).
-EST_WEIGHT = 0.5
+# Analyst estimate revisions: Yahoo keeps no history, so they cannot be backtested; shown on the
+# card for information, not part of the score.
 
 
 def estimate_revisions(tickers):
@@ -152,70 +149,48 @@ def shapley(model, Xc, feats, pred, rg, ref):
 
 
 def main():
+    from research.score.model import annual_from_facts, live_matrix, load_model, universe, verdict_inputs, against
+    from research.score.v2_lab import company_years
+    M = load_model()
+    feats = M["feats"]
     df = pd.read_parquet(path("panel.parquet"))
     df["sector"] = df["sector"].fillna("Other")
-    df["elig"] = df["elig"].fillna(True).astype(bool)
-    X = ranks(df)
-    gs = df.groupby(["date", "sector"])
-    for f in MOM:                                   # momentum and risk against the sector too
-        X[f + "_sec"] = gs[f].rank(pct=True).fillna(0.5)
-    # live month: rank every stock against the training universe (≥ $300M, ≥ $3, 1y+ history),
-    # so a score means the same thing for a micro-cap as it did in the backtest
     last = df["date"].max()
     # each stock's latest row, if it traded in the last 10 days (some lag a day on Yahoo)
     latest = df.groupby("ticker")["date"].transform("max")
-    cur = (df["date"] == latest) & (df["date"] >= last - pd.Timedelta(days=10))
-    ref = cur & df["elig"]
-
-    def against(vals, refvals):
-        rv = np.sort(refvals.dropna().values)
-        if not len(rv):
-            return pd.Series(0.5, index=vals.index)
-        out = pd.Series(np.searchsorted(rv, vals.values, side="right") / len(rv), index=vals.index)
-        return out.where(vals.notna(), 0.5)
-    for f in FACTORS:
-        X.loc[cur, f] = against(df.loc[cur, f], df.loc[ref, f])
-    for f in SECTOR_REL + MOM:
-        for sec, idx in df[cur].groupby("sector").groups.items():
-            X.loc[idx, f + "_sec"] = against(df.loc[idx, f], df.loc[ref & (df["sector"] == sec), f])
-    df["r1"] = next_month(df)["r1"]
-    feats = list(dict.fromkeys([c for c in FACTORS if c not in NOT_IN_MODEL] + [f + "_sec" for f in SECTOR_REL]
-                               + ["vol_1y"] + [f + "_sec" for f in MOM]))
-    cst = [FACTORS.get(c[:-4] if c.endswith("_sec") else c, 0) for c in feats]
-    el = df.loc[cur, "elig"]
+    df = df[(df["date"] == latest) & (df["date"] >= last - pd.Timedelta(days=10))]
+    # every stock is ranked against the model's training universe ($10M+, $0.50+), as in the backtest
+    ref = universe(df)
+    cy = company_years(annual_from_facts(df["cik"].dropna().unique()))
+    f, _ = verdict_inputs(df, cy)
+    X = live_matrix(df, f, ref)
     models, rgs = [], []
-    for col in ("xret", "r1"):                         # next 12 months, next month
-        y = df.groupby("date")[col].rank(pct=True)
-        live = y.notna() & df["elig"]
-        g = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.04, max_leaf_nodes=31, min_samples_leaf=500,
-                                          l2_regularization=1.0, random_state=0, monotonic_cst=cst)
-        g.fit(X.loc[live, feats], y[live])
-        pred = pd.Series(g.predict(X.loc[cur, feats]), index=df.index[cur])
+    for h in ("12", "1"):                              # next 12 months, next month
+        g = M["models"][h]
+        pred = pd.Series(g.predict(X[feats]), index=df.index)
         models.append((g, pred))
-        rgs.append(against(pred, pred[el]))            # model rank vs the training universe
-    rg = (rgs[0] + rgs[1]) / 2
-    er = estimate_revisions(df.loc[cur, "ticker"].tolist())
-    er.index = df.index[cur]
-    est = (against(er["rev90"], er.loc[el, "rev90"]) + against(er["breadth"], er.loc[el, "breadth"])) / 2
-    comb = (rg - SI_WEIGHT * X.loc[cur, "si_pct"]       # heavily shorted stocks pulled down
-            + EST_WEIGHT * (est - 0.5))                  # rising earnings estimates pushed up
-    rp = np.sort(comb[el].values)                      # deciles of the training-universe scores
-    score = pd.Series(to_score(np.searchsorted(rp, comb.values, side="right") / len(rp)), index=comb.index)
-    mc = df.loc[cur, "mcap"].where(df.loc[cur, "mcap"] > 0)
+        rgs.append(against(pred, pred[ref]))
+    comb = (rgs[0] + rgs[1]) / 2
+    pct = against(comb, comb[ref])
+    score = pd.Series(to_score(pct), index=df.index)
+    er = estimate_revisions(df["ticker"].tolist())     # shown on the card; not part of the score
+    er.index = df.index
+    est = (against(er["rev90"], er.loc[ref, "rev90"]) + against(er["breadth"], er.loc[ref, "breadth"])) / 2
+    mc = df["mcap"].where(df["mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
     lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
-    # why: exact Shapley values over the factor groups (inputs absent = neutral 0.5), so the
+    # why: exact Shapley values over the input groups (inputs absent = neutral 0.5), so the
     # groups' effects add up to the stock's score; scaled to percentile points of the score
-    parts = [shapley(g, X.loc[cur, feats], feats, pred, r, pred[el]) for (g, pred), r in zip(models, rgs)]
+    parts = [shapley(g, X[feats], feats, pred, r, pred[ref]) for (g, pred), r in zip(models, rgs)]
     contrib = {k: (parts[0][k] + parts[1][k]) / 2 for k in parts[0]}
-    contrib["Short Interest"] = -SI_WEIGHT * (X.loc[cur, "si_pct"] - 0.5)
-    contrib["Estimate Revisions"] = EST_WEIGHT * (est - 0.5)
+    cur = pd.Series(True, index=df.index)
+    Xs = pd.DataFrame({c: against(df[c], df.loc[ref, c]) for c in FACTORS if c in df}, index=df.index)
     # news sentiment: shown on the card for information only (no predictive value in tests)
     from research.score.news import latest
     nw = latest()
     nw = nw[nw["arts"] >= 3]
     nw["pct"] = nw["chg"].rank(pct=True)
-    have = df.loc[cur, [f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
+    have = df[[f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
 
     # group signals: average signed rank, −1 (worst) … +1 (best)
     sig = {}
@@ -224,14 +199,14 @@ def main():
             continue
         fs = [f for f in fs if FACTORS.get(f)]
         if fs:
-            sig[grp] = sum((X.loc[cur, f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
+            sig[grp] = sum((Xs[f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
 
     stocks = {}
-    for i in df.index[cur]:
+    for i in df.index:
         row = df.loc[i]
         stocks[row["ticker"]] = {
             "s": int(score[i]),
-            "p": round(float(np.searchsorted(rp, comb[i], side="right") / len(rp)), 4),   # percentile, for sector ranks
+            "p": round(float(pct[i]), 4),   # percentile, for sector ranks
             "cov": round(float(have[i]), 2),
             **({"t": tr} if (tr := tech_rating(row["ticker"])) is not None else {}),
             **({"L": int(lrank[i])} if i in lrank.index else {}),

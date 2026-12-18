@@ -27,7 +27,7 @@ import pandas as pd
 from jobs.sic import sector_for
 from research.score.fetch import DATA, load, path
 
-FIRST, LAST_FWD = "2010-12-31", None  # first formation month-end
+FIRST, LAST_FWD = os.environ.get("FIRST", "2010-12-31"), None  # first formation month-end
 MIN_CAP = 300e6
 MIN_PRICE = 3.0
 # research: KEEP_SMALL=1 also keeps months below the training universe (flagged elig=False), to test
@@ -210,6 +210,17 @@ def _spy():
     return _SPY
 
 
+_SPY_ME = []
+
+
+def _spy_month_ends():
+    """Last SPY trading day of each month (the panel's formation dates)."""
+    if not _SPY_ME:
+        d = sorted(_spy())
+        _SPY_ME.extend(x for x, y in zip(d, d[1:] + [None]) if y is None or (y.year, y.month) != (x.year, x.month))
+    return _SPY_ME
+
+
 def price_behavior(i, a, c, v, ra, rs):
     """Trading-behaviour features over the past year at day i (ra/rs: stock and SPY daily returns,
     ra[j] = return into day j+1). Same definitions as research/score/extra.py, used by the lab tests."""
@@ -319,6 +330,28 @@ def _build_one(tick, meta):
     INST_k = [date.fromordinal(d.toordinal() + 50) for d, _, _ in INST]
 
     me = month_ends(ts)
+    # delisted stock (survivorship-free data): forward returns run to its last trade, less a penalty for
+    # bankruptcy or forced delisting, with the proceeds then held in SPY; a part-month at the end is no formation date
+    dl = meta.get("delist_pen")
+    if dl is not None:
+        sme = _spy_month_ends()
+        if len(me) and days[me[-1]] not in set(sme):
+            me = me[:-1]
+        spy_d = sorted(_spy())
+
+    def forward(k, h):
+        if k + h < len(me):
+            return a[me[k + h]] / a[me[k]] - 1, days[me[k + h]]
+        if dl is None:
+            return np.nan, None
+        t0 = days[me[k]]
+        j = bisect.bisect_left(sme, t0) + h
+        if j >= len(sme) or days[-1] >= sme[j]:
+            return np.nan, None
+        sp = _spy()
+        s_last = sp[spy_d[bisect.bisect_right(spy_d, days[-1]) - 1]]
+        return a[-1] * (1 + dl) / a[me[k]] * sp[sme[j]] / s_last - 1, sme[j]
+
     rows = []
     lr = np.diff(np.log(np.where(a > 0, a, np.nan)))
     ra = a[1:] / a[:-1] - 1
@@ -328,7 +361,7 @@ def _build_one(tick, meta):
     rs = sa[1:] / sa[:-1] - 1
     for k, i in enumerate(me):
         t = days[i]
-        is_live = k == len(me) - 1  # latest month: score every stock, not just the training universe
+        is_live = k == len(me) - 1 and dl is None  # latest month: score every stock, not just the training universe
         if str(t) < FIRST or (k < 12 and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
@@ -337,14 +370,13 @@ def _build_one(tick, meta):
         elig = k >= 12 and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
         if not elig and not is_live and not (KEEP_SMALL and k >= 12 and mcap):
             continue
-        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap, "elig": elig}
+        r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "mcap": mcap, "elig": elig,
+             "price": raw_price}
         ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 else np.nan
         # forward 12m total return (month-end to month-end)
-        r["fwd"] = a[me[k + 12]] / a[i] - 1 if k + 12 < len(me) else np.nan
-        r["fwd_end"] = days[me[k + 12]] if k + 12 < len(me) else None
-        for h in (3, 6):
-            r[f"fwd{h}"] = a[me[k + h]] / a[i] - 1 if k + h < len(me) else np.nan
-            r[f"fwd_end{h}"] = days[me[k + h]] if k + h < len(me) else None
+        r["fwd"], r["fwd_end"] = forward(k, 12)
+        for h in (1, 3, 6):
+            r[f"fwd{h}"], r[f"fwd_end{h}"] = forward(k, h)
         # price factors
         r["mom_12_1"] = ret(k - 1, k - 12)
         r["mom_6_1"] = ret(k - 1, k - 6)
@@ -497,7 +529,7 @@ def main():
         seen.add(t["ticker"])
         s = sic.get(str(t["cik"])) or [None, None]
         sector = sector_for(int(s[0])) if s[0] else None
-        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "ins": ins.get(t["cik"], []),
+        jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "delist_pen": t.get("delist_pen"), "ins": ins.get(t["cik"], []),
                                    "inst": sorted(inst.get(t["ticker"], {}).items()), "si": si.get(t["ticker"], [])}))
     rows, errs = [], []
     with ProcessPoolExecutor(max(1, os.cpu_count() - 1)) as ex:
@@ -518,7 +550,7 @@ def main():
               for d, e in zip(df["date"], df[f"fwd_end{h}"])]
         df[f"xret{h}"] = df[f"fwd{h}"] - np.array(sp, dtype=float)
     df["date"] = pd.to_datetime(df["date"])
-    df.drop(columns=["fwd_end", "fwd_end3", "fwd_end6"]).to_parquet(path(os.environ.get("PANEL", "panel.parquet")))
+    df.drop(columns=["fwd_end", "fwd_end1", "fwd_end3", "fwd_end6"]).to_parquet(path(os.environ.get("PANEL", "panel.parquet")))
     print(f"panel: {len(df)} rows, {df['ticker'].nunique()} stocks, {df['date'].nunique()} months; "
           f"{len(errs)} errors {errs[:5]}")
 

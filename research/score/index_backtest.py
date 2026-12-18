@@ -1,8 +1,8 @@
 """
 KEYN Top Rated index, backtested daily: every stock rated 10, equally weighted.
 
-  python -m research.score.quant_lab        (out-of-sample ratings, 2015 →)
-  python -m research.score.index_backtest
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.sf_lab          (out-of-sample ratings, 2016 →)
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest
 
 At each month-end the walk-forward rating (trained only on earlier data) picks every eligible stock
 (≥ $300M, ≥ $3) scoring 10. They get equal weights that day and are held with drifting weights until
@@ -10,7 +10,8 @@ the next month-end, using daily dividend-adjusted prices. A company with several
 once: the best-rated class, then the larger. No trading costs: it is an index, not a fund. Output data/keyn_index.json: daily levels (100 at the start) for the index and the
 S&P 500 (SPY, dividends in), and the last portfolio's weights on the last day. jobs/keyn_index.py
 carries the index forward live from that day.
-Caveat: the research data holds only companies still listed today, so stocks that went bust are missing.
+The data is survivorship-free (research/score/sharadar.py): a stock that is delisted mid-month is
+held at its last price until the next rebuild.
 """
 import json
 import os
@@ -23,7 +24,8 @@ from research.score.fetch import load, path
 from jobs.keyn_index import MIN_SCORE
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_index.json")
-COL = "p_blend_1_12"
+COL = "p_v2_all"
+MIN_CAP, MIN_PRICE = 3e8, 3.0     # as the live index (jobs/keyn_index.py)
 MIN_MEMBERS = 20
 
 
@@ -36,12 +38,14 @@ def adj_series(sym, folder="prices"):
 
 
 def main():
-    o = pd.read_parquet(path("quant_lab.parquet"), columns=["date", "ticker", "mcap", COL]).dropna(subset=[COL])
+    o = pd.read_parquet(path("sf_lab.parquet"), columns=["date", "ticker", "mcap", COL]).dropna(subset=[COL])
+    px0 = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "price"])
+    o = o.merge(px0, on=["date", "ticker"], how="left")
     size = o.groupby("date").size()
     full = [d for d in size[size > 1000].index if (d + pd.offsets.MonthEnd(0) - d).days <= 4]
     o = o[o["date"].isin(full)]          # full month-end cross-sections only
-    o["sc"] = to_score(o.groupby("date")[COL].rank(pct=True))
-    m = o[(o["sc"] >= MIN_SCORE) & (o["mcap"] > 0)].copy()
+    o["sc"] = to_score(o.groupby("date")[COL].rank(pct=True))   # rated against every stock, as live
+    m = o[(o["sc"] >= MIN_SCORE) & (o["mcap"] >= MIN_CAP) & (o["price"] >= MIN_PRICE)].copy()
     cik = {t["ticker"]: t["cik"] for t in load(path("tickers.json.gz"))}
     m["co"] = m["ticker"].map(cik).fillna(m["ticker"])
     m = m.sort_values(["sc", "mcap"], ascending=False).drop_duplicates(["date", "co"])
