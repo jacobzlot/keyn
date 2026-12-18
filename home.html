@@ -11,85 +11,8 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/home.css" />
-<style>
-/* ── Loading screen (home only) ───────────────────────────────────────────────
-   Two dark doors cover the page while the first data loads. When home.js says
-   every section has answered, the key drops into the keyhole, the lock turns
-   and the doors slide open. Inline so it paints with the very first frame. */
-.kl { position: fixed; inset: 0; z-index: 5000; animation: kl-failsafe 0s linear 14s forwards; }
-.kl-door { position: absolute; top: 0; bottom: 0; background: #0b0f14; overflow: hidden; will-change: transform;
-           transition: transform .8s cubic-bezier(.7, 0, .2, 1); }
-.kl-l { left: 0; width: calc(50% + 1px); }   /* 1px under the right door: no hairline at odd widths */
-.kl-r { right: 0; width: 50%; }
-.kl-plate { position: absolute; top: calc(50% + 84px); width: 168px; height: 168px;
-            transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
-.kl-l .kl-plate { right: 1px; transform: translate(50%, -50%); }
-.kl-r .kl-plate { left: 0; transform: translate(-50%, -50%); }
-.kl-ring { fill: #121820; stroke: #27313d; stroke-width: 2; transition: stroke .3s; animation: kl-pulse 1.6s ease-in-out infinite; }
-.kl-hole { fill: #05070a; transform-origin: 66px 66px; transition: transform .38s cubic-bezier(.5, 0, .2, 1.3), fill .25s; }
-.kl-key { position: absolute; left: 50%; top: calc(50% - 111px); width: 114px; height: 176px; margin: -88px 0 0 -42px;
-          animation: kl-in .5s ease-out both, kl-float 1.5s ease-in-out .5s infinite alternate; }
-.kl-key svg { display: block; width: 100%; height: 100%; transform-origin: 36.4% 50%; }
-.kl-cap { position: absolute; left: 0; right: 0; top: calc(50% + 200px); text-align: center; color: #8b95a1;
-          font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .16em; text-transform: uppercase;
-          animation: kl-in .5s ease-out .2s both; transition: opacity .25s; }
-/* 1. key goes into the keyhole */
-.kl-go .kl-key { animation-play-state: paused; }
-.kl-go .kl-key svg { animation: kl-insert .46s cubic-bezier(.6, 0, .9, .5) forwards; }
-.kl-go .kl-cap { opacity: 0; }
-.kl-go .kl-ring { animation: none; }
-/* 2. the lock turns */
-.kl-turn .kl-hole { transform: rotate(90deg); fill: #12d18e; }
-.kl-turn .kl-ring { stroke: #12d18e; }
-.kl-turn .kl-l .kl-plate { transform: translate(50%, -50%) scale(1.06); }
-.kl-turn .kl-r .kl-plate { transform: translate(-50%, -50%) scale(1.06); }
-/* 3. the doors slide open */
-.kl-open { pointer-events: none; }
-.kl-open .kl-l { transform: translateX(-101%); }
-.kl-open .kl-r { transform: translateX(101%); }
-@keyframes kl-in { from { opacity: 0; transform: translateY(-14px); } }
-@keyframes kl-float { to { transform: translateY(-7px); } }
-@keyframes kl-pulse { 50% { stroke: #3a4757; } }
-@keyframes kl-insert { 70% { opacity: 1; } to { opacity: 0; transform: translateY(182px) scale(.1); } }
-@keyframes kl-failsafe { to { visibility: hidden; } }   /* if the script never runs, get out of the way */
-@media (prefers-reduced-motion: reduce) {
-  .kl-key, .kl-cap, .kl-ring { animation: none; }
-  .kl-go .kl-key svg { animation: none; opacity: 0; transition: opacity .3s; }
-  .kl-hole, .kl-plate { transition: fill .25s; }
-  .kl-turn .kl-hole { transform: none; }
-  .kl-door { transition: opacity .4s; }
-  .kl-open .kl-l, .kl-open .kl-r { transform: none; opacity: 0; }
-}
-</style>
-<noscript><style>.kl { display: none; }</style></noscript>
 </head>
 <body>
-<div class="kl" id="kl" role="status">
-  <div class="kl-door kl-l"><svg class="kl-plate" viewBox="0 0 132 132" aria-hidden="true"><circle class="kl-ring" cx="66" cy="66" r="60"/><path class="kl-hole" d="M66 40a16 16 0 0 1 8.5 29.6L79 96H53l4.5-26.4A16 16 0 0 1 66 40Z"/></svg></div>
-  <div class="kl-door kl-r"><svg class="kl-plate" viewBox="0 0 132 132" aria-hidden="true"><circle class="kl-ring" cx="66" cy="66" r="60"/><path class="kl-hole" d="M66 40a16 16 0 0 1 8.5 29.6L79 96H53l4.5-26.4A16 16 0 0 1 66 40Z"/></svg></div>
-  <div class="kl-key"><svg viewBox="0 0 132 204" aria-hidden="true"><clipPath id="kl-clip"><path clip-rule="evenodd" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z"/></clipPath><g clip-path="url(#kl-clip)"><path fill="#12d18e" d="M0 0H132V204H0Z"/><path fill="#76e4bd" d="M6 48 48 6V34L34 48Z"/><path fill="#0d9263" d="M90 48 57 81V48Z"/><path fill="#76e4bd" d="M57 95H130L57 168Z"/><path fill="#0d9263" d="M57 168 132 93V204H57Z"/></g></svg></div>
-  <div class="kl-cap">Loading markets</div>
-</div>
-<script>
-// Loading screen: opens once home.js reports every section loaded (KEYN_LOADER.done),
-// never sooner than MIN ms (so the key is seen) and never later than MAX ms.
-(function () {
-  var el = document.getElementById('kl'), t0 = Date.now(), MIN = 900, MAX = 6000;
-  var need = { indexes: 1, map: 1, sentiment: 1, news: 1, movers: 1 }, left = 5, started = false;
-  function open() {
-    if (started) return;
-    started = true;
-    setTimeout(function () {
-      el.classList.add('kl-go');                                             // key into the keyhole
-      setTimeout(function () { el.classList.add('kl-turn'); }, 440);         // lock turns
-      setTimeout(function () { el.classList.add('kl-open'); }, 860);         // doors slide open
-      setTimeout(function () { el.remove(); }, 1760);
-    }, Math.max(0, MIN - (Date.now() - t0)));
-  }
-  window.KEYN_LOADER = { done: function (k) { if (need[k]) { need[k] = 0; if (--left === 0) open(); } } };
-  setTimeout(open, MAX);
-})();
-</script>
 <div id="keyn-topbar-host"></div>
 
 <main class="hm" id="hm">

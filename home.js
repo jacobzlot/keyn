@@ -16,8 +16,6 @@
 
   const $ = id => document.getElementById(id);
   const signedIn = window.KEYN && KEYN.auth.signedIn();
-  // Tell the loading screen (home.html) a section has finished its first load, data or not
-  const loaded = k => { if (window.KEYN_LOADER) KEYN_LOADER.done(k); };
 
   // ── Formatting ────────────────────────────────────────────────────────────
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -341,8 +339,8 @@
       active = d.default && regions[d.default] ? d.default : 'us';
       if (regions[active]) { flag.src = regions[active].flag; flag.alt = regions[active].label; }
       buildPicker();
-      every(60000, () => load(active).finally(() => loaded('indexes')));
-    }).catch(e => { console.warn('[home] regions:', e.message); loaded('indexes'); });
+      every(60000, () => load(active));
+    }).catch(e => console.warn('[home] regions:', e.message));
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -495,7 +493,7 @@
         render();
       } catch (e) {
         if (id === reqId && !items.length) box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
-      } finally { loaded('map'); }
+      }
     }
     every(60000, load);
   }
@@ -626,7 +624,6 @@
     every(300000, async () => {
       try { data = await getJSON('/api/sentiment'); render(); }
       catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
-      finally { loaded('sentiment'); }
     });
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
@@ -661,7 +658,7 @@
         }).join('');
       } catch (e) {
         if (!box.querySelector('.hm-story')) box.innerHTML = '<div class="hm-empty">Headlines are unavailable right now.</div>';
-      } finally { loaded('news'); }
+      }
     });
   }
 
@@ -714,7 +711,6 @@
         if (!Object.keys(cards).length) box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>';
         else render();
       }
-      loaded('movers');
       if (withIpos) setTimeout(loadIpos, sets.ipos.length ? 0 : 1500);   // first visit: let the rest of the page finish first
     }
     let n = 0;
