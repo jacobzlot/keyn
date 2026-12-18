@@ -58,15 +58,16 @@ jobs:
         run: |
           git config user.name "keyn-score-bot"
           git config user.email "keyn-score-bot@users.noreply.github.com"
-          git add data/score.json
-          if git diff --cached --quiet; then
-            echo "No change in scores."
-          else
-            git commit -m "Nightly KEYN Score refresh"
-            # main often moves during the run; rebase onto it before pushing
-            for i in 1 2 3 4; do
-              git pull -q --rebase origin main && git push && exit 0
-              sleep $((i * 15))
-            done
-            exit 1
-          fi
+          # This run's score.json replaces main's; rebuild the commit on the latest main
+          # so a commit made elsewhere during the run (e.g. another refresh) never conflicts
+          cp data/score.json "$RUNNER_TEMP/score.json"
+          for i in 1 2 3 4; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp "$RUNNER_TEMP/score.json" data/score.json
+            git add data/score.json
+            if git diff --cached --quiet; then echo "No change in scores."; exit 0; fi
+            git commit -q -m "Nightly KEYN Score refresh"
+            git push origin HEAD:main && exit 0
+            sleep $((i * 15))
+          done
+          exit 1
