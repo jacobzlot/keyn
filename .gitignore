@@ -34,4 +34,8 @@ npm-debug.log*
 # ─── Dependencies ─────────────────────────────────────────────────────────────
 node_modules/
 
-test-html/.score-data/
+test-html/
+
+# KEYN Score research data (GitHub Action cache)
+.score-data/
+
