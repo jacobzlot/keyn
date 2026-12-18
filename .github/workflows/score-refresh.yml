@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      SCORE_DATA: ${{ github.workspace }}/../score-data
+      SCORE_DATA: ${{ github.workspace }}/.score-data
       SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'KEYN Dashboard keyn-admin@example.com' }}
     steps:
       - uses: actions/checkout@v4
@@ -32,13 +32,14 @@ jobs:
       - name: Install
         run: pip install -q requests pandas==3.1.1 numpy==2.5.5 scikit-learn==1.9.1 pyarrow==26.0.1
 
-      # research data (~500 MB) carried between runs in the Actions cache. With no cache (first run)
+      # research data (~500 MB) carried between runs in the Actions cache (the path must sit inside
+      # the workspace: actions/cache rejects '..'). With no cache (first run)
       # the refresh downloads the full history; if that runs out of time, the next run resumes it.
       - name: Restore research data
         id: cache
         uses: actions/cache/restore@v4
         with:
-          path: ../score-data
+          path: .score-data
           key: score-data-${{ github.run_id }}
           restore-keys: score-data-
 
@@ -50,7 +51,7 @@ jobs:
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: ../score-data
+          path: .score-data
           key: score-data-${{ github.run_id }}
 
       - name: Commit scores if changed
@@ -62,5 +63,10 @@ jobs:
             echo "No change in scores."
           else
             git commit -m "Nightly KEYN Score refresh"
-            git push
+            # main often moves during the run; rebase onto it before pushing
+            for i in 1 2 3 4; do
+              git pull -q --rebase origin main && git push && exit 0
+              sleep $((i * 15))
+            done
+            exit 1
           fi
