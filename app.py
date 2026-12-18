@@ -14,6 +14,7 @@ import logging
 import os
 import queue
 import re
+import ssl
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -52,6 +53,47 @@ http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=20, pool_m
 _pool = ThreadPoolExecutor(max_workers=16)
 
 
+# Nasdaq's API never answers a request that does not look like a browser's: the connection opens
+# and then hangs until our timeout. It wants Chrome's request headers and Python's standard TLS
+# settings (urllib3's own are among the ones it leaves hanging), so it gets its own session.
+class _StandardTLS(requests.adapters.HTTPAdapter):
+    @staticmethod
+    def _context():
+        ctx = ssl.create_default_context()
+        ctx.set_alpn_protocols(["http/1.1"])
+        return ctx
+
+    def init_poolmanager(self, *args, **kwargs):
+        return super().init_poolmanager(*args, ssl_context=self._context(), **kwargs)
+
+    def proxy_manager_for(self, proxy, **kwargs):   # same settings when HTTPS_PROXY is set
+        return super().proxy_manager_for(proxy, ssl_context=self._context(), **kwargs)
+
+
+_nasdaq = requests.Session()
+_nasdaq.mount("https://", _StandardTLS())
+NASDAQ_HEADERS = {
+    "User-Agent": UA,
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Origin": "https://www.nasdaq.com",
+    "Referer": "https://www.nasdaq.com/",
+    "sec-ch-ua": '"Chromium";v="124", "Not_A Brand";v="24"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-site",
+}
+
+
+def nasdaq_get(path, params=None, timeout=5):
+    r = _nasdaq.get(f"https://api.nasdaq.com{path}", params=params, headers=NASDAQ_HEADERS, timeout=timeout)
+    if not r.ok:
+        raise UpstreamError(f"Nasdaq returned {r.status_code}", r.status_code)
+    return r.json()
+
+
 class UpstreamError(Exception):
     def __init__(self, msg, status=502):
         super().__init__(msg)
@@ -62,6 +104,7 @@ class UpstreamError(Exception):
 _cache = {}            # key -> (expires_at, value)
 _cache_lock = threading.Lock()
 _key_locks = {}
+_retry_at = {}         # key -> when to try its source again after a failure (stale copy served until then)
 STALE_FOR = 3600       # serve a stale value up to 1h old if upstream fails
 
 
@@ -137,21 +180,24 @@ def _snapshot(key):
 def cached(key, ttl, fn):
     """Return fn() cached for ttl seconds. Only one thread fetches a given key
     at a time; others wait and reuse the result. On failure, serve stale: from
-    memory up to STALE_FOR old, then the last copy saved in Postgres."""
+    memory up to STALE_FOR old, then the last copy saved in Postgres. After a
+    failure the source is left alone for up to a minute, so a source that is
+    down (or hangs until it times out) is not paid for by every request."""
     now = time.time()
     hit = _cache.get(key)
-    if hit and hit[0] > now:
+    if hit and (hit[0] > now or _retry_at.get(key, 0) > now):
         return hit[1]
     with _cache_lock:
         lock = _key_locks.setdefault(key, threading.Lock())
     with lock:
         hit = _cache.get(key)
-        if hit and hit[0] > time.time():
+        if hit and (hit[0] > time.time() or _retry_at.get(key, 0) > time.time()):
             return hit[1]
         try:
             value = fn()
         except Exception:
             if hit and hit[0] + STALE_FOR > time.time():
+                _retry_at[key] = time.time() + min(ttl, 60)
                 return hit[1]
             if _persistable(key):
                 snap = _snapshot(key)
@@ -159,6 +205,7 @@ def cached(key, ttl, fn):
                     _cache[key] = (time.time() + min(ttl, 60), snap)   # retry the source within a minute
                     return snap
             raise
+        _retry_at.pop(key, None)
         _cache[key] = (time.time() + ttl, value)
         if _persistable(key):
             _persist(key, ttl, value)
@@ -166,6 +213,7 @@ def cached(key, ttl, fn):
             cutoff = time.time() - STALE_FOR
             for k in [k for k, v in list(_cache.items()) if v[0] < cutoff]:
                 _cache.pop(k, None)
+                _retry_at.pop(k, None)
         return value
 
 
@@ -664,12 +712,7 @@ def api_ipos():
         return jsonify({"error": "month must be YYYY-MM"}), 400
 
     def fetch():
-        r = http.get("https://api.nasdaq.com/api/ipo/calendar",
-                     params={"date": month} if month else None,
-                     headers={"User-Agent": UA, "Accept": "application/json"}, timeout=8)
-        if not r.ok:
-            raise UpstreamError(f"Nasdaq returned {r.status_code}", r.status_code)
-        return r.json()
+        return nasdaq_get("/api/ipo/calendar", {"date": month} if month else None)
 
     try:
         return json_response(cached(f"ipos:{month}", 3600, fetch), 600)
@@ -2845,10 +2888,7 @@ def api_trending_ipos():
         return d.strftime("%Y-%m")
 
     def fetch(m):
-        r = http.get("https://api.nasdaq.com/api/ipo/calendar", params={"date": m},
-                     headers={"User-Agent": UA, "Accept": "application/json"}, timeout=8)
-        r.raise_for_status()
-        return (((r.json().get("data") or {}).get("priced") or {}).get("rows")) or []
+        return (((nasdaq_get("/api/ipo/calendar", {"date": m}).get("data") or {}).get("priced") or {}).get("rows")) or []
 
     def load():
         rows = []

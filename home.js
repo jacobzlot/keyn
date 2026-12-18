@@ -669,12 +669,15 @@
     const box = $('hm-cards');
     const sets = { gainers: [], losers: [], searched: [], ipos: [] };   // [{symbol, changePct?, note?}]
     let cards = {}, active = 'gainers', iposReady = false;
+    const skeleton = box.innerHTML;   // the grey placeholder cards home.html starts with
     function render() {
       const list = sets[active].map(x => cards[x.symbol] && Object.assign({}, cards[x.symbol],
         x.name && cards[x.symbol].name === x.symbol ? { name: x.name } : {},
         x.changePct !== undefined ? { changePct: x.changePct } : {}, x.note ? { note: x.note } : {})).filter(Boolean);
-      box.innerHTML = list.length ? list.map(KEYN.stockCard).join('')
-        : `<div class="hm-empty">${active === 'ipos' && !iposReady ? 'Loading recent IPOs…' : 'Nothing to show right now.'}</div>`;
+      box.removeAttribute('aria-busy');
+      if (list.length) box.innerHTML = list.map(KEYN.stockCard).join('');
+      else if (active === 'ipos' && !iposReady) { box.innerHTML = skeleton; box.setAttribute('aria-busy', 'true'); }   // still on its way
+      else box.innerHTML = '<div class="hm-empty">Nothing to show right now.</div>';
     }
     $('hm-mover-tabs').addEventListener('click', e => {
       const b = e.target.closest('[data-set]');
@@ -708,7 +711,7 @@
         cards = await KEYN.loadCards(Object.values(sets).flat().map(x => x.symbol));
         render();
       } catch (e) {
-        if (!Object.keys(cards).length) box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>';
+        if (!Object.keys(cards).length) { box.removeAttribute('aria-busy'); box.innerHTML = '<div class="hm-empty">Trending stocks are unavailable right now.</div>'; }
         else render();
       }
       if (withIpos) setTimeout(loadIpos, sets.ipos.length ? 0 : 1500);   // first visit: let the rest of the page finish first
