@@ -424,7 +424,8 @@ def _build_one(tick, meta):
             continue
         r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "sic": meta.get("sic"), "mcap": mcap, "elig": elig,
              "price": raw_price}
-        ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 else np.nan
+        # Yahoo's adjusted close turns negative when a payout tops the prior close: no return there
+        ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 and a[me[j1]] > 0 and a[me[j2]] > 0 else np.nan
         # forward 12m total return (month-end to month-end)
         r["fwd"], r["fwd_end"] = forward(k, 12)
         for h in (1, 3, 6):
@@ -460,7 +461,8 @@ def _build_one(tick, meta):
         ass4 = ASS.at(t, 4)
         r["asset_g"] = ass / ass4 - 1 if ass and ass4 else np.nan
         sh4 = real_shares(SH.at(t, 4), i)
-        r["share_g"] = sh / sh4 - 1 if sh and sh4 else np.nan
+        # beyond 10x either way, a split the filings didn't restate (GIBO showed +75 billion %)
+        r["share_g"] = sh / sh4 - 1 if sh and sh4 and 0.1 <= sh / sh4 <= 10 else np.nan
         r["ey"] = ni / mc if ni is not None and mc else np.nan
         r["sy"] = rev / mc if rev and mc else np.nan
         r["bm"] = eq / mc if eq is not None and mc else np.nan
@@ -501,25 +503,30 @@ def _build_one(tick, meta):
         tg = {}
         for x in w365:
             if x.get("currentPriceTarget"):
-                tg[x.get("firm")] = x["currentPriceTarget"]
-        r["an_upside"] = (np.median(list(tg.values())) / raw_price - 1) if len(tg) >= 2 else np.nan
+                # a target set before a split is in that day's share units: restate it in today's
+                d0 = datetime.fromtimestamp(x.get("epochGradeDate") or 0, timezone.utc).date()
+                tg[x.get("firm")] = x["currentPriceTarget"] * split_factor(t) / split_factor(d0)
+        up = (np.median(list(tg.values())) / raw_price - 1) if len(tg) >= 2 else np.nan
+        r["an_upside"] = up if -0.9 <= up <= 10 else np.nan   # beyond that, stale or mistyped targets
         # insiders: last 180 days of open-market trades
         ds = str(t)
         lo_i = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 180)))
         hi_i = bisect.bisect_right(INS_d, ds)
-        buys = [x for x in INS[lo_i:hi_i] if x[1] > 0]
-        sells = sum(x[2] for x in INS[lo_i:hi_i])
+        # one Form 4 worth over half the company is a typo in its price or share count (SLBT showed $10T)
+        ok = lambda x: not mcap or x[1] + x[2] <= 0.5 * mcap
+        buys = [x for x in INS[lo_i:hi_i] if x[1] > 0 and ok(x)]
+        sells = sum(x[2] for x in INS[lo_i:hi_i] if ok(x))
         r["ins_buyers"] = len(buys)
         r["ins_net"] = (sum(x[1] for x in buys) - sells) / mcap if mcap else np.nan
         lo90 = bisect.bisect_left(INS_d, str(date.fromordinal(t.toordinal() - 90)))
-        r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i]) / mcap if mcap else np.nan
+        r["ins_net_90"] = sum(x[1] - x[2] for x in INS[lo90:hi_i] if ok(x)) / mcap if mcap else np.nan
         # short interest: % of shares, days to cover, change vs ~3 months earlier
         j = bisect.bisect_right(SI_k, t) - 1
         r["si_pct"] = r["si_dtc"] = r["si_chg"] = np.nan
         if j >= 0 and _days(SI[j][0], t) <= 60:
             q = SI[j][1]
             # short interest above all shares outstanding means a bad share count, not a real position
-            r["si_pct"] = q / sh if sh and q <= sh else np.nan
+            r["si_pct"] = q / sh if sh and 0 <= q <= sh else np.nan
             r["si_dtc"] = q / SI[j][2] if SI[j][2] else np.nan
             if j >= 6 and SI[j - 6][1]:
                 r["si_chg"] = q / SI[j - 6][1] - 1

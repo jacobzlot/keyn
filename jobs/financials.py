@@ -118,7 +118,7 @@ KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
                 "buybacks", "dividends_paid", "shares_diluted", "income_tax", "rnd", "sga", "advertising",
                 *HIST_INSTANTS]
-VERSION = 6  # bump when extract() changes so every company is re-fetched once
+VERSION = 7  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -383,6 +383,10 @@ def _fundamentals(periods, shares):
         "shares_out": bs.get("shares_out") or (shares[max(shares)] if shares else None),
     }
     rev_prior, eps_prior = ttm("revenue", prior=True), ttm("eps_diluted", prior=True)
+    # EPS sums of derived quarters carry float noise (0.05 - 0.05 = 7e-18), which made growth 10^16 %:
+    # round to the cent fractions filings use, and skip growth from a base under a cent
+    f["eps_ttm"] = round(f["eps_ttm"], 4) if f["eps_ttm"] is not None else None
+    eps_prior = round(eps_prior, 4) if eps_prior is not None and abs(eps_prior) >= 0.01 else None
     f.update({
         "gross_margin": _ratio(f["gross_profit_ttm"], f["revenue_ttm"]),
         "operating_margin": _ratio(f["operating_income_ttm"], f["revenue_ttm"]),

@@ -135,6 +135,7 @@ def _annual(q):
                     d[k] = last[col] / rev
         d["ocf"] = last["op_cash_flow"]
         d["buybacks"] = abs(last["buybacks"]) if last["buybacks"] is not None else None
+        d["hist_end"] = last["period_end"]   # foreign filers' history is in their own currency: see build()
         m = meta.get(cik) or {}
         fin = m.get("sector") == "Financial" and bool(phase_score.FINANCIAL_RE.search(m.get("industry") or ""))
         if m.get("industry") not in (None, "", "Blank Checks"):
@@ -406,6 +407,14 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         st, kk = stocks.get(sym) or {}, (stocks.get(sym) or {}).get("k") or {}
         c, e0, e1 = cons.get(sym), (est.get(sym) or {}).get("0y") or {}, (est.get(sym) or {}).get("+1y") or {}
         p, cap = b["price"], b["market_cap"]
+        if (f.get("cash") or 0) > 50 * cap:   # cash 50x the company's value: a units or currency error in the filing
+            f = {}
+        # annual_history is in the filer's own currency (TLK: rupiah). Its dollar amounts only go
+        # against a USD market cap when the USD fundamentals cover the same period
+        usd_h = bool(f.get("period_end") and h.get("hist_end") and abs((f["period_end"] - h["hist_end"]).days) <= 400)
+        tgt = targets.get(sym)
+        tgt = tgt if tgt and 0.1 <= tgt / p <= 10 else None   # beyond 10x either way, stale or mistyped targets
+        eq = f.get("equity")
         debt, cash = f.get("total_debt"), f.get("cash")
         ev = cap + (debt or 0) - (cash or 0) if f else None
         ebitda, fcf, rev = f.get("ebitda_ttm"), f.get("fcf_ttm"), f.get("revenue_ttm")
@@ -422,7 +431,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         ws = c and 1 <= (c["rating_mean"] or 0) <= 5
         ins = inst.get(sym)
         so = b["shares_out"] or f.get("shares_out")
-        pe = b["pe_ttm"] if b["pe_ttm"] and b["pe_ttm"] > 0 else None
+        pe = b["pe_ttm"] if b["pe_ttm"] and b["pe_ttm"] >= 1 else None   # under 1x: Yahoo EPS in the wrong units
         eg = f.get("eps_growth")
         ma50, ma200 = b["ma50"], b["ma200"]
         row = {
@@ -430,7 +439,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "exchange": b["exchange"], "cap": _cap(cap), "market_cap": cap, "ev": ev, "shares_out": so,
             "keyn": st.get("s"), "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
-            "upside": targets[sym] / p - 1 if targets.get(sym) else None,
+            "upside": tgt / p - 1 if tgt else None,
             "moat": m.get("score"), "moat_level": m.get("level") if m.get("score") is not None else None,
             "moat_dir": m.get("trend") if m.get("score") is not None else None,
             "pricing": VERDICT.get(m.get("pricing")), "cost_adv": VERDICT.get(m.get("cost")),
@@ -446,19 +455,21 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "vs_ma50": p / ma50 - 1 if ma50 else None, "vs_ma200": p / ma200 - 1 if ma200 else None,
             "ma50": ma50, "ma200": ma200,
             "trend": (1 if p > ma50 > ma200 else -1 if p < ma50 < ma200 else 0) if ma50 and ma200 else None,
-            "pe_ttm": pe, "pe_fwd": b["pe_fwd"] if b["pe_fwd"] and b["pe_fwd"] > 0 else None,
-            "peg": pe / (eg * 100) if pe and eg and eg > 0 else None,
+            "pe_ttm": pe, "pe_fwd": b["pe_fwd"] if b["pe_fwd"] and b["pe_fwd"] >= 1 else None,
+            "peg": pe / (eg * 100) if pe and eg and eg >= 0.01 else None,
             "ps": _div(cap, rev) if rev and rev > 0 else None,
-            "pb": b["price_to_book"] if b["price_to_book"] and b["price_to_book"] > 0 else None,
+            # our own SEC equity first: Yahoo's P/B mixes share classes (BRK-B 0.001) and currencies (EC)
+            "pb": _div(cap, eq) if eq and eq > 0 else
+                  b["price_to_book"] if b["price_to_book"] and b["price_to_book"] >= 0.05 else None,
             "ev_sales": _div(ev, rev) if rev and rev > 0 and ev else None,
             "ev_ebitda": _div(ev, ebitda) if ebitda and ebitda > 0 and ev else None,
             "p_fcf": _div(cap, fcf) if fcf and fcf > 0 else None,
             "fcf_yield": _div(fcf, cap),
             "p_gp": _div(cap, gp) if gp and gp > 0 else None,
             "ev_ebit": _div(ev, ebit) if ebit and ebit > 0 and ev else None,
-            "p_ocf": _div(cap, h.get("ocf")) if (h.get("ocf") or 0) > 0 else None,
+            "p_ocf": _div(cap, h.get("ocf")) if usd_h and (h.get("ocf") or 0) > 0 else None,
             "earn_yield": _div(b["eps_ttm"], p) if b["eps_ttm"] is not None else None,
-            "buyback_yield": _div(h.get("buybacks"), cap),
+            "buyback_yield": _div(h.get("buybacks"), cap) if usd_h else None,
             "shares_1y": h.get("shares_1y"), "shares_3y": h.get("shares_3y"),
             "rev_streak": h.get("rev_streak"), "gp_growth": h.get("gp_growth"), "fcf_3y": h.get("fcf_3y"),
             "gm_trend": h.get("gm_trend"), "profit_years": h.get("profit_years"),
