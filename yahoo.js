@@ -1,5 +1,5 @@
-// ── KEYN — shared data utility ────────────────────────────────────────────────
-// All calls go to /api/... — served by app.py locally, or a deployed backend.
+// ── KEYN – shared data utility ────────────────────────────────────────────────
+// All calls go to /api/... – served by app.py locally, or a deployed backend.
 // No CORS issues, no proxy tricks, no keys in the browser.
 
 (function() {

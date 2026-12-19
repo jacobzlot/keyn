@@ -240,7 +240,7 @@
     .replace(/\s+-?\s*American Depositary.*$/i, '').replace(/\s+-\s+.*$/, '');
 
   // ── Formatting ──
-  const NA = '<span class="sc-na">—</span>';
+  const NA = '<span class="sc-na">–</span>';
   const bigN = v => { const a = Math.abs(v), s = v < 0 ? '−' : '';
     return a >= 1e12 ? s + (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? s + (a / 1e9).toFixed(1) + 'B' : a >= 1e6 ? s + (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? s + (a / 1e3).toFixed(0) + 'K' : s + a.toFixed(0); };
   const pctS = (v, d = 1) => (v * 100).toFixed(d) + '%';

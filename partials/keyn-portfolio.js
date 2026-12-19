@@ -1,5 +1,5 @@
 /**
- * KEYN Portfolio Page Logic — keyn-portfolio.js
+ * KEYN Portfolio Page Logic – keyn-portfolio.js
  * Requires: keyn-partials.js, keyn-dashboard.css, portfolio.css
  */
 
@@ -111,7 +111,7 @@ function refreshCashStat() { if (statCashEl) statCashEl.textContent = fmt$(getCa
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 function fmt$(v) {
-  if (v == null || isNaN(v)) return '—';
+  if (v == null || isNaN(v)) return '–';
   const a = Math.abs(v);
   const s = a >= 1e6
     ? (a / 1e6).toFixed(2) + 'M'
@@ -120,7 +120,7 @@ function fmt$(v) {
 }
 
 function fmtPct(v, signed = true) {
-  if (v == null || isNaN(v)) return '—';
+  if (v == null || isNaN(v)) return '–';
   return (signed && v > 0 ? '+' : '') + v.toFixed(2) + '%';
 }
 
@@ -203,7 +203,7 @@ fTicker.addEventListener('input', () => {
   if (!editingTicker) fTicker.value = fTicker.value.toUpperCase();
 });
 
-// ── Date field — force MM/DD/YYYY mask, digits only ───────────────────────
+// ── Date field – force MM/DD/YYYY mask, digits only ───────────────────────
 fDate.addEventListener('keydown', e => {
   // Allow: backspace, delete, tab, escape, arrows, home, end
   if (['Backspace','Delete','Tab','Escape','ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
@@ -362,7 +362,7 @@ function removePosition(ticker) {
 // ── Range delta header ─────────────────────────────────────────────────────
 function updateRangeDelta() {
   if (!positions.length) {
-    dayDeltaEl.innerHTML = '<span class="pp-delta-muted">\u2014</span>';
+    dayDeltaEl.innerHTML = '<span class="pp-delta-muted">\u2013</span>';
     return;
   }
 
@@ -420,10 +420,10 @@ function renderAll() {
   statInv.textContent = fmt$(totalInvest);
   statMkt.textContent = fmt$(totalMkt);
 
-  statRet.textContent = has ? fmt$(totalRet) + ' (' + fmtPct(totalRetPct) + ')' : '\u2014';
+  statRet.textContent = has ? fmt$(totalRet) + ' (' + fmtPct(totalRetPct) + ')' : '\u2013';
   statRet.style.color = has ? ((totalRet >= 0) ? 'var(--green)' : 'var(--red)') : '';
 
-  statDay.textContent = has ? fmt$(totalDayPnl) + ' (' + fmtPct(Math.abs(dayPct)) + ')' : '\u2014';
+  statDay.textContent = has ? fmt$(totalDayPnl) + ' (' + fmtPct(Math.abs(dayPct)) + ')' : '\u2013';
   statDay.style.color = has ? ((totalDayPnl >= 0) ? 'var(--green)' : 'var(--red)') : '';
 
   statCnt.textContent   = positions.length;
@@ -504,7 +504,7 @@ function sparkline(canvas, prices, dir, refPrice) {
   const xOf = i => (i / (n - 1)) * W;
   const yOf = v => H - ((v - minV) / (maxV - minV)) * H;
 
-  // Dashed reference line — off-black matching the chart background
+  // Dashed reference line – off-black matching the chart background
   ctx.save();
   ctx.setLineDash([3, 4]);
   ctx.beginPath();
@@ -581,7 +581,7 @@ function formatTimeLabel(ts, range, tz) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...opt });
 }
 
-// Fetch 1D fresh — always, no cache, no date filter (Yahoo range=1d gives current/last trading day)
+// Fetch 1D fresh – always, no cache, no date filter (Yahoo range=1d gives current/last trading day)
 // Placeholders (skeletons): while a fetch is running and there is nothing to draw yet, the chart
 // area shows a grey chart shape and each row without prices shows a bar where its sparkline goes.
 const chartSkelEl = document.getElementById('pp-chart-skel');
@@ -627,7 +627,7 @@ async function fetch1D() {
         })
       );
       if (pc) p.prevClose = pc;
-      // Use last bar price — includes after-hours so it's the most current price
+      // Use last bar price – includes after-hours so it's the most current price
       const lastBarPrice = p.prices[p.prices.length - 1];
       p.currentPrice = lastBarPrice;
       if (pc) {
@@ -720,7 +720,7 @@ function clearChart() {
   _portVals = []; _chartXOf = null;
 }
 
-// Smooth line through the points (monotone cubic: never overshoots real highs/lows) — same as stock.js
+// Smooth line through the points (monotone cubic: never overshoots real highs/lows) – same as stock.js
 function smoothPath(ctx, xs, ys) {
   const n = xs.length;
   ctx.moveTo(xs[0], ys[0]);
@@ -904,7 +904,7 @@ refreshCashStat();
 async function refreshLive() {
   if (!positions.length) return;
   await fetch1D();
-  // Always redraw — even if fetch returned same data, prices may have moved
+  // Always redraw – even if fetch returned same data, prices may have moved
   renderAll();
   if (activeRange === '1D') {
     drawChart();
@@ -919,7 +919,7 @@ async function refreshLive() {
 // Initial load
 refreshLive();
 
-// Poll every 30s — simple setInterval, no recursive scheduling
+// Poll every 30s – simple setInterval, no recursive scheduling
 setInterval(refreshLive, 30_000);
 
 scheduleMidnightReset();

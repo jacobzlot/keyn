@@ -7,14 +7,13 @@
   const $ = id => document.getElementById(id);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const logo = (sym, cls) => (window.KEYN && KEYN.logo ? KEYN.logo(sym, cls) : '');
   const stockURL = sym => 'stock.html?s=' + encodeURIComponent(sym);
 
-  const money = v => v == null || !isFinite(v) ? '—'
+  const money = v => v == null || !isFinite(v) ? '–'
     : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const level = v => v == null || !isFinite(v) ? '—'
+  const level = v => v == null || !isFinite(v) ? '–'
     : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pct = (v, dp = 2) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp) + '%';
+  const pct = (v, dp = 2) => v == null || !isFinite(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp) + '%';
   const dir = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 
   // Same wording as the stock page
@@ -87,7 +86,7 @@
     else ready();
 
     // Scroll reveals, staggered inside a grid
-    document.querySelectorAll('.wl-trust-grid, .wl-score-side').forEach(g =>
+    document.querySelectorAll('.wl-trust-grid, .wl-score-side, .wl-cat').forEach(g =>
       [...g.querySelectorAll('.wl-reveal')].forEach((el, i) => el.style.setProperty('--d', (i * 0.08) + 's')));
     if (!('IntersectionObserver' in window)) { document.querySelectorAll('.wl-reveal').forEach(el => el.classList.add('is-in')); return; }
     const io = new IntersectionObserver(es => es.forEach(e => {
@@ -120,36 +119,48 @@
     </svg>`;
   }
 
+  // Short money: $316M, $1.2B
+  const bigMoney = v => {
+    const a = Math.abs(v);
+    return '$' + (a >= 1e9 ? (a / 1e9).toFixed(1) + 'B' : a >= 1e6 ? Math.round(a / 1e6) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a));
+  };
+  // A sample of the data KEYN has on every stock (same fields and wording as the stock page)
+  function dataPoints(q, sc) {
+    const k = (sc && sc.k) || {};
+    const p1 = (v, plus = true) => v == null ? null : [(plus && v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1) + '%', dir(v)];
+    const ins = k.ins_net_90, s = q.score != null ? q.score : sc && sc.s;
+    return [
+      ['Analyst upside', k.an_upside != null ? p1(k.an_upside) : null, k.an_cov ? `${k.an_cov} firms` : ''],
+      ['Insiders, 90 days', ins == null ? null : ins === 0 ? ['No trades', ''] : [(ins > 0 ? 'Net buy ' : 'Net sell ') + bigMoney(ins), ins > 0 ? 'up' : 'dn'], ''],
+      ['Short interest', k.si_pct == null ? null : [(k.si_pct * 100).toFixed(1) + '%', k.si_pct >= 0.1 ? 'dn' : ''], 'of shares'],
+      ['EPS revisions', k.est == null ? null : k.est >= 0.6 ? ['Raised', 'up'] : k.est <= 0.4 ? ['Cut', 'dn'] : ['Mixed', ''], '90 days'],
+      ['12-month momentum', p1(k.mom_12_1), ''],
+      ['Return on equity', p1(k.roe, false), ''],
+      ['Failure risk', sc && sc.f ? [sc.f, /high/i.test(sc.f) ? 'dn' : /low/i.test(sc.f) ? 'up' : ''] : null, ''],
+      ['KEYN Score', s != null ? [s + '/10', s >= 8 ? 'up' : s <= 3 ? 'dn' : ''] : null, s != null ? scoreLabel(s) : ''],
+    ].filter(r => r[1]);
+  }
+
   function heroCard(sym, q, sc) {
-    const s = q.score != null ? q.score : sc && sc.s;
-    const C = 2 * Math.PI * 27;
-    const contribs = sc && sc.c ? Object.entries(sc.c).filter(e => e[1] != null).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4) : [];
-    const maxAbs = Math.max(0.0001, ...contribs.map(e => Math.abs(e[1])));
-    const fx = contribs.map(([k, v]) => `<li><span>${esc(k)}</span><span class="wl-fx-bar"><i class="${v >= 0 ? 'pos' : 'neg'}" data-w="${(Math.abs(v) / maxAbs * 50).toFixed(1)}"></i></span></li>`).join('');
-    return `<article class="wl-card" data-sym="${esc(sym)}" data-pos="hide" aria-label="${esc(sym)} KEYN score">
+    const pts = dataPoints(q, sc);
+    return `<article class="wl-card" data-sym="${esc(sym)}" data-pos="hide" aria-label="${esc(sym)} data">
       <div class="wl-card-head">
-        ${logo(sym)}
         <div class="wl-card-id"><div class="wl-card-tk">${esc(sym)}</div><div class="wl-card-nm">${esc(q.name || sym)}</div></div>
         <a class="wl-card-go" href="${stockURL(sym)}" aria-label="Open ${esc(sym)}">${ARROW}</a>
       </div>
       <div class="wl-card-px"><b>${money(q.price)}</b><span class="${dir(q.changePct)}">${pct(q.changePct)} today</span></div>
       <div class="wl-spark" data-spark></div>
-      ${s != null ? `<div class="wl-card-score">
-        <div class="wl-ring"><svg viewBox="0 0 64 64"><circle class="t" cx="32" cy="32" r="27"/><circle class="f" cx="32" cy="32" r="27"
-          stroke="${scoreColor(s)}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}" data-off="${(C * (1 - s / 10)).toFixed(2)}"/></svg><b>${s}</b></div>
-        <div class="wl-card-verdict"><strong>${scoreLabel(s)}</strong><span>${scoreVerdict(s)}</span></div>
-      </div>` : ''}
-      ${fx ? `<ul class="wl-fx" aria-label="Biggest score drivers">${fx}</ul>` : ''}
+      ${pts.length ? `<dl class="wl-dg">${pts.map(([l, [v, c], sub], i) => `<div style="--i:${i}"><dt>${esc(l)}</dt><dd class="${c}">${esc(v)}${sub ? `<small>${esc(sub)}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
+      <div class="wl-card-foot"><span>${pts.length} of 135+ data points</span><a href="${stockURL(sym)}">See all</a></div>
     </article>`;
   }
 
   function animateCard(card) {
-    if (!card || card.dataset.animated) return;
+    if (!card) return;
+    card.classList.remove('is-live'); void card.offsetWidth; card.classList.add('is-live');   // replays the data scan
+    if (card.dataset.animated) return;
     card.dataset.animated = '1';
-    const ring = card.querySelector('.wl-ring .f');
     const run = () => {
-      if (ring) ring.style.strokeDashoffset = ring.dataset.off;
-      card.querySelectorAll('.wl-fx-bar i').forEach((b, i) => setTimeout(() => { b.style.width = b.dataset.w + '%'; }, 120 + i * 90));
       const ln = card.querySelector('.wl-spark .ln');
       if (ln) {
         ln.style.transition = REDUCED ? 'none' : 'stroke-dashoffset 1.6s cubic-bezier(.16,1,.3,1)';
@@ -164,7 +175,7 @@
     const cards = await cardsP;
     const syms = HERO.filter(s => cards && cards[s] && cards[s].price != null);
     if (!syms.length) {
-      stack.innerHTML = `<article class="wl-card" data-pos="0"><div class="wl-card-verdict" style="margin-top:8px"><strong>Live scores are taking a breather.</strong>
+      stack.innerHTML = `<article class="wl-card" data-pos="0"><div class="wl-card-verdict" style="margin-top:8px"><strong>Live data is taking a breather.</strong>
         <span>Look up any stock above, or <a href="screener.html" style="text-decoration:underline">open the screener</a>.</span></div></article>`;
       return;
     }
@@ -186,7 +197,7 @@
       if (els[i].dataset.animated) { delete els[i].dataset.animated; animateCard(els[i]); }
     }));
 
-    const floatRisk = document.querySelector('.wl-float-a .wl-float-v');
+    const floatCov = document.querySelector('.wl-float-a .wl-float-v');
     const DWELL = 5200;
     let cur = 0, timer = 0, paused = false;
     stack.style.setProperty('--dwell', DWELL + 'ms');
@@ -214,7 +225,8 @@
       });
       animateCard(els[cur]);
       const sc = scores[syms.indexOf(els[cur].dataset.sym)];
-      if (floatRisk && sc && sc.f) floatRisk.innerHTML = `<i class="wl-dot"${/high/i.test(sc.f) ? ' style="background:#f04438"' : /elevated/i.test(sc.f) ? ' style="background:#f79009"' : ''}></i> ${esc(sc.f)}`;
+      const cov = sc && sc.k && sc.k.an_cov;
+      if (floatCov && cov) floatCov.innerHTML = `<i class="wl-dot"></i> ${cov} analysts`;
       schedule();
     }
     function schedule() {
@@ -240,16 +252,12 @@
     }
   }
 
-  /* ── Hero: "scores updated" pill + floating beat rate ─── */
+  /* ── Hero: "data updated" pill ────────────────────────── */
   async function initAsOf() {
     const d = await backtestP;
-    if (!d) return;
-    if (d.as_of) {
-      const dt = new Date(d.as_of + 'T12:00:00');
-      if (!isNaN(dt)) $('wl-asof').querySelector('span').textContent = 'Scores updated ' + dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    }
-    const br = d.backtest.beat_rate || {};
-    if (br['10'] != null) $('wl-float-beat').querySelector('.wl-float-v').textContent = Math.round(br['10'] * 100) + '% vs ' + Math.round(d.backtest.base_beat_rate * 100) + '% avg';
+    if (!d || !d.as_of) return;
+    const dt = new Date(d.as_of + 'T12:00:00');
+    if (!isNaN(dt)) $('wl-asof').querySelector('span').textContent = '6,000+ US stocks · updated ' + dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
 
   /* ── Hero search ───────────────────────────────────────── */
@@ -262,7 +270,7 @@
       const q = input.value.trim();
       if (!q) { list.hidden = true; input.removeAttribute('aria-activedescendant'); return; }
       const rows = items.map((r, i) => `<li id="wl-sr-${i}" role="option" aria-selected="${i === sel}" data-sym="${esc(r.symbol)}">
-        ${logo(r.symbol)}<b>${esc(r.symbol)}</b><span class="n">${esc(r.name || '')}</span>${r.change_pct != null ? `<span class="${dir(r.change_pct)}">${pct(r.change_pct)}</span>` : ''}</li>`);
+        <b>${esc(r.symbol)}</b><span class="n">${esc(r.name || '')}</span>${r.change_pct != null ? `<span class="${dir(r.change_pct)}">${pct(r.change_pct)}</span>` : ''}</li>`);
       if (!items.length) rows.push(SYM_RE.test(q)
         ? `<li id="wl-sr-0" role="option" aria-selected="${sel === 0}" data-sym="${esc(q.toUpperCase())}"><b>${esc(q.toUpperCase())}</b><span class="n">Look up this ticker</span></li>`
         : '<li class="empty">No matches</li>');
@@ -321,7 +329,7 @@
     });
     SCREEN.forEach(sym => {
       const q = cards && cards[sym];
-      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${stockURL(sym)}">${logo(sym)}<b>${esc(sym)}</b><span class="px">${money(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span>${q.score != null ? `<span class="sc ${scoreTier(q.score) === 'hi' ? '' : scoreTier(q.score) === 'lo' ? 'low' : 'mid'}" title="KEYN Score">${q.score}/10</span>` : ''}</a>`);
+      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${stockURL(sym)}"><b>${esc(sym)}</b><span class="px">${money(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span>${q.score != null ? `<span class="sc ${scoreTier(q.score) === 'hi' ? '' : scoreTier(q.score) === 'lo' ? 'low' : 'mid'}" title="KEYN Score">${q.score}/10</span>` : ''}</a>`);
     });
     if (!items.length) { track.parentElement.hidden = true; return; }
     const html = items.join('');
@@ -355,7 +363,6 @@
     bars.setAttribute('aria-label', 'Share of stocks that beat the S&P 500 over the next 12 months, by KEYN Score: ' +
       keys.map(k => `score ${k} ${Math.round((br[k] || 0) * 100)}%`).join(', ') + `; all stocks ${Math.round(b.base_beat_rate * 100)}%.`);
     $('wl-beat-note').textContent = `${b.period ? b.period + ' ' : ''}backtest, not live results. Tests include companies that later went bust. Past results do not guarantee future returns.`;
-    if (b.stock_months) $('wl-stat-months').dataset.count = b.stock_months;
     onView(bars, () => bars.classList.add('is-in'));
     bars.addEventListener('pointerover', e => { const bar = e.target.closest('.wl-bar'); if (bar && dial.set) dial.set(+bar.dataset.s, true); });
     bars.addEventListener('pointerleave', () => dial.set && dial.set(null));
@@ -401,6 +408,7 @@
   }
 
   function countUp(el) {
+    if (el.dataset.text) { el.textContent = el.dataset.text; return; }
     const target = +el.dataset.count, suffix = el.dataset.suffix || '';
     const fmt = n => Math.round(n).toLocaleString('en-US') + suffix;
     if (REDUCED || !isFinite(target)) { el.textContent = fmt(target || 0); return; }
@@ -414,8 +422,20 @@
   }
   function initCounters() {
     const box = $('wl-stats');
-    // wait for the backtest so the stock-month count is the live one
-    onView(box, () => backtestP.finally(() => box.querySelectorAll('[data-count]').forEach(countUp)));
+    onView(box, () => box.querySelectorAll('[data-count]').forEach(countUp));
+  }
+
+  /* ── One place instead of five ───────────────────────── */
+  function initTools() {
+    const box = $('wl-tools');
+    if (!box) return;
+    const rows = [...box.querySelectorAll('.wl-tools-list li')], checks = [...box.querySelectorAll('.wl-tools-check li')];
+    const card = box.querySelector('.wl-tools-keyn');
+    onView(box, () => {
+      const step = REDUCED ? 0 : 420;
+      rows.forEach((r, i) => setTimeout(() => { r.classList.add('is-done'); if (checks[i]) checks[i].classList.add('on'); }, 500 + i * step));
+      setTimeout(() => card.classList.add('is-full'), 500 + rows.length * step);
+    }, '0px 0px -25% 0px');
   }
 
   /* ── Screener demo ─────────────────────────────────────── */
@@ -433,7 +453,7 @@
     const ROW = 56, SHOW = 6;
     rowsBox.style.height = ROW * SHOW + 'px';
     rowsBox.innerHTML = uni.map(q => `<a class="wl-srow is-out" href="${stockURL(q.symbol)}" data-sym="${esc(q.symbol)}">
-      <span class="wl-srow-co">${logo(q.symbol)}<div><b>${esc(q.symbol)}</b><span>${esc(q.name || '')}</span></div></span>
+      <span class="wl-srow-co"><div><b>${esc(q.symbol)}</b><span>${esc(q.name || '')}</span></div></span>
       <span>${money(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span>
       <span class="wl-pill ${scoreTier(q.score)}">${q.score}</span></a>`).join('');
     const rowEl = Object.fromEntries([...rowsBox.children].map(el => [el.dataset.sym, el]));
@@ -492,10 +512,10 @@
       return;
     }
     const st = d.stats || {};
-    const p1 = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+    const p1 = v => v == null ? '–' : (v * 100).toFixed(1) + '%';
     $('wl-idx-cagr').textContent = p1(st.cagr);
     $('wl-idx-spy').textContent = p1(st.spy_cagr);
-    $('wl-idx-dd').textContent = st.max_dd == null ? '—' : '−' + Math.abs(st.max_dd * 100).toFixed(1) + '%';
+    $('wl-idx-dd').textContent = st.max_dd == null ? '–' : '−' + Math.abs(st.max_dd * 100).toFixed(1) + '%';
     const liveDate = d.live_from ? new Date(d.live_from + 'T12:00:00') : null;
     const liveTxt = liveDate && !isNaN(liveDate) ? liveDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
     const first = d.dates[0].slice(0, 4);
@@ -625,7 +645,7 @@
         const sm = cs * rs === 1;
         return `<a class="wl-tile${sm ? ' sm' : ''}${darkText ? ' dark-text' : ''}" data-sym="${s}" href="${stockURL(s)}"
           style="grid-area:${r} / ${c} / span ${rs} / span ${cs};--tile:${bg};--d:${(i * 0.035).toFixed(3)}s"
-          aria-label="${s} ${q.changePct != null ? pct(q.changePct) : ''}"><b>${s}</b><span>${q.changePct != null ? pct(q.changePct) : '—'}</span></a>`;
+          aria-label="${s} ${q.changePct != null ? pct(q.changePct) : ''}"><b>${s}</b><span>${q.changePct != null ? pct(q.changePct) : '–'}</span></a>`;
       }).join('');
       if (first) {
         box.innerHTML = html;
@@ -667,7 +687,7 @@
     rows.innerHTML = held.map(([s, w], i) => {
       const q = cards[s];
       return `<div class="wl-pf-row">
-        <span class="wl-srow-co">${logo(s)}<div><b>${esc(s)}</b><span>${esc(q.name || '')}</span></div></span>
+        <span class="wl-srow-co"><div><b>${esc(s)}</b><span>${esc(q.name || '')}</span></div></span>
         <span class="wl-pf-wc"><span class="wl-pf-w"><i style="--w:${(w / held[0][1] * 100).toFixed(1)}%;--d:${(i * 0.08).toFixed(2)}s"></i></span><em>${Math.round(w / total * 100)}%</em></span>
         <span class="wl-pill ${scoreTier(q.score)}">${q.score}</span></div>`;
     }).join('');
@@ -699,6 +719,7 @@
   initSearch();
   initDial();
   initCounters();
+  initTools();
   [initHero, initAsOf, initTape, initBeat, initScreener, initIndex, initMap, initPortfolio]
     .forEach(fn => fn().catch(e => console.warn('[welcome]', fn.name, e)));
 })();

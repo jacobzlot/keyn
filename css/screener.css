@@ -148,8 +148,6 @@ body.sx-grabbing, body.sx-grabbing * { cursor: grabbing !important; user-select:
 .ss-th-add button:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
 .ss-th-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .ss-co { display: flex; align-items: center; gap: 10px; }
-.ss-co .klogo { flex: none; }
-.ss-co:not(:has(.klogo))::before { content: ""; width: 28px; height: 28px; flex: none; }
 .sc-table .sc-c-co { position: sticky; left: 0; z-index: 1; background: #fff; }
 .sc-table th.sc-c-co { z-index: 2; }
 .ss-pager { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 18px; }
@@ -278,7 +276,6 @@ body.ss-lock { overflow: hidden; }
   .sc-table th, .sc-table td { padding: 9px 6px; }
   .sc-name { max-width: 120px; }
   .sc-pill { min-width: 0; }
-  .ss-co .klogo, .ss-co::before { display: none; }
 }
 
 

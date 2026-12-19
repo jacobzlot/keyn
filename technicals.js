@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const NA = '—';
+  const NA = '–';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
   const fin = v => v != null && isFinite(v);

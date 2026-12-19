@@ -1,5 +1,5 @@
 """
-KEYN Dashboard — Flask backend
+KEYN Dashboard – Flask backend
 Run locally: python app.py
 Run on Railway: see Procfile (gunicorn, threaded)
 
@@ -20,7 +20,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from flask import Flask, abort, jsonify, redirect, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
 
 import business_score
 import phase_score
@@ -411,7 +411,7 @@ REGIONS = {
 DEFAULT_REGION = "us"
 
 
-# ── Static files (front-end assets only — never source or config) ───────────
+# ── Static files (front-end assets only – never source or config) ───────────
 STATIC_EXT = {".html", ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".gif",
               ".webp", ".ico", ".woff", ".woff2", ".ttf", ".map"}
 BLOCKED    = {"app.py", "requirements.txt", "Procfile"}
@@ -552,29 +552,6 @@ def _sparks(symbols):
                 out[sym] = {"spark": [round(c, 4) for c in pts], "last": closes[-1] if closes else None,
                             "prevClose": v.get("chartPreviousClose") or v.get("previousClose")}
     return out
-
-
-LOGO_DEV_TOKEN = os.environ.get("LOGO_DEV_TOKEN", "")   # logo.dev publishable key (pk_...)
-_LOGO_SYM = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
-
-
-@app.route("/logo/<sym>")
-def logo(sym):
-    """Redirect to a company/ETF/crypto logo. logo.dev when LOGO_DEV_TOKEN is set
-    (sharper, wider coverage), else Financial Modeling Prep's free images.
-    A missing logo returns an error so the page hides the <img>."""
-    sym = sym.upper()
-    if not _LOGO_SYM.match(sym):
-        abort(404)
-    crypto = sym.endswith("-USD")
-    if LOGO_DEV_TOKEN:
-        path = f"crypto/{sym[:-4].lower()}" if crypto else f"ticker/{sym}"
-        url = f"https://img.logo.dev/{path}?token={LOGO_DEV_TOKEN}&size=128&format=png&fallback=404"
-    else:
-        url = f"https://financialmodelingprep.com/image-stock/{sym.replace('-', '') if crypto else sym}.png"
-    resp = redirect(url, 302)
-    resp.headers["Cache-Control"] = "public, max-age=3600"   # short, so a provider switch shows up quickly
-    return resp
 
 
 @app.route("/api/cards")

@@ -241,7 +241,7 @@
     $('sx-count').innerHTML = `<b>${out.length.toLocaleString()}</b> ${out.length === 1 ? 'stock' : 'stocks'}`;
     $('sx-tbody').innerHTML = out.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => `<tr data-s="${esc(r.symbol)}">
         <td class="sc-c-rank">${page * PAGE + i + 1}</td>
-        <td class="sc-c-co"><div class="ss-co">${KEYN.logo(r.symbol, 'ss-logo', 28)}<div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a><div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
+        <td class="sc-c-co"><div class="ss-co"><div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a><div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
         ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
       || `<tr><td colspan="${cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
     renderPager(pages, out.length);

@@ -512,7 +512,7 @@ html, body { overflow: hidden; height: 100%; }
   margin-bottom: 12px;
 }
 
-/* ── Responsive — layout never stacks, positions always right ────────────── */
+/* ── Responsive – layout never stacks, positions always right ────────────── */
 @media (max-width: 1400px) {
   html, body { overflow: auto; }
   .pp-total-val { font-size: 35px; }
@@ -526,7 +526,7 @@ html, body { overflow: hidden; height: 100%; }
   .pp-stat-hide-sm { display: none; }
 }
 
-/* Shrink positions panel as screen narrows — chart takes remaining space */
+/* Shrink positions panel as screen narrows – chart takes remaining space */
 @media (max-width: 1100px) {
   .pp-positions { width: 360px; }
 }
@@ -547,7 +547,7 @@ html, body { overflow: hidden; height: 100%; }
   .pp-tab       { font-size: 11px; padding: 3px 5px; }
 }
 
-/* Below 800px — allow horizontal scroll */
+/* Below 800px – allow horizontal scroll */
 @media (max-width: 800px) {
   html, body  { overflow: auto; }
   .pp-content { min-width: 800px; }

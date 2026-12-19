@@ -6,7 +6,7 @@
 | `prices` | F-3 | Yahoo v7 quote, 250 symbols/request | nightly, after the close |
 | `financials` | F-4 | SEC XBRL company facts → statements, TTM, ratios | nightly: companies that filed a 10-K/10-Q (SEC daily index) + backfill |
 | `insiders` | F-5 | SEC Form 4 filings (daily index) | nightly; first run backfills `INSIDER_BACKFILL_DAYS` (30) |
-| `news` | — | Yahoo search headlines per stock + headline sentiment (`news_headlines`) | nightly; history starts at the first run |
+| `news` | – | Yahoo search headlines per stock + headline sentiment (`news_headlines`) | nightly; history starts at the first run |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
 
 ```bash
@@ -17,11 +17,11 @@ python db.py                      # apply migrations only
 
 ## Env
 
-- `DATABASE_URL` — Postgres. Without it the site runs exactly as before.
-- `SEC_USER_AGENT` — SEC requires a name and contact email, e.g. `KEYN Dashboard you@example.com`.
-- `SEC_RATE` — SEC requests/second across all threads (default 8, SEC's limit is 10).
-- `INSIDER_BACKFILL_DAYS` — how far back the first insider run reaches (default 30).
-- `ALERT_WEBHOOK_URL` — optional Slack or Discord webhook for failures and stale data.
+- `DATABASE_URL` – Postgres. Without it the site runs exactly as before.
+- `SEC_USER_AGENT` – SEC requires a name and contact email, e.g. `KEYN Dashboard you@example.com`.
+- `SEC_RATE` – SEC requests/second across all threads (default 8, SEC's limit is 10).
+- `INSIDER_BACKFILL_DAYS` – how far back the first insider run reaches (default 30).
+- `ALERT_WEBHOOK_URL` – optional Slack or Discord webhook for failures and stale data.
 
 ## Health
 

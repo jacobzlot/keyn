@@ -13,11 +13,10 @@
   const $ = id => document.getElementById(id);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const logo = s => (window.KEYN && KEYN.logo ? KEYN.logo(s) : '');
   const signIn = () => { if (window.KEYN && KEYN.auth) KEYN.auth.signIn(); };
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const TICK = '<span class="su-tick"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" /></svg></span>';
-  const money = v => v == null || !isFinite(v) ? '—' : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = v => v == null || !isFinite(v) ? '–' : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = v => v == null || !isFinite(v) ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
   const dir = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
   const tier = s => s >= 8 ? '' : s <= 3 ? 'lo' : 'mid';
@@ -299,7 +298,7 @@
     const picks = $('su-picks'), clear = $('su-clear');
     let picksLoaded = false;
     const pickHTML = (sym, d, i) => `<button type="button" class="su-pick" data-sym="${esc(sym)}" aria-pressed="${state.picks.has(sym)}" style="--d:${(i * 0.035).toFixed(3)}s">
-      ${logo(sym)}<span class="su-pick-id"><b>${esc(sym)}</b><span>${esc(d && d.name || (ETFS.has(sym) ? 'ETF' : ''))}</span></span>
+      <span class="su-pick-id"><b>${esc(sym)}</b><span>${esc(d && d.name || (ETFS.has(sym) ? 'ETF' : ''))}</span></span>
       ${d && d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : ''}${TICK}</button>`;
     function syncClear() { clear.hidden = !state.picks.size; }
     function togglePick(sym, on, type) {
@@ -328,7 +327,7 @@
     function renderList() {
       const v = q.value.trim();
       if (!v) { list.hidden = true; return; }
-      const rows = results.map((r, i) => `<li role="option" id="su-sr-${i}" aria-selected="${i === sel}" data-sym="${esc(r.symbol)}" data-type="${r.is_etf ? 'etf' : 'stock'}">${logo(r.symbol)}<b>${esc(r.symbol)}</b><span>${esc(r.name || '')}</span></li>`);
+      const rows = results.map((r, i) => `<li role="option" id="su-sr-${i}" aria-selected="${i === sel}" data-sym="${esc(r.symbol)}" data-type="${r.is_etf ? 'etf' : 'stock'}"><b>${esc(r.symbol)}</b><span>${esc(r.name || '')}</span></li>`);
       if (!results.length) rows.push(SYM_RE.test(v)
         ? `<li role="option" id="su-sr-0" aria-selected="${sel === 0}" data-sym="${esc(v.toUpperCase())}"><b>${esc(v.toUpperCase())}</b><span>Add this ticker</span></li>`
         : '<li class="empty">No matches</li>');
@@ -392,7 +391,7 @@
       const v = pass.value;
       const s = !v ? 0 : v.length < 10 ? 1 : 1 + [/[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v) || v.length >= 16].filter(Boolean).length;
       meter.dataset.s = String(Math.min(4, s));
-      meterT.textContent = ['At least 10 characters.', 'Too short — use at least 10 characters.', 'Okay. Mix in numbers or symbols.', 'Good.', 'Strong.'][Math.min(4, s)];
+      meterT.textContent = ['At least 10 characters.', 'Too short – use at least 10 characters.', 'Okay. Mix in numbers or symbols.', 'Good.', 'Strong.'][Math.min(4, s)];
       if (pass.closest('.is-bad')) setError(pass, '');
     });
     email.addEventListener('input', () => { if (email.closest('.is-bad')) setError(email, ''); });
@@ -430,7 +429,7 @@
       }
       ul.innerHTML = syms.map((s, i) => {
         const d = state.info[s] || {};
-        return `<li style="--d:${(i * 0.06).toFixed(2)}s">${logo(s)}<span class="su-pick-id"><b>${esc(s)}</b><span>${esc(d.name || '')}</span></span>
+        return `<li style="--d:${(i * 0.06).toFixed(2)}s"><span class="su-pick-id"><b>${esc(s)}</b><span>${esc(d.name || '')}</span></span>
           <span class="px"><b>${money(d.price)}</b><span class="${dir(d.changePct)}">${pct(d.changePct)}</span></span>
           ${d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : '<span class="au-score" style="visibility:hidden" aria-hidden="true">0</span>'}</li>`;
       }).join('');
