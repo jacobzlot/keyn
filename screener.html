@@ -38,7 +38,11 @@
 
     <section class="sx-build" aria-label="Filters">
       <div class="sx-btop">
-        <nav class="sx-btabs" id="sx-btabs" role="tablist"></nav>
+        <div class="sx-ov" id="sx-tabsw">
+          <nav class="sx-btabs" id="sx-btabs" role="tablist"></nav>
+          <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll tabs left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll tabs right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        </div>
         <label class="sx-fsearch"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
           <input id="sx-fq" type="search" placeholder="Search filters" autocomplete="off" spellcheck="false" /></label>
       </div>
@@ -50,7 +54,11 @@
     <section class="sx-results">
       <div class="sx-tbar">
         <div class="sx-count" id="sx-count"></div>
-        <nav class="sx-views" id="sx-views" aria-label="Columns"></nav>
+        <div class="sx-ov" id="sx-viewsw">
+          <nav class="sx-views" id="sx-views" aria-label="Columns"></nav>
+          <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        </div>
         <div class="sx-tools">
           <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
             <input id="sx-q" type="search" placeholder="Find in results" autocomplete="off" spellcheck="false" /></label>
@@ -58,11 +66,18 @@
           <button class="sc-btn icon" type="button" id="sx-csv" aria-label="Download CSV" title="Download CSV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></button>
         </div>
       </div>
-      <div class="sc-table-wrap" id="sx-wrap">
-        <table class="sc-table sx-table">
-          <thead id="sx-thead"></thead>
-          <tbody id="sx-tbody"></tbody>
-        </table>
+      <div class="sx-tbox" id="sx-tbox">
+        <div class="sc-table-wrap" id="sx-wrap">
+          <table class="sc-table sx-table">
+            <thead id="sx-thead"></thead>
+            <tbody id="sx-tbody"></tbody>
+          </table>
+        </div>
+        <div class="sx-hbar" aria-hidden="true">
+          <button type="button" data-sdir="-1" tabindex="-1" title="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sx-htrack" id="sx-htrack"><i id="sx-hthumb"></i></div>
+          <button type="button" data-sdir="1" tabindex="-1" title="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        </div>
       </div>
       <nav class="ss-pager" id="sx-pager" aria-label="Pages"></nav>
     </section>

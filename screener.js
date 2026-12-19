@@ -12,6 +12,73 @@
   const TABS = [...CATEGORIES.map(c => [c, c]), ['all', 'All']];
   const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
 
+  // ── Sideways scrolling ──
+  // A row wider than its box gets an arrow at each edge that has more to show (box.can-l / box.can-r).
+  function sideScroll(box, sc, onUpdate) {
+    const step = () => Math.max(120, sc.clientWidth * 0.6);
+    let follow = null, lastW = 0;   // follow: finds the item to keep in view, until the user scrolls the row themselves
+    const reveal = (el, behavior) => {   // bring an item fully into view, clear of the edge arrows
+      const pad = 60, l = el.getBoundingClientRect().left - sc.getBoundingClientRect().left + sc.scrollLeft, r = l + el.offsetWidth;
+      if (l < sc.scrollLeft + pad) sc.scrollTo({ left: l - pad, behavior: behavior || 'smooth' });
+      else if (r > sc.scrollLeft + sc.clientWidth - pad) sc.scrollTo({ left: r - sc.clientWidth + pad, behavior: behavior || 'smooth' });
+    };
+    const update = () => {
+      if (sc.clientWidth !== lastW) {   // the row changed width (layout shifted around it): keep the followed item in view
+        lastW = sc.clientWidth;
+        const el = follow && follow();
+        if (el) reveal(el, 'auto');
+      }
+      const max = sc.scrollWidth - sc.clientWidth;
+      box.classList.toggle('ovf', max > 1);
+      box.classList.toggle('can-l', sc.scrollLeft > 1);
+      box.classList.toggle('can-r', sc.scrollLeft < max - 1);
+      if (onUpdate) onUpdate(max);
+    };
+    const stop = () => { follow = null; };
+    sc.addEventListener('scroll', update, { passive: true });
+    for (const ev of ['wheel', 'touchstart', 'pointerdown']) sc.addEventListener(ev, stop, { passive: true });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(update); ro.observe(sc); if (sc.firstElementChild) ro.observe(sc.firstElementChild); }
+    addEventListener('resize', update);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-sdir]');
+      if (b && !b.disabled) { stop(); sc.scrollBy({ left: +b.dataset.sdir * step(), behavior: 'smooth' }); }
+    });
+    const keep = find => { follow = find; requestAnimationFrame(() => { const el = follow === find && find(); if (el) reveal(el); }); };
+    return { update, keep };
+  }
+  const tabsOv = sideScroll($('sx-tabsw'), $('sx-btabs')), viewsOv = sideScroll($('sx-viewsw'), $('sx-views'));
+  // The results table: its own scrollbar is hidden and this bar, pinned to the bottom of the screen, stands in for it.
+  const tableOv = (() => {
+    const wrap = $('sx-wrap'), track = $('sx-htrack'), thumb = $('sx-hthumb'), box = $('sx-tbox');
+    const [bl, br] = box.querySelectorAll('.sx-hbar [data-sdir]');
+    let tw = 0, th = 0;
+    const ov = sideScroll(box, wrap, max => {
+      tw = track.clientWidth;
+      th = max > 0 ? Math.max(36, tw * wrap.clientWidth / wrap.scrollWidth) : tw;
+      thumb.style.width = th + 'px';
+      thumb.style.transform = `translateX(${max > 0 ? (tw - th) * wrap.scrollLeft / max : 0}px)`;
+      bl.disabled = wrap.scrollLeft <= 1; br.disabled = wrap.scrollLeft >= max - 1;
+    });
+    const per = () => (wrap.scrollWidth - wrap.clientWidth) / Math.max(1, tw - th);   // table pixels per track pixel
+    let drag = null;
+    track.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      if (e.target !== thumb) {   // a press on the track jumps the thumb there
+        const r = track.getBoundingClientRect();
+        wrap.scrollLeft = (e.clientX - r.left - th / 2) * per();
+      }
+      drag = { id: e.pointerId, x: e.clientX, s: wrap.scrollLeft };
+      track.setPointerCapture(e.pointerId);
+      track.classList.add('drag');
+    });
+    track.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) wrap.scrollLeft = drag.s + (e.clientX - drag.x) * per(); });
+    const end = e => { if (drag && e.pointerId === drag.id) { drag = null; track.classList.remove('drag'); } };
+    track.addEventListener('pointerup', end);
+    track.addEventListener('pointercancel', end);
+    return ov;
+  })();
+
   // ── State ──
   const qs = new URLSearchParams(location.search);
   let cur, base, isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
@@ -134,6 +201,7 @@
         <span class="sx-f-l">${esc(METRICS[k].label)}</span><span class="sx-f-v">${v ? esc(v) : none ? 'No data yet' : 'Any'}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>`;
     }).join('') || '<p class="sx-empty">No filter matches that search.</p>';
+    tabsOv.update();
   }
   function renderActive() {
     const fs = cur.filters.filter(SCR.active);
@@ -150,6 +218,7 @@
     const custom = view === 'screen';
     $('sx-views').innerHTML = `<button type="button" data-view="screen" class="${custom ? 'on' : ''}">${cur.id === 'all' && !dirty() ? 'Default' : 'Screen'}</button>`
       + VIEWS.map(([id, l]) => `<button type="button" data-view="${id}" class="${view === id ? 'on' : ''}">${l}</button>`).join('');
+    viewsOv.update();
   }
   function renderTable() {
     const cols = shownCols(), sk = cur.sort, arrow = k => k === sk ? `<i>${cur.dir === 'asc' ? '▲' : '▼'}</i>` : '<i></i>';
@@ -163,6 +232,7 @@
       $('sx-tbody').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="sx-skel" aria-hidden="true"><td class="sc-c-rank">${bar(14)}</td>
         <td class="sc-c-co"><div class="ss-co"><i class="ksk ksk-round" style="width:28px;height:28px"></i><div>${bar(40 + i * 7 % 18)}<div class="sc-name">${bar(84 + i * 29 % 70)}</div></div></div></td>
         ${cols.map((k, j) => `<td class="${thCls(k)}">${bar(34 + (i * 13 + j * 17) % 30)}</td>`).join('')}<td></td></tr>`).join('');
+      tableOv.update();
       return;
     }
     const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
@@ -174,6 +244,7 @@
         ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
       || `<tr><td colspan="${cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
     renderPager(pages, out.length);
+    tableOv.update();
   }
   function emptyWhy() {
     const none = cur.filters.filter(f => SCR.active(f) && SCR.cache.counts[f.k] === 0).map(f => METRICS[f.k].label);
@@ -355,6 +426,7 @@
     const b = e.target.closest('[data-tab]');
     if (!b) return;
     tab = b.dataset.tab; fq = ''; $('sx-fq').value = ''; closePop(); renderBuilder();
+    tabsOv.keep(() => $('sx-btabs').querySelector('.on'));
   });
   $('sx-fq').addEventListener('input', e => { fq = e.target.value; closePop(); renderBuilder(); });
   $('sx-fields').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) openPop(b.dataset.f, b); });
@@ -389,6 +461,7 @@
     const b = e.target.closest('[data-view]');
     if (!b) return;
     view = b.dataset.view; refresh();
+    viewsOv.keep(() => $('sx-views').querySelector('.on'));
   });
   // Drag a column header sideways to move the column (mouse and pen; touch keeps scrolling the table)
   let hdrag = null, noClickUntil = 0;
