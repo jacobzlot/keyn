@@ -23,16 +23,16 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dirOf = v => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'dn');
-  const fmtPct = v => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%');
+  const fmtPct = v => (v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%');
   const fmtMoney = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function fmtPrice(v) {
-    if (v == null) return '—';
+    if (v == null) return '–';
     if (Math.abs(v) >= 10000) return v.toLocaleString('en-US', { maximumFractionDigits: 0 });
     if (Math.abs(v) >= 1) return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return v.toFixed(4);
   }
   function fmtCap(v) {
-    if (!v) return '—';
+    if (!v) return '–';
     if (v >= 1e12) return '$' + (v / 1e12).toFixed(2) + 'T';
     if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
     return '$' + (v / 1e6).toFixed(0) + 'M';
@@ -315,7 +315,7 @@
       const chg = q.change == null ? '' : (q.change >= 0 ? '+' : '−') + fmtPrice(Math.abs(q.change));
       return `<div class="hm-idx" data-ticker="${esc(t.symbol)}" title="${esc(t.symbol)}">
         <span class="hm-idx-name">${esc(t.name)}</span>
-        <span class="hm-idx-pct ${d}">${tri}${q.changePct == null ? '—' : fmtPct(q.changePct)}</span>
+        <span class="hm-idx-pct ${d}">${tri}${q.changePct == null ? '–' : fmtPct(q.changePct)}</span>
         <span class="hm-idx-chg">${chg}</span>
         <span class="hm-idx-price">${fmtPrice(q.price)}</span></div>`;
     }
@@ -364,7 +364,7 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Market map — squarified treemap, sectors → stocks
+  // Market map – squarified treemap, sectors → stocks
   // ══════════════════════════════════════════════════════════════════════════
   const MAP_STOPS = [[-3, [214, 38, 46]], [-2, [166, 32, 42]], [-1, [110, 36, 46]], [0, [58, 64, 78]],
                      [1, [31, 106, 52]], [2, [32, 150, 58]], [3, [43, 199, 64]]];
@@ -486,7 +486,6 @@
           const showTk = fs >= 8 && t.h >= 13;
           const showPct = showTk && t.h > fs * 2.6 + 6 && t.w > 38;
           html += `<div class="hm-tile" data-ticker="${esc(it.s)}" data-i="${t.it.i}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${mapColor(it.ch * 3 / scale)}">` +
-            (showTk && t.w >= 84 && t.h >= 84 && window.KEYN && KEYN.logo ? KEYN.logo(it.s, 'hm-tile-logo', Math.round(Math.min(40, t.h * 0.22))) : '') +
             (showTk ? `<span class="hm-tile-tk" style="font-size:${fs.toFixed(1)}px">${esc(name)}</span>` : '') +
             (showPct ? `<span class="hm-tile-pct" style="font-size:${Math.max(9, fs * 0.6).toFixed(1)}px">${fmtPct(it.ch)}</span>` : '') +
             '</div>';
@@ -626,7 +625,7 @@
       const groups = m.groups.map(g => {
         const gz = g.score == null ? null : bandOf(g.score);
         const items = g.items.map(it => `<div class="hm-si">
-            <div class="hm-si-top"><span class="hm-si-name">${esc(it.name)}<span class="hm-si-info" data-info="${esc(reading(it.pct, m.years) + ' ' + it.info)}">i</span></span><b>${esc(it.value ?? '—')}</b></div>
+            <div class="hm-si-top"><span class="hm-si-name">${esc(it.name)}<span class="hm-si-info" data-info="${esc(reading(it.pct, m.years) + ' ' + it.info)}">i</span></span><b>${esc(it.value ?? '–')}</b></div>
             <div class="hm-si-bar">${it.pct == null ? '' : `<i style="left:${it.pct}%;background:${BAND_COLORS[bandOf(it.pct)]}"></i>`}</div>
             </div>`).join('');
         return `<div class="hm-sg"><div class="hm-sg-head"><span>${esc(g.name)}</span>${gz == null ? '' : `<span class="hm-sg-score" style="color:${BAND_TEXT[gz]}">${BAND_NAMES[gz]}</span>`}</div>${items}</div>`;

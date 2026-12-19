@@ -44,7 +44,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .pp-tab.active { color: var(--text); background: var(--panel); }
 .pp-tab:hover:not(.active) { color: var(--text); }
 
-/* Sections are flat (no panel), separated by space — matches the Figma */
+/* Sections are flat (no panel), separated by space – matches the Figma */
 .sk-card { padding: 32px 0 0; flex-shrink: 0; }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
@@ -701,8 +701,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-tab > .sk-sec { border-top: 0; }
 .sk-tab > .sk-sec:not([hidden]) ~ .sk-sec { border-top: 1px dashed rgba(134, 134, 139, 0.35); }
 
-.sk-title .sk-logo { display: inline-flex; width: 40px; height: 40px; vertical-align: middle; margin: -6px 12px 0 0; }
-@media (max-width: 760px) { .sk-title .sk-logo { width: 30px; height: 30px; margin-right: 10px; } }
 
 /* ── Business tab ───────────────────────────────────────────────────────── */
 .sk-biz-text { font-size: var(--fs-18); line-height: 1.6; color: rgba(16,24,40,0.85); max-width: 900px; }
@@ -1221,7 +1219,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-hold-stk > span { display: flex; flex-direction: column; min-width: 0; }
 .sk-hold-stk b { font-weight: 700; }
 .sk-hold-stk em { font-style: normal; font-size: 12px; color: #86868b; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.sk-hold-logo { flex: none; }
 .sk-hold-sc { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--green); }
 .sk-hold-sc::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .sk-hold-sc span { font-weight: 500; font-size: 13px; color: #475467; }
@@ -1235,7 +1232,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 @media (max-width: 760px) {
   .sk-hold-table { font-size: 13px; }
   .sk-hold-table td, .sk-hold-table th { padding-left: 6px; padding-right: 6px; }
-  .sk-hold-table .n, .sk-hold-table .p, .sk-hold-logo, .sk-hold-sc span, .sk-hold-wb { display: none; }
+  .sk-hold-table .n, .sk-hold-table .p, .sk-hold-sc span, .sk-hold-wb { display: none; }
   .sk-hold-table .w { width: auto; }
   .sk-hold-stk em { max-width: 110px; }
 }

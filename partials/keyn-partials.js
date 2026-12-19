@@ -1,10 +1,10 @@
 /**
- * KEYN Partials — keyn-partials.js
+ * KEYN Partials – keyn-partials.js
  *
  * Injects the shared top header (logo, search, nav links) into any KEYN page,
  * then wires up search and ticker links. There is no sidebar.
  *
- * Usage — in the page body, where the header goes:
+ * Usage – in the page body, where the header goes:
  *
  *   <div id="keyn-topbar-host"></div>
  *
@@ -232,8 +232,6 @@
       const pctEl = document.createElement('span');
       setPct(pctEl, item);
 
-      const lg = logo(item.ticker, 'sr-logo');
-      if (lg) row.insertAdjacentHTML('beforeend', lg);
       row.appendChild(tickerEl);
       row.appendChild(nameEl);
       row.appendChild(pctEl);
@@ -275,7 +273,7 @@
         // first open: placeholder rows (skeleton) until the list arrives
         const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
         dropdown.innerHTML = '<div aria-hidden="true"><div class="search-section-label">Most active</div><div class="search-section">'
-          + [0, 1, 2, 3, 4, 5].map(i => `<div class="search-result-row search-skel"><i class="ksk ksk-round sr-logo" style="width:18px;height:18px"></i><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span><span class="sr-pct">${bar(40)}</span></div>`).join('')
+          + [0, 1, 2, 3, 4, 5].map(i => `<div class="search-result-row search-skel"><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span><span class="sr-pct">${bar(40)}</span></div>`).join('')
           + '</div></div>';
         try {
           const res = await fetch('/api/search');
@@ -302,7 +300,7 @@
         const empty = document.createElement('div');
         empty.className = 'search-section-label';
         empty.textContent = /^[A-Za-z0-9.^=-]{1,12}$/.test(query)
-          ? 'No matches — press Enter to open ' + query.toUpperCase()
+          ? 'No matches – press Enter to open ' + query.toUpperCase()
           : 'No results';
         dropdown.appendChild(empty);
       }
@@ -402,21 +400,10 @@
     if (Math.abs(v) >= 1) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return '$' + v.toFixed(4);
   }
-  // KEYN.logo(sym, cls) → <img> for a stock/ETF/crypto logo. Hidden until it
-  // loads and removed if the source has none, so a missing logo shows nothing.
-  function logoURL(sym) {
-    if (!sym || /[\^=]/.test(sym)) return null;            // indices, futures, FX
-    // app.py picks the provider; bump ?v= when it changes so browsers drop cached redirects
-    return '/logo/' + encodeURIComponent(sym) + '?v=2';
-  }
-  function logo(sym, cls, px) {
-    const u = logoURL(sym), sz = px ? ` style="width:${px}px;height:${px}px"` : '';
-    return u ? `<span class="klogo ${cls || ''}"${sz}><img src="${u}" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.remove()"></span>` : '';
-  }
   function stockCard(d) {
     const sym = d.symbol, pct = d.changePct, dir = cardDir(pct);
     return `<div class="kc" data-ticker="${esc(sym)}" role="link" tabindex="0"${d.note ? ` title="${esc(d.note)}"` : ''}>
-      <div class="kc-id">${logo(sym, 'kc-logo')}<div class="kc-l">
+      <div class="kc-id"><div class="kc-l">
         <div class="kc-tk">${esc(sym)}</div>
         <div class="kc-name">${esc(d.name || sym)}</div>
       </div></div>
@@ -456,7 +443,6 @@
 
     auth: auth,
     stockCard: stockCard,
-    logo: logo,
     drawCards: drawCards,
     loadCards: loadCards,
   };

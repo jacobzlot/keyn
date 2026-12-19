@@ -1,5 +1,5 @@
 /**
- * KEYN stock page — stock.html?s=SYMBOL
+ * KEYN stock page – stock.html?s=SYMBOL
  *
  * Data:
  *   /api/stock/<SYM>   profile, nightly quote snapshot, fundamentals, ratios,
@@ -23,7 +23,7 @@
   const VALID = /^[A-Z0-9^=.\-]{1,20}$/;
 
   // ── Formatting ────────────────────────────────────────────────────────────
-  const NA = '—';
+  const NA = '–';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -933,7 +933,7 @@
         const q = keynQuotes[r.symbol] || {}, price = q.price ?? r.price, chg = q.chg ?? r.chg;
         return `<tr data-sym="${esc(r.symbol)}">
           <td class="n">${i + 1}</td>
-          <td><a class="sk-hold-stk" href="stock.html?s=${encodeURIComponent(r.symbol)}">${KEYN.logo(r.symbol, 'sk-hold-logo', 28)}<span><b>${esc(r.symbol)}</b><em>${esc((r.name || '').split(' - ')[0])}</em></span></a></td>
+          <td><a class="sk-hold-stk" href="stock.html?s=${encodeURIComponent(r.symbol)}"><span><b>${esc(r.symbol)}</b><em>${esc((r.name || '').split(' - ')[0])}</em></span></a></td>
           <td>${r.score != null ? `<span class="sk-hold-sc">${r.score}<span>${KEYN_LBL(r.score)}</span></span>` : NA}</td>
           <td class="w"><div class="sk-hold-wc"><div class="sk-hold-wb"><i style="width:${(r.w / maxW * 100).toFixed(1)}%"></i></div><span>${(r.w * 100).toFixed(2)}%</span></div></td>
           <td class="r p">${price != null ? '$' + num(price) : NA}</td>
@@ -2356,7 +2356,7 @@
 
     let html = `<thead><tr><th>Date</th><th>Insider</th><th>Role</th><th>Transaction</th><th>Shares</th><th>Price</th><th>Value</th><th>Owned After</th></tr></thead><tbody>`;
     html += list.slice(0, 50).map(t => {
-      const [label, cls] = CODES[t.code] || [t.code || '—', ''];
+      const [label, cls] = CODES[t.code] || [t.code || '–', ''];
       const sign = t.acquired === false ? '-' : t.acquired ? '+' : '';
       return `<tr>
         <td>${date(t.trade_date || t.filed_date)}</td>
@@ -2683,7 +2683,7 @@
     const lo = Math.min(0, ...all), hi = Math.max(0.01, ...all), span = hi - lo;
     const zero = -lo / span * 100;
     const bar = (v, cls) => {
-      if (v == null) return `<div class="sk-pm-row"><div class="sk-pm-track"></div><span class="sk-pm-v sk-na">—</span></div>`;
+      if (v == null) return `<div class="sk-pm-row"><div class="sk-pm-track"></div><span class="sk-pm-v sk-na">–</span></div>`;
       const w = Math.abs(v) / span * 100, left = v >= 0 ? zero : zero - w;
       return `<div class="sk-pm-row"><div class="sk-pm-track">${lo < 0 ? `<i class="sk-pm-zero" style="left:${zero}%"></i>` : ''}<div class="sk-pm-bar ${cls}${v < 0 ? ' neg' : ''}" style="left:${left}%;width:${Math.max(w, 0.6)}%"></div></div><span class="sk-pm-v">${(v * 100).toFixed(1)}%</span></div>`;
     };
@@ -2866,19 +2866,17 @@
 
   function boot() {
     if (!SYM || !VALID.test(SYM)) {
-      $('sk-symbol').textContent = SYM || '—';
+      $('sk-symbol').textContent = SYM || '–';
       $('sk-name').textContent = SYM ? 'Invalid ticker' : 'Stock';
       $('sk-chart-msg').textContent = '';
       $('sk-chart-skel').hidden = true;
-      $('sk-price').textContent = '—'; $('sk-delta').textContent = $('sk-sub-line').textContent = '';
+      $('sk-price').textContent = '–'; $('sk-delta').textContent = $('sk-sub-line').textContent = '';
       loaded();
       showNotice(SYM ? `“${esc(SYM)}” isn’t a valid ticker.` : 'Search for a stock in the bar above to open its page.');
       return;
     }
     document.title = `Keyn | ${SYM}`;
     const h1 = document.querySelector('.sk-title');
-    if (h1 && isKeyn) h1.insertAdjacentHTML('afterbegin', '<span class="klogo sk-logo ok"><img src="content/apple-touch-icon.png" alt=""></span>');
-    else if (h1 && KEYN.logo) h1.insertAdjacentHTML('afterbegin', KEYN.logo(SYM, 'sk-logo'));
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
     $('sk-thesis-btn').hidden = isKeyn;
     $('sk-symbol').textContent = (CUR || '') + SYM;

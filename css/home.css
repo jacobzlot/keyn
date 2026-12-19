@@ -154,7 +154,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-tile:hover { filter: brightness(1.15); z-index: 2; box-shadow: inset 0 0 0 2px #111827; }
 .hm-tile-tk { font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
 .hm-tile-pct { margin-top: 2px; opacity: 0.92; }
-.hm-tile-logo { margin-bottom: 6px; }
 .hm-map-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
 .hm-map-legend { display: flex; align-items: center; gap: 2px; }
 .hm-map-legend span {
@@ -329,7 +328,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .kc-skel i { display: block; height: 11px; margin: 3.4px 0; border-radius: 4px; background: rgba(16,24,40,0.09);
              animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
 .kc-skel .kc-r i { margin-left: auto; }
-.kc-skel i.kc-skel-logo { width: 28px; height: 28px; margin: 0; border-radius: 50%; flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .kc-skel i { animation: none; } }
 
 /* ── Skeletons for the other sections (bars are .ksk, see keyn-dashboard.css) ── */

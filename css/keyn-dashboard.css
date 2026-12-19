@@ -82,7 +82,7 @@
   .nav-item:not(.active):hover { opacity: 0.75; }
   .nav-item.active { opacity: 1; }
 
-  /* Nav label — sized to sit inline with the 32px icon */
+  /* Nav label – sized to sit inline with the 32px icon */
   .nav-item .nav-label {
     font-size: 19px;
     font-weight: 400;
@@ -97,7 +97,7 @@
     font-weight: 600;
   }
 
-  /* Nav icon — src is swapped via JS between active/inactive SVGs */
+  /* Nav icon – src is swapped via JS between active/inactive SVGs */
   .nav-item .nav-icon {
     width: 36px; height: 36px;
     flex-shrink: 0;
@@ -153,7 +153,7 @@
     height: 50px;
     flex-shrink: 0;
   }
-  /* old .search-bar removed — replaced by .search-wrap */
+  /* old .search-bar removed – replaced by .search-wrap */
   .profile-area {
     display: flex;
     align-items: center;
@@ -366,7 +366,7 @@
   .meter-body { flex: 1; position: relative; display:flex;align-items:center;justify-content:center; }
   .meter-body img { width: 201px; height: 100px; object-fit: contain; position:absolute; top:-4px; }
 
-  /* Top Movers card — see full rules below */
+  /* Top Movers card – see full rules below */
 
   /* Ad card */
   .ad-card {
@@ -397,7 +397,7 @@
 
   /* ─── PORTFOLIO + SHORTLIST FIXED WRAPPER ───
      Total = 518 body + 50 btn + 32 gap + 283 shortlist = 883px
-     News is anchored to the right edge of this wrapper — never moves */
+     News is anchored to the right edge of this wrapper – never moves */
   .port-sl-wrapper {
     position: relative;
     width: 883px;
@@ -405,7 +405,7 @@
     flex-shrink: 0;
   }
 
-  /* Dark portfolio body — left 518px, square right edge */
+  /* Dark portfolio body – left 518px, square right edge */
   .portfolio-card {
     position: absolute;
     left: 0; top: 0;
@@ -422,7 +422,7 @@
     gap: 16px;
   }
 
-  /* BLUE PANEL — starts as 50px button strip, expands to 365px (btn+gap+shortlist) */
+  /* BLUE PANEL – starts as 50px button strip, expands to 365px (btn+gap+shortlist) */
   .blue-panel {
     position: absolute;
     left: 518px; top: 0;
@@ -454,7 +454,7 @@
     pointer-events: none;
   }
 
-  /* Stocks content — hidden (opacity 0) until panel is open */
+  /* Stocks content – hidden (opacity 0) until panel is open */
   .stocks-content {
     flex: 1;
     display: flex;
@@ -470,7 +470,7 @@
     pointer-events: auto;
   }
 
-  /* Shortlist — absolutely positioned behind the blue panel (z-index lower) */
+  /* Shortlist – absolutely positioned behind the blue panel (z-index lower) */
   .shortlist-card {
     position: absolute;
     left: 600px; /* 518 + 50 + 32 */
@@ -478,7 +478,7 @@
     width: 283px;
     z-index: 1;
   }
-  /* Close button — absolute top-right of the blue panel */
+  /* Close button – absolute top-right of the blue panel */
   .stocks-close-btn {
     position: absolute;
     top: 18px; right: 16px;
@@ -1001,7 +1001,7 @@
     flex-shrink: 0;
   }
 
-  /* Rounded triangles drawn as inline SVGs via JS — see script */
+  /* Rounded triangles drawn as inline SVGs via JS – see script */
   .tri-svg { display:inline-block; flex-shrink:0; }
 
 /* ─── UTILITY COLOR CLASSES ─── */
@@ -1072,7 +1072,7 @@
 
 /* ─── ADDITIONAL UTILITY CLASSES ─── */
 
-/* Commodity tab icons — non-active opacity */
+/* Commodity tab icons – non-active opacity */
 .opacity-60 { opacity: 0.6; }
 
 /* Carousel dots padding variants */
@@ -1164,7 +1164,7 @@
 .mover-time-block { height: 60px; }
 
 /* ═══════════════════════════════════════════════════
-   SEARCH BAR — single unified element, slides open
+   SEARCH BAR – single unified element, slides open
    ═══════════════════════════════════════════════════ */
 
 .search-wrap {
@@ -1174,7 +1174,7 @@
   left: 20%;
 }
 
-/* One container for both the input row and results — animates height */
+/* One container for both the input row and results – animates height */
 .search-container {
   width: 450px;
   background: var(--bg);
@@ -1194,7 +1194,7 @@
   box-shadow: 0 8px 32px rgba(16,24,40,0.193);
 }
 
-/* Input row — always visible at the top */
+/* Input row – always visible at the top */
 .search-input-row {
   height: 50px;
   display: flex;
@@ -1230,7 +1230,7 @@
 .search-container.open .search-input::placeholder { color: #1f2430; }
 .search-container.open .search-input { color: #1f2430; }
 
-/* Results pane — hidden inside container until open */
+/* Results pane – hidden inside container until open */
 .search-dropdown {
   padding: 4px 16px 14px;;
   display: flex;
@@ -1346,7 +1346,7 @@
 /* Inactive tabs dimmed */
 .commodity-tab:not(.active) { opacity: 0.45; }
 .commodity-tab:not(.active):hover { opacity: 0.75; }
-/* Active tab — full brightness */
+/* Active tab – full brightness */
 .commodity-tab.active { opacity: 1; }
 
 /* ═══════════════════════════════════════════════════
@@ -1377,7 +1377,7 @@
 }
 .carousel-arrow:hover svg path { opacity: 1; }
 
-/* Progress dots container — fixed 48px wide, relative so pill can slide */
+/* Progress dots container – fixed 48px wide, relative so pill can slide */
 .carousel-progress {
   position: relative;
   width: 48px;
@@ -1387,7 +1387,7 @@
   margin-top: 2px;
 }
 
-/* Inactive dots — 6×6 circles */
+/* Inactive dots – 6×6 circles */
 .carousel-dot-inactive {
   position: absolute;
   width: 6px;
@@ -1398,7 +1398,7 @@
   top: 0;
 }
 
-/* Active pill — 18×6px, slides via JS */
+/* Active pill – 18×6px, slides via JS */
 .carousel-dot-pill {
   position: absolute;
   width: 18px;
@@ -1549,7 +1549,7 @@
   background: transparent;
 }
 
-/* Tab column — identical to commodity tabs */
+/* Tab column – identical to commodity tabs */
 .movers-tabs {
   width: 50px;
   min-width: 50px;
@@ -1581,7 +1581,7 @@
 .movers-tab.active { opacity: 1; }
 .movers-tab:not(.active):hover { opacity: 0.75; }
 
-/* Body — mirrors commodity-body */
+/* Body – mirrors commodity-body */
 .movers-body {
   flex: 1;
   min-width: 0;
@@ -1622,12 +1622,12 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   KEYN — RESPONSIVE LAYOUT SYSTEM
-   Minimum width: 800px. Below 800px the page scrolls horizontally —
+   KEYN – RESPONSIVE LAYOUT SYSTEM
+   Minimum width: 800px. Below 800px the page scrolls horizontally –
    no mobile reflow, no phone-specific overrides. Robinhood-style stop.
    ════════════════════════════════════════════════════════════════════════════ */
 
-/* No minimum width — below 800px the layout overflows and the browser scrolls horizontally */
+/* No minimum width – below 800px the layout overflows and the browser scrolls horizontally */
 
 /* Allow rigid containers to shrink above 800px */
 .right-pane, .main-content, .bottom-row, .port-sl-wrapper { min-width: 0; }
@@ -1656,7 +1656,7 @@
 
 
 /* ════════════════════════════════════════════════════════════════════════════
-   METER SCALING — gauge scales down as card narrows, never overflows
+   METER SCALING – gauge scales down as card narrows, never overflows
    ════════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 1400px) and (min-width: 1201px) {
   .mtr        { transform: scale(1.2); }
@@ -1682,7 +1682,7 @@
   transform: rotate(-45deg);
 }
 /* ════════════════════════════════════════════════════════════════════════════
-   LARGE SCREEN (>1400px) — full-width bottom row + taller short-row cards
+   LARGE SCREEN (>1400px) – full-width bottom row + taller short-row cards
    ════════════════════════════════════════════════════════════════════════════ */
 @media (min-width: 1401px) {
 
@@ -1692,7 +1692,7 @@
   .movers-card { height: 188px; }
   .ad-card     { height: 100px !important; min-height: 100px !important; }
 
-  /* Enable vertical scrolling — content can exceed viewport height */
+  /* Enable vertical scrolling – content can exceed viewport height */
   html        { overflow-y: auto; }
   body        { overflow-y: auto; }
   .layout     { height: auto; min-height: 100vh; }
@@ -1742,11 +1742,11 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   NARROW SIDEBAR (≤1400px) — scroll enabled + logo scaled + bottom-row wraps
+   NARROW SIDEBAR (≤1400px) – scroll enabled + logo scaled + bottom-row wraps
    ════════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 1400px) {
 
-  /* Scrolling — wrapping makes content taller than viewport */
+  /* Scrolling – wrapping makes content taller than viewport */
   html        { overflow-y: auto; }
   body        { overflow-y: auto; }
   .layout     { height: auto; min-height: 100vh; }
@@ -1779,7 +1779,7 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   1200px — tighter padding + compress portfolio card
+   1200px – tighter padding + compress portfolio card
    ════════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 1200px) {
   .topbar       { padding: 0 20px; }
@@ -1796,7 +1796,7 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   1024px — further portfolio compression
+   1024px – further portfolio compression
    ════════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 1024px) {
   .topbar       { padding: 0 16px; }
@@ -1884,7 +1884,7 @@
 .sp-empty-cta { background: var(--panel, #f3f4f6); color: var(--text); font-size: 12px; padding: 8px 20px; }
 
 /* ═══════════════════════════════════════════════════
-   STOCK CARD — reusable (KEYN.stockCard in keyn-partials.js)
+   STOCK CARD – reusable (KEYN.stockCard in keyn-partials.js)
    ═══════════════════════════════════════════════════ */
 .kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .kc {
@@ -1904,13 +1904,7 @@
 .kc-chg.dn { color: #d92d20; }
 .kc-chg.flat { color: rgba(16,24,40,0.5); }
 
-/* Logos (KEYN.logo) — invisible until loaded, removed on error */
-.klogo { display: flex; flex-shrink: 0; border-radius: 50%; overflow: hidden; opacity: 0; transition: opacity 0.2s ease; }
-.klogo img { display: block; width: 100%; height: 100%; object-fit: cover; }   /* full size, cropped to a circle */
-.klogo.ok { opacity: 1; }
 .kc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.kc-logo { width: 28px; height: 28px; }
-.sr-logo { width: 18px; height: 18px; margin-right: 8px; }
 
 /* Numbers line up in columns (tabular figures) */
 .hm-idx, .hm-tile, .sk-price-block, .sk-stat-val, .sk-stats, .kc-price, .kc-chg, .hm-map-breadth, .sk-price, .sk-sub-line, .sk-q, .sk-stat,
