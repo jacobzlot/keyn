@@ -9,7 +9,8 @@
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
   const PAGE = 50;
-  const TABS = [...CATEGORIES.map(c => [c, c]), ['all', 'All']];
+  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Price & Momentum': 'Momentum', 'Ownership & Risk': 'Ownership', 'KEYN Formulas': 'Formulas' };
+  const TABS = [...CATEGORIES.map(c => [c, SHORT[c] || c]), ['all', 'All']];   // short tab labels, so every tab fits in one row
   const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
 
   // ── Sideways scrolling ──
@@ -192,7 +193,7 @@
   function renderBuilder() {
     const nOn = t => keysOf(t).filter(k => { const f = fOf(k); return f && SCR.active(f); }).length;
     $('sx-btabs').innerHTML = TABS.map(([id, l]) => { const n = nOn(id);
-      return `<button type="button" role="tab" data-tab="${esc(id)}" class="${id === tab && !fq ? 'on' : ''}">${esc(l)}${n ? `<b>${n}</b>` : ''}</button>`; }).join('');
+      return `<button type="button" role="tab" data-tab="${esc(id)}" class="${id === tab && !fq ? 'on' : ''}"${l !== id && id !== 'all' ? ` title="${esc(id)}"` : ''}>${esc(l)}${n ? `<b>${n}</b>` : ''}</button>`; }).join('');
     const t = fq.trim().toLowerCase();
     const ks = t ? Object.keys(METRICS).filter(k => (METRICS[k].label + ' ' + METRICS[k].cat + ' ' + (SCR.head(k))).toLowerCase().includes(t)) : keysOf(tab);
     $('sx-fields').innerHTML = ks.map(k => {
