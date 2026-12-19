@@ -618,3 +618,54 @@ def analyze(bars, bench=None):
         "trade": trade, "notes": [{"title": tt, "text": tx} for tt, tx in notes],
         "series": series, "recent": recent, "crosses": crosses,
     }
+
+
+# ── Chart studies for any candle size (intraday, weekly, monthly) ──────────────
+
+def chart_series(t, o, h, l, c, v, keep_from=0, session=None):
+    """The main chart's studies computed on every bar given, returned from keep_from on, so the
+    averages are already warmed up at the first bar shown. session(t) names each bar's trading day:
+    with it, a VWAP that restarts each session is added."""
+    rows = [r for r in zip(t, o, h, l, c, v) if r[4] is not None and r[2] is not None and r[3] is not None]
+    if len(rows) < 2:
+        return None
+    k_t = t[keep_from] if keep_from < len(t) else t[-1]
+    t, o, h, l, c, v = (list(z) for z in zip(*rows))
+    o = [x if x is not None else c[i] for i, x in enumerate(o)]
+    v = [x or 0 for x in v]
+    n = len(c)
+    k = next((i for i, x in enumerate(t) if x >= k_t), n - 1)
+    nd = 2 if abs(c[-1]) >= 10 else 4
+    S = {"sma20": sma(c, 20), "sma50": sma(c, 50), "sma200": sma(c, 200)}
+    sd20 = rolling(c, 20, _pstd)
+    S["bb_up"] = _zip(lambda m, s: m + 2 * s, S["sma20"], sd20)
+    S["bb_lo"] = _zip(lambda m, s: m - 2 * s, S["sma20"], sd20)
+    S["rsi"] = rsi(c)
+    S["macd"] = _zip(lambda x, y: x - y, ema(c, 12), ema(c, 26))
+    S["macd_sig"] = ema(S["macd"], 9)
+    S["macd_hist"] = _zip(lambda x, y: x - y, S["macd"], S["macd_sig"])
+    S["stoch_k"], S["stoch_d"] = stochastic(h, l, c)
+    S["adx"], S["pdi"], S["mdi"] = adx(h, l, c)
+    obv, run = [0.0], 0.0
+    for i in range(1, n):
+        run += v[i] if c[i] > c[i - 1] else -v[i] if c[i] < c[i - 1] else 0
+        obv.append(run)
+    if session:
+        vw, day, pv, vv = [], None, 0.0, 0.0
+        for i in range(n):
+            d = session(t[i])
+            if d != day:
+                day, pv, vv = d, 0.0, 0.0
+            pv += (h[i] + l[i] + c[i]) / 3 * v[i]
+            vv += v[i]
+            vw.append(pv / vv if vv else None)
+        S["vwap"] = vw
+    col = lambda x, p=2: [_r(y, p) for y in x[k:]]
+    out = {"t": t[k:], "o": col(o, nd), "h": col(h, nd), "l": col(l, nd), "c": col(c, nd), "v": [int(x) for x in v[k:]],
+           "obv": [int(x) for x in obv[k:]], "base": _r(c[k - 1], nd) if k else None}
+    for key, p in (("sma20", nd), ("sma50", nd), ("sma200", nd), ("bb_up", nd), ("bb_lo", nd), ("vwap", nd),
+                   ("rsi", 1), ("macd", 4), ("macd_sig", 4), ("macd_hist", 4), ("stoch_k", 1), ("stoch_d", 1),
+                   ("adx", 1), ("pdi", 1), ("mdi", 1)):
+        if key in S:
+            out[key] = col(S[key], p)
+    return out

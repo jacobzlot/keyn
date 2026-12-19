@@ -121,7 +121,6 @@
 
   // ── Technicals mode: the page turns dark and technicals.js replaces the chart and tabs ──
   let txOn = false;
-  const TX_RANGES = ['1M', '3M', '6M', 'YTD', '1Y', '5Y'];   // daily bars only: no 1D, 5D or ALL
   const LOGO_SRC = { false: 'content/brand/svg/keyn-logo-color-dark-text.svg', true: 'content/brand/svg/keyn-logo-color-white-text.svg' };
   function setTech(on, intro) {
     if (!window.KeynTech || isKeyn || on === txOn) return;
@@ -139,7 +138,6 @@
     history.replaceState(null, '', u.pathname + u.search + u.hash);
     hoverI = null; sel = null; setHover(null);
     if (on) {
-      if (!TX_RANGES.includes(range)) selectRange('6M');
       KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
     } else {
       KeynTech.unmount();

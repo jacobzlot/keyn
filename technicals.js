@@ -29,14 +29,15 @@
   const COL = {
     up: '#3dbb6a', dn: '#f0705f', sma20: '#60a5fa', sma50: '#f5b546', sma200: '#c084fc', band: '#94a3b8',
     text: '#f2f4f7', muted: '#98a2b3', faint: '#667085', grid: 'rgba(255,255,255,0.06)', line: '#c7cbd3',
-    accent: '#34b883', spy: '#98a2b3', bg: '#0b0d11',
+    accent: '#34b883', spy: '#98a2b3', bg: '#0b0d11', vwap: '#22d3ee',
   };
 
   // Chart studies. Defaults are what a desk analyst keeps on: 50/200-day, levels, volume, RSI, MACD.
   const STUDIES = [
-    ['sma20', 'chart', '20-day average', COL.sma20, 'Short-term trend line.'],
-    ['sma50', 'chart', '50-day average', COL.sma50, 'Medium-term trend line.'],
-    ['sma200', 'chart', '200-day average', COL.sma200, 'Long-term trend line, the most watched.'],
+    ['sma20', 'chart', 'MA 20', COL.sma20, 'Average of the last 20 candles: 20 days on a daily chart. Short-term trend.'],
+    ['sma50', 'chart', 'MA 50', COL.sma50, 'Average of the last 50 candles. Medium-term trend.'],
+    ['sma200', 'chart', 'MA 200', COL.sma200, 'Average of the last 200 candles. Long-term trend, the most watched.'],
+    ['vwap', 'chart', 'VWAP', COL.vwap, 'Average price paid today, weighted by volume. Intraday charts (1D, 5D, 1M) only.'],
     ['bands', 'chart', 'Bollinger Bands', COL.band, 'Two standard deviations around the 20-day average. Most closes land inside.'],
     ['levels', 'chart', 'Support & resistance', '#d0d5dd', 'Nearest prices where the stock turned before.'],
     ['volume', 'chart', 'Volume', COL.faint, 'Shares traded each session.'],
@@ -47,7 +48,7 @@
     ['obv', 'pane', 'On-balance volume', COL.sma20, 'Running total of volume: added on up days, subtracted on down days.'],
   ];
   const STUDY_KEY = 'keyn.tx.studies', DETAIL_KEY = 'keyn.tx.detail';
-  const on = { sma20: false, sma50: true, sma200: true, bands: false, levels: true, volume: true, rsi: true, macd: true, stoch: false, adx: false, obv: false };
+  const on = { sma20: false, sma50: true, sma200: true, vwap: true, bands: false, levels: true, volume: true, rsi: true, macd: true, stoch: false, adx: false, obv: false };
   let fullDetail = false;
   try {
     Object.assign(on, JSON.parse(localStorage.getItem(STUDY_KEY) || '{}'));
@@ -77,12 +78,15 @@
     lastvol: 'Latest session’s volume against its 50-day average.',
     rs: 'Return against the S&P 500 over 3 and 6 months, averaged.',
   };
-  const BARS = { '1M': 21, '3M': 63, '6M': 126, '1Y': 252, '5Y': 1260 };
+  const BARS = { '3M': 63, '6M': 126, '1Y': 252, '5Y': 1260 };
+  // Ranges drawn from their own candles (/technicals/bars); the rest use the daily series
+  const EXT = { '1D': 1, '5D': 1, '1M': 1, 'ALL': 1 };
+  const CANDLE = { '5m': '5-min candles', '15m': '15-min candles', '60m': 'Hourly candles', '1wk': 'Weekly candles', '1mo': 'Monthly candles' };
 
   let root = null, opts = {}, data = null, range = '6M', req = 0;
   let hoverI = null, hoverY = null, geo = null, lvlTab = 'levels';
   let sparks = [];
-  const cache = {};
+  const cache = {}, extCache = {};
   const money = v => (opts.money ? opts.money(v) : fin(v) ? '$' + v.toFixed(2) : NA);
 
   // ── Public API ───────────────────────────────────────────────────────────
@@ -91,6 +95,7 @@
     hoverI = null; sparks = [];
     if (opts.intro) codeRain();
     root.innerHTML = skeleton();
+    loadExt(range);
     root.addEventListener('click', onClick);
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKey);
@@ -118,7 +123,39 @@
   function setRange(r) {
     range = r; hoverI = null;
     if (opts.onHover) opts.onHover(null);
+    loadExt(r);
     drawChart(); readout();
+  }
+  // Intraday, weekly or monthly candles for the ranges daily bars can't serve
+  function loadExt(r) {
+    const sym = opts.symbol, key = sym + ':' + r;
+    if (!EXT[r] || extCache[key]) return;
+    extCache[key] = { loading: true };
+    fetch(`/api/stock/${encodeURIComponent(sym)}/technicals/bars?range=${r}`).then(x => {
+      if (!x.ok) throw new Error(x.status);
+      return x.json();
+    }).then(j => { extCache[key] = prepExt(j); }).catch(() => { extCache[key] = { error: true }; })
+      .then(() => { if (root && opts.symbol === sym && range === r) { drawChart(); readout(); } });
+  }
+  function prepExt(j) {
+    let f;
+    try { f = new Intl.DateTimeFormat('en-US', { timeZone: j.tz, year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
+    catch (e) { f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
+    j.P = j.t.map(t => { const o = {}; f.formatToParts(new Date(t * 1000)).forEach(p => { o[p.type] = p.value; }); return o; });
+    return j;
+  }
+  // The series the chart draws for the current range: null while its candles load
+  function source() {
+    if (!EXT[range]) return { s: data.series, daily: true };
+    const e = extCache[opts.symbol + ':' + range];
+    return !e || e.loading ? null : e.error ? { error: true } : { s: e, daily: false, iv: e.interval, P: e.P };
+  }
+  // Labels for a candle on the intraday / weekly / monthly charts
+  function extWhen(src, i, full) {
+    const p = src.P[i];
+    if (src.iv === '1mo') return `${p.month} ${p.year}`;
+    if (src.iv === '1wk') return `Week of ${p.month} ${p.day}, ${p.year}`;
+    return `${p.weekday}, ${p.month} ${p.day}${full ? `, ${p.year}` : ''} · ${p.hour}:${p.minute} ${p.dayPeriod}`;
   }
   function redraw() {
     if (!root || !data) return;
@@ -206,13 +243,13 @@
   // ── Page ─────────────────────────────────────────────────────────────────
   function render() {
     const d = data;
-    root.innerHTML = `
+    root.innerHTML = `${crossAlert(d)}
       <div class="tx-chart">
         <div class="tx-bar">
           <div class="tx-tools">${studyMenu()}<div class="tx-leg-top" id="tx-leg"></div></div>
           <div class="tx-read" id="tx-read"></div>
         </div>
-        <div class="tx-cv"><canvas aria-label="Price chart with studies"></canvas></div>
+        <div class="tx-cv"><canvas aria-label="Price chart with studies"></canvas><div class="tx-tip tx-cv-tip" hidden></div></div>
       </div>
       <div class="tx-sum">${summary(d)}</div>
       <div class="tx-head">
@@ -230,8 +267,32 @@
     drawSparks();
   }
 
+  // A golden or death cross in the last 60 sessions gets a banner above the chart (dismissible for the visit)
+  const alertKey = d => `keyn.tx.alert:${d.symbol}:${d.patterns.cross.date}`;
+  function crossAlert(d) {
+    const c = d.patterns && d.patterns.cross;
+    if (!c || c.days_ago > 60) return '';
+    try { if (sessionStorage.getItem(alertKey(d))) return ''; } catch (e) { /* private mode */ }
+    const golden = c.type === 'Golden Cross';
+    const icon = golden
+      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5 6.5 7.5l2.5 2.5 4.5-5M10 5h3.5v3.5"/></svg>'
+      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14H1z" class="f"/><path d="M8 6v3.6M8 11.6v.1" class="x"/></svg>';
+    return `<div class="tx-alert ${golden ? 'up' : 'dn'}" role="${golden ? 'status' : 'alert'}">${icon}
+      <p><b>${golden ? '' : 'Warning: '}${esc(d.symbol)} had a ${golden ? 'golden' : 'death'} cross on ${day(c.date, { month: 'short', day: 'numeric' })}.</b>
+      <span class="sk-dotted"${tipAttr(golden
+        ? 'The 50-day average crossed above the 200-day. Traders read it as a sign a longer uptrend may be starting; on its own it has a mixed record.'
+        : 'The 50-day average crossed below the 200-day. Traders read it as a sign a longer downtrend may be starting; on its own it has a mixed record.')}>What this means</span></p>
+      <button type="button" class="tx-alert-x" data-alert-x aria-label="Dismiss"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></svg></button>
+    </div>`;
+  }
+
   function onClick(e) {
     const t = e.target;
+    if (t.closest('[data-alert-x]')) {
+      try { sessionStorage.setItem(alertKey(data), '1'); } catch (er) { /* ignore */ }
+      t.closest('.tx-alert').remove();
+      return;
+    }
     const ib = t.closest('.tx-ind-btn');
     if (ib) { menu(root.querySelector('.tx-menu').hidden); return; }
     const st = t.closest('[data-study]');
@@ -383,10 +444,7 @@
   function trendCard(d) {
     const TF = { vs_sma20: 'Short term <em>20D</em>', vs_sma50: 'Medium term <em>50D</em>', vs_sma200: 'Long term <em>200D</em>' };
     const ess = `<div class="tx-rows">${rowsOf(sigs(d, ['vs_sma20', 'vs_sma50', 'vs_sma200', 'ma_cross', 'adx']), TF)}</div>`;
-    const P = d.patterns || {};
-    const cross = P.cross ? `<div class="tx-pats">${pat(P.cross.type, `${day(P.cross.date)} · ${P.cross.days_ago} sessions ago`, P.cross.type === 'Golden Cross' ? 'bullish' : 'bearish',
-      P.cross.type === 'Golden Cross' ? 'The 50-day average crossed above the 200-day.' : 'The 50-day average crossed below the 200-day.')}</div>` : '';
-    const extra = `<div class="tx-rows">${rowsOf(sigs(d, ['slope200', 'stack', 'structure', 'cloud', 'range52']))}</div>${cross}`;
+    const extra = `<div class="tx-rows">${rowsOf(sigs(d, ['slope200', 'stack', 'structure', 'cloud', 'range52']))}</div>`;
     return card('trend', 'Trend', 'Is the price moving up, down or sideways, and how firmly?', trendWord(d), ess, extra);
   }
 
@@ -568,8 +626,9 @@
   }
 
   // ── Main chart (canvas): price pane, then one pane per study chosen ──────
-  function windowFor(r) {
-    const s = data.series, n = s.d.length;
+  function windowFor(r, src) {
+    const s = src.s, n = s.c.length;
+    if (!src.daily) return { bars: s.c.map((c, i) => ({ a: i, b: i, o: s.o[i], h: s.h[i], l: s.l[i], c, v: s.v[i] || 0 })), weekly: false };
     let k = BARS[r];
     if (r === 'YTD') { const y = s.d[n - 1].slice(0, 4); k = s.d.filter(x => x.startsWith(y)).length; }
     k = Math.max(10, k || 126);
@@ -594,8 +653,20 @@
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(+v.toFixed(10));
     return out;
   }
+  const px = v => !fin(v) ? NA : Math.abs(v) >= 10000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 })
+    : Math.abs(v) >= 1 ? v.toFixed(2) : String(+v.toPrecision(3));
+  function logTicks(lo, hi, max) {
+    for (const ms of [[1, 2, 5], [1, 3], [1]]) {
+      const out = [];
+      for (let k = Math.floor(Math.log10(lo)); k <= Math.ceil(Math.log10(hi)); k++) {
+        ms.forEach(m => { const v = m * Math.pow(10, k); if (v >= lo && v <= hi) out.push(+v.toPrecision(6)); });
+      }
+      if (out.length <= max) return out;
+    }
+    return [];
+  }
   const axisFmt = v => Math.abs(v) >= 10000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 })
-    : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+    : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 1 || !v ? v.toFixed(2) : String(+v.toPrecision(2));
 
   // Scale, guides and series for each study pane
   function paneSpec(key, at, n) {
@@ -626,11 +697,10 @@
     const wrap = root && root.querySelector('.tx-cv');
     if (!wrap || !data || !wrap.offsetParent) return;
     const canvas = wrap.querySelector('canvas');
-    const s = data.series, win = windowFor(range), B = win.bars, n = B.length;
-    const at = (key, j) => s[key][B[j].b];
+    const src = source();
     const paneKeys = ['rsi', 'macd', 'stoch', 'adx', 'obv'].filter(k => on[k]);
     const W = wrap.clientWidth, small = W < 560;
-    const AX = small ? 46 : 60, XB = 24, GAP = 12;
+    const AX = small ? 50 : 62, XB = 24, GAP = 12;
     const mainH = Math.round(small ? clamp(W * 0.78, 250, 380) : clamp(innerHeight * 0.46, 320, 520));
     const paneH = small ? 68 : 88;
     const H = mainH + paneKeys.length * (paneH + GAP) + XB, avail = H - XB;
@@ -640,6 +710,17 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    wrap.classList.toggle('loading', !src);
+    geo = null;
+    if (!src || src.error) {
+      if (src) {
+        ctx.font = `500 13px Inter, sans-serif`; ctx.fillStyle = COL.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`No ${range} candles for ${opts.symbol} right now.`, W / 2, H / 2);
+      }
+      return;
+    }
+    const s = src.s, win = windowFor(range, src), B = win.bars, n = B.length;
+    const at = (key, j) => (s[key] || [])[B[j].b];
     const pw = W - AX, step = pw / n, X = j => (j + 0.5) * step;
     const font = (w = 500) => { ctx.font = `${w} ${small ? 10 : 11}px Inter, sans-serif`; };
     font(); ctx.textBaseline = 'middle';
@@ -651,45 +732,65 @@
     const take = v => { if (fin(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
     B.forEach((b, j) => {
       take(b.h); take(b.l);
-      ['sma20', 'sma50', 'sma200'].forEach(k => { if (on[k]) take(at(k, j)); });
+      ['sma20', 'sma50', 'sma200', 'vwap'].forEach(k => { if (on[k]) take(at(k, j)); });
       if (on.bands) { take(at('bb_up', j)); take(at('bb_lo', j)); }
     });
-    const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad;
-    const Y = v => pr.y0 + (1 - (v - lo) / (hi - lo)) * (pr.y1 - pr.y0);
+    // All time spans decades of growth: a log scale keeps the early years readable
+    const logY = range === 'ALL' && lo > 0 && hi / lo > 8;
+    if (logY) { lo /= 1.06; hi *= 1.06; } else { const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad; }
+    const f = logY ? Math.log : v => v, fLo = f(lo), fHi = f(hi);
+    const Y = v => pr.y0 + (1 - (f(v) - fLo) / (fHi - fLo)) * (pr.y1 - pr.y0);
+    const Yinv = y => { const u = fLo + (1 - (y - pr.y0) / (pr.y1 - pr.y0)) * (fHi - fLo); return logY ? Math.exp(u) : u; };
 
     // axis tags: nearest two swing supports and resistances, spread so they don't overlap; the last close stays put
     const L = data.levels;
     const pick = (arr, side) => arr.filter(x => x.kind === 'swing').slice(0, 2).map(x => ({ ...x, side }));
-    const lvls = on.levels ? [...pick(L.resistances, 'res'), ...pick(L.supports, 'sup')].filter(x => x.price >= lo && x.price <= hi) : [];
+    const lvls = on.levels && !logY ? [...pick(L.resistances, 'res'), ...pick(L.supports, 'sup')].filter(x => x.price >= lo && x.price <= hi) : [];
+    const tagFmt = v => !logY && hi - lo < 40 && px(v).length <= (small ? 6 : 7) ? px(v) : axisFmt(v);
     const ly = Math.round(Y(B[n - 1].c)) + 0.5;
-    const tags = lvls.map(x => ({ y: Math.round(Y(x.price)) + 0.5, text: axisFmt(x.price), fg: x.side === 'res' ? COL.dn : COL.up, bg: 'rgba(11,13,17,0.92)' }));
+    const tags = lvls.map(x => ({ y: Math.round(Y(x.price)) + 0.5, text: tagFmt(x.price), fg: x.side === 'res' ? COL.dn : COL.up, bg: 'rgba(11,13,17,0.92)' }));
     tags.filter(t => t.y < ly).sort((a, b) => b.y - a.y).reduce((lim, t) => (t.y = Math.min(t.y, lim - 19)), ly);
     tags.filter(t => t.y >= ly).sort((a, b) => a.y - b.y).reduce((lim, t) => (t.y = Math.max(t.y, lim + 19)), ly);
     const tagYs = tags.map(t => t.y).concat(ly);
 
     // grid + price axis (tick labels give way to tags)
     ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.fillStyle = COL.faint; ctx.textAlign = 'left';
-    niceTicks(lo, hi, small ? 4 : 6).forEach(v => {
+    (logY ? logTicks(lo, hi, small ? 5 : 8) : niceTicks(lo, hi, small ? 4 : 6)).forEach(v => {
       const y = Math.round(Y(v)) + 0.5;
       if (y < pr.y0 - 4 || y > pr.y1 + 4) return;
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(pw, y); ctx.stroke();
-      if (!tagYs.some(t => Math.abs(t - y) < 16)) ctx.fillText(axisFmt(v), pw + 8, y);
+      if (!tagYs.some(t => Math.abs(t - y) < 16)) ctx.fillText(logY ? String(+v.toPrecision(3)) : axisFmt(v), pw + 8, y);
     });
-    // date axis
+    // time axis: months / quarters / years on daily charts; hours, days or years on the others
     let lastX = -1e9;
-    const spanMs = Date.parse(s.d[B[n - 1].b]) - Date.parse(s.d[B[0].a]);
-    const byYear = spanMs > 2.5 * 365 * 864e5, byQuarter = !byYear && spanMs > 400 * 864e5;
-    B.forEach((b, j) => {
-      if (!j) return;
-      const d = s.d[b.a], p = s.d[B[j - 1].a];
-      const newYear = d.slice(0, 4) !== p.slice(0, 4), newMonth = d.slice(5, 7) !== p.slice(5, 7);
-      const mark = byYear ? newYear : byQuarter ? newMonth && (+d.slice(5, 7) - 1) % 3 === 0 : newMonth;
-      if (!mark || X(j) - lastX < (small ? 44 : 60) || X(j) > pw - 20) return;
+    let markAt;
+    if (src.daily) {
+      const spanMs = Date.parse(s.d[B[n - 1].b]) - Date.parse(s.d[B[0].a]);
+      const byYear = spanMs > 2.5 * 365 * 864e5, byQuarter = !byYear && spanMs > 400 * 864e5;
+      markAt = j => {
+        const d = s.d[B[j].a], p = s.d[B[j - 1].a];
+        const newYear = d.slice(0, 4) !== p.slice(0, 4), newMonth = d.slice(5, 7) !== p.slice(5, 7);
+        const mark = byYear ? newYear : byQuarter ? newMonth && (+d.slice(5, 7) - 1) % 3 === 0 : newMonth;
+        return mark && (newYear || byYear ? d.slice(0, 4) : day(d, { month: 'short' }));
+      };
+    } else {
+      const P = src.P, iv = src.iv;
+      markAt = j => {
+        const p = P[j], q = P[j - 1];
+        if (iv === '5m') return p.hour !== q.hour && `${p.hour} ${p.dayPeriod}`;
+        if (iv === '15m') return p.day !== q.day && `${p.weekday} ${p.day}`;
+        if (iv === '60m') return p.day !== q.day && `${p.month} ${p.day}`;
+        return p.year !== q.year && p.year;
+      };
+    }
+    for (let j = 1; j < n; j++) {
+      const text = markAt(j);
+      if (!text || X(j) - lastX < (small ? 44 : 60) || X(j) > pw - 20) continue;
       lastX = X(j);
       ctx.strokeStyle = COL.grid; ctx.beginPath(); ctx.moveTo(Math.round(X(j)) + 0.5, 0); ctx.lineTo(Math.round(X(j)) + 0.5, avail); ctx.stroke();
       ctx.fillStyle = COL.faint; ctx.textAlign = 'center';
-      ctx.fillText(newYear || byYear ? d.slice(0, 4) : day(d, { month: 'short' }), X(j), H - XB / 2 + 2);
-    });
+      ctx.fillText(text, X(j), H - XB / 2 + 2);
+    }
 
     if (on.bands) {
       ctx.fillStyle = 'rgba(148,163,184,0.07)';
@@ -719,6 +820,7 @@
     if (on.sma200) line(ctx, n, j => at('sma200', j), X, Y, COL.sma200, 1.5);
     if (on.sma50) line(ctx, n, j => at('sma50', j), X, Y, COL.sma50, 1.5);
     if (on.sma20) line(ctx, n, j => at('sma20', j), X, Y, COL.sma20, 1.2);
+    if (on.vwap && s.vwap) line(ctx, n, j => at('vwap', j), X, Y, COL.vwap, 1.3);
 
     // candles (high-low bars when too thin)
     const bodyW = Math.max(1, Math.min(14, step * 0.66));
@@ -732,29 +834,24 @@
       }
     });
 
-    // golden / death crosses (with the 50- and 200-day lines on)
-    if (on.sma50 && on.sma200) (data.crosses || []).forEach(cr => {
+    // golden / death crosses on daily charts (with the 50- and 200-day lines on): a ring, named on hover
+    const marks = [];
+    if (src.daily && on.sma50 && on.sma200) (data.crosses || []).forEach(cr => {
       const j = B.findIndex(b => cr.i >= b.a && cr.i <= b.b), v = s.sma50[cr.i];
       if (j < 0 || !fin(v) || v < lo || v > hi) return;
-      const golden = cr.kind === 'golden', c = golden ? COL.up : COL.dn, y = Y(v);
-      ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.fillStyle = COL.bg;
+      const golden = cr.kind === 'golden', y = Y(v);
+      ctx.strokeStyle = golden ? COL.up : COL.dn; ctx.lineWidth = 2; ctx.fillStyle = COL.bg;
       ctx.beginPath(); ctx.arc(X(j), y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
-      const label = golden ? 'Golden cross' : 'Death cross';
-      font(600);
-      const tw = ctx.measureText(label).width + 12, ty = golden ? y + 18 : y - 18, tx = clamp(X(j) - tw / 2, 2, pw - tw - 2);
-      ctx.fillStyle = golden ? 'rgba(61,187,106,0.16)' : 'rgba(240,112,95,0.16)';
-      rr(ctx, tx, ty - 9, tw, 18, 9); ctx.fill();
-      ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.fillText(label, tx + tw / 2, ty);
-      font();
+      marks.push({ x: X(j), y, golden, date: s.d[cr.i] });
     });
 
     // last close
-    const lc = B[n - 1].c, prev = s.c[B[n - 1].b - 1], lcol = lc >= prev ? COL.up : COL.dn;
+    const lc = B[n - 1].c, pv = s.c[B[n - 1].b - 1], prev = fin(pv) ? pv : fin(s.base) ? s.base : B[n - 1].o, lcol = lc >= prev ? COL.up : COL.dn;
     ctx.strokeStyle = lcol; ctx.globalAlpha = 0.7; ctx.setLineDash([1, 3]);
     ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(pw, ly); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
     tags.forEach(t => axisTag(ctx, pw, t.y, t.text, t.fg, t.bg, AX));
-    axisTag(ctx, pw, ly, axisFmt(lc), COL.bg, lcol, AX);
+    axisTag(ctx, pw, ly, tagFmt(lc), COL.bg, lcol, AX);
 
     // study panes
     const j0 = hoverI != null && hoverI < n ? hoverI : n - 1;
@@ -793,9 +890,10 @@
     });
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.beginPath(); ctx.moveTo(0, avail + 0.5); ctx.lineTo(W, avail + 0.5); ctx.stroke();
-    if (win.weekly) label(8, [['Weekly candles', COL.faint]]);
+    const candle = win.weekly ? 'Weekly candles' : src.daily ? '' : CANDLE[src.iv] || '';
+    if (candle) label(8, [[candle, COL.faint]]);
 
-    geo = { pw, step, n };
+    geo = { pw, step, n, marks };
 
     // crosshair
     if (hoverI != null && hoverI < n) {
@@ -806,13 +904,13 @@
       ctx.setLineDash([]);
       if (hoverY != null) {
         let val = null;
-        if (hoverY >= pr.y0 && hoverY <= pr.y1) val = axisFmt(lo + (1 - (hoverY - pr.y0) / (pr.y1 - pr.y0)) * (hi - lo));
+        if (hoverY >= pr.y0 && hoverY <= pr.y1) val = tagFmt(Yinv(hoverY));
         const p = panes.find(q => hoverY >= q.y0 && hoverY <= q.y1);
         if (p) val = p.fmt(p.toV(hoverY));
         if (val != null) axisTag(ctx, pw, hoverY, val, COL.bg, '#d0d5dd', AX);
       }
       const b = B[hoverI];
-      const txt = win.weekly ? `Week of ${day(s.d[b.a], { month: 'short', day: 'numeric', year: '2-digit' })}` : day(s.d[b.b], { weekday: 'short', month: 'short', day: 'numeric', year: '2-digit' });
+      const txt = !src.daily ? extWhen(src, hoverI) : win.weekly ? `Week of ${day(s.d[b.a], { month: 'short', day: 'numeric', year: '2-digit' })}` : day(s.d[b.b], { weekday: 'short', month: 'short', day: 'numeric', year: '2-digit' });
       font(600);
       const tw = ctx.measureText(txt).width + 14, tx = clamp(x - tw / 2, 0, pw - tw);
       ctx.fillStyle = '#d0d5dd'; rr(ctx, tx, avail + 3, tw, 19, 5); ctx.fill();
@@ -838,11 +936,11 @@
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
   function axisTag(ctx, pw, y, text, fg, bg, AX) {
-    ctx.font = `600 ${AX < 50 ? 10 : 11}px Inter, sans-serif`;
-    const w = Math.min(AX - 4, ctx.measureText(text).width + 12);
+    ctx.font = `600 ${AX < 60 ? 10 : 11}px Inter, sans-serif`;
+    const w = Math.min(AX - 2, ctx.measureText(text).width + 12);
     ctx.fillStyle = bg; rr(ctx, pw + 2, y - 9, w, 18, 4); ctx.fill();
     ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.fillText(text, pw + 8, y);
-    ctx.font = `500 ${AX < 50 ? 10 : 11}px Inter, sans-serif`;
+    ctx.font = `500 ${AX < 60 ? 10 : 11}px Inter, sans-serif`;
   }
 
   function bindChart() {
@@ -853,8 +951,19 @@
       hoverY = cy - r.top;
       hoverI = x > geo.pw ? geo.n - 1 : clamp(Math.floor(x / geo.step), 0, geo.n - 1);
       drawChart(); readout();
+      // name a golden / death cross ring when the pointer is on it
+      const m = geo && geo.marks.find(q => Math.hypot(q.x - x, q.y - hoverY) < 10);
+      tip.hidden = !m;
+      canvas.style.cursor = m ? 'help' : '';
+      if (m) {
+        tip.innerHTML = `<span><b class="${m.golden ? 'up' : 'dn'}">${m.golden ? 'Golden cross' : 'Death cross'}</b> · ${day(m.date)}</span>`
+          + `<span class="tx-tip-d">50-day average crossed ${m.golden ? 'above' : 'below'} the 200-day</span>`;
+        tip.style.left = clamp(m.x - tip.offsetWidth / 2, 0, canvas.clientWidth - tip.offsetWidth) + 'px';
+        tip.style.top = (m.y - 12) + 'px';
+      }
     };
-    const off = () => { hoverI = null; hoverY = null; drawChart(); readout(); };
+    const tip = root.querySelector('.tx-cv-tip');
+    const off = () => { hoverI = null; hoverY = null; tip.hidden = true; drawChart(); readout(); };
     canvas.addEventListener('mousemove', e => at(e.clientX, e.clientY));
     canvas.addEventListener('mouseleave', off);
     canvas.addEventListener('touchstart', e => at(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
@@ -866,18 +975,21 @@
   function readout() {
     const el = root && root.querySelector('#tx-read'), lg = root && root.querySelector('#tx-leg');
     if (!el || !data) return;
-    const s = data.series, win = windowFor(range), B = win.bars, n = B.length;
+    const src = source();
+    if (!src || src.error) { el.innerHTML = ''; lg.innerHTML = ''; if (opts.onHover) opts.onHover(null); return; }
+    const s = src.s, win = windowFor(range, src), B = win.bars, n = B.length;
     const j = hoverI != null && hoverI < n ? hoverI : n - 1;
-    const b = B[j], prevC = j ? B[j - 1].c : s.c[Math.max(0, b.a - 1)];
+    const b = B[j], pc = j ? B[j - 1].c : s.c[b.a - 1], prevC = fin(pc) ? pc : fin(s.base) ? s.base : b.o;
     const chg = (b.c / prevC - 1) * 100;
-    el.innerHTML = `<span>O <b>${axisFmt(b.o)}</b></span><span>H <b>${axisFmt(b.h)}</b></span><span>L <b>${axisFmt(b.l)}</b></span><span>C <b class="${dir(chg)}">${axisFmt(b.c)}</b></span>`
+    el.innerHTML = `<span>O <b>${px(b.o)}</b></span><span>H <b>${px(b.h)}</b></span><span>L <b>${px(b.l)}</b></span><span>C <b class="${dir(chg)}">${px(b.c)}</b></span>`
       + `<span class="${dir(chg)}">${sgn(chg, 2)}</span><span>Vol <b>${bigNum(b.v)}</b></span>`;
-    lg.innerHTML = [['sma20', '20D'], ['sma50', '50D'], ['sma200', '200D']].filter(([k]) => on[k] && fin(s[k][b.b]))
-      .map(([k, l]) => `<span><i style="background:${COL[k]}"></i>${l} <b>${axisFmt(s[k][b.b])}</b></span>`).join('')
-      + (on.bands && fin(s.bb_up[b.b]) ? `<span><i style="background:${COL.band}"></i>BB <b>${axisFmt(s.bb_lo[b.b])}–${axisFmt(s.bb_up[b.b])}</b></span>` : '');
+    lg.innerHTML = [['sma20', 'MA20'], ['sma50', 'MA50'], ['sma200', 'MA200'], ['vwap', 'VWAP']].filter(([k]) => on[k] && s[k] && fin(s[k][b.b]))
+      .map(([k, l]) => `<span><i style="background:${COL[k]}"></i>${l} <b>${px(s[k][b.b])}</b></span>`).join('')
+      + (on.bands && fin(s.bb_up[b.b]) ? `<span><i style="background:${COL.band}"></i>BB <b>${px(s.bb_lo[b.b])}–${px(s.bb_up[b.b])}</b></span>` : '');
     if (!opts.onHover) return;
     if (hoverI == null) { opts.onHover(null); return; }
-    const base = B[0].c, lbl = win.weekly ? `Week of ${day(s.d[b.a])}` : day(s.d[b.b]);
+    const base = !src.daily && fin(s.base) ? s.base : B[0].c;
+    const lbl = !src.daily ? extWhen(src, j, true) : win.weekly ? `Week of ${day(s.d[b.a])}` : day(s.d[b.b]);
     opts.onHover({ price: b.c, chg: b.c - base, pct: (b.c / base - 1) * 100, label: `${lbl}, Vol ${bigNum(b.v)}` });
   }
 })();

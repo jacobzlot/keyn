@@ -47,7 +47,6 @@ html.tx-dark {
 /* Only the hero, price row and technicals view show in this mode */
 html.tx-dark .sk-chart-wrap, html.tx-dark .sk-nav, html.tx-dark .sk-tab,
 html.tx-dark .sk-tags, html.tx-dark #sk-notice { display: none !important; }
-html.tx-dark .sk-range[data-range="1D"], html.tx-dark .sk-range[data-range="5D"], html.tx-dark .sk-range[data-range="ALL"] { display: none; }
 .tx { display: none; }
 html.tx-dark .tx { display: block; margin-top: 12px; }
 
@@ -103,6 +102,23 @@ html.tx-dark .sk-rx-n { color: var(--tx-faint); }
 .tx-cv { position: relative; height: clamp(420px, 60vh, 700px); }
 .tx-cv canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
 .tx-cv-skel .sk-chart-skel { position: absolute; inset: 0; }
+.tx-cv.loading::after { content: ''; position: absolute; inset: 18px 60px 24px 0; border-radius: 12px; background: rgba(255,255,255,0.04); animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+.tx-cv-tip { top: 0; transform: translateY(-100%); }
+
+/* Cross warning above the chart */
+.tx-alert { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 12px 10px 14px; border-radius: 8px; color: #fff; }
+.tx .tx-alert.dn, .tx .tx-alert.up { color: #fff; }
+.tx-alert.dn { background: #b42318; }
+.tx-alert.up { background: #067647; }
+.tx-alert > svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tx-alert > svg .f { fill: #fff; stroke: #fff; stroke-width: 1.2; }
+.tx-alert > svg .x { stroke: #b42318; stroke-width: 1.9; }
+.tx-alert p { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.tx-alert p b { font-weight: 700; margin-right: 6px; }
+.tx-alert .sk-dotted { font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration-color: rgba(255,255,255,0.6); cursor: help; }
+.tx-alert-x { flex-shrink: 0; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; color: #fff; opacity: 0.8; }
+.tx-alert-x:hover { opacity: 1; background: rgba(255,255,255,0.12); }
+.tx-alert-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 .tx-empty { padding: 120px 0; text-align: center; font-size: 15px; color: var(--muted); }
 
 /* Studies menu */
