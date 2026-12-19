@@ -419,7 +419,21 @@ BLOCKED    = {"app.py", "requirements.txt", "Procfile"}
 
 @app.route("/")
 def index():
-    return send_from_directory(ROOT, "home.html")
+    """Signed-in visitors get the dashboard, everyone else the landing page.
+    Sign-in is still per device (keyn-partials.js mirrors it into this cookie)."""
+    page = "home.html" if request.cookies.get("keyn_signed_in") == "1" else "welcome.html"
+    resp = send_from_directory(ROOT, page)
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Vary"] = "Cookie"
+    return resp
+
+
+@app.route("/markets")
+def markets():
+    """The market dashboard, open to signed-out visitors too."""
+    resp = send_from_directory(ROOT, "home.html")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.route("/<path:path>")

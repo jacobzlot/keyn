@@ -22,12 +22,20 @@
 (function () {
 
   // ── Auth state (interim, pre-F-8) ─────────────────────────────────────────
+  // The same flag is mirrored into a cookie so the server can send "/" to the
+  // dashboard (signed in) or the landing page (signed out) without a redirect.
   const AUTH_KEY = 'keyn_signed_in';
+  const setCookie = on => {
+    document.cookie = AUTH_KEY + '=' + (on ? '1; max-age=31536000' : '; max-age=0') + '; path=/; SameSite=Lax';
+  };
   const auth = {
     signedIn() { try { return localStorage.getItem(AUTH_KEY) === '1'; } catch (e) { return false; } },
-    signIn()   { try { localStorage.setItem(AUTH_KEY, '1'); } catch (e) {} },
-    signOut()  { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} },
+    signIn()   { try { localStorage.setItem(AUTH_KEY, '1'); } catch (e) {} setCookie(true); },
+    signOut()  { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} setCookie(false); },
   };
+  // Keep the cookie in step for visitors who signed in before it existed
+  const hasCookie = /(?:^|;\s*)keyn_signed_in=1(?:;|$)/.test(document.cookie);
+  if (auth.signedIn() !== hasCookie) setCookie(auth.signedIn());
 
   // ── Nav links ─────────────────────────────────────────────────────────────
   const NAV_SIGNED_IN = [
@@ -39,6 +47,7 @@
     { id: 'profile',    label: 'Profile',    href: 'profile.html'    },
   ];
   const NAV_SIGNED_OUT = [
+    { id: 'dashboard', label: 'Markets', href: '/markets' },
     { id: 'screener', label: 'Screener', href: 'screener.html' },
     { id: 'login',  label: 'Login',   href: 'login.html'  },
     { id: 'signup', label: 'Sign Up', href: 'signup.html', cls: 'kh-cta' },
