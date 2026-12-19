@@ -27,6 +27,7 @@ import phase_score
 import moat_score
 import screener_data
 import technical
+import tech_analysis
 import sentiment_model
 
 app = Flask(__name__, static_folder=None)
@@ -1692,6 +1693,57 @@ def api_stock_ratings(sym):
     if not any(out.values()):
         return jsonify({"error": "not available"}), 404
     return json_response(out, 900)
+
+
+def _daily_bars(sym):
+    """Five years of daily bars as columns {t, o, h, l, c, v, a}: Yahoo, else stored prices."""
+    try:
+        d = cached(f"chart:{sym}:1d:5y", 300, lambda: yahoo_get(
+            f"/v8/finance/chart/{sym}", {"interval": "1d", "range": "5y"}, timeout=10))
+    except Exception:
+        d = _chart_from_db(sym, "1d", "5y")
+        if not d:
+            raise
+    r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+    ind = r.get("indicators") or {}
+    q = (ind.get("quote") or [{}])[0] or {}
+    ts = r.get("timestamp") or []
+    col = lambda k: q.get(k) or [None] * len(ts)
+    adj = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose")
+    return {"t": ts, "o": col("open"), "h": col("high"), "l": col("low"), "c": col("close"),
+            "v": col("volume"), "a": adj or col("close")}
+
+
+def _technicals(sym):
+    bars = _daily_bars(sym)
+    bench = None
+    if sym != "SPY":
+        try:
+            bench = _daily_bars("SPY")
+        except Exception as e:
+            print(f"[technicals] SPY: {type(e).__name__}: {e}", flush=True)
+    out = tech_analysis.analyze(bars, bench)
+    if not out:
+        raise UpstreamError("not enough price history", 404)
+    return out
+
+
+@app.route("/api/stock/<sym>/technicals")
+def api_stock_technicals(sym):
+    """Everything the stock page's Technicals view shows, plus the backtested technical rating."""
+    sym = valid_symbol(sym).upper()
+    if sym == KEYN_SYM:
+        return jsonify({"error": "not available"}), 404
+    try:
+        out = cached(f"techx:{sym}", 300, lambda: _technicals(sym))
+    except Exception as e:
+        return error_response(e)
+    try:
+        rating = _technical(sym)
+    except Exception as e:
+        print(f"[technical] {sym}: {type(e).__name__}: {e}", flush=True)
+        rating = None
+    return json_response({**out, "symbol": sym, "rating": rating}, 300)
 
 
 # ── Screener: every rated stock with its KEYN, Technical, Wall Street ratings and grades ──
