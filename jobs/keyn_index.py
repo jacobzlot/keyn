@@ -1,12 +1,13 @@
 """
-KEYN Top Rated index, live: the best-rated fifth of US stocks worth $10B+, weighted by market cap,
-rebuilt daily.
+KEYN Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
+with no stock above MAX_WEIGHT, rebuilt daily. A stock joins the day its rating reaches 8 and leaves
+the day it falls to Hold (7) or lower.
 
 Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
 portfolio is rebuilt from the current KEYN ratings (data/score.json) and quotes, with the same rule
 as the backtest (pick()). Between rebuilds weights drift with prices.
-Why this rule: in the 2016–2026 walk-forward test it beat the S&P 500 by 3.4% a year after costs and
-in 8 of 11 years, while every stock rated 10 at equal weight trailed it (research/score/lab10.py).
+MAX_WEIGHT is the cap that did best in the 2016–2026 walk-forward test
+(research/score/index_backtest.py --caps, data/keyn_index_caps.json).
 
 The whole live stretch is recomputed every run from price_daily, so history re-fetched after a
 split or a correction fixes past levels too. A one-day move above SPLIT_JUMP on a bar without an
@@ -23,9 +24,9 @@ from jobs.technicals import SPLIT_JUMP
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKTEST = os.path.join(ROOT, "data", "keyn_index.json")
 SCORES = os.path.join(ROOT, "data", "score.json")
-MIN_CAP, MIN_PRICE, MIN_MEMBERS = 10e9, 3.0, 20
-TOP_SHARE = 0.2       # the best-rated fifth of the eligible stocks
-MAX_WEIGHT = 0.10     # no stock above 10% (in the backtest it helped: +3.7%/yr vs +3.4% uncapped)
+MIN_MEMBERS = 20
+BUY = 8               # Buy is 8, Strong Buy 9–10; Hold (4–7) and below are sold
+MAX_WEIGHT = 0.09     # no stock above 9%: the best cap in the backtest (7–10% all within 0.1%/yr of it)
 
 
 def _load(fp):
@@ -33,23 +34,22 @@ def _load(fp):
         return json.load(f)
 
 
-def pick(rows):
-    """[(symbol, rating percentile, score, market cap, company)] of eligible stocks -> members
-    [(symbol, score, weight)]: one share class per company (the best-rated, then the larger), the
-    best-rated TOP_SHARE of them, weighted by market cap with no stock above MAX_WEIGHT."""
-    seen, one = set(), []
+def pick(rows, max_weight=MAX_WEIGHT):
+    """[(symbol, rating percentile, score, market cap, company)] of rated stocks -> members
+    [(symbol, score, weight)]: every stock rated BUY or better, one share class per company (the
+    best-rated, then the larger), weighted by market cap with no stock above max_weight."""
+    seen, top = set(), []
     for r in sorted(rows, key=lambda r: (-r[1], -r[3])):
-        if r[4] not in seen:
+        if r[2] >= BUY and r[3] > 0 and r[4] not in seen:
             seen.add(r[4])
-            one.append(r)
-    top = one[:math.ceil(len(one) * TOP_SHARE)]
+            top.append(r)
     w = {r[0]: r[3] for r in top}
     for _ in range(20):                       # cap, spread the excess over the rest, repeat
         tot = sum(w.values())
-        w = {s: min(v / tot, MAX_WEIGHT) for s, v in w.items()}
+        w = {s: min(v / tot, max_weight) for s, v in w.items()}
         if sum(w.values()) > 1 - 1e-9:
             break
-        free = [s for s, v in w.items() if v < MAX_WEIGHT - 1e-12]
+        free = [s for s, v in w.items() if v < max_weight - 1e-12]
         if not free:
             break
         left, base = 1 - sum(w.values()), sum(w[s] for s in free)
@@ -61,11 +61,11 @@ def pick(rows):
 def _build(conn, day):
     """Today's members: [(symbol, score, weight)]."""
     stocks = _load(SCORES)["stocks"]
-    rated = {s: v for s, v in stocks.items() if v.get("p") is not None}
+    rated = {s: v for s, v in stocks.items() if v.get("p") is not None and (v.get("s") or 0) >= BUY}
     found = conn.execute(
         """SELECT q.symbol, q.market_cap, coalesce(t.cik::text, q.symbol) FROM quotes q JOIN tickers t USING (symbol)
-           WHERE q.symbol = ANY(%s) AND t.active AND NOT t.is_etf AND q.market_cap >= %s AND q.price >= %s""",
-        (list(rated), MIN_CAP, MIN_PRICE)).fetchall()
+           WHERE q.symbol = ANY(%s) AND t.active AND NOT t.is_etf AND q.market_cap > 0""",
+        (list(rated),)).fetchall()
     members = pick([(s, rated[s]["p"], rated[s]["s"], float(cap), co) for s, cap, co in found])
     if len(members) < MIN_MEMBERS:
         raise RuntimeError(f"only {len(members)} members on {day}")
