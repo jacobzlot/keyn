@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KEYN — Know the score before you buy</title>
+  <meta name="description" content="KEYN rates 6,000+ US stocks from 1 to 10 on their odds of beating the S&P 500 over the next year. Free stock scores, a screener and the KEYN Index." />
+  <script>
+    // Signed in on this device but the server didn't know yet (cookie missing): go to the dashboard.
+    try {
+      if (location.pathname === '/' && localStorage.getItem('keyn_signed_in') === '1') {
+        document.cookie = 'keyn_signed_in=1; max-age=31536000; path=/; SameSite=Lax';
+        if (/(?:^|;\s*)keyn_signed_in=1(?:;|$)/.test(document.cookie)) location.replace('/');   // only if cookies work, or this would loop
+      }
+    } catch (e) {}
+  </script>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/content/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/welcome.css" />
+</head>
+<body class="wl">
+
+  <a class="wl-skip" href="#main">Skip to content</a>
+
+  <!-- Announcement -->
+  <div class="wl-announce" role="region" aria-label="Announcement">
+    <a href="keyn-index.html" class="wl-announce-in">
+      <span class="wl-announce-tag">New</span>
+      <span class="wl-announce-text">The KEYN Index is live — our top-scored stocks, tracked against the S&amp;P 500.</span>
+      <span class="wl-announce-go">See it live <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg></span>
+    </a>
+  </div>
+
+  <!-- Header -->
+  <header class="wl-nav" id="wl-nav">
+    <div class="wl-nav-in">
+      <a class="wl-brand" href="/" aria-label="KEYN home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" /></a>
+      <nav class="wl-links" aria-label="Main">
+        <a href="screener.html">Screener</a>
+        <a href="/markets">Markets</a>
+        <a href="keyn-index.html">KEYN Index</a>
+        <a href="#score">How scores work</a>
+      </nav>
+      <div class="wl-nav-cta">
+        <a class="wl-btn wl-btn-ghost" href="login.html">Log in</a>
+        <a class="wl-btn wl-btn-ink" href="signup.html">Sign up</a>
+      </div>
+      <button class="wl-burger" id="wl-burger" aria-label="Open menu" aria-expanded="false" aria-controls="wl-menu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile menu -->
+  <div class="wl-menu" id="wl-menu" hidden>
+    <nav aria-label="Mobile">
+      <a href="screener.html">Screener</a>
+      <a href="/markets">Markets</a>
+      <a href="keyn-index.html">KEYN Index</a>
+      <a href="#score" data-close>How scores work</a>
+    </nav>
+    <div class="wl-menu-cta">
+      <a class="wl-btn wl-btn-ghost wl-btn-lg" href="login.html">Log in</a>
+      <a class="wl-btn wl-btn-ink wl-btn-lg" href="signup.html">Sign up</a>
+    </div>
+  </div>
+
+  <main id="main">
+
+    <!-- Hero -->
+    <section class="wl-hero">
+      <canvas class="wl-field" id="wl-hero-field" aria-hidden="true"></canvas>
+      <div class="wl-hero-in">
+        <div class="wl-hero-copy">
+          <div class="wl-live-pill" id="wl-asof"><i class="wl-dot"></i><span>Scores refresh every night</span></div>
+          <h1 class="wl-h1">
+            <span class="wl-line"><span>Know the score</span></span>
+            <span class="wl-line"><span>before you <em>buy.</em></span></span>
+          </h1>
+          <p class="wl-lede">KEYN rates more than 6,000 US stocks from 1 to 10 on their odds of beating the S&amp;P&nbsp;500 over the next year — from financial strength, growth, valuation, momentum and insider trading.</p>
+          <div class="wl-hero-cta">
+            <a class="wl-btn wl-btn-ink wl-btn-lg wl-btn-arrow" href="signup.html">Get started <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+            <form class="wl-search" id="wl-search" role="search" autocomplete="off">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg>
+              <input id="wl-search-q" type="search" placeholder="Score any stock — try NVDA" aria-label="Look up a stock's KEYN score" aria-autocomplete="list" aria-controls="wl-search-list" />
+              <kbd>/</kbd>
+              <ul class="wl-search-list" id="wl-search-list" role="listbox" hidden></ul>
+            </form>
+          </div>
+          <p class="wl-hero-fine">Free to explore. No account needed.</p>
+        </div>
+
+        <div class="wl-hero-art" id="wl-hero-art">
+          <div class="wl-stack" id="wl-stack" aria-live="polite">
+            <!-- live score cards are built by welcome.js -->
+            <article class="wl-card wl-card-skel" aria-hidden="true">
+              <div class="sk-row"><i class="sk-c"></i><i class="sk-b" style="width:90px"></i></div>
+              <i class="sk-b" style="width:140px;height:28px;margin-top:22px"></i>
+              <i class="sk-b" style="width:100%;height:84px;margin-top:22px"></i>
+              <i class="sk-b" style="width:70%;margin-top:22px"></i>
+              <i class="sk-b" style="width:55%;margin-top:10px"></i>
+            </article>
+          </div>
+          <div class="wl-stack-dots" id="wl-stack-dots" role="tablist" aria-label="Featured stocks"></div>
+          <div class="wl-float wl-float-a" aria-hidden="true">
+            <span class="wl-float-k">Failure risk</span>
+            <span class="wl-float-v"><i class="wl-dot"></i> Low</span>
+          </div>
+          <div class="wl-float wl-float-b" aria-hidden="true" id="wl-float-beat">
+            <span class="wl-float-k">Score 10 beat rate</span>
+            <span class="wl-float-v">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ticker tape -->
+    <div class="wl-tape" aria-label="Live market prices">
+      <div class="wl-tape-track" id="wl-tape"></div>
+    </div>
+
+    <!-- KEYN Score -->
+    <section class="wl-sec wl-score" id="score">
+      <div class="wl-wrap">
+        <div class="wl-sec-head wl-reveal">
+          <span class="wl-eyebrow">The KEYN Score</span>
+          <h2 class="wl-h2">One number. <span class="wl-muted">Ten years of evidence behind it.</span></h2>
+          <p class="wl-sub">Every night KEYN weighs each stock against the factors that have mattered most for beating the market, then ranks it 1 to 10. Higher scores have meant better odds.</p>
+        </div>
+
+        <div class="wl-score-grid">
+          <div class="wl-panel wl-chart-panel wl-reveal" id="wl-beat">
+            <div class="wl-panel-top">
+              <div>
+                <div class="wl-label">Share of stocks that beat the S&amp;P 500</div>
+                <div class="wl-panel-title">Over the next 12 months, by KEYN Score</div>
+              </div>
+              <div class="wl-legend"><i class="wl-legend-line"></i><span id="wl-base-lbl">All stocks</span></div>
+            </div>
+            <div class="wl-bars" id="wl-bars" role="img" aria-label="Beat rate by KEYN Score">
+              <div class="wl-base" id="wl-base"></div>
+            </div>
+            <div class="wl-bars-x" id="wl-bars-x"></div>
+            <p class="wl-fine" id="wl-beat-note">Backtest, not live results. Tests include companies that later went bust. Past results do not guarantee future returns.</p>
+          </div>
+
+          <div class="wl-score-side">
+            <div class="wl-panel wl-dial-panel wl-reveal">
+              <div class="wl-dial" id="wl-dial" aria-hidden="true">
+                <svg viewBox="0 0 120 120">
+                  <circle class="wl-dial-track" cx="60" cy="60" r="50" />
+                  <circle class="wl-dial-fill" id="wl-dial-fill" cx="60" cy="60" r="50" />
+                </svg>
+                <div class="wl-dial-num"><span id="wl-dial-n">1</span><small>/10</small></div>
+              </div>
+              <div class="wl-dial-copy">
+                <div class="wl-dial-label" id="wl-dial-label">Strong Sell</div>
+                <p id="wl-dial-text">Likely to trail the S&amp;P 500</p>
+              </div>
+            </div>
+            <div class="wl-panel wl-factors wl-reveal">
+              <div class="wl-label">What goes into it</div>
+              <ul class="wl-factor-list" id="wl-factor-list">
+                <li>Financial Strength</li>
+                <li>Growth &amp; Earnings</li>
+                <li>Valuation</li>
+                <li>Profitability</li>
+                <li>Price Momentum</li>
+                <li>Insider Trading</li>
+                <li>Share Dilution</li>
+                <li>Trading Behavior</li>
+              </ul>
+              <p class="wl-fine">Every stock page shows how much each factor pushed its score up or down.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="wl-stats wl-reveal" id="wl-stats">
+          <div class="wl-stat"><span class="wl-stat-n" data-count="6000" data-suffix="+">0</span><span class="wl-stat-k">US stocks scored nightly</span></div>
+          <div class="wl-stat"><span class="wl-stat-n" id="wl-stat-months" data-count="492425">0</span><span class="wl-stat-k">stock-months tested</span></div>
+          <div class="wl-stat"><span class="wl-stat-n" data-count="10" data-suffix=" yrs">0</span><span class="wl-stat-k">of survivorship-free history</span></div>
+          <div class="wl-stat"><span class="wl-stat-n" data-count="8">0</span><span class="wl-stat-k">factor groups per score</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature: Screener -->
+    <section class="wl-sec wl-feature">
+      <div class="wl-wrap wl-split">
+        <div class="wl-split-copy wl-reveal">
+          <span class="wl-eyebrow">Screener</span>
+          <h2 class="wl-h2">Find the few worth your time.</h2>
+          <p class="wl-sub">Filter the whole market by KEYN Score, size, sector, valuation and more. Sort, compare and save what makes the cut — in seconds.</p>
+          <a class="wl-link" href="screener.html">Open the screener <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+        </div>
+        <div class="wl-split-art wl-reveal">
+          <div class="wl-screen" id="wl-screen">
+            <div class="wl-screen-bar">
+              <div class="wl-chips" id="wl-chips">
+                <span class="wl-chip" data-f="score">KEYN Score ≥ 8</span>
+                <span class="wl-chip" data-f="cheap">Under $300</span>
+                <span class="wl-chip" data-f="up">Up today</span>
+              </div>
+              <span class="wl-screen-count" id="wl-screen-count">—</span>
+            </div>
+            <div class="wl-screen-head"><span>Company</span><span>Price</span><span>Today</span><span>Score</span></div>
+            <div class="wl-screen-rows" id="wl-screen-rows"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature: KEYN Index -->
+    <section class="wl-sec wl-feature wl-feature-alt">
+      <div class="wl-wrap wl-split wl-split-rev">
+        <div class="wl-split-copy wl-reveal">
+          <span class="wl-eyebrow">The KEYN Index</span>
+          <h2 class="wl-h2">Our best ideas, <span class="wl-muted">held to account.</span></h2>
+          <p class="wl-sub">The KEYN Index holds the highest-scored stocks and rebalances on a fixed schedule — so you can see how the scores do with real prices, in public.</p>
+          <dl class="wl-idx-stats" id="wl-idx-stats">
+            <div><dt>KEYN Index</dt><dd id="wl-idx-cagr">—</dd><span>per year</span></div>
+            <div><dt>S&amp;P 500</dt><dd id="wl-idx-spy">—</dd><span>per year</span></div>
+            <div><dt>Worst drop</dt><dd id="wl-idx-dd">—</dd><span>peak to trough</span></div>
+          </dl>
+          <a class="wl-link" href="keyn-index.html">Follow the index <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+        </div>
+        <div class="wl-split-art wl-reveal">
+          <div class="wl-panel wl-idx" id="wl-idx">
+            <div class="wl-idx-top">
+              <div class="wl-idx-legend">
+                <span><i class="wl-sw wl-sw-k"></i>KEYN Index</span>
+                <span><i class="wl-sw wl-sw-s"></i>S&amp;P 500</span>
+              </div>
+              <div class="wl-idx-live" id="wl-idx-live"></div>
+            </div>
+            <div class="wl-idx-chart" id="wl-idx-chart">
+              <svg id="wl-idx-svg" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="wl-idx-tip" id="wl-idx-tip" hidden></div>
+            </div>
+            <p class="wl-fine" id="wl-idx-note">Growth of $100. Levels before the index went live are a backtest, not live results. Past results do not guarantee future returns.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature: Markets -->
+    <section class="wl-sec wl-feature">
+      <div class="wl-wrap wl-split">
+        <div class="wl-split-copy wl-reveal">
+          <span class="wl-eyebrow">Markets</span>
+          <h2 class="wl-h2">The whole market, <span class="wl-muted">at a glance.</span></h2>
+          <p class="wl-sub">Live index moves, a market map sized by company and colored by today's move, and the stories behind them — in one calm dashboard.</p>
+          <a class="wl-link" href="/markets">See today's market <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+        </div>
+        <div class="wl-split-art wl-reveal">
+          <div class="wl-map" id="wl-map" aria-label="Today's moves for the largest US companies"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust -->
+    <section class="wl-sec wl-trust">
+      <div class="wl-wrap">
+        <div class="wl-sec-head wl-sec-head-c wl-reveal">
+          <span class="wl-eyebrow">Built to be trusted</span>
+          <h2 class="wl-h2">Honest numbers. <span class="wl-muted">No black box.</span></h2>
+        </div>
+        <div class="wl-trust-grid">
+          <article class="wl-tcard wl-reveal">
+            <div class="wl-ticon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-7" /></svg></div>
+            <h3>Survivorship-free tests</h3>
+            <p>Our backtests include companies that later went bust or were delisted — not just today's winners.</p>
+          </article>
+          <article class="wl-tcard wl-reveal">
+            <div class="wl-ticon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg></div>
+            <h3>Refreshed every night</h3>
+            <p>Scores, failure risk and factor breakdowns update after every market close.</p>
+          </article>
+          <article class="wl-tcard wl-reveal">
+            <div class="wl-ticon"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></div>
+            <h3>Your data stays with you</h3>
+            <p>Your portfolio and watchlist live in your browser. We don't sell data or take payment for placement.</p>
+          </article>
+          <article class="wl-tcard wl-reveal">
+            <div class="wl-ticon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M8.5 12.5l2.3 2.3 4.7-5" /></svg></div>
+            <h3>Free to explore</h3>
+            <p>Look up any score, run the screener and follow the index — no account needed.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Portfolio (brand green) -->
+    <section class="wl-sec wl-green">
+      <canvas class="wl-field wl-field-green" id="wl-green-field" aria-hidden="true"></canvas>
+      <div class="wl-wrap wl-split">
+        <div class="wl-split-copy wl-reveal">
+          <span class="wl-eyebrow wl-eyebrow-ink">Portfolio</span>
+          <h2 class="wl-h2">See how your stocks score.</h2>
+          <p class="wl-sub">Add your holdings and KEYN shows each one's score, your weighted portfolio score, and how you're doing against the S&amp;P 500.</p>
+          <a class="wl-btn wl-btn-ink wl-btn-lg wl-btn-arrow" href="signup.html">Track your portfolio <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+        </div>
+        <div class="wl-split-art wl-reveal">
+          <div class="wl-pf" id="wl-pf">
+            <div class="wl-pf-top">
+              <div>
+                <div class="wl-label">Portfolio score</div>
+                <div class="wl-pf-score"><span id="wl-pf-score">—</span><small>/10</small></div>
+              </div>
+              <span class="wl-pf-tag">Illustrative</span>
+            </div>
+            <div class="wl-pf-rows" id="wl-pf-rows"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing CTA -->
+    <section class="wl-final">
+      <canvas class="wl-field" id="wl-final-field" aria-hidden="true"></canvas>
+      <div class="wl-final-in wl-reveal">
+        <h2 class="wl-h1 wl-h1-c">Invest with conviction.</h2>
+        <p class="wl-lede wl-lede-c">Join KEYN and get the score on every stock you own or want to.</p>
+        <div class="wl-hero-cta wl-hero-cta-c">
+          <a class="wl-btn wl-btn-ink wl-btn-lg wl-btn-arrow" href="signup.html">Get started <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
+          <a class="wl-btn wl-btn-ghost wl-btn-lg" href="screener.html">Explore the screener</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wl-foot">
+    <div class="wl-wrap">
+      <div class="wl-foot-top">
+        <div class="wl-foot-brand">
+          <img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="KEYN" />
+          <p>Stock scores for people who want to know why.</p>
+        </div>
+        <nav class="wl-foot-cols" aria-label="Footer">
+          <div>
+            <h4>Product</h4>
+            <a href="screener.html">Screener</a>
+            <a href="/markets">Markets</a>
+            <a href="keyn-index.html">KEYN Index</a>
+            <a href="#score">How scores work</a>
+          </div>
+          <div>
+            <h4>Account</h4>
+            <a href="signup.html">Sign up</a>
+            <a href="login.html">Log in</a>
+            <a href="portfolio.html">Portfolio</a>
+          </div>
+        </nav>
+      </div>
+      <p class="wl-disclaimer">KEYN is a research tool, not investment advice. Scores are statistical estimates and can be wrong; any stock can lose money. KEYN Index levels before it went live are a backtest, not live results. Past results do not guarantee future returns. Market data may be delayed.</p>
+      <div class="wl-foot-bottom">
+        <span>© <span id="wl-year">2026</span> KEYN</span>
+      </div>
+      <div class="wl-wordmark" aria-hidden="true"><img src="content/brand/svg/keyn-logo-black.svg" alt="" /></div>
+    </div>
+  </footer>
+
+  <script src="partials/keyn-partials.js"></script>
+  <script src="partials/keyn-field.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>

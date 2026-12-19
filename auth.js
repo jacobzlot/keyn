@@ -1,0 +1,462 @@
+/* KEYN login + signup.
+ *
+ * Accounts are not live yet (see F-8): sign-in is per device (KEYN.auth in
+ * keyn-partials.js). While ACCOUNTS_LIVE is false the forms never send or store
+ * an email or password: they explain that and offer "Continue on this device".
+ * When accounts launch, set ACCOUNTS_LIVE = true and fill in submitLogin /
+ * submitSignup with the real requests. */
+(function () {
+  'use strict';
+
+  const ACCOUNTS_LIVE = false;
+
+  const $ = id => document.getElementById(id);
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const logo = s => (window.KEYN && KEYN.logo ? KEYN.logo(s) : '');
+  const signIn = () => { if (window.KEYN && KEYN.auth) KEYN.auth.signIn(); };
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const TICK = '<span class="su-tick"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" /></svg></span>';
+  const money = v => v == null || !isFinite(v) ? '—' : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = v => v == null || !isFinite(v) ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
+  const dir = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  const tier = s => s >= 8 ? '' : s <= 3 ? 'lo' : 'mid';
+  const label = s => s >= 9 ? 'Strong Buy' : s >= 8 ? 'Buy' : s >= 4 ? 'Hold' : s >= 3 ? 'Sell' : 'Strong Sell';
+
+  async function getJSON(url, ms = 10000) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      if (d && d.error) throw new Error(d.error);
+      return d;
+    } finally { clearTimeout(t); }
+  }
+  const settle = p => p.then(v => v, () => null);
+
+  function ready() {
+    const go = () => requestAnimationFrame(() => document.body.classList.add('is-ready'));
+    if (document.fonts && document.fonts.ready) Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 500))]).then(go);
+    else go();
+  }
+
+  // Show/hide password buttons
+  function initEyes() {
+    document.querySelectorAll('.au-eye').forEach(b => b.addEventListener('click', () => {
+      const input = $(b.getAttribute('aria-controls'));
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      input.classList.add('has-eye');
+      b.setAttribute('aria-pressed', String(show));
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      input.focus({ preventScroll: true });
+    }));
+  }
+
+  function setError(input, msg) {
+    const field = input.closest('.au-field'), err = field.querySelector('.au-err');
+    field.classList.toggle('is-bad', !!msg);
+    input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    err.innerHTML = msg ? `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 5v3.5M8 11v.01"/></svg>${esc(msg)}` : '';
+  }
+
+  function flash(el) {
+    el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash');
+  }
+
+  /* ── Login ─────────────────────────────────────────────── */
+  async function submitLogin(/* email, password, keep */) {
+    // When accounts launch: POST the credentials, then KEYN.auth.signIn() and redirect.
+    throw new Error('Accounts are not live yet');
+  }
+
+  function login() {
+    ready();
+    initEyes();
+    if (window.keynField) {
+      keynField($('au-field'), {
+        gap: 16, len: 8, radius: 180, ink: 'rgba(11,15,20,0.2)',
+        shape: { d: keynField.MARK.d, w: keynField.MARK.w, h: keynField.MARK.h, cx: 0.5, cy: 0.47, size: 0.52, color: '#0d9263', minH: 420 },
+      });
+    }
+
+    const form = $('au-login'), email = $('au-email'), pass = $('au-pass'), notice = $('au-notice'), submit = $('au-submit');
+    const toDevice = () => { signIn(); location.href = '/'; };
+    $('au-device').addEventListener('click', toDevice);
+    if (ACCOUNTS_LIVE) notice.hidden = true;
+
+    email.addEventListener('input', () => { if (email.closest('.is-bad')) setError(email, ''); });
+    pass.addEventListener('input', () => { if (pass.closest('.is-bad')) setError(pass, ''); });
+    email.addEventListener('blur', () => { const v = email.value.trim(); if (v && !EMAIL_RE.test(v)) setError(email, 'Enter a valid email address.'); });
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const v = email.value.trim();
+      let bad = null;
+      if (!EMAIL_RE.test(v)) { setError(email, v ? 'Enter a valid email address.' : 'Enter your email address.'); bad = bad || email; }
+      if (!pass.value) { setError(pass, 'Enter your password.'); bad = bad || pass; }
+      if (bad) { bad.focus(); return; }
+      if (!ACCOUNTS_LIVE) {
+        pass.value = '';                 // don't keep a password around for nothing
+        flash(notice);
+        $('au-device').focus();
+        return;
+      }
+      submit.classList.add('is-busy'); submit.disabled = true;
+      try { await submitLogin(v, pass.value, $('au-keep').checked); }
+      catch (err) { setError(pass, 'That email and password don\u2019t match.'); }
+      finally { submit.classList.remove('is-busy'); submit.disabled = false; }
+    });
+
+    $('au-forgot').addEventListener('click', e => { e.preventDefault(); if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); } });
+    document.querySelectorAll('[data-sso]').forEach(b => b.addEventListener('click', () => {
+      if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); }
+    }));
+
+    // Live values on the art panel
+    const fi = $('au-float-index'), fs = $('au-float-score');
+    settle(getJSON('/api/quotes?symbols=%5EKEYN')).then(q => {
+      const k = q && q['^KEYN'];
+      if (!k || k.price == null) return;
+      fi.querySelector('.au-float-v').innerHTML = `<b>${k.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span class="${dir(k.changePct)}">${pct(k.changePct)} today</span>`;
+      fi.classList.add('is-on');
+      settle(getJSON('/api/index/keyn')).then(d => {
+        if (!d || !d.index) return;
+        const v = d.index.slice(-90), lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1;
+        const path = v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * 200).toFixed(1) + ' ' + (3 + (1 - (y - lo) / sp) * 32).toFixed(1)).join('');
+        const c = v[v.length - 1] >= v[0] ? '#0d9263' : '#d92d20';
+        fi.querySelector('svg.spark').innerHTML = `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+      });
+    });
+    const SHOW = ['NVDA', 'MSFT', 'AAPL', 'GOOGL', 'AMZN'];
+    settle(getJSON('/api/cards?symbols=' + SHOW.join(','))).then(c => {
+      const list = SHOW.filter(s => c && c[s] && c[s].score != null);
+      if (!list.length) return;
+      let i = 0;
+      const paint = () => {
+        const s = list[i % list.length], d = c[s];
+        fs.querySelector('.au-score').className = 'au-score ' + tier(d.score);
+        fs.querySelector('.au-score').textContent = d.score;
+        fs.querySelector('.au-float-k').textContent = s + ' · KEYN Score';
+        fs.querySelector('.au-float-v b').textContent = label(d.score);
+        i++;
+      };
+      paint();
+      fs.classList.add('is-on');
+      if (!REDUCED && list.length > 1) setInterval(() => {
+        if (document.hidden) return;
+        fs.style.opacity = '0';
+        setTimeout(() => { paint(); fs.style.opacity = ''; }, 450);
+      }, 4200);
+    });
+  }
+
+  /* ── Signup ────────────────────────────────────────────── */
+  // Line illustrations for the left column, drawn on when a step opens
+  const ART = {
+    goals: `<svg viewBox="0 0 360 260">
+      <circle class="d l" cx="150" cy="135" r="104" pathLength="1" style="--d:0s"/>
+      <circle class="d" cx="150" cy="135" r="74" pathLength="1" style="--d:.1s"/>
+      <circle class="d" cx="150" cy="135" r="44" pathLength="1" style="--d:.2s"/>
+      <circle class="f" cx="150" cy="135" r="15" style="--d:1s"/>
+      <path class="d g" d="M318 24L156 129" pathLength="1" style="--d:.5s"/>
+      <path class="d g" d="M318 24l-6 26M318 24l-26 6M300 36l-6 24M300 36l-24 6" pathLength="1" style="--d:.8s"/>
+      <path class="d l" d="M30 240h300" pathLength="1" style="--d:.3s"/>
+    </svg>`,
+    stocks: `<svg viewBox="0 0 360 260">
+      <rect class="d l" x="70" y="20" width="250" height="64" rx="14" pathLength="1" style="--d:0s"/>
+      <rect class="d" x="50" y="98" width="260" height="68" rx="14" pathLength="1" style="--d:.15s"/>
+      <rect class="d" x="30" y="180" width="270" height="70" rx="14" pathLength="1" style="--d:.3s"/>
+      <circle class="d" cx="66" cy="215" r="16" pathLength="1" style="--d:.5s"/>
+      <path class="d g" d="M98 228l26-14 20 8 26-22 24 10 28-18" pathLength="1" style="--d:.7s"/>
+      <rect class="d g" x="240" y="200" width="44" height="30" rx="8" pathLength="1" style="--d:.9s"/>
+      <circle class="d" cx="86" cy="132" r="16" pathLength="1" style="--d:.45s"/>
+      <path class="d l" d="M118 144l24-10 22 6 26-18 26 8" pathLength="1" style="--d:.6s"/>
+      <circle class="f" cx="262" cy="215" r="6" style="--d:1.3s"/>
+    </svg>`,
+    account: `<svg viewBox="0 0 360 260">
+      <rect class="d" x="24" y="70" width="190" height="130" rx="16" pathLength="1" style="--d:0s"/>
+      <path class="d" d="M28 78l91 66 91-66" pathLength="1" style="--d:.25s"/>
+      <g transform="translate(232 22) scale(1.05)">
+        <path class="d g" pathLength="1" style="--d:.5s" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93Z" transform="scale(.98)"/>
+        <path class="d g" pathLength="1" style="--d:.8s" d="M51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z" transform="scale(.98)"/>
+      </g>
+      <path class="d l" d="M10 236h220" pathLength="1" style="--d:.4s"/>
+    </svg>`,
+    done: `<svg viewBox="0 0 360 260">
+      <path class="d l" d="M30 230h300M30 230V30" pathLength="1" style="--d:0s"/>
+      <path class="d l" d="M30 180h300M30 130h300M30 80h300" pathLength="1" style="--d:.1s" stroke-dasharray="1"/>
+      <path class="d g" d="M34 210l46-22 38 12 44-46 40 18 48-60 44-30" pathLength="1" style="--d:.3s"/>
+      <circle class="f" cx="294" cy="82" r="22" style="--d:1.1s"/>
+      <path class="d" d="M284 82l7 7 13-14" pathLength="1" style="--d:1.35s;stroke:#fff;stroke-width:3"/>
+    </svg>`,
+  };
+
+  const STEPS = [
+    { id: 'goals', title: 'What brings you to KEYN?', desc: 'Pick all that fit. We\u2019ll set up your dashboard around them.' },
+    { id: 'stocks', title: 'Pick stocks to follow', desc: 'They\u2019ll be on your shortlist with their KEYN Scores. You can change them any time.' },
+    { id: 'account', title: 'Create your login', desc: 'Use the same KEYN on every device once accounts open.' },
+    { id: 'done', title: 'You\u2019re all set', desc: 'Here\u2019s what you\u2019re following. Scores refresh after every market close.' },
+  ];
+  const POPULAR = ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM', 'COST', 'NFLX', 'SPY', 'QQQ'];
+  const ETFS = new Set(['SPY', 'QQQ', 'VOO', 'VTI', 'IWM', 'DIA']);
+
+  function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+  function writeJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+
+  async function submitSignup(/* email, password */) {
+    // When accounts launch: create the account, then KEYN.auth.signIn().
+    throw new Error('Accounts are not live yet');
+  }
+
+  function signup() {
+    ready();
+    initEyes();
+    const state = { goals: new Set(readJSON('keyn_goals') || []), picks: new Map(), info: {} };
+    let cur = -1, pushed = 0;
+
+    const next = $('su-next'), back = $('su-back'), hint = $('su-hint'), bar = $('su-bar'), art = $('su-art'), headtext = $('su-headtext');
+    const stepEls = Object.fromEntries([...document.querySelectorAll('.su-step')].map(el => [el.dataset.step, el]));
+    const nextLabel = txt => { next.innerHTML = `${esc(txt)} <svg class="au-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>`; };
+
+    function validate() {
+      const id = STEPS[cur].id;
+      if (id === 'goals') {
+        next.disabled = !state.goals.size;
+        hint.textContent = state.goals.size ? `${state.goals.size} selected` : 'Pick at least one';
+        nextLabel('Continue');
+      } else if (id === 'stocks') {
+        next.disabled = false;
+        hint.textContent = state.picks.size ? `Following ${state.picks.size}` : 'You can skip this';
+        nextLabel(state.picks.size ? 'Continue' : 'Skip for now');
+      } else if (id === 'account') {
+        next.disabled = false;
+        hint.textContent = ACCOUNTS_LIVE ? '' : 'No login needed yet';
+        nextLabel(ACCOUNTS_LIVE ? 'Create account' : 'Continue on this device');
+      } else {
+        next.disabled = false;
+        hint.textContent = '';
+        nextLabel('Go to my dashboard');
+      }
+    }
+
+    function show(n, opts = {}) {
+      n = Math.max(0, Math.min(STEPS.length - 1, n));
+      const goingBack = n < cur, first = cur < 0;
+      if (n === cur) return;
+      const s = STEPS[n];
+      Object.values(stepEls).forEach(el => { el.hidden = true; el.classList.remove('is-back'); });
+      const el = stepEls[s.id];
+      el.hidden = false;
+      el.classList.toggle('is-back', goingBack);
+      cur = n;
+
+      const paint = () => {
+        $('su-step-k').textContent = `Step ${n + 1} of ${STEPS.length}`;
+        $('su-title').textContent = s.title;
+        $('su-desc').textContent = s.desc;
+        headtext.classList.remove('is-out');
+      };
+      if (first) paint(); else { headtext.classList.add('is-out'); setTimeout(paint, 220); }
+      art.classList.remove('is-drawn');
+      art.innerHTML = ART[s.id];
+      requestAnimationFrame(() => requestAnimationFrame(() => art.classList.add('is-drawn')));
+
+      bar.style.width = ((n + 1) / STEPS.length * 100) + '%';
+      bar.parentElement.setAttribute('aria-valuenow', String(n + 1));
+      back.hidden = n === 0 || s.id === 'done';
+      if (s.id === 'stocks') loadPicks();
+      if (s.id === 'done') finish();
+      validate();
+      if (!opts.fromHistory) {
+        const push = !first && !opts.replace;
+        history[push ? 'pushState' : 'replaceState']({ step: n }, '', '#' + s.id);
+        if (push) pushed++;
+      }
+      if (!first) { window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); $('su-title').focus({ preventScroll: true }); }
+    }
+
+    addEventListener('popstate', e => {
+      const n = e.state && typeof e.state.step === 'number' ? e.state.step : 0;
+      if (STEPS[cur] && STEPS[cur].id === 'done') { history.replaceState({ step: cur }, '', '#done'); return; }   // already saved: stay
+      pushed = Math.max(0, pushed - 1);
+      show(n, { fromHistory: true });
+    });
+
+    // Step 1: goals
+    document.querySelectorAll('.su-goal').forEach(b => {
+      if (state.goals.has(b.dataset.goal)) b.setAttribute('aria-pressed', 'true');
+      b.addEventListener('click', () => {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(on));
+        state.goals[on ? 'add' : 'delete'](b.dataset.goal);
+        validate();
+      });
+    });
+
+    // Step 2: stocks
+    const picks = $('su-picks'), clear = $('su-clear');
+    let picksLoaded = false;
+    const pickHTML = (sym, d, i) => `<button type="button" class="su-pick" data-sym="${esc(sym)}" aria-pressed="${state.picks.has(sym)}" style="--d:${(i * 0.035).toFixed(3)}s">
+      ${logo(sym)}<span class="su-pick-id"><b>${esc(sym)}</b><span>${esc(d && d.name || (ETFS.has(sym) ? 'ETF' : ''))}</span></span>
+      ${d && d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : ''}${TICK}</button>`;
+    function syncClear() { clear.hidden = !state.picks.size; }
+    function togglePick(sym, on, type) {
+      if (on) state.picks.set(sym, type || (ETFS.has(sym) ? 'etf' : 'stock')); else state.picks.delete(sym);
+      const b = picks.querySelector(`[data-sym="${CSS.escape(sym)}"]`);
+      if (b) b.setAttribute('aria-pressed', String(on));
+      syncClear(); validate();
+    }
+    async function loadPicks() {
+      if (picksLoaded) return;
+      picksLoaded = true;
+      const d = await settle(getJSON('/api/cards?symbols=' + POPULAR.join(',')));
+      if (d) Object.assign(state.info, d);
+      picks.innerHTML = POPULAR.map((s, i) => pickHTML(s, state.info[s], i)).join('');
+    }
+    picks.addEventListener('click', e => {
+      const b = e.target.closest('.su-pick');
+      if (b) togglePick(b.dataset.sym, b.getAttribute('aria-pressed') !== 'true', b.dataset.type);
+    });
+    clear.addEventListener('click', () => { [...state.picks.keys()].forEach(s => togglePick(s, false)); });
+
+    // search to add any symbol
+    const q = $('su-q'), list = $('su-search-list');
+    const SYM_RE = /^[A-Za-z][A-Za-z0-9.\-]{0,9}$/;
+    let results = [], sel = -1, seq = 0, timer = 0;
+    function renderList() {
+      const v = q.value.trim();
+      if (!v) { list.hidden = true; return; }
+      const rows = results.map((r, i) => `<li role="option" id="su-sr-${i}" aria-selected="${i === sel}" data-sym="${esc(r.symbol)}" data-type="${r.is_etf ? 'etf' : 'stock'}">${logo(r.symbol)}<b>${esc(r.symbol)}</b><span>${esc(r.name || '')}</span></li>`);
+      if (!results.length) rows.push(SYM_RE.test(v)
+        ? `<li role="option" id="su-sr-0" aria-selected="${sel === 0}" data-sym="${esc(v.toUpperCase())}"><b>${esc(v.toUpperCase())}</b><span>Add this ticker</span></li>`
+        : '<li class="empty">No matches</li>');
+      list.innerHTML = rows.join('');
+      list.hidden = false;
+      if (sel >= 0) q.setAttribute('aria-activedescendant', 'su-sr-' + sel); else q.removeAttribute('aria-activedescendant');
+    }
+    async function add(sym, type) {
+      sym = sym.toUpperCase();
+      q.value = ''; results = []; sel = -1; renderList();
+      if (!picks.querySelector(`[data-sym="${CSS.escape(sym)}"]`)) {
+        if (!state.info[sym]) {
+          const d = await settle(getJSON('/api/cards?symbols=' + encodeURIComponent(sym)));
+          if (d && d[sym]) state.info[sym] = d[sym];
+        }
+        picks.insertAdjacentHTML('afterbegin', pickHTML(sym, state.info[sym], 0));
+        if (type) picks.firstElementChild.dataset.type = type;
+      }
+      togglePick(sym, true, type);
+    }
+    q.addEventListener('input', () => {
+      clearTimeout(timer); sel = -1;
+      const v = q.value.trim();
+      if (!v) { results = []; renderList(); return; }
+      timer = setTimeout(async () => {
+        const my = ++seq;
+        const d = await settle(getJSON('/api/search?q=' + encodeURIComponent(v), 6000));
+        if (my !== seq) return;
+        results = (d && d.results || []).slice(0, 6);
+        renderList();
+      }, 140);
+      renderList();
+    });
+    q.addEventListener('keydown', e => {
+      const n = list.querySelectorAll('li[data-sym]').length;
+      if (e.key === 'ArrowDown' && n) { e.preventDefault(); sel = (sel + 1) % n; renderList(); }
+      else if (e.key === 'ArrowUp' && n) { e.preventDefault(); sel = (sel - 1 + n) % n; renderList(); }
+      else if (e.key === 'Escape') list.hidden = true;
+    });
+    $('su-search').addEventListener('submit', e => {
+      e.preventDefault();
+      const li = list.querySelectorAll('li[data-sym]')[Math.max(sel, 0)];
+      if (li) add(li.dataset.sym, li.dataset.type);
+    });
+    list.addEventListener('mousedown', e => {
+      const li = e.target.closest('li[data-sym]');
+      if (li) { e.preventDefault(); add(li.dataset.sym, li.dataset.type); }
+    });
+    q.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+
+    // Step 3: account
+    const email = $('su-email'), pass = $('su-pass'), meter = $('su-meter'), meterT = $('su-meter-t');
+    if (!ACCOUNTS_LIVE) {
+      [email, pass].forEach(i => { i.disabled = true; });
+      document.querySelectorAll('.su-account .au-eye, .su-account [data-sso]').forEach(b => { b.disabled = true; });
+    } else {
+      $('su-notice').hidden = true;
+      document.querySelectorAll('[data-soon]').forEach(s => s.remove());
+    }
+    pass.addEventListener('input', () => {
+      const v = pass.value;
+      const s = !v ? 0 : v.length < 10 ? 1 : 1 + [/[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v) || v.length >= 16].filter(Boolean).length;
+      meter.dataset.s = String(Math.min(4, s));
+      meterT.textContent = ['At least 10 characters.', 'Too short — use at least 10 characters.', 'Okay. Mix in numbers or symbols.', 'Good.', 'Strong.'][Math.min(4, s)];
+      if (pass.closest('.is-bad')) setError(pass, '');
+    });
+    email.addEventListener('input', () => { if (email.closest('.is-bad')) setError(email, ''); });
+
+    async function accountStep() {
+      if (!ACCOUNTS_LIVE) return true;
+      const v = email.value.trim();
+      let bad = null;
+      if (!EMAIL_RE.test(v)) { setError(email, 'Enter a valid email address.'); bad = email; }
+      if (pass.value.length < 10) { setError(pass, 'Use at least 10 characters.'); bad = bad || pass; }
+      if (bad) { bad.focus(); return false; }
+      next.classList.add('is-busy');
+      try { await submitSignup(v, pass.value); return true; }
+      catch (err) { setError(email, 'We couldn\u2019t create your account. Try again.'); return false; }
+      finally { next.classList.remove('is-busy'); }
+    }
+
+    // Step 4: save everything on this device
+    function finish() {
+      writeJSON('keyn_goals', [...state.goals]);
+      if (state.picks.size) {
+        const existing = readJSON('keyn_shortlist');
+        const list = Array.isArray(existing) ? existing.filter(s => s && s.ticker) : [];
+        const have = new Set(list.map(s => s.ticker));
+        state.picks.forEach((type, ticker) => { if (!have.has(ticker)) list.push({ ticker, type }); });
+        writeJSON('keyn_shortlist', list);
+      }
+      signIn();
+      const ul = $('su-done-list');
+      const syms = [...state.picks.keys()];
+      $('su-done-sub').textContent = ACCOUNTS_LIVE ? 'Your account is ready.' : 'Your choices are saved in this browser.';
+      if (!syms.length) {
+        ul.outerHTML = `<p class="su-empty">You're not following any stocks yet. Star any stock to add it to your shortlist.</p>`;
+        return;
+      }
+      ul.innerHTML = syms.map((s, i) => {
+        const d = state.info[s] || {};
+        return `<li style="--d:${(i * 0.06).toFixed(2)}s">${logo(s)}<span class="su-pick-id"><b>${esc(s)}</b><span>${esc(d.name || '')}</span></span>
+          <span class="px"><b>${money(d.price)}</b><span class="${dir(d.changePct)}">${pct(d.changePct)}</span></span>
+          ${d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : '<span class="au-score" style="visibility:hidden" aria-hidden="true">0</span>'}</li>`;
+      }).join('');
+    }
+
+    next.addEventListener('click', async () => {
+      if (next.disabled) return;
+      const id = STEPS[cur].id;
+      if (id === 'account' && !(await accountStep())) return;
+      if (id === 'done') { location.href = '/'; return; }
+      show(cur + 1);
+    });
+    // Back walks our own history entries; on a deep link with none, it steps back in place
+    back.addEventListener('click', () => { if (pushed > 0) history.back(); else show(cur - 1, { replace: true }); });
+    addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+      const t = e.target;
+      if (t.closest && (t.closest('.su-search') || t.closest('button') || t.closest('a'))) return;
+      e.preventDefault();
+      next.click();
+    });
+
+    // Start on the step in the URL if it's one we can open directly
+    const start = STEPS.findIndex(s => '#' + s.id === location.hash);
+    show(start > 0 && start < 3 ? start : 0);
+  }
+
+  window.KEYNAuth = { login, signup };
+})();
