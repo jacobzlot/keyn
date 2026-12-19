@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/stock.css" />
+<link rel="stylesheet" href="css/technicals.css" />
 </head>
 <body>
 <div class="layout">
@@ -42,6 +43,10 @@
               </div>
               <div class="sk-sub-line" id="sk-sub-line"><i class="ksk" style="width:56px"></i></div>
             </div>
+            <div class="sk-pr-ctl">
+            <button type="button" class="tx-switch" id="tx-switch" role="switch" aria-checked="false" hidden title="Candlesticks, indicators, levels and the technical rating">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5V4M4.5 10.5v4M11.5 2.5V6M11.5 11v2.5"/><rect x="2.5" y="4" width="4" height="6.5" rx="1"/><rect x="9.5" y="6" width="4" height="5" rx="1"/></svg>Technicals<span class="tx-knob"></span>
+            </button>
             <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
               <button type="button" class="sk-range active" data-range="1D">1D</button>
               <button type="button" class="sk-range" data-range="5D">5D</button>
@@ -52,6 +57,7 @@
               <button type="button" class="sk-range" data-range="1Y">1Y</button>
               <button type="button" class="sk-range" data-range="5Y">5Y</button>
               <button type="button" class="sk-range" data-range="ALL">ALL</button>
+            </div>
             </div>
           </div>
           <div class="sk-tags" id="sk-tags" hidden></div>
@@ -66,6 +72,8 @@
             <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
             <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
           </div>
+          <!-- Technicals mode (technicals.js): replaces the chart and the tabs below -->
+          <div class="tx" id="tx"></div>
 
 
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
@@ -438,6 +446,7 @@
 </div>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage(null);</script>
+<script src="technicals.js"></script>
 <script src="stock.js"></script>
 </body>
 </html>

@@ -109,6 +109,7 @@
   }
 
   function redrawVisible() {
+    if (txOn) { KeynTech.redraw(); return; }
     drawChart();   // the price chart sits above the tabs, so it's on every tab
     if (tab === 'analysts') drawForecast();
     if (tab === 'financials') { drawOvFin(); drawFinChart(); }
@@ -116,6 +117,37 @@
     if (tab === 'moat' && moatData) renderMoatChart(moatData);
     if (tab === 'ratings' && ratings && ratings.technical) renderTechChart(ratings.technical);
     if (tab === 'ratings' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
+  }
+
+  // ── Technicals mode: the page turns dark and technicals.js replaces the chart and tabs ──
+  let txOn = false;
+  const TX_RANGES = ['1M', '3M', '6M', 'YTD', '1Y', '5Y'];   // daily bars only: no 1D, 5D or ALL
+  const LOGO_SRC = { false: 'content/brand/svg/keyn-logo-color-dark-text.svg', true: 'content/brand/svg/keyn-logo-color-white-text.svg' };
+  function setTech(on) {
+    if (!window.KeynTech || isKeyn || on === txOn) return;
+    txOn = on;
+    document.documentElement.classList.toggle('tx-dark', on);
+    $('tx-switch').setAttribute('aria-checked', String(on));
+    const logo = document.querySelector('.kh-logo-img');
+    if (logo) logo.src = LOGO_SRC[on];
+    const u = new URL(location.href);
+    if (on) u.searchParams.set('view', 'technicals'); else u.searchParams.delete('view');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    hoverI = null; sel = null; setHover(null);
+    if (on) {
+      if (!TX_RANGES.includes(range)) selectRange('6M');
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
+    } else {
+      KeynTech.unmount();
+      redrawVisible();
+    }
+  }
+  function selectRange(r) {
+    range = r;
+    document.querySelectorAll('#sk-tabs .sk-range').forEach(x => x.classList.toggle('active', x.dataset.range === r));
+    hoverI = null; sel = null;
+    loadChart();
+    if (txOn) KeynTech.setRange(r);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -2871,12 +2903,12 @@
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
-    document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => {
-      document.querySelectorAll('#sk-tabs .sk-range').forEach(x => x.classList.toggle('active', x === t));
-      range = t.dataset.range;
-      hoverI = null; sel = null;
-      loadChart();
-    }));
+    document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
+    if (!isKeyn && window.KeynTech) {
+      $('tx-switch').hidden = false;
+      $('tx-switch').addEventListener('click', () => setTech(!txOn));
+      if (params.get('view') === 'technicals') setTech(true);
+    }
     $('sk-biz-tabs').addEventListener('click', e => {
       const t = e.target.closest('.pp-tab');
       if (!t) return;
