@@ -267,32 +267,56 @@
     drawSparks();
   }
 
-  // A golden or death cross in the last 60 sessions gets a banner above the chart (dismissible for the visit)
+  // A golden or death cross in the last 60 sessions gets a card above the chart (hideable for the visit)
   const alertKey = d => `keyn.tx.alert:${d.symbol}:${d.patterns.cross.date}`;
   function crossAlert(d) {
     const c = d.patterns && d.patterns.cross;
     if (!c || c.days_ago > 60) return '';
     try { if (sessionStorage.getItem(alertKey(d))) return ''; } catch (e) { /* private mode */ }
     const golden = c.type === 'Golden Cross';
-    const icon = golden
-      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5 6.5 7.5l2.5 2.5 4.5-5M10 5h3.5v3.5"/></svg>'
-      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14H1z" class="f"/><path d="M8 6v3.6M8 11.6v.1" class="x"/></svg>';
-    return `<div class="tx-alert ${golden ? 'up' : 'dn'}" role="${golden ? 'status' : 'alert'}">${icon}
-      <p><b>${golden ? '' : 'Warning: '}${esc(d.symbol)} had a ${golden ? 'golden' : 'death'} cross on ${day(c.date, { month: 'short', day: 'numeric' })}.</b>
-      <span class="sk-dotted"${tipAttr(golden
-        ? 'The 50-day average crossed above the 200-day. Traders read it as a sign a longer uptrend may be starting; on its own it has a mixed record.'
-        : 'The 50-day average crossed below the 200-day. Traders read it as a sign a longer downtrend may be starting; on its own it has a mixed record.')}>What this means</span></p>
-      <button type="button" class="tx-alert-x" data-alert-x aria-label="Dismiss"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></svg></button>
+    // the two averages crossing, in the chart's own colours, with the ring the chart draws
+    const glyph = `<svg class="tx-xa-g" viewBox="0 0 44 28" aria-hidden="true">
+        <path d="${golden ? 'M4 11 C14 12 30 15 40 17' : 'M4 17 C14 16 30 13 40 11'}" stroke="${COL.sma200}"/>
+        <path d="${golden ? 'M4 23 C16 21 26 9 40 5' : 'M4 5 C16 7 26 19 40 23'}" stroke="${COL.sma50}"/>
+        <circle cx="21.6" cy="14" r="3.4" stroke="${golden ? COL.up : COL.dn}"/></svg>`;
+    const when = c.days_ago === 0 ? 'Today' : `${c.days_ago} session${c.days_ago === 1 ? '' : 's'} ago`;
+    return `<div class="tx-xa ${golden ? 'up' : 'dn'}" role="status">${glyph}
+      <p><b class="sk-dotted"${tipAttr(golden
+        ? 'The 50-day average crossed above the 200-day. Often read as the start of a longer uptrend; on its own the signal has a mixed record.'
+        : 'The 50-day average crossed below the 200-day. Often read as the start of a longer downtrend; on its own the signal has a mixed record.')}>${golden ? 'Golden cross' : 'Death cross'}</b>
+        <span>${when} · 50D ${golden ? 'rose above' : 'fell below'} 200D on ${day(c.date, { month: 'short', day: 'numeric' })}</span></p>
+      <button type="button" class="tx-xa-go" data-xa-go>Show on chart</button>
+      <button type="button" class="tx-xa-x" data-alert-x aria-label="Hide"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
     </div>`;
+  }
+  // Bring the cross into view on a daily chart and pulse its ring
+  let flash = 0;
+  function showCross() {
+    const c = data.patterns.cross, i = data.series.d.lastIndexOf(c.date);
+    const shown = r => !EXT[r] && windowFor(r, { s: data.series, daily: true }).bars.some(b => i >= b.a && i <= b.b);
+    if (!shown(range)) {
+      const r = ['3M', '6M', '1Y'].find(shown) || '1Y';
+      if (opts.selectRange) opts.selectRange(r); else setRange(r);
+    }
+    if (!on.sma50 || !on.sma200) {
+      on.sma50 = on.sma200 = true; save();
+      root.querySelectorAll('[data-study="sma50"], [data-study="sma200"]').forEach(x => x.classList.add('on'));
+      root.querySelector('.tx-ind-btn b').textContent = STUDIES.filter(([k]) => on[k]).length;
+    }
+    root.querySelector('.tx-chart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    flash = performance.now();
+    const tick = () => { drawChart(); if (flash && performance.now() - flash < 1800) requestAnimationFrame(tick); else { flash = 0; drawChart(); } };
+    requestAnimationFrame(tick);
   }
 
   function onClick(e) {
     const t = e.target;
     if (t.closest('[data-alert-x]')) {
       try { sessionStorage.setItem(alertKey(data), '1'); } catch (er) { /* ignore */ }
-      t.closest('.tx-alert').remove();
+      t.closest('.tx-xa').remove();
       return;
     }
+    if (t.closest('[data-xa-go]')) { showCross(); return; }
     const ib = t.closest('.tx-ind-btn');
     if (ib) { menu(root.querySelector('.tx-menu').hidden); return; }
     const st = t.closest('[data-study]');
@@ -843,6 +867,12 @@
       ctx.strokeStyle = golden ? COL.up : COL.dn; ctx.lineWidth = 2; ctx.fillStyle = COL.bg;
       ctx.beginPath(); ctx.arc(X(j), y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
       marks.push({ x: X(j), y, golden, date: s.d[cr.i] });
+      if (flash && s.d[cr.i] === data.patterns.cross.date) {
+        const ph = ((performance.now() - flash) % 900) / 900;
+        ctx.strokeStyle = golden ? COL.up : COL.dn; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(X(j), y, 6 + ph * 16, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.lineWidth = 1;
+      }
     });
 
     // last close

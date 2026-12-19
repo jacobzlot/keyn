@@ -138,7 +138,7 @@
     history.replaceState(null, '', u.pathname + u.search + u.hash);
     hoverI = null; sel = null; setHover(null);
     if (on) {
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
     } else {
       KeynTech.unmount();
       redrawVisible();
