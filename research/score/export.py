@@ -86,7 +86,8 @@ def estimate_revisions(tickers):
 
 def eps_chg(x):
     a, b = x.get("eps_avg"), x.get("eps_90d_ago")
-    return (a - b) / abs(b) if a is not None and b else np.nan
+    # from an estimate under 5 cents the % change means nothing (CNCK showed −19,300%)
+    return (a - b) / abs(b) if a is not None and b and abs(b) >= 0.05 else np.nan
 
 
 def load_price(t):
