@@ -355,10 +355,10 @@ body.ss-lock { overflow: hidden; }
 .sx-fsearch { position: relative; flex: none; width: 32px; height: 32px; }
 .sx-fsearch svg { position: absolute; right: 9.5px; top: 9.5px; z-index: 4; width: 13px; height: 13px; fill: none; stroke: #667085; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
 .sx-fsearch input { position: absolute; right: 0; top: 0; z-index: 3; box-sizing: border-box; width: 32px; height: 32px; border-radius: 9px; border: 1px solid #e4e7ec;
-                    background: #f9fafb; padding: 0 29px 0 10px; font: 500 12.5px var(--font); outline: none; color: var(--text); cursor: pointer; transition: width .18s ease; }
+                    background: #f9fafb; padding: 0; font: 500 12.5px var(--font); outline: none; color: var(--text); cursor: pointer; transition: width .18s ease; }
 .sx-fsearch input::placeholder { color: transparent; }
 .sx-fsearch:hover input { border-color: #d0d5dd; background: #fff; }
-.sx-fsearch input:focus, .sx-fsearch input:not(:placeholder-shown) { width: 240px; cursor: text; }
+.sx-fsearch input:focus, .sx-fsearch input:not(:placeholder-shown) { width: 240px; padding: 0 29px 0 10px; cursor: text; }
 .sx-fsearch input:focus::placeholder { color: #98a2b3; }
 .sx-fsearch input:focus { background: #fff; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
 .sx-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; padding: 14px; max-height: 340px; overflow-y: auto; }
@@ -476,7 +476,7 @@ body.ss-lock { overflow: hidden; }
   .sx-actions { flex-wrap: wrap; }
   .sx-btop { flex-direction: column; align-items: stretch; padding: 0 8px 10px; gap: 6px; }
   .sx-fsearch { width: auto; height: auto; }
-  .sx-fsearch input, .sx-fsearch input:focus, .sx-fsearch input:not(:placeholder-shown) { position: static; width: 100%; cursor: text; }
+  .sx-fsearch input, .sx-fsearch input:focus, .sx-fsearch input:not(:placeholder-shown) { position: static; width: 100%; padding: 0 29px 0 10px; cursor: text; }
   .sx-fsearch input::placeholder { color: #98a2b3; }
   .sx-fields { grid-template-columns: 1fr; max-height: 300px; padding: 10px; }
   .sx-tools { width: 100%; }
