@@ -123,10 +123,14 @@
   let txOn = false;
   const TX_RANGES = ['1M', '3M', '6M', 'YTD', '1Y', '5Y'];   // daily bars only: no 1D, 5D or ALL
   const LOGO_SRC = { false: 'content/brand/svg/keyn-logo-color-dark-text.svg', true: 'content/brand/svg/keyn-logo-color-white-text.svg' };
-  function setTech(on) {
+  function setTech(on, intro) {
     if (!window.KeynTech || isKeyn || on === txOn) return;
     txOn = on;
-    document.documentElement.classList.toggle('tx-dark', on);
+    // Snap between light and dark: no element animates its colours during the swap
+    const html = document.documentElement;
+    html.classList.add('tx-snap');
+    html.classList.toggle('tx-dark', on);
+    requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('tx-snap')));
     $('tx-switch').setAttribute('aria-checked', String(on));
     const logo = document.querySelector('.kh-logo-img');
     if (logo) logo.src = LOGO_SRC[on];
@@ -136,7 +140,7 @@
     hoverI = null; sel = null; setHover(null);
     if (on) {
       if (!TX_RANGES.includes(range)) selectRange('6M');
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
     } else {
       KeynTech.unmount();
       redrawVisible();
@@ -2904,7 +2908,7 @@
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
     if (!isKeyn && window.KeynTech) {
       $('tx-switch').hidden = false;
-      $('tx-switch').addEventListener('click', () => setTech(!txOn));
+      $('tx-switch').addEventListener('click', () => setTech(!txOn, true));
       if (params.get('view') === 'technicals') setTech(true);
     }
     $('sk-biz-tabs').addEventListener('click', e => {

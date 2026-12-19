@@ -301,12 +301,13 @@ def analyze(bars, bench=None):
 
     # ── Trend ──
     for key, label, span in (("sma20", "20-day average", 15), ("sma50", "50-day average", 25), ("sma200", "200-day average", 40)):
+        short = {"sma20": "20D", "sma50": "50D", "sma200": "200D"}[key]
         m = L[key]
         if m is None:
             continue
         d = _pct(price, m)
         sc = (2 if key == "sma200" else 1) * (1 if price > m else -1)
-        _sig(sig, f"vs_{key}", f"Price vs {label}", "trend", f"{d:+.1f}%", sc,
+        _sig(sig, f"vs_{key}", f"vs {short}", "trend", f"{d:+.1f}%", sc,
              f"Price is {abs(d):.1f}% {'above' if d > 0 else 'below'} its {label} ({_money(m)}).", (d, -span, span, 0, None))
     cross = None
     if L["sma50"] is not None and L["sma200"] is not None:
@@ -325,32 +326,32 @@ def analyze(bars, bench=None):
                f"so the long-term trend is {'up' if up else 'down'}.")
         if cross and cross["days_ago"] <= 60:
             det += f" A {cross['type'].lower()} happened {cross['days_ago']} sessions ago."
-        _sig(sig, "ma_cross", "50 vs 200-day", "trend", "Golden" if up else "Death", 2 if up else -2, det)
+        _sig(sig, "ma_cross", "50D / 200D", "trend", "Golden" if up else "Death", 2 if up else -2, det)
     stack = [L["ema9"], L["ema21"], L["sma50"], L["sma200"]]
     if None not in stack:
         if price > stack[0] > stack[1] > stack[2] > stack[3]:
-            _sig(sig, "stack", "Average stack", "trend", "All rising", 2,
+            _sig(sig, "stack", "MA stack", "trend", "All rising", 2,
                  "Price is above the 9, 21, 50 and 200-day averages, each above the next: every timeframe points up.")
         elif price < stack[0] < stack[1] < stack[2] < stack[3]:
-            _sig(sig, "stack", "Average stack", "trend", "All falling", -2,
+            _sig(sig, "stack", "MA stack", "trend", "All falling", -2,
                  "Price is below the 9, 21, 50 and 200-day averages, each below the next: every timeframe points down.")
     slope = _pct(L["sma200"], _ago(S["sma200"], 20)) if L["sma200"] else None
     if slope is not None:
         sc = 1 if slope > 0.5 else -1 if slope < -0.5 else 0
-        _sig(sig, "slope200", "200-day slope", "trend", f"{slope:+.2f}%", sc,
+        _sig(sig, "slope200", "200D slope", "trend", f"{slope:+.2f}%", sc,
              f"The 200-day average is {'rising' if sc > 0 else 'falling' if sc < 0 else 'flat'}: {slope:+.2f}% over the last 20 sessions.", (slope, -5, 5, 0, None))
     if L["adx"] is not None:
         ax, p_, m_ = L["adx"], L["pdi"], L["mdi"]
         strength = "very strong" if ax >= 40 else "strong" if ax >= 25 else "weak" if ax >= 20 else "absent: the stock is moving sideways"
         sc = 0 if ax < 20 else (2 if ax >= 25 else 1) * (1 if p_ > m_ else -1)
-        _sig(sig, "adx", "Trend strength (ADX)", "trend", f"{ax:.0f}", sc,
+        _sig(sig, "adx", "ADX", "trend", f"{ax:.0f}", sc,
              f"Trend strength is {strength}. {'Buyers' if p_ > m_ else 'Sellers'} lead: +DI {p_:.0f} vs −DI {m_:.0f}.", (ax, 0, 60, None, [20, 25]))
     if n > 80 and _ago(tenkan, 26) is not None and _ago(span_b, 26) is not None:
         sa = (_ago(tenkan, 26) + _ago(kijun, 26)) / 2
         sb = _ago(span_b, 26)
         top, bot = max(sa, sb), min(sa, sb)
         state, sc = ("above", 1) if price > top else ("below", -1) if price < bot else ("inside", 0)
-        _sig(sig, "cloud", "Ichimoku cloud", "trend", state.title(), sc,
+        _sig(sig, "cloud", "Ichimoku", "trend", state.title(), sc,
              f"Price is {state} the cloud ({_money(bot)} to {_money(top)}). Above it is an uptrend, inside it is undecided.")
     lo180 = max(0, n - 180)
     sh, sl = swing_points(h, l, lo180, n, 5)
@@ -361,12 +362,12 @@ def analyze(bars, bench=None):
                                 ("Lower highs and lower lows", "Downtrend", -2) if not hh_ and not hl_ else
                                 ("Higher high, lower low", "Widening", 0) if hh_ else
                                 ("Lower high, higher low", "Narrowing", 0))
-        _sig(sig, "structure", "Swing structure", "trend", short, sc,
+        _sig(sig, "structure", "Structure", "trend", short, sc,
              f"{structure} over the last ~9 months. Last swing high {_money(h[sh[-1]])}, last swing low {_money(l[sl[-1]])}.")
     w0 = max(0, n - YEAR)
     hi52, lo52 = max(h[w0:]), min(l[w0:])
     pos52 = (price - lo52) / (hi52 - lo52) * 100 if hi52 != lo52 else 50
-    _sig(sig, "range52", "52-week range", "trend", f"{pos52:.0f}%", 1 if pos52 >= 80 else -1 if pos52 <= 20 else 0,
+    _sig(sig, "range52", "52W range", "trend", f"{pos52:.0f}%", 1 if pos52 >= 80 else -1 if pos52 <= 20 else 0,
          f"{_pct(price, hi52):+.1f}% from the 52-week high ({_money(hi52)}), {_pct(price, lo52):+.1f}% from the low ({_money(lo52)}).",
          (pos52, 0, 100, None, [20, 80]))
 
@@ -381,7 +382,7 @@ def analyze(bars, bench=None):
                    (1, "oversold: bounces get more likely") if r_ > 20 else
                    (2, "very oversold: sharp bounces are common from here"))
         r5 = _ago(S["rsi"], 5)
-        _sig(sig, "rsi", "RSI (14)", "momentum", f"{r_:.0f}", sc,
+        _sig(sig, "rsi", "RSI", "momentum", f"{r_:.0f}", sc,
              f"RSI is {txt}." + (f" It was {r5:.0f} a week ago." if r5 is not None else ""), (r_, 0, 100, None, [30, 70]))
     m, ms, mh = L["macd"], L["macd_sig"], L["macd_hist"]
     if None not in (m, ms, mh):
@@ -402,7 +403,7 @@ def analyze(bars, bench=None):
     cc = _last(cci)
     if cc is not None:
         sc = -1 if cc > 200 else 1 if cc > 100 else 1 if cc < -200 else -1 if cc < -100 else 0
-        _sig(sig, "cci", "CCI (20)", "momentum", f"{round(cc) + 0:.0f}", sc,
+        _sig(sig, "cci", "CCI", "momentum", f"{round(cc) + 0:.0f}", sc,
              "Above +100 is strong momentum; beyond ±200 is often exhaustion." if abs(cc) > 100 else "Within its normal ±100 band.",
              (cc, -300, 300, None, [-100, 100]))
     wr = _last(willr)
@@ -415,7 +416,7 @@ def analyze(bars, bench=None):
     ytd0 = next((i for i, d in enumerate(dates) if d[:4] == dates[-1][:4]), None)
     perf["YTD"] = _pct(a[-1], a[ytd0 - 1] if ytd0 else a[0]) if ytd0 is not None else None
     if perf["3M"] is not None:
-        _sig(sig, "roc3m", "3-month change", "momentum", f"{perf['3M']:+.1f}%", 1 if perf["3M"] > 5 else -1 if perf["3M"] < -5 else 0,
+        _sig(sig, "roc3m", "3M return", "momentum", f"{perf['3M']:+.1f}%", 1 if perf["3M"] > 5 else -1 if perf["3M"] < -5 else 0,
              f"Total return over the last 63 sessions: {perf['3M']:+.1f}%.", (perf["3M"], -30, 30, 0, None))
 
     # ── Volatility ──
@@ -429,7 +430,7 @@ def analyze(bars, bench=None):
         det = f"Price sits at {pb:.2f} of the band (0 = lower {_money(bl)}, 1 = upper {_money(bu)})."
         if squeeze:
             det += " The bands are squeezed tight: a big move often follows, in the direction of the breakout."
-        _sig(sig, "bb", "Bollinger Bands", "volatility", f"{pb:.2f}", -1 if pb > 1 else 1 if pb < 0 else 0, det, (pb, -0.25, 1.25, None, [0, 1]))
+        _sig(sig, "bb", "Bollinger %B", "volatility", f"{pb:.2f}", -1 if pb > 1 else 1 if pb < 0 else 0, det, (pb, -0.25, 1.25, None, [0, 1]))
         vol.update(pct_b=_r(pb), bandwidth=_r(L["bbw"]), bandwidth_rank=_r(rank, 0), squeeze=squeeze)
     hv = [x for x in S["hv20"][-YEAR:] if x is not None]
     hv_rank = sum(1 for x in hv if x < L["hv20"]) / len(hv) * 100 if hv and L["hv20"] is not None else None
@@ -445,7 +446,7 @@ def analyze(bars, bench=None):
     ud = up_v / dn_v if dn_v else None
     if ud is not None:
         sc = 1 if ud > 1.2 else -1 if ud < 0.8 else 0
-        _sig(sig, "updown", "Up vs down volume", "volume", f"{ud:.2f}x", sc,
+        _sig(sig, "updown", "Up / down volume", "volume", f"{ud:.2f}x", sc,
              f"Over 50 sessions, volume on up days is {ud:.2f}x volume on down days: {'buyers are accumulating' if sc > 0 else 'sellers are distributing' if sc < 0 else 'flows are balanced'}.",
              (ud, 0, 2, 1, None))
     if n > 21:
@@ -455,23 +456,23 @@ def analyze(bars, bench=None):
                   (-1, "falling with price: volume confirms the move.") if not obv_up and p20 < 0 else \
                   (-1, "falling while price rose: the rally lacks volume behind it.") if not obv_up else \
                   (1, "rising while price fell: quiet buying may be underway.")
-        _sig(sig, "obv", "On-balance volume", "volume", "Rising" if obv_up else "Falling", sc, "Over 20 sessions, on-balance volume is " + det)
+        _sig(sig, "obv", "OBV", "volume", "Rising" if obv_up else "Falling", sc, "Over 20 sessions, on-balance volume is " + det)
     if L["cmf"] is not None:
         cm = L["cmf"]
         sc = 1 if cm > 0.05 else -1 if cm < -0.05 else 0
-        _sig(sig, "cmf", "Money flow (CMF)", "volume", f"{cm:+.2f}", sc,
+        _sig(sig, "cmf", "CMF", "volume", f"{cm:+.2f}", sc,
              f"Closes are landing {'near the day’s high' if cm > 0 else 'near the day’s low'} on volume: {'buying' if sc > 0 else 'selling' if sc < 0 else 'no clear'} pressure.",
              (cm, -0.4, 0.4, 0, None))
     if L["mfi"] is not None:
         mf = L["mfi"]
         sc = -1 if mf > 80 else 1 if mf < 20 else (1 if mf > 60 else -1 if mf < 40 else 0)
-        _sig(sig, "mfi", "Money Flow Index", "volume", f"{mf:.0f}", sc,
+        _sig(sig, "mfi", "MFI", "volume", f"{mf:.0f}", sc,
              "A volume-weighted RSI. " + ("Overbought (above 80)." if mf > 80 else "Oversold (below 20)." if mf < 20 else "Within its normal range."),
              (mf, 0, 100, None, [20, 80]))
     if vol50[-1]:
         vr = v[-1] / vol50[-1]
         chg = _pct(price, prev)
-        _sig(sig, "lastvol", "Last session volume", "volume", f"{vr:.1f}x avg", (1 if chg > 0 else -1) if vr >= 1.5 else 0,
+        _sig(sig, "lastvol", "Relative volume", "volume", f"{vr:.1f}x", (1 if chg > 0 else -1) if vr >= 1.5 else 0,
              f"{vr:.1f}x the 50-day average on a {chg:+.2f}% day" + (": a heavy, institution-size session." if vr >= 1.5 else "."),
              (vr, 0, 3, None, [1, 1.5]))
 
@@ -589,13 +590,13 @@ def analyze(bars, bench=None):
     series = {"d": dates[k0:], "o": col(o), "h": col(h), "l": col(l), "c": col(c), "v": [int(x) for x in v[k0:]],
               "spy": col(spy)}
     for key, nd in (("sma20", 2), ("sma50", 2), ("sma200", 2), ("bb_up", 2), ("bb_lo", 2),
-                    ("rsi", 1), ("macd", 3), ("macd_sig", 3), ("macd_hist", 3)):
+                    ("rsi", 1), ("macd", 3), ("macd_sig", 3), ("macd_hist", 3), ("stoch_k", 1), ("stoch_d", 1),
+                    ("adx", 1), ("pdi", 1), ("mdi", 1)):
         series[key] = col(S[key], nd)
-    recent = {"d": dates[k1:], "c": col(c, 2, k1), "obv": [int(x) for x in obv[k1:]]}
-    for key, nd in (("stoch_k", 1), ("stoch_d", 1), ("adx", 1), ("pdi", 1), ("mdi", 1), ("cmf", 3), ("mfi", 1),
-                    ("hv20", 1), ("bbw", 2), ("dd", 2), ("sma200", 2)):
+    series["obv"] = [int(x) for x in obv[k0:]]
+    recent = {"d": dates[k1:]}
+    for key, nd in (("cmf", 3), ("mfi", 1), ("hv20", 1), ("bbw", 2), ("dd", 2)):
         recent[key] = col(S[key], nd, k1)
-    recent["spy"] = col(spy, 2, k1)
     crosses = []
     prev_s = None
     for i in range(k0, n):
