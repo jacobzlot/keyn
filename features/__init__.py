@@ -19,7 +19,8 @@ from features.common import ApiError
 log = logging.getLogger("keyn.features")
 
 
-def register(app):
+def register(app, quote=None):
+    """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings."""
     from features import accounts
     modules = [accounts]
     for name in ("billing", "ratings", "social", "brokers", "lab", "ads"):
@@ -30,6 +31,8 @@ def register(app):
                 raise
     for m in modules:
         app.register_blueprint(m.bp)
+        if hasattr(m, "QUOTE") and quote is not None:
+            m.QUOTE = quote
 
     @app.errorhandler(ApiError)
     def _api_error(e):
