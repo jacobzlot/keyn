@@ -1,5 +1,5 @@
 /**
- * KEYN home page (home.html).
+ * Keyn home page (home.html).
  *
  *   Signed in  → portfolio chart, holdings list (localStorage keyn_portfolio), ad slot
  *   Everyone   → index strip (/api/regions + /api/quotes)

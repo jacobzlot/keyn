@@ -1,4 +1,4 @@
-/* KEYN – settings.js: profile, privacy, plan, security and account deletion (settings.html) */
+/* Keyn – settings.js: profile, privacy, plan, security and account deletion (settings.html) */
 (function () {
   'use strict';
   const A = window.KEYNAccount, $ = id => document.getElementById(id);
@@ -131,7 +131,7 @@
     const pro = b.plan !== 'free';
     $('st-plan').innerHTML = esc(me.planName || (pro ? 'Keyn Unlocked' : 'Free'));
     let d = '';
-    if (!pro) d = paywall ? 'Upgrade for the Laboratory, brokerage linking, alerts and no ads.' : 'Everything is free while KEYN is in beta.';
+    if (!pro) d = paywall ? 'Upgrade for technical analysis, full history, full ownership data, portfolio analytics, the advanced screener and no ads.' : 'Everything is free while Keyn is in beta.';
     else if (b.source === 'code') d = b.endsAt ? `Free access from a code until ${date(b.endsAt)}` : 'Free access from a code, with no end date';
     else if (b.source === 'admin') d = 'Complimentary access';
     else if (b.status === 'trialing') d = `Free trial${b.endsAt ? ' until ' + date(b.endsAt) : ''}`;
@@ -208,7 +208,7 @@
     });
 
     $('st-out-all').addEventListener('click', async () => {
-      if (!confirm('Sign out of KEYN on every device?')) return;
+      if (!confirm('Sign out of Keyn on every device?')) return;
       await A.signOut({ everywhere: true });
       location.href = 'login.html';
     });
@@ -234,7 +234,7 @@
     for (const f of ((factors && factors.all) || []).filter(f => f.status !== 'verified')) {
       await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
     }
-    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'KEYN ' + new Date().toISOString().slice(0, 16) });
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Keyn ' + new Date().toISOString().slice(0, 16) });
     if (error) { toast(authErr(error)); return; }
     enrolling = data.id;
     $('st-qr').src = data.totp.qr_code;
@@ -297,7 +297,7 @@
   // ── Delete account ────────────────────────────────────────────────────────
   function wireDelete() {
     $('st-delete').addEventListener('click', () => {
-      const m = modal(`<div class="cm-dialog-hd"><div class="cm-h3">Delete your KEYN account?</div>${X}</div>
+      const m = modal(`<div class="cm-dialog-hd"><div class="cm-h3">Delete your Keyn account?</div>${X}</div>
         <form class="cm-form" novalidate>
           <p class="cm-sub" style="font-size:14.5px;line-height:1.5">This can't be undone. Your profile, posts, follows, synced portfolio and linked brokerages are removed and any subscription is canceled. Your ratings stay public as "Former member".</p>
           <div class="cm-field"><label for="st-del-c">Type DELETE to confirm</label><input id="st-del-c" class="cm-input" autocomplete="off" spellcheck="false"></div>

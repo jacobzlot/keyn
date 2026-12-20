@@ -4,7 +4,7 @@ of the web service so it can run on any number of instances.
 
   python worker.py
 
-Starts what app.py runs for this role (the KEYN index intraday sampler, the one-time backfill of
+Starts what app.py runs for this role (the Keyn index intraday sampler, the one-time backfill of
 the biggest companies) plus housekeeping (pruning old rate-limit events). A Postgres advisory lock makes it a singleton:
 a second worker (an overlapping deploy, a scaled-up service) waits until the first one stops.
 Exits non-zero when the lock's connection or the sampler dies, so the platform restarts it.

@@ -1,5 +1,5 @@
 /**
- * KEYN accounts – keyn-account.js (load before keyn-partials.js)
+ * Keyn accounts – keyn-account.js (load before keyn-partials.js)
  *
  * Supabase Auth in the browser, loaded only when needed (vendor/supabase-*.js), plus:
  *   KEYNAccount.live()            accounts switched on (from /api/config, cached)

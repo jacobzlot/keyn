@@ -1,4 +1,4 @@
-/* KEYN login + signup.
+/* Keyn login + signup.
  *
  * With accounts live (/api/config, Supabase Auth via keyn-account.js) the forms sign in,
  * sign up, reset passwords, handle Google/Apple and two-factor codes. Before accounts open
@@ -151,7 +151,7 @@
       form.hidden = on; mfaForm.hidden = !on;
       document.querySelectorAll('.au-or, .au-sso, .au-alt').forEach(el => { el.hidden = on; });
       if (!on) showProviders(cfg);
-      $('au-h1').textContent = on ? 'Two-factor check' : 'Log in to KEYN';
+      $('au-h1').textContent = on ? 'Two-factor check' : 'Log in to Keyn';
       if (on) setTimeout(() => code.focus(), 50);
     }
     async function done() {
@@ -238,7 +238,7 @@
       const { error } = await sb.auth.resetPasswordForEmail(v, { redirectTo: location.origin + '/reset.html', captchaToken: await cap.token() });
       cap.reset();
       showMsg(error ? esc(errText(error, 'We couldn\u2019t send a reset link. Try again in a minute.'))
-                    : `If there\u2019s a KEYN account for <b>${esc(v)}</b>, a reset link is on its way.`);
+                    : `If there\u2019s a Keyn account for <b>${esc(v)}</b>, a reset link is on its way.`);
     });
     document.querySelectorAll('[data-sso]').forEach(b => b.addEventListener('click', async () => {
       if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); return; }
@@ -272,7 +272,7 @@
         const s = list[i % list.length], d = c[s];
         fs.querySelector('.au-score').className = 'au-score ' + tier(d.score);
         fs.querySelector('.au-score').textContent = d.score;
-        fs.querySelector('.au-float-k').textContent = s + ' · KEYN Score';
+        fs.querySelector('.au-float-k').textContent = s + ' · Keyn Score';
         fs.querySelector('.au-float-v b').textContent = label(d.score);
         i++;
       };
@@ -328,9 +328,9 @@
   };
 
   const STEPS = [
-    { id: 'goals', title: 'What brings you to KEYN?', desc: 'Pick all that fit. We\u2019ll set up your dashboard around them.' },
-    { id: 'stocks', title: 'Pick stocks to follow', desc: 'They\u2019ll be on your shortlist with their KEYN Scores. You can change them any time.' },
-    { id: 'account', title: 'Create your login', desc: 'Use the same KEYN on every device once accounts open.' },
+    { id: 'goals', title: 'What brings you to Keyn?', desc: 'Pick all that fit. We\u2019ll set up your dashboard around them.' },
+    { id: 'stocks', title: 'Pick stocks to follow', desc: 'They\u2019ll be on your shortlist with their Keyn Scores. You can change them any time.' },
+    { id: 'account', title: 'Create your login', desc: 'Use the same Keyn on every device once accounts open.' },
     { id: 'done', title: 'You\u2019re all set', desc: 'Here\u2019s what you\u2019re following. Scores refresh after every market close.' },
   ];
   const POPULAR = ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM', 'COST', 'NFLX', 'SPY', 'QQQ'];
@@ -430,7 +430,7 @@
     let picksLoaded = false;
     const pickHTML = (sym, d, i) => `<button type="button" class="su-pick" data-sym="${esc(sym)}" aria-pressed="${state.picks.has(sym)}" style="--d:${(i * 0.035).toFixed(3)}s">
       <span class="su-pick-id"><b>${esc(sym)}</b><span>${esc(d && d.name || (ETFS.has(sym) ? 'ETF' : ''))}</span></span>
-      ${d && d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : ''}${TICK}</button>`;
+      ${d && d.score != null ? `<span class="au-score ${tier(d.score)}" title="Keyn Score">${d.score}</span>` : ''}${TICK}</button>`;
     function syncClear() { clear.hidden = !state.picks.size; }
     function togglePick(sym, on, type) {
       if (on) state.picks.set(sym, type || (ETFS.has(sym) ? 'etf' : 'stock')); else state.picks.delete(sym);
@@ -591,7 +591,7 @@
       saveLocal();
       signIn();
       const viaAccount = ACCOUNTS_LIVE && !state.skipped;
-      $('su-done-title').textContent = !viaAccount ? 'KEYN is ready on this device.'
+      $('su-done-title').textContent = !viaAccount ? 'Keyn is ready on this device.'
         : state.confirm ? 'Check your email' : 'Your account is ready.';
       $('su-done-sub').textContent = !viaAccount ? 'Your choices are saved in this browser.'
         : state.confirm ? `We sent a link to ${state.email}. Open it to finish creating your account.`
@@ -606,7 +606,7 @@
         const d = state.info[s] || {};
         return `<li style="--d:${(i * 0.06).toFixed(2)}s"><span class="su-pick-id"><b>${esc(s)}</b><span>${esc(d.name || '')}</span></span>
           <span class="px"><b>${money(d.price)}</b><span class="${dir(d.changePct)}">${pct(d.changePct)}</span></span>
-          ${d.score != null ? `<span class="au-score ${tier(d.score)}" title="KEYN Score">${d.score}</span>` : '<span class="au-score" style="visibility:hidden" aria-hidden="true">0</span>'}</li>`;
+          ${d.score != null ? `<span class="au-score ${tier(d.score)}" title="Keyn Score">${d.score}</span>` : '<span class="au-score" style="visibility:hidden" aria-hidden="true">0</span>'}</li>`;
       }).join('');
     }
 

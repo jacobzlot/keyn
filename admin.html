@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex" />
-<title>KEYN – Admin</title>
+<title>Keyn – Admin</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
@@ -118,7 +118,7 @@
   (async () => {
     await A.config();
     const m = await KC.me();
-    if (!m) { msg('Log in first', 'This page is for KEYN admins.'); return; }
+    if (!m) { msg('Log in first', 'This page is for Keyn admins.'); return; }
     if (!m.isAdmin) { msg('Admins only', 'Your account does not have admin access.'); return; }
     $('ad').hidden = false;
     codes().catch(x => toast(errMsg(x)));

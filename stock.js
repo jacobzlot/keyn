@@ -1,5 +1,5 @@
 /**
- * KEYN stock page – stock.html?s=SYMBOL
+ * Keyn stock page – stock.html?s=SYMBOL
  *
  * Data:
  *   /api/stock/<SYM>   profile, nightly quote snapshot, fundamentals, ratios,
@@ -874,12 +874,12 @@
   }
 
   // ── Overview: about ───────────────────────────────────────────────────────
-  // ── KEYN Score: 1–10 prediction vs the S&P 500 (research/score) ──────────
+  // ── Keyn Score: 1–10 prediction vs the S&P 500 (research/score) ──────────
   let scoreData = null;
-  // Sector and large-cap rank above the KEYN Score drivers (two sources, either can land first)
+  // Sector and large-cap rank above the Keyn Score drivers (two sources, either can land first)
   function renderScoreRanks() {
     const d = scoreData, k = ratings && ratings.keyn, items = [];
-    if (k && k.rank) items.push(['Sector rank', `#${k.rank.n}`, `of ${k.rank.of} in ${esc(k.rank.sector)}`, `Where this stock's KEYN Score ranks among the ${k.rank.of} scored stocks in its sector (#1 = best).`]);
+    if (k && k.rank) items.push(['Sector rank', `#${k.rank.n}`, `of ${k.rank.of} in ${esc(k.rank.sector)}`, `Where this stock's Keyn Score ranks among the ${k.rank.of} scored stocks in its sector (#1 = best).`]);
     const lg = d && d.backtest && d.backtest.large;
     if (d && d.L && lg) {
       const lb = lg.beat_rate, avg = ks => Math.round(ks.reduce((t, x) => t + lb[x], 0) / ks.length * 100);
@@ -928,7 +928,7 @@
     updateTabs();
   }
 
-  // ── KEYN Top Rated index: holdings, about, stats ──────────────────────────
+  // ── Keyn Top Rated index: holdings, about, stats ──────────────────────────
   let keyn = null, keynQuotes = {}, keynAll = false;
   async function loadKeyn() {
     try { keyn = await getJSON('/api/index/keyn'); } catch (e) { return; }
@@ -969,7 +969,7 @@
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
-    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
+    $('sk-about-text').textContent = `Keyn Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
       + `A stock is bought when its rating reaches Buy and sold when it falls to Hold. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
@@ -1042,7 +1042,7 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-  // shades of KEYN green (#0a7f54): biggest line darkest, smallest lightest
+  // shades of Keyn green (#0a7f54): biggest line darkest, smallest lightest
   function bizShade(i, n) {
     if (n < 2) return '#0a7f54';
     const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
@@ -1487,7 +1487,7 @@
     renderPhaseProof(d);
   }
 
-  // ── Ratings: KEYN Score, technical rating, Wall Street, grades vs sector ──
+  // ── Ratings: Keyn Score, technical rating, Wall Street, grades vs sector ──
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const FAIL_CLS = { 'Low': 'sb', 'Elevated': 'h', 'High': 's', 'Very high': 'ss' };
@@ -1540,7 +1540,7 @@
       <div class="sk-rx-f"><span>${o.meta || ''}</span><span class="sk-rx-go">View rankings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></span></div></a>`);
     if (d.keyn) {
       const s = d.keyn.score;
-      col({ name: 'KEYN Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
+      col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
         tip: 'How likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
@@ -1573,7 +1573,7 @@
       <span class="sk-sn-v ${cls}">${esc(val)}${num ? `<i>${num}</i>` : ''}</span>
       <span class="sk-sn-d">${desc}</span></button>`);
     const r = ratings || {};
-    if (r.keyn) card('ratings', 'KEYN Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
+    if (r.keyn) card('ratings', 'Keyn Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
       r.keyn.score >= 8 ? 'Likely to beat the S&amp;P 500' : r.keyn.score <= 3 ? 'Likely to trail the S&amp;P 500' : 'Likely to match the S&amp;P 500');
     const fr = r.keyn && r.keyn.failure;
     if (fr) card('ratings', 'Failure Risk', fr.level, FAIL_CLS[fr.level] || 'h', '',
@@ -1653,7 +1653,7 @@
     box.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
   }
 
-  // KEYN Score: how stocks with this rating did in the walk-forward backtest
+  // Keyn Score: how stocks with this rating did in the walk-forward backtest
   const pctTxt = v => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100)).toLocaleString('en-US')}%`;
   function renderKeynBacktest(k) {
     if (!k) return;

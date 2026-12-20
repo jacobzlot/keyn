@@ -1,4 +1,4 @@
-# Render Blueprint for KEYN: https://render.com/docs/blueprint-spec
+# Render Blueprint for Keyn: https://render.com/docs/blueprint-spec
 # One Docker image (deploy/Dockerfile), run three ways. Setup, costs and the move from Railway:
 # docs/setup/hosting.md. Check before applying: render blueprints validate (Render CLI 2.7.1+).
 #
@@ -74,7 +74,7 @@ services:
         sync: false
       - key: DATABASE_DIRECT_URL
         sync: false
-      - key: SEC_USER_AGENT     # "KEYN Dashboard you@yourdomain": SEC wants a contact
+      - key: SEC_USER_AGENT     # "Keyn Dashboard you@yourdomain": SEC wants a contact
         sync: false
 
   # Data jobs (jobs/run.py). Times are UTC. Copy the schedule from Railway's cron service;

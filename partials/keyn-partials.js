@@ -1,7 +1,7 @@
 /**
- * KEYN Partials – keyn-partials.js
+ * Keyn Partials – keyn-partials.js
  *
- * Injects the shared top header (logo, search, nav links) into any KEYN page,
+ * Injects the shared top header (logo, search, nav links) into any Keyn page,
  * then wires up search and ticker links. There is no sidebar.
  *
  * Usage – in the page body, where the header goes:
@@ -15,7 +15,7 @@
  *           | login | signup | stock
  *
  * Signed-in state: with accounts live (keyn-account.js, Supabase Auth) "signed in" means a
- * KEYN account session on this device. Before accounts open, or for visitors who chose
+ * Keyn account session on this device. Before accounts open, or for visitors who chose
  * "Continue on this device", it is the per-device flag (localStorage keyn_signed_in).
  */
 
@@ -74,7 +74,7 @@
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
       <header class="kh" id="kh"><div class="kh-inner">
-        <a class="kh-logo" href="/" aria-label="KEYN home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
+        <a class="kh-logo" href="/" aria-label="Keyn home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">

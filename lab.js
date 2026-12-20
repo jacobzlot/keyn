@@ -240,7 +240,7 @@
     $('lb-name').textContent = DS.label;
     $('lb-desc').textContent = DS.desc;
     $('lb-foot').textContent = DS.source + ' Nothing here is investment advice.';
-    document.title = `KEYN – Laboratory – ${DS.label}`;
+    document.title = `Keyn – Laboratory – ${DS.label}`;
   }
   function seg(el, attr, val) { el.querySelectorAll(`[data-${attr}]`).forEach(b => b.classList.toggle('on', b.dataset[attr] === val)); }
 

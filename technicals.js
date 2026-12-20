@@ -25,7 +25,7 @@
   }
   const CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
 
-  // Colours on the dark page. Up/down match the KEYN rating meter; studies are distinct on black.
+  // Colours on the dark page. Up/down match the Keyn rating meter; studies are distinct on black.
   const COL = {
     up: '#3dbb6a', dn: '#f0705f', sma20: '#60a5fa', sma50: '#f5b546', sma200: '#c084fc', band: '#94a3b8',
     text: '#f2f4f7', muted: '#98a2b3', faint: '#667085', grid: 'rgba(255,255,255,0.06)', line: '#c7cbd3',

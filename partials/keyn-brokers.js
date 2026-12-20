@@ -1,5 +1,5 @@
 /**
- * KEYN brokerage linking – keyn-brokers.js (load after keyn-account.js and keyn-partials.js)
+ * Keyn brokerage linking – keyn-brokers.js (load after keyn-account.js and keyn-partials.js)
  * Styles: css/keyn-brokers.css
  *
  * Portfolio page (#pp-list): "Link brokerage" button, a status line for linked accounts, a sync
@@ -101,7 +101,7 @@
       ? { title: `Reconnect ${re.broker}`, ok: 'Continue', cancel: 'Cancel',
           text: `Sign in to ${re.broker} again so your holdings keep updating.` }
       : { title: 'Link a brokerage', ok: 'Continue', cancel: 'Cancel',
-          text: "You'll sign in to your broker through SnapTrade, our connection partner. KEYN gets read-only " +
+          text: "You'll sign in to your broker through SnapTrade, our connection partner. Keyn gets read-only " +
                 "access to your holdings and balances. We never see your broker password and can't place trades." });
     if (!ok) return;
     try {

@@ -1,5 +1,5 @@
 /**
- * KEYN ads – keyn-ads.js (after keyn-account.js). Fills <div data-ad="home|stock|screener|community">.
+ * Keyn ads – keyn-ads.js (after keyn-account.js). Fills <div data-ad="home|stock|screener|community">.
  *
  * A slot stays collapsed (display:none, no reserved space) unless AdSense is configured
  * (/api/config ads.live) and the visitor is not on Keyn Unlocked. Slots reserve their height only once an ad

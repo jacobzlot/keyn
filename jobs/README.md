@@ -20,7 +20,7 @@ python db.py                      # apply migrations only
 - `DATABASE_URL` – Postgres. Without it the site runs exactly as before.
 - `DATABASE_DIRECT_URL` – optional session-capable connection that jobs and migrations use when
   `DATABASE_URL` is a transaction pooler (Supabase: session pooler, port 5432). See docs/setup/hosting.md.
-- `SEC_USER_AGENT` – SEC requires a name and contact email, e.g. `KEYN Dashboard you@example.com`.
+- `SEC_USER_AGENT` – SEC requires a name and contact email, e.g. `Keyn Dashboard you@example.com`.
 - `SEC_RATE` – SEC requests/second across all threads (default 8, SEC's limit is 10).
 - `INSIDER_BACKFILL_DAYS` – how far back the first insider run reaches (default 30).
 - `ALERT_WEBHOOK_URL` – optional Slack or Discord webhook for failures and stale data.

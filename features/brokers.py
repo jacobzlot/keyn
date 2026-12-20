@@ -1,7 +1,7 @@
 """
 Brokerage linking through SnapTrade: a user connects Robinhood, Schwab, Fidelity, Webull, IBKR,
 E*TRADE, Vanguard ... once, and their real holdings show in every portfolio view without being
-typed in. Read-only: connections are requested with connectionType "read" and KEYN never trades.
+typed in. Read-only: connections are requested with connectionType "read" and Keyn never trades.
 
 Flow
   1. POST /api/brokers/connect registers the user at SnapTrade (first time only) and returns a
@@ -64,7 +64,7 @@ TIMEOUT = 8             # seconds per SnapTrade request
 SYNC_BUDGET = 20        # seconds for all the reads of one sync (gunicorn kills a request at 30)
 SYNC_LEASE_S = 120      # a sync older than this is treated as dead
 # Instrument kinds that become portfolio positions. Options, futures, CFDs, bonds and cash lines
-# are skipped: KEYN's portfolio views price everything per share from /api/chart.
+# are skipped: Keyn's portfolio views price everything per share from /api/chart.
 HOLDING_KINDS = {"stock", "etf", "adr", "cef", "preferred_stock", "mutualfund", "crypto"}
 SLUG_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{1,39}$")
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,19}$")
@@ -231,7 +231,7 @@ def _friendly(e):
     return "We couldn't reach your broker. Try again in a few minutes."
 
 
-# ── Holdings → KEYN positions ───────────────────────────────────────────────
+# ── Holdings → Keyn positions ───────────────────────────────────────────────
 def _d(v):
     return v if isinstance(v, dict) else {}
 
@@ -245,7 +245,7 @@ def _num(v):
 
 
 def keyn_ticker(inst):
-    """KEYN uses Yahoo-style tickers: class shares with a dash (BRK.B → BRK-B), exchange suffix
+    """Keyn uses Yahoo-style tickers: class shares with a dash (BRK.B → BRK-B), exchange suffix
     kept (VAB.TO), crypto against its currency (BTC → BTC-USD)."""
     sym = str(inst.get("symbol") or "").strip().upper()
     raw = str(inst.get("raw_symbol") or sym).strip().upper()
@@ -261,7 +261,7 @@ def keyn_ticker(inst):
 
 
 def parse_positions(results):
-    """SnapTrade positions → {ticker: {...}}: long holdings of the kinds KEYN can price, lots of
+    """SnapTrade positions → {ticker: {...}}: long holdings of the kinds Keyn can price, lots of
     the same ticker merged (cost weighted by units). Cash-equivalents are left to the cash balance."""
     out = {}
     for p in results if isinstance(results, list) else []:
@@ -406,8 +406,8 @@ def _cred(uid):
 
 
 def ensure_snap_user(uid):
-    """(userId, userSecret) at SnapTrade for this KEYN user, registering them the first time.
-    The SnapTrade userId is random so KEYN ids never leave the server."""
+    """(userId, userSecret) at SnapTrade for this Keyn user, registering them the first time.
+    The SnapTrade userId is random so Keyn ids never leave the server."""
     cred = _cred(uid)
     if cred:
         return cred

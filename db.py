@@ -116,7 +116,7 @@ def migrate(log=print):
 def _close_data_api(conn, log):
     """Supabase only (it has the anon and authenticated roles). Its Data API (REST and GraphQL,
     reachable with the anon key every browser gets) can read and write any public table those
-    roles hold grants on, and Supabase has granted them on new tables by default. KEYN reads its
+    roles hold grants on, and Supabase has granted them on new tables by default. Keyn reads its
     data only through this app, so take the grants away, including on tables created later.
     The app's own role owns the tables and is unaffected. Runs on every migrate, so it also
     covers tables restored from a dump; to expose a table on purpose, change this first."""
