@@ -1229,6 +1229,14 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-hold-table .sk-up { color: var(--green); }
 .sk-hold-table .sk-dn { color: var(--red); }
 .sk-hold-more { display: block; margin: 16px auto 0; }
+/* ── Keyn Top Rated index: trades (Trades tab) ── */
+.sk-trd-summary { gap: 16px 40px; margin-bottom: 4px; }
+.sk-trd-summary small { font-size: 13px; font-weight: 500; color: #475467; margin-left: 6px; }
+.sk-trd-intro { font-size: 14px; line-height: 1.55; color: #475467; max-width: 760px; margin: 12px 0 0; }
+.sk-trd-table th.r { text-align: right; }
+.sk-trd-table .sk-code { padding: 2px 8px; }
+.sk-trd-gone { color: #98a2b3; }
+#sk-hold-meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
 @media (max-width: 760px) {
   .sk-hold-table { font-size: 13px; }
   .sk-hold-table td, .sk-hold-table th { padding-left: 6px; padding-right: 6px; }

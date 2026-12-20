@@ -1417,6 +1417,65 @@ def api_index_keyn():
         return error_response(e)
 
 
+def _index_trades_payload():
+    """The index as a model portfolio (jobs/keyn_index.model_trades): stocks it sold, with the return
+    on the shares sold, and stocks it bought, with the holding's shares and average cost now."""
+    from jobs.keyn_index import NOTIONAL, MOVE_MIN
+    bt = _index_backtest()
+    out = {"live_from": bt["dates"][-1], "notional": NOTIONAL, "move_min": MOVE_MIN, "value": None,
+           "sold": [], "bought": [], "positions": 0}
+    if not db.enabled() or not _index_live_in_step(bt):
+        return out
+    if not _db_rows("SELECT 1 FROM keyn_index_positions LIMIT 1"):
+        # first request after the tables were added: build them now rather than wait for the nightly job
+        with _index_sync["lock"]:
+            if not _index_sync.get("trades_tried") and not _db_rows("SELECT 1 FROM keyn_index_positions LIMIT 1"):
+                _index_sync["trades_tried"] = True
+                try:
+                    from jobs import keyn_index
+                    with db.pool().connection() as conn:
+                        keyn_index.run(conn)
+                except Exception:
+                    log.exception("Keyn index: model portfolio build failed")
+    trades = _db_rows("SELECT * FROM keyn_index_trades ORDER BY day DESC, shares * price DESC LIMIT 2000")
+    pos = {r["symbol"]: r for r in _db_rows("SELECT * FROM keyn_index_positions")}
+    lv = _db_rows("SELECT (SELECT level FROM keyn_index_daily ORDER BY day DESC LIMIT 1) AS last, "
+                  "(SELECT level FROM keyn_index_daily WHERE day = %s) AS first",
+                  (datetime.date.fromisoformat(out["live_from"]),))[0]
+    q = {r["symbol"]: r for r in _db_rows(
+        "SELECT t.symbol, t.name, q.price FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.symbol = ANY(%s)",
+        (sorted({t["symbol"] for t in trades}),))}
+    for t in trades:
+        x = q.get(t["symbol"]) or {}
+        row = {"day": t["day"].isoformat(), "symbol": t["symbol"], "name": (x.get("name") or "").split(" - ")[0],
+               "kind": t["kind"], "shares": t["shares"], "price": t["price"], "value": t["shares"] * t["price"],
+               "since": t["since"].isoformat()}
+        if t["kind"] in ("exit", "trim"):
+            row.update(avg_cost=t["avg_cost"], ret=t["price"] / t["avg_cost"] - 1,
+                       gain=t["shares"] * (t["price"] - t["avg_cost"]), days=(t["day"] - t["since"]).days)
+            out["sold"].append(row)
+        else:
+            h, now = pos.get(t["symbol"]), x.get("price")
+            if h and h["since"] <= t["day"]:          # still held: shares and average cost today
+                row.update(held=h["shares"], avg_cost=h["avg_cost"], now=now,
+                           ret=now / h["avg_cost"] - 1 if now and h["avg_cost"] else None)
+            else:                                     # sold since: as it stood after this buy
+                row.update(held=None, shares_after=t["shares_after"], avg_cost=t["avg_cost"])
+            out["bought"].append(row)
+    out["positions"] = len(pos)
+    if lv["last"] and lv["first"]:
+        out["value"] = NOTIONAL * lv["last"] / lv["first"]
+    return out
+
+
+@app.route("/api/index/keyn/trades")
+def api_index_keyn_trades():
+    try:
+        return json_response(cached("index:keyn:trades", 600, _index_trades_payload), 300)
+    except Exception as e:
+        return error_response(e)
+
+
 NY = __import__("zoneinfo").ZoneInfo("America/New_York")
 
 

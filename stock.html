@@ -82,6 +82,7 @@
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="sk-nav-tab" data-tab="trades" hidden>Trades</button>
             <button type="button" class="sk-nav-tab" data-tab="ratings" hidden>Ratings</button>
             <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
             <button type="button" class="sk-nav-tab" data-tab="moat" hidden>Moat</button>
@@ -131,6 +132,26 @@
           </div>
         </section>
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Similar Companies</h2><div class="sk-chips"><i class="ksk" style="width:118px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:114px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:108px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:104px;height:33px;border-radius:8px"></i><i class="ksk" style="width:100px;height:33px;border-radius:8px"></i></div></section>
+      </div>
+
+      <!-- ══ TRADES (^KEYN only): the index as a model portfolio ═════════════ -->
+      <div class="sk-tab" data-tab="trades" hidden>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Trades</h2><span class="sk-card-note" id="sk-trd-note"></span></div>
+          <div class="sk-ins-summary sk-trd-summary" id="sk-trd-summary"></div>
+          <p class="sk-trd-intro" id="sk-trd-intro"></p>
+        </section>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Sold</h2><span class="sk-card-note" id="sk-sold-note"></span></div>
+          <div class="sk-table-wrap"><table class="sk-hold-table sk-trd-table" id="sk-sold-table"></table></div>
+          <button type="button" class="sk-read-more sk-hold-more" id="sk-sold-more" hidden></button>
+        </section>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Bought</h2><span class="sk-card-note" id="sk-bought-note"></span></div>
+          <div class="sk-table-wrap"><table class="sk-hold-table sk-trd-table" id="sk-bought-table"></table></div>
+          <button type="button" class="sk-read-more sk-hold-more" id="sk-bought-more" hidden></button>
+          <div class="sk-card-foot" id="sk-trd-foot"></div>
+        </section>
       </div>
 
       <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
