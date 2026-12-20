@@ -32,7 +32,7 @@
         <button class="cm-btn ghost" type="button" data-share>Share</button><button class="cm-btn ghost" type="button" data-signout>Sign out</button>`;
       act.querySelector('[data-signout]').addEventListener('click', async () => { await KEYN.auth.signOut(); location.href = '/'; });
     } else {
-      act.innerHTML = `<button class="cm-btn${user.following ? '' : ' ink'}" type="button" data-on="${user.following ? '1' : ''}" id="pf-follow">Follow</button>
+      act.innerHTML = `<button class="cm-btn${user.youFollow ? '' : ' ink'}" type="button" data-on="${user.youFollow ? '1' : ''}" id="pf-follow">Follow</button>
         <button class="cm-btn ghost" type="button" data-share>Share</button>
         <div class="cm-menu"><button class="cm-btn ghost" type="button" aria-label="More" id="pf-more" style="padding:0 10px">
           <svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button></div>`;

@@ -55,7 +55,7 @@
 .cm-seg.rate button[data-v="buy"][aria-pressed="true"] { color: var(--cm-buy); }
 .cm-seg.rate button[data-v="sell"][aria-pressed="true"] { color: var(--cm-sell); }
 
-.cm-field { display: grid; gap: 6px; }
+.cm-field { display: grid; gap: 6px; align-content: start; }
 .cm-field > label, .cm-field > .cm-label { font-size: 13px; font-weight: 600; color: #344054; text-transform: none; letter-spacing: 0; }
 .cm-input, .cm-textarea, .cm-select { font: 400 15px/1.4 var(--font); width: 100%; border: 1px solid #d0d5dd; border-radius: 10px;
   padding: 10px 12px; color: var(--text); background: #fff; transition: border-color .15s, box-shadow .15s; }
@@ -230,6 +230,7 @@
 .cm-rt th { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--cm-label); text-align: right; padding: 0 12px 10px; border-bottom: 1px solid var(--cm-line); white-space: nowrap; }
 .cm-rt td { padding: 12px; border-bottom: 1px solid var(--cm-line-2); text-align: right; white-space: nowrap; }
 .cm-rt th:first-child, .cm-rt td:first-child { text-align: left; padding-left: 0; }
+#pf-rt th:nth-child(2), #pf-rt td:nth-child(2) { text-align: left; }
 .cm-rt td.note { white-space: normal; text-align: left; color: var(--cm-sub); font-size: 13.5px; max-width: 360px; }
 .cm-rt .sym { font-weight: 700; color: var(--cm-ink); text-decoration: none; }
 .cm-rt .ok { color: #0a8f45; font-weight: 600; } .cm-rt .bad { color: #d92d20; font-weight: 600; }

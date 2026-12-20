@@ -360,14 +360,16 @@
           const d = await api('/api/posts?' + qs, { auth: signedIn() });
           items = d.posts; nx = d.next;
         }
-        if (!posts.size) list.innerHTML = '';
-        items.forEach(p => posts.set(p.id, p));
-        list.insertAdjacentHTML('beforeend', items.map(p => postHTML(p, { showSymbol: !query.symbol })).join(''));
+        list.querySelectorAll('[data-skel], .cm-empty').forEach(x => x.remove());
+        const fresh = items.filter(p => !posts.has(p.id));      // a post made while loading is already shown
+        fresh.forEach(p => posts.set(p.id, p));
+        list.insertAdjacentHTML('beforeend', fresh.map(p => postHTML(p, { showSymbol: !query.symbol })).join(''));
         next = nx;
         more.hidden = !next;
         if (!posts.size) showEmpty();
         if (query.post && items[0]) { const a = list.querySelector('.cm-post'); if (a) openThread(a, items[0], { find: id => posts.get(id), update }); }
       } catch (x) {
+        list.querySelectorAll('[data-skel]').forEach(x => x.remove());
         if (!posts.size) list.innerHTML = `<div class="cm-empty"><b>Couldn't load posts</b>${esc(errMsg(x))}</div>`;
         else toast(errMsg(x));
       }
@@ -378,7 +380,7 @@
       wireComposer(el.querySelector('[data-compose]'), {
         symbol: composer.symbol,
         onPost: p => {
-          if (!posts.size) list.innerHTML = '';
+          list.querySelectorAll('.cm-empty').forEach(x => x.remove());
           posts.set(p.id, p);
           list.insertAdjacentHTML('afterbegin', postHTML(p, { showSymbol: !query.symbol }));
         },
@@ -387,7 +389,7 @@
     load();
     return { reload: () => { posts.clear(); next = null; load(); } };
   }
-  const skeleton = n => Array.from({ length: n }, () => `<div class="cm-post" aria-hidden="true"><span class="cm-av anon" style="border:0"></span><div style="display:grid;gap:8px;padding-top:4px">
+  const skeleton = n => Array.from({ length: n }, () => `<div class="cm-post" data-skel aria-hidden="true"><span class="cm-av anon" style="border:0"></span><div style="display:grid;gap:8px;padding-top:4px">
     <span class="cm-skel" style="width:32%"></span><span class="cm-skel" style="width:92%"></span><span class="cm-skel" style="width:64%"></span></div></div>`).join('');
 
   // ── Rating dialog ─────────────────────────────────────────────────────────

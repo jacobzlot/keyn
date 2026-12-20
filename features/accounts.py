@@ -113,14 +113,16 @@ def _suggest_handle(email, conn):
 
 
 def _ensure_profile(claims):
+    """The caller's profile, created on first sight. last_seen_at is touched at most every 10 minutes
+    per process. Only a profile that is known to exist is cached, so two first requests at once
+    (page load + sync) both end up creating or finding it instead of one seeing nothing."""
     uid, email = claims["sub"], claims.get("email")
     now = time.time()
     with _known_lock:
         fresh = now - _known.get(uid, 0) < 600
-        if not fresh:
-            _known[uid] = now
     with db.pool().connection() as conn:
-        if not fresh:
+        p = one(f"SELECT {PROFILE_COLS} FROM profiles WHERE id = %s", (uid,), conn) if fresh else None
+        if p is None:
             exists = conn.execute("UPDATE profiles SET last_seen_at = now(), email = COALESCE(%s, email) "
                                   "WHERE id = %s RETURNING 1", (email, uid)).fetchone()
             if not exists:
@@ -138,7 +140,10 @@ def _ensure_profile(claims):
                     except Exception as e:   # handle taken between check and insert: pick another
                         if "profiles_handle_idx" not in str(e):
                             raise
-        p = one(f"SELECT {PROFILE_COLS} FROM profiles WHERE id = %s", (uid,), conn)
+            p = one(f"SELECT {PROFILE_COLS} FROM profiles WHERE id = %s", (uid,), conn)
+            if p is not None:
+                with _known_lock:
+                    _known[uid] = now
     if p is None or p["deleted_at"] is not None:
         raise ApiError("This account was closed.", 403, "account_closed")
     return p
@@ -155,7 +160,9 @@ def current_user(required=True):
     if live() and h.startswith("Bearer ") and db.enabled():
         claims = verify(h[7:].strip())
         profile = _ensure_profile(claims)
-        if profile["mfa_enabled"] and claims.get("aal") != "aal2":
+        # The 2FA status refresh is exempt: it asks Supabase for the real factors, so it can't
+        # lower security, and it must work right after the last factor is removed.
+        if profile["mfa_enabled"] and claims.get("aal") != "aal2" and request.endpoint != "accounts.api_me_security":
             raise ApiError("Enter your two-factor code to continue.", 401, "mfa_required")
         g.user = {"id": str(claims["sub"]), "email": claims.get("email"), "aal": claims.get("aal"),
                   "claims": claims, "profile": profile}

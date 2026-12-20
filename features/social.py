@@ -292,13 +292,13 @@ def api_user(handle):
                            (SELECT count(*) FROM posts WHERE user_id = %(id)s AND deleted_at IS NULL AND hidden_at IS NULL) AS posts,
                            (SELECT count(*) FROM ratings WHERE user_id = %(id)s) AS ratings""", {"id": p["id"]})
     vid = viewer["id"] if viewer else None
-    rel = {"isMe": bool(vid and str(vid) == str(p["id"])), "following": False, "followsYou": False, "blocked": False}
+    rel = {"isMe": bool(vid and str(vid) == str(p["id"])), "youFollow": False, "followsYou": False, "blocked": False}
     if vid and not rel["isMe"]:
         r = one("""SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = %(v)s AND followee_id = %(p)s) AS a,
                           EXISTS (SELECT 1 FROM follows WHERE follower_id = %(p)s AND followee_id = %(v)s) AS b,
                           EXISTS (SELECT 1 FROM blocks WHERE user_id = %(v)s AND blocked_id = %(p)s) AS c""",
                 {"v": vid, "p": p["id"]})
-        rel.update(following=r["a"], followsYou=r["b"], blocked=r["c"])
+        rel.update(youFollow=r["a"], followsYou=r["b"], blocked=r["c"])
     out = {**accounts.public_profile(p), **{k: counts[k] for k in counts}, **rel,
            "analyst": ratings.analyst_card(p["id"]), "portfolioPublic": p["portfolio_public"]}
     for fn in PROFILE_EXTRAS:

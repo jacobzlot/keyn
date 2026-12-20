@@ -275,8 +275,8 @@
         toast(authErr(error)); return;
       }
     }
-    await sb.auth.refreshSession().catch(() => {});
     await A.api('/api/me/security/refresh', { method: 'POST' }).catch(() => {});
+    await sb.auth.refreshSession().catch(() => {});
     me = await A.me(true);
     toast('Two-step verification is off');
     renderMfa(sb);
