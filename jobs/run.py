@@ -14,6 +14,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt daily
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
+  python -m jobs.run brokers       # refresh linked brokerage holdings (SnapTrade), nightly when configured
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
   python -m jobs.run check         # alert on jobs that have not succeeded recently
   python -m jobs.run prices --limit 50
@@ -24,13 +25,14 @@ import sys
 import traceback
 
 import db
-from jobs import analysts, business, financials, history, insiders, institutions, news, prices, sp500, technicals, keyn_index, universe
+from jobs import analysts, brokers, business, financials, history, insiders, institutions, news, prices, sp500, technicals, keyn_index, universe
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
-        "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run}
+        "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
+        "brokers": brokers.run}
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
@@ -118,6 +120,8 @@ def nightly():
     ok = run_job("history") and ok   # the longest Yahoo job, and nothing above needs it
     ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
     ok = run_job("keyn_index") and ok   # KEYN Top Rated index, from stored prices and scores
+    if brokers.enabled():
+        ok = run_job("brokers") and ok  # linked brokerage holdings (SnapTrade)
     return check() and ok
 
 

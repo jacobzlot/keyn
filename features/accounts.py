@@ -206,6 +206,9 @@ def public_profile(p):
 # Other feature modules add fields to /api/me (plan, entitlements, ...) through this list.
 ME_EXTRAS = []
 CONFIG_EXTRAS = []
+# Other modules may adjust a synced value before it's saved: fn(user_id, key, value, conn) -> value
+# (brokers keeps linked brokerage holdings in keyn_portfolio server-controlled).
+STATE_FILTERS = []
 
 
 def me_payload(user):
@@ -305,6 +308,8 @@ def api_state_put():
     with db.pool().connection() as conn:
         for k, v in d.items():
             val = v.get("value") if isinstance(v, dict) else None
+            for fn in STATE_FILTERS:
+                val = fn(uid, k, val, conn)
             if len(json.dumps(val)) > MAX_STATE_BYTES:
                 raise ApiError(f"{k} is too large to save")
             if val is None:
