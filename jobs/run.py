@@ -103,6 +103,11 @@ def check():
 
 
 def nightly():
+    try:   # rate-limit records (some hold IP addresses) are kept 2 days; worker.py also prunes when it runs
+        from features import common
+        common.prune_rate_events()
+    except Exception as e:
+        log(f"pruning rate events failed: {type(e).__name__}: {e}")
     with db.connect() as conn:
         age = hours_since_success(conn, "universe")
     ok = True

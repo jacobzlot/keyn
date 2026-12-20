@@ -5,8 +5,9 @@ FEATURES says which plan each gated capability needs. Move a feature between "fr
 "pro" here; the server checks it (require_feature) and the browser gets the same answers in
 /api/me "entitlements" to show or hide things.
 
-Until Stripe is configured (STRIPE_SECRET_KEY unset) every gated feature is open, so the site
-works before billing goes live. PAYWALL=off forces that too; PAYWALL=on enforces it anyway.
+Until a live Stripe key is set (STRIPE_SECRET_KEY=sk_live_...) every gated feature is open, so the
+site works before billing goes live, and a sandbox key alone locks nobody out. PAYWALL=off forces
+that too; PAYWALL=on enforces it anyway.
 """
 import functools
 import os
@@ -37,7 +38,8 @@ def paywall_on():
         return False
     if mode in ("on", "1", "true"):
         return True
-    return bool(os.environ.get("STRIPE_SECRET_KEY"))
+    # on by itself only with a live key: a sandbox key on the live site must not lock anyone out
+    return os.environ.get("STRIPE_SECRET_KEY", "").startswith(("sk_live_", "rk_live_"))
 
 
 def plan_of(user_id):

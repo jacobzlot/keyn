@@ -11,6 +11,8 @@
   let loaded = null;
   function loadScript(client) {
     if (!loaded) {
+      // Global Privacy Control: ask Google for non-personalized ads only (Privacy Policy, Ads)
+      if (navigator.globalPrivacyControl) (window.adsbygoogle = window.adsbygoogle || []).requestNonPersonalizedAds = 1;
       loaded = new Promise((res, rej) => {
         const s = document.createElement('script');
         s.async = true; s.crossOrigin = 'anonymous';

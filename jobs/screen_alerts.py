@@ -3,9 +3,9 @@ New-match alerts for saved screens (features/screens.py). Runs after the data jo
 screen with alerts on is run against the screener table on the server (screener_data.matches, the
 screener page's own rules), and the stocks that match now but didn't at its last run are recorded
 for the screener's "N new". The plan is checked here, at run time: users whose plan no longer
-includes the advanced screener get nothing (and start afresh if they come back). This check needs
-a paid plan even when this process can't see the site's paywall switch (the nightly cron has no
-STRIPE_SECRET_KEY); PAYWALL=off here gives everyone alerts, for a site with gating off.
+includes the advanced screener get nothing (and start afresh if they come back). It uses the
+site's rule (features/plans.py), so this process needs the web service's STRIPE_SECRET_KEY and
+PAYWALL: without them everyone counts as entitled.
 
 Email is optional and best-effort: with RESEND_API_KEY and ALERTS_FROM ("Keyn <alerts@your.domain>")
 set, each user with new, unread matches gets at most one email a day. SITE_URL (https://...) adds
@@ -34,7 +34,7 @@ FEATURE = "advanced_screener"
 
 def _entitled(uid):
     """Whether the user's plan includes alerts now, by the same rule as the site (features/plans.py):
-    the paywall is on when STRIPE_SECRET_KEY is set or PAYWALL=on, so the nightly job needs the same
+    the paywall is on with a live STRIPE_SECRET_KEY or PAYWALL=on, so the nightly job needs the same
     STRIPE_SECRET_KEY / PAYWALL as the web service (render.yaml) or it treats everyone as entitled."""
     from features import plans
     return plans.has(plans.plan_of(str(uid)), FEATURE)
