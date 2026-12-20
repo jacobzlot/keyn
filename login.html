@@ -37,7 +37,7 @@
     <!-- Right: form -->
     <main class="au-main">
       <div class="au-form-wrap au-stage">
-        <h1 class="au-h1">Log in to KEYN</h1>
+        <h1 class="au-h1" id="au-h1">Log in to KEYN</h1>
 
         <form class="au-form" id="au-login" novalidate>
           <div class="au-notice" id="au-notice" role="status">
@@ -48,6 +48,10 @@
             </div>
           </div>
 
+          <div class="au-notice" id="au-msg" role="status" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>
+            <p id="au-msg-t"></p>
+          </div>
           <div class="au-field">
             <label for="au-email">Email</label>
             <div class="au-input"><input id="au-email" name="email" type="email" inputmode="email" autocomplete="username" spellcheck="false" placeholder="you@example.com" aria-describedby="au-email-err" /></div>
@@ -72,8 +76,19 @@
             Keep me logged in for up to 30 days
           </label>
 
+          <div class="au-captcha" id="au-captcha" hidden></div>
           <button class="au-btn au-btn-ink au-btn-block" type="submit" id="au-submit">Log in</button>
           <a class="au-link au-forgot" href="#" id="au-forgot">Forgot your password?</a>
+        </form>
+        <form class="au-form" id="au-mfa" novalidate hidden>
+          <p class="au-lede">Enter the 6-digit code from your authenticator app.</p>
+          <div class="au-field">
+            <label for="au-code">Two-factor code</label>
+            <div class="au-input"><input id="au-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" aria-describedby="au-code-err" /></div>
+            <p class="au-err" id="au-code-err" aria-live="polite"></p>
+          </div>
+          <button class="au-btn au-btn-ink au-btn-block" type="submit" id="au-mfa-submit">Verify</button>
+          <a class="au-link au-forgot" href="#" id="au-mfa-cancel">Use a different account</a>
         </form>
 
         <div class="au-or"><span>or</span></div>

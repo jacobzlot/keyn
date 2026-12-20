@@ -1,14 +1,13 @@
 /* KEYN login + signup.
  *
- * Accounts are not live yet (see F-8): sign-in is per device (KEYN.auth in
- * keyn-partials.js). While ACCOUNTS_LIVE is false the forms never send or store
- * an email or password: they explain that and offer "Continue on this device".
- * When accounts launch, set ACCOUNTS_LIVE = true and fill in submitLogin /
- * submitSignup with the real requests. */
+ * With accounts live (/api/config, Supabase Auth via keyn-account.js) the forms sign in,
+ * sign up, reset passwords, handle Google/Apple and two-factor codes. Before accounts open
+ * they keep the old behaviour: nothing is sent and "Continue on this device" is offered. */
 (function () {
   'use strict';
 
-  const ACCOUNTS_LIVE = false;
+  const ACC = () => window.KEYNAccount || null;
+  let ACCOUNTS_LIVE = !!(ACC() && ACC().live());
 
   const $ = id => document.getElementById(id);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,12 +63,68 @@
     el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash');
   }
 
-  /* ── Login ─────────────────────────────────────────────── */
-  async function submitLogin(/* email, password, keep */) {
-    // When accounts launch: POST the credentials, then KEYN.auth.signIn() and redirect.
-    throw new Error('Accounts are not live yet');
+  /* ── Accounts helpers ──────────────────────────────────── */
+  const ERRORS = {
+    invalid_credentials: 'That email and password don\u2019t match.',
+    email_not_confirmed: 'Confirm your email first. We sent you a link when you signed up.',
+    over_request_rate_limit: 'Too many tries. Wait a minute and try again.',
+    over_email_send_rate_limit: 'We just sent you an email. Wait a minute before asking for another.',
+    captcha_failed: 'The security check didn\u2019t pass. Try again.',
+    weak_password: 'Choose a stronger password: at least 10 characters with letters and numbers.',
+    user_already_exists: 'There\u2019s already an account with this email. Log in instead.',
+    email_exists: 'There\u2019s already an account with this email. Log in instead.',
+    email_address_invalid: 'Enter a valid email address.',
+    signup_disabled: 'Sign-ups are paused right now. Try again soon.',
+    mfa_verification_failed: 'That code didn\u2019t work. Check your app and try again.',
+  };
+  const errText = (e, dflt) => (e && (ERRORS[e.code] || (e.status === 429 && ERRORS.over_request_rate_limit))) || dflt;
+  // Only same-site paths are allowed as a destination after signing in.
+  function nextUrl() {
+    const n = new URLSearchParams(location.search).get('next') || '';
+    return /^\/(?![\/\\])/.test(n) ? n : '/';
+  }
+  const callbackUrl = () => location.origin + '/auth-callback.html' + (nextUrl() !== '/' ? '?next=' + encodeURIComponent(nextUrl()) : '');
+
+  // Cloudflare Turnstile, when CAPTCHA is on (TURNSTILE_SITE_KEY): invisible unless it needs a click.
+  function captcha(el, siteKey) {
+    if (!siteKey || !el) return { token: () => Promise.resolve(undefined), reset() {} };
+    el.hidden = false;
+    let widget = null, tok = null;
+    const waiters = [];
+    const load = window.turnstile ? Promise.resolve() : new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      sc.async = true; sc.onload = res; sc.onerror = rej;
+      document.head.appendChild(sc);
+    });
+    load.then(() => {
+      widget = window.turnstile.render(el, {
+        sitekey: siteKey, size: 'flexible', appearance: 'interaction-only',
+        callback: t => { tok = t; waiters.splice(0).forEach(w => w(t)); },
+        'expired-callback': () => { tok = null; },
+      });
+    }, () => { /* blocked: Supabase rejects the request and we show captcha_failed */ });
+    return {
+      token: () => tok ? Promise.resolve(tok) : new Promise(res => { waiters.push(res); setTimeout(() => res(undefined), 15000); }),
+      reset() { tok = null; if (widget != null) try { window.turnstile.reset(widget); } catch (e) { /* ignore */ } },
+    };
   }
 
+  function showProviders(cfg) {
+    const providers = (cfg && cfg.accounts && cfg.accounts.providers) || [];
+    document.querySelectorAll('[data-sso]').forEach(b => {
+      b.hidden = !providers.includes(b.dataset.sso);   // passkeys aren't offered by Supabase yet
+    });
+    const any = providers.some(p => document.querySelector(`[data-sso="${p}"]`));
+    document.querySelectorAll('.au-or, .au-sso').forEach(el => { el.hidden = !any; });
+  }
+
+  async function needsMfa(sb) {
+    const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    return !!(data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
+  }
+
+  /* ── Login ─────────────────────────────────────────────── */
   function login() {
     ready();
     initEyes();
@@ -81,9 +136,38 @@
     }
 
     const form = $('au-login'), email = $('au-email'), pass = $('au-pass'), notice = $('au-notice'), submit = $('au-submit');
+    const mfaForm = $('au-mfa'), code = $('au-code'), msg = $('au-msg');
+    let cap = captcha(null), cfg = null;
     const toDevice = () => { signIn(); location.href = '/'; };
     $('au-device').addEventListener('click', toDevice);
-    if (ACCOUNTS_LIVE) notice.hidden = true;
+
+    function showMsg(html) { $('au-msg-t').innerHTML = html; msg.hidden = !html; if (html) flash(msg); }
+    function applyMode() {
+      notice.hidden = ACCOUNTS_LIVE;
+      if (ACCOUNTS_LIVE) showProviders(cfg);
+      else document.querySelectorAll('[data-sso="passkey"]').forEach(b => { b.hidden = false; });
+    }
+    function mfaStep(on) {
+      form.hidden = on; mfaForm.hidden = !on;
+      document.querySelectorAll('.au-or, .au-sso, .au-alt').forEach(el => { el.hidden = on; });
+      if (!on) showProviders(cfg);
+      $('au-h1').textContent = on ? 'Two-factor check' : 'Log in to KEYN';
+      if (on) setTimeout(() => code.focus(), 50);
+    }
+    async function done() {
+      await ACC().afterSignIn();
+      location.href = nextUrl();
+    }
+    applyMode();
+    if (ACC()) ACC().config().then(c => {
+      cfg = c;
+      ACCOUNTS_LIVE = !!(c.accounts && c.accounts.live);
+      applyMode();
+      if (!ACCOUNTS_LIVE) return;
+      cap = captcha($('au-captcha'), c.accounts.captchaSiteKey);
+      // Arrived here mid-sign-in (Google account with 2FA, or a 2FA prompt from another page)
+      if (ACC().hasSession()) ACC().client().then(async sb => { if (await needsMfa(sb)) mfaStep(true); });
+    });
 
     email.addEventListener('input', () => { if (email.closest('.is-bad')) setError(email, ''); });
     pass.addEventListener('input', () => { if (pass.closest('.is-bad')) setError(pass, ''); });
@@ -102,15 +186,66 @@
         $('au-device').focus();
         return;
       }
-      submit.classList.add('is-busy'); submit.disabled = true;
-      try { await submitLogin(v, pass.value, $('au-keep').checked); }
-      catch (err) { setError(pass, 'That email and password don\u2019t match.'); }
-      finally { submit.classList.remove('is-busy'); submit.disabled = false; }
+      submit.classList.add('is-busy'); submit.disabled = true; showMsg('');
+      try {
+        ACC().keepSignedIn($('au-keep').checked);
+        const sb = await ACC().client();
+        const { error } = await sb.auth.signInWithPassword({ email: v, password: pass.value, options: { captchaToken: await cap.token() } });
+        cap.reset();
+        if (error) throw error;
+        pass.value = '';
+        if (await needsMfa(sb)) mfaStep(true); else await done();
+      } catch (err) {
+        if (err && err.code === 'email_not_confirmed') {
+          showMsg(esc(ERRORS.email_not_confirmed) + '<br><a href="#" class="au-link" id="au-resend">Send the link again</a>');
+          $('au-resend').addEventListener('click', async ev => {
+            ev.preventDefault();
+            const sb = await ACC().client();
+            const { error } = await sb.auth.resend({ type: 'signup', email: v, options: { emailRedirectTo: callbackUrl(), captchaToken: await cap.token() } });
+            cap.reset();
+            showMsg(error ? esc(errText(error, 'We couldn\u2019t send it. Try again in a minute.')) : 'Sent. Check your inbox for the link.');
+          });
+        } else setError(pass, errText(err, 'We couldn\u2019t log you in. Try again.'));
+      } finally { submit.classList.remove('is-busy'); submit.disabled = false; }
     });
 
-    $('au-forgot').addEventListener('click', e => { e.preventDefault(); if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); } });
-    document.querySelectorAll('[data-sso]').forEach(b => b.addEventListener('click', () => {
-      if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); }
+    mfaForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const c = code.value.replace(/\D/g, '');
+      if (c.length !== 6) { setError(code, 'Enter the 6-digit code.'); code.focus(); return; }
+      const btn = $('au-mfa-submit');
+      btn.classList.add('is-busy'); btn.disabled = true;
+      try {
+        const sb = await ACC().client();
+        const { data } = await sb.auth.mfa.listFactors();
+        const factor = data && (data.totp || []).find(f => f.status === 'verified');
+        if (!factor) throw { code: 'mfa_verification_failed' };
+        const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: factor.id, code: c });
+        if (error) throw error;
+        await done();
+      } catch (err) { setError(code, errText(err, ERRORS.mfa_verification_failed)); code.select(); }
+      finally { btn.classList.remove('is-busy'); btn.disabled = false; }
+    });
+    code.addEventListener('input', () => { if (code.closest('.is-bad')) setError(code, ''); });
+    $('au-mfa-cancel').addEventListener('click', async e => { e.preventDefault(); await ACC().signOut(); mfaStep(false); });
+
+    $('au-forgot').addEventListener('click', async e => {
+      e.preventDefault();
+      if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); return; }
+      const v = email.value.trim();
+      if (!EMAIL_RE.test(v)) { setError(email, 'Enter your email, then choose Forgot your password.'); email.focus(); return; }
+      const sb = await ACC().client();
+      const { error } = await sb.auth.resetPasswordForEmail(v, { redirectTo: location.origin + '/reset.html', captchaToken: await cap.token() });
+      cap.reset();
+      showMsg(error ? esc(errText(error, 'We couldn\u2019t send a reset link. Try again in a minute.'))
+                    : `If there\u2019s a KEYN account for <b>${esc(v)}</b>, a reset link is on its way.`);
+    });
+    document.querySelectorAll('[data-sso]').forEach(b => b.addEventListener('click', async () => {
+      if (!ACCOUNTS_LIVE) { flash(notice); $('au-device').focus(); return; }
+      ACC().keepSignedIn($('au-keep').checked);
+      const sb = await ACC().client();
+      const { error } = await sb.auth.signInWithOAuth({ provider: b.dataset.sso, options: { redirectTo: callbackUrl() } });
+      if (error) showMsg(esc(errText(error, 'That sign-in option isn\u2019t available right now.')));
     }));
 
     // Live values on the art panel
@@ -204,10 +339,6 @@
   function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
   function writeJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 
-  async function submitSignup(/* email, password */) {
-    // When accounts launch: create the account, then KEYN.auth.signIn().
-    throw new Error('Accounts are not live yet');
-  }
 
   function signup() {
     ready();
@@ -380,13 +511,55 @@
 
     // Step 3: account
     const email = $('su-email'), pass = $('su-pass'), meter = $('su-meter'), meterT = $('su-meter-t');
-    if (!ACCOUNTS_LIVE) {
-      [email, pass].forEach(i => { i.disabled = true; });
-      document.querySelectorAll('.su-account .au-eye, .su-account [data-sso]').forEach(b => { b.disabled = true; });
-    } else {
-      $('su-notice').hidden = true;
-      document.querySelectorAll('[data-soon]').forEach(s => s.remove());
+    let cap = captcha(null), cfg = null;
+    function applyMode() {
+      [email, pass].forEach(i => { i.disabled = !ACCOUNTS_LIVE; });
+      document.querySelectorAll('.su-account .au-eye, .su-account [data-sso]').forEach(b => { b.disabled = !ACCOUNTS_LIVE; });
+      $('su-notice').hidden = ACCOUNTS_LIVE;
+      $('su-skip-wrap').hidden = !ACCOUNTS_LIVE;
+      document.querySelectorAll('[data-soon]').forEach(el => { el.hidden = ACCOUNTS_LIVE; });
+      if (ACCOUNTS_LIVE) showProviders(cfg);
+      if (cur >= 0) validate();
     }
+    applyMode();
+    if (ACC()) ACC().config().then(c => {
+      cfg = c;
+      ACCOUNTS_LIVE = !!(c.accounts && c.accounts.live);
+      applyMode();
+      if (ACCOUNTS_LIVE) cap = captcha($('su-captcha'), c.accounts.captchaSiteKey);
+    });
+    // Save goals and picks in this browser first: they sync to the account once it signs in
+    function saveLocal() {
+      writeJSON('keyn_goals', [...state.goals]);
+      if (state.picks.size) {
+        const existing = readJSON('keyn_shortlist');
+        const list = Array.isArray(existing) ? existing.filter(x => x && x.ticker) : [];
+        const have = new Set(list.map(x => x.ticker));
+        state.picks.forEach((type, ticker) => { if (!have.has(ticker)) list.push({ ticker, type }); });
+        writeJSON('keyn_shortlist', list);
+      }
+    }
+    async function submitSignup(v, p) {
+      saveLocal();
+      ACC().keepSignedIn(true);
+      const sb = await ACC().client();
+      const { data, error } = await sb.auth.signUp({ email: v, password: p, options: {
+        emailRedirectTo: callbackUrl(), captchaToken: await cap.token(), data: { goals: [...state.goals] } } });
+      cap.reset();
+      if (error) throw error;
+      state.email = v;
+      state.confirm = !data.session;      // email confirmation on: the account opens from the link
+      if (data.session) await ACC().afterSignIn();
+    }
+    document.querySelectorAll('.su-account [data-sso]').forEach(b => b.addEventListener('click', async () => {
+      if (!ACCOUNTS_LIVE) return;
+      saveLocal();
+      ACC().keepSignedIn(true);
+      const sb = await ACC().client();
+      const { error } = await sb.auth.signInWithOAuth({ provider: b.dataset.sso, options: { redirectTo: callbackUrl() } });
+      if (error) setError(email, errText(error, 'That sign-up option isn\u2019t available right now.'));
+    }));
+    $('su-skip').addEventListener('click', e => { e.preventDefault(); state.skipped = true; show(cur + 1); });
     pass.addEventListener('input', () => {
       const v = pass.value;
       const s = !v ? 0 : v.length < 10 ? 1 : 1 + [/[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v) || v.length >= 16].filter(Boolean).length;
@@ -405,24 +578,26 @@
       if (bad) { bad.focus(); return false; }
       next.classList.add('is-busy');
       try { await submitSignup(v, pass.value); return true; }
-      catch (err) { setError(email, 'We couldn\u2019t create your account. Try again.'); return false; }
+      catch (err) {
+        const pw = err && err.code === 'weak_password';
+        setError(pw ? pass : email, errText(err, 'We couldn\u2019t create your account. Try again.'));
+        return false;
+      }
       finally { next.classList.remove('is-busy'); }
     }
 
     // Step 4: save everything on this device
     function finish() {
-      writeJSON('keyn_goals', [...state.goals]);
-      if (state.picks.size) {
-        const existing = readJSON('keyn_shortlist');
-        const list = Array.isArray(existing) ? existing.filter(s => s && s.ticker) : [];
-        const have = new Set(list.map(s => s.ticker));
-        state.picks.forEach((type, ticker) => { if (!have.has(ticker)) list.push({ ticker, type }); });
-        writeJSON('keyn_shortlist', list);
-      }
+      saveLocal();
       signIn();
+      const viaAccount = ACCOUNTS_LIVE && !state.skipped;
+      $('su-done-title').textContent = !viaAccount ? 'KEYN is ready on this device.'
+        : state.confirm ? 'Check your email' : 'Your account is ready.';
+      $('su-done-sub').textContent = !viaAccount ? 'Your choices are saved in this browser.'
+        : state.confirm ? `We sent a link to ${state.email}. Open it to finish creating your account.`
+        : 'Everything you follow is saved to your account.';
       const ul = $('su-done-list');
       const syms = [...state.picks.keys()];
-      $('su-done-sub').textContent = ACCOUNTS_LIVE ? 'Your account is ready.' : 'Your choices are saved in this browser.';
       if (!syms.length) {
         ul.outerHTML = `<p class="su-empty">You're not following any stocks yet. Star any stock to add it to your shortlist.</p>`;
         return;

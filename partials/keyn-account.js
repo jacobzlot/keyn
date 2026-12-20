@@ -244,6 +244,13 @@
     pull, sync: pushChanges,
   };
 
+  // A 2FA-protected account seen with a one-factor session (2FA was just turned on elsewhere): ask for the code.
+  listeners.add(ev => {
+    if (ev === 'MFA_REQUIRED' && !/^\/login\.html$/.test(location.pathname)) {
+      location.href = '/login.html?mfa=1&next=' + encodeURIComponent(location.pathname + location.search);
+    }
+  });
+
   // Refresh the cached config in the background (so live() is right next time), then sync.
   config();
   if (hasSession()) {
