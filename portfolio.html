@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Portfolio</title>
+<title>Keyn – Portfolio</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/portfolio.css" />
+<link rel="stylesheet" href="css/keyn-brokers.css" />
+<link rel="stylesheet" href="css/portfolio-analytics.css" />
 <script src="yahoo.js"></script>
 </head>
 <body>
@@ -109,6 +111,17 @@
   </div>
 </div>
 
+<section class="pa" id="pa" aria-labelledby="pa-title" hidden>
+  <div class="pa-head">
+    <div>
+      <h2 class="pa-title" id="pa-title">Analytics</h2>
+      <p class="pa-sub" id="pa-sub">Sector exposure, return against the S&amp;P 500, dividends and risk.</p>
+    </div>
+    <div class="pa-asof" id="pa-asof"></div>
+  </div>
+  <div id="pa-body"></div>
+</section>
+
 <div class="pp-overlay" id="pp-overlay">
   <div class="pp-modal">
     <div class="pp-modal-hdr">
@@ -182,7 +195,11 @@
   </div>
 </div>
 
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-lock.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script src="partials/keyn-portfolio.js"></script>
+<script src="partials/keyn-brokers.js"></script>
+<script src="partials/keyn-portfolio-analytics.js"></script>
 </body>
 </html>

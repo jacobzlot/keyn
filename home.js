@@ -1,5 +1,5 @@
 /**
- * KEYN home page (home.html).
+ * Keyn home page (home.html).
  *
  *   Signed in  → portfolio chart, holdings list (localStorage keyn_portfolio), ad slot
  *   Everyone   → index strip (/api/regions + /api/quotes)
@@ -159,12 +159,14 @@
       return { ts, vals, tz: ref.d.tz, ref: rg === '1D' ? prevTotal : vals[0] };
     }
 
-    function setHeader(val, refVal) {
+    const WHEN = { '1D': 'Today', '1W': 'Past week', '1M': 'Past month', 'YTD': 'Year to date', '1Y': 'Past year', 'ALL': 'All time' };
+    function setHeader(val, refVal, when) {
       $('hm-port-val').textContent = fmtMoney(val);
-      const abs = val - refVal, pct = refVal ? abs / refVal * 100 : 0;
+      const abs = val - refVal, pct = refVal ? abs / refVal * 100 : 0, sign = abs > 0 ? '+' : abs < 0 ? '−' : '';
       const el = $('hm-port-delta');
-      el.className = 'hm-port-delta ' + (abs >= 0 ? 'up' : 'dn');
-      el.textContent = (abs >= 0 ? '▲ ' : '▼ ') + fmtMoney(abs) + ' (' + Math.abs(pct).toFixed(2) + '%)';
+      el.className = 'hm-port-delta ' + dirOf(abs ? pct || abs : 0);
+      el.innerHTML = `<span>${sign}${fmtMoney(abs)}</span><span>${sign}${Math.abs(pct).toFixed(2)}%</span>`;
+      $('hm-port-when').textContent = when || WHEN[range];
     }
 
     function fmtWhen(t, tz) {
@@ -174,33 +176,65 @@
       return date + '  ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
     }
 
+    function smoothPath(ctx, xs, ys) {
+      const n = xs.length;
+      ctx.moveTo(xs[0], ys[0]);
+      if (n < 3) { for (let i = 1; i < n; i++) ctx.lineTo(xs[i], ys[i]); return; }
+      const d = [], m = new Array(n);
+      for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-6));
+      m[0] = d[0]; m[n - 1] = d[n - 2];
+      for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+      for (let i = 0; i < n - 1; i++) {
+        if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+        const a = m[i] / d[i], b = m[i + 1] / d[i], q = a * a + b * b;
+        if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+      }
+      for (let i = 0; i < n - 1; i++) {
+        const h = (xs[i + 1] - xs[i]) / 3;
+        ctx.bezierCurveTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1]);
+      }
+    }
+
+    // Same look as the stock page chart
     function draw(hi) {
       const { ctx, w, h } = prepCanvas(canvas);
       ctx.clearRect(0, 0, w, h);
       if (!series) return;
-      const { vals, ref } = series;
+      const { vals, ref } = series, n = vals.length;
+      if (n < 2) return;
       const lo = Math.min(...vals, ref), top = Math.max(...vals, ref), span = top - lo || 1;
-      const PT = 28, PB = 8;
-      const x = i => (i / (vals.length - 1)) * w;
+      const PT = 28, PB = 8, BG = '#ffffff';
+      const xs = vals.map((v, i) => 2 + (i / (n - 1)) * (w - 4));
       const y = v => PT + (1 - (v - lo) / span) * (h - PT - PB);
-      const color = vals[vals.length - 1] >= ref ? GREEN : RED;
-      // reference line
-      ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(16,24,40,0.18)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, y(ref)); ctx.lineTo(w, y(ref)); ctx.stroke(); ctx.setLineDash([]);
-      // area
-      ctx.beginPath();
-      vals.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
-      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
-      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
-      const g = ctx.createLinearGradient(0, PT, 0, h);
-      g.addColorStop(0, color + 'cc'); g.addColorStop(0.6, color + '40'); g.addColorStop(1, color + '00');
+      const ys = vals.map(y);
+      const up = vals[n - 1] >= ref, color = up ? GREEN : RED;
+      ctx.strokeStyle = 'rgba(134,134,139,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([1, 3]);
+      ctx.beginPath(); ctx.moveTo(0, Math.round(y(ref)) + 0.5); ctx.lineTo(w, Math.round(y(ref)) + 0.5); ctx.stroke();
+      ctx.setLineDash([]);
+      const g = ctx.createLinearGradient(0, Math.min(...ys), 0, h);
+      g.addColorStop(0, up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)'); g.addColorStop(1, 'rgba(16,24,40,0)');
+      ctx.save();
+      if (hi != null && hi < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hi], h); ctx.clip(); }
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.lineTo(xs[n - 1], h); ctx.lineTo(xs[0], h); ctx.closePath();
       ctx.fillStyle = g; ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = color;
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      if (hi != null && hi < n - 1) {     // grey out the part after the cursor
+        ctx.save(); ctx.beginPath(); ctx.rect(xs[hi], 0, w - xs[hi], h); ctx.clip();
+        ctx.strokeStyle = BG; ctx.lineWidth = 4; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+        ctx.strokeStyle = 'rgba(134,134,139,0.55)'; ctx.lineWidth = 3; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+        ctx.restore();
+      }
+      const fade = Math.min(48, w * 0.06);
+      let eg = ctx.createLinearGradient(0, 0, fade, 0); eg.addColorStop(0, BG); eg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = eg; ctx.fillRect(0, 0, fade, h);
+      eg = ctx.createLinearGradient(w - fade, 0, w, 0); eg.addColorStop(0, 'rgba(255,255,255,0)'); eg.addColorStop(1, BG);
+      ctx.fillStyle = eg; ctx.fillRect(w - fade, 0, fade, h);
       if (hi != null) {
-        const hx = x(hi), hy = y(vals[hi]);
-        ctx.strokeStyle = 'rgba(16,24,40,0.55)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(hx, 22); ctx.lineTo(hx, h); ctx.stroke();
-        ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(Math.round(xs[hi]) + 0.5, PT - 6); ctx.lineTo(Math.round(xs[hi]) + 0.5, h); ctx.stroke();
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[hi], ys[hi], 5, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -224,7 +258,52 @@
       if (!series) setHeader(cur, cur);
       if (series) setHeader(series.vals[series.vals.length - 1], series.ref);
       draw();
+      renderStats(series ? series.vals[series.vals.length - 1] : cur);
     }
+
+    // Key numbers under the chart, in the stock page's "Key stats" style
+    let analyst = null;
+    function renderStats(value) {
+      const box = $('hm-port-stats');
+      if (!positions.length) { box.innerHTML = ''; return; }
+      const cost = positions.reduce((s, p) => s + (+p.avgPrice || 0) * (+p.shares || 0), 0);
+      const gain = value - cost, gp = cost ? gain / cost * 100 : null;
+      let cash = 0;
+      try { cash = Number(JSON.parse(localStorage.getItem('keyn_cash') || '0')) || 0; } catch (e) { cash = 0; }
+      const n = new Set(positions.map(p => p.ticker)).size;
+      const sign = v => v > 0 ? '+' : v < 0 ? '−' : '';
+      const stat = (l, v) => `<div class="hm-ps"><div class="hm-ps-l">${l}</div><div class="hm-ps-v">${v}</div></div>`;
+      let rec = '<a href="community.html#leaderboard">Rate a stock</a>';
+      if (analyst && analyst.ranked) rec = `#${analyst.rank}<small class="${dirOf(analyst.avgExcess)}">${sign(analyst.avgExcess)}${Math.abs(analyst.avgExcess).toFixed(1)}% vs S&amp;P</small>`;
+      else if (analyst && analyst.ratings) rec = `${analyst.ratings} rating${analyst.ratings === 1 ? '' : 's'}<small style="color:#86868b">${analyst.scored || 0} scored</small>`;
+      box.innerHTML =
+        stat('Total return', cost ? `<span class="${dirOf(gain)}">${sign(gain)}${fmtMoney(gain)}</span><small class="${dirOf(gp)}">${fmtPct(gp)}</small>` : '–') +
+        stat('Cash', fmtMoney(cash)) +
+        stat('Holdings', `${n} stock${n === 1 ? '' : 's'}`) +
+        stat('Analyst rank', rec);
+    }
+
+    // Who's signed in: avatar, name and analyst record, linking to the profile
+    async function renderMe() {
+      const A = window.KEYNAccount;
+      if (!A || !A.hasSession()) return;
+      const me = await A.me().catch(() => null);
+      if (!me) return;
+      try { const u = await getJSON('/api/users/' + encodeURIComponent(me.handle)); analyst = u && u.analyst; } catch (e) { analyst = null; }
+      const COLORS = ['#0a7f54', '#2563eb', '#7c3aed', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];
+      let hsh = 0; for (const c of me.handle) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+      const words = String(me.displayName || me.handle).replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/);
+      const ini = ((words[0] || '?')[0] + (words.length > 1 ? words[words.length - 1][0] : (words[0] || '')[1] || '')).toUpperCase();
+      const av = me.avatarUrl && /^https:\/\//.test(me.avatarUrl) ? `<img src="${esc(me.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : esc(ini);
+      const el = $('hm-me');
+      el.href = 'profile.html?u=' + encodeURIComponent(me.handle);
+      el.innerHTML = `<span class="hm-me-av" style="background:${COLORS[hsh % COLORS.length]}">${av}</span>
+        <span style="min-width:0"><span class="hm-me-nm">${esc(me.displayName || '@' + me.handle)}</span>
+        <span class="hm-me-meta">${me.displayName ? '@' + esc(me.handle) : ''}${me.plan && me.plan !== 'free' ? (me.displayName ? ' · ' : '') + 'Unlocked' : ''}</span></span>`;
+      el.hidden = false;
+      renderStats(series ? series.vals[series.vals.length - 1] : positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice || 0) * p.shares, 0));
+    }
+    renderMe();
 
     canvas.addEventListener('mousemove', e => {
       if (!series) return;
@@ -232,10 +311,10 @@
       const i = Math.max(0, Math.min(series.vals.length - 1,
         Math.round((e.clientX - r.left) / r.width * (series.vals.length - 1))));
       draw(i);
-      setHeader(series.vals[i], series.ref);
+      setHeader(series.vals[i], series.ref, fmtWhen(series.ts[i], series.tz));
       hover.hidden = false;
       hover.textContent = fmtWhen(series.ts[i], series.tz);
-      const px = (i / (series.vals.length - 1)) * r.width;
+      const px = 2 + (i / (series.vals.length - 1)) * (r.width - 4);
       hover.style.left = Math.max(70, Math.min(r.width - 70, px)) + 'px';
     });
     canvas.addEventListener('mouseleave', () => {

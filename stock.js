@@ -1,5 +1,5 @@
 /**
- * KEYN stock page – stock.html?s=SYMBOL
+ * Keyn stock page – stock.html?s=SYMBOL
  *
  * Data:
  *   /api/stock/<SYM>   profile, nightly quote snapshot, fundamentals, ratios,
@@ -63,6 +63,15 @@
   let chartData = null;
   let lastShape = null, morph = null;   // range change: slide the old line into the new one
   let finPeriod = 'Q';
+  let finAll = false;   // Keyn Unlocked: every period we have, not just the recent ones
+  // A paid-feature note inside a card (partials/keyn-lock.js); removed again when not needed
+  function lockNote(after, id, feature, opts) {
+    let el = document.getElementById(id);
+    if (!opts) { if (el) el.remove(); return; }
+    if (!window.KeynLock || !after) return;
+    if (!el) { el = document.createElement('div'); el.id = id; after.insertAdjacentElement('afterend', el); }
+    el.innerHTML = KeynLock.html(Object.assign({ feature, compact: true }, opts));
+  }
   let tab = 'overview';
   let biz = null;             // /api/stock/<sym>/business (revenue mix, customers, scorecard)
   let bizAxis = null;
@@ -829,7 +838,8 @@
     if (!stock || stock.is_etf) return;
     const all = stock.financials || [];
     if (!all.length) return;
-    const rows = all.filter(r => r.period_type === finPeriod).slice(0, finPeriod === 'A' ? 6 : 8).reverse();
+    const ofType = all.filter(r => r.period_type === finPeriod), recent = finPeriod === 'A' ? 6 : 8;
+    const rows = ofType.slice(0, finAll ? ofType.length : recent).reverse();
     const head = rows.map(r => finPeriod === 'A'
       ? `FY ${r.fiscal_year || r.period_end.slice(0, 4)}`
       : `${r.fiscal_period || 'Q'} ${r.fiscal_year || ''}`.trim());
@@ -849,17 +859,27 @@
     }
     $('sk-fin-table').innerHTML = html + '</tbody>';
     $('sk-fin-card').hidden = false;
+    const wrap = $('sk-fin-table').parentNode, h = stock.history || {};
+    let more = document.getElementById('sk-fin-more');
+    if (h.full && ofType.length > recent) {
+      if (!more) { more = document.createElement('div'); more.id = 'sk-fin-more'; more.className = 'sk-fin-more'; wrap.insertAdjacentElement('afterend', more); }
+      const n = finPeriod === 'A' ? `${ofType.length} years` : `${ofType.length} quarters`;
+      more.innerHTML = `<button type="button" class="sk-link-btn">${finAll ? 'Show recent periods' : 'Show all ' + n}</button>`;
+      more.firstChild.onclick = () => { finAll = !finAll; renderFinancials(); };
+    } else if (more) more.remove();
+    lockNote(wrap, 'sk-fin-lock', 'full_history', !h.full && h.hidden > 0
+      ? { title: `Showing the last ${h.years} years`, body: 'Every year we have, for statements, earnings and metrics, is part of Keyn Unlocked.' } : null);
     finRows = rows.map((r, i) => Object.assign({}, r, { _lbl: head[i] }));
     if (tab === 'financials') drawFinChart();
   }
 
   // ── Overview: about ───────────────────────────────────────────────────────
-  // ── KEYN Score: 1–10 prediction vs the S&P 500 (research/score) ──────────
+  // ── Keyn Score: 1–10 prediction vs the S&P 500 (research/score) ──────────
   let scoreData = null;
-  // Sector and large-cap rank above the KEYN Score drivers (two sources, either can land first)
+  // Sector and large-cap rank above the Keyn Score drivers (two sources, either can land first)
   function renderScoreRanks() {
     const d = scoreData, k = ratings && ratings.keyn, items = [];
-    if (k && k.rank) items.push(['Sector rank', `#${k.rank.n}`, `of ${k.rank.of} in ${esc(k.rank.sector)}`, `Where this stock's KEYN Score ranks among the ${k.rank.of} scored stocks in its sector (#1 = best).`]);
+    if (k && k.rank) items.push(['Sector rank', `#${k.rank.n}`, `of ${k.rank.of} in ${esc(k.rank.sector)}`, `Where this stock's Keyn Score ranks among the ${k.rank.of} scored stocks in its sector (#1 = best).`]);
     const lg = d && d.backtest && d.backtest.large;
     if (d && d.L && lg) {
       const lb = lg.beat_rate, avg = ks => Math.round(ks.reduce((t, x) => t + lb[x], 0) / ks.length * 100);
@@ -908,7 +928,7 @@
     updateTabs();
   }
 
-  // ── KEYN Top Rated index: holdings, about, stats ──────────────────────────
+  // ── Keyn Top Rated index: holdings, about, stats ──────────────────────────
   let keyn = null, keynQuotes = {}, keynAll = false;
   async function loadKeyn() {
     try { keyn = await getJSON('/api/index/keyn'); } catch (e) { return; }
@@ -949,7 +969,7 @@
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
-    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
+    $('sk-about-text').textContent = `Keyn Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
       + `A stock is bought when its rating reaches Buy and sold when it falls to Hold. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
@@ -1022,7 +1042,7 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-  // shades of KEYN green (#0a7f54): biggest line darkest, smallest lightest
+  // shades of Keyn green (#0a7f54): biggest line darkest, smallest lightest
   function bizShade(i, n) {
     if (n < 2) return '#0a7f54';
     const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
@@ -1452,6 +1472,8 @@
     }
     renderProofList($('sk-ph-grid'), out, rows);
     $('sk-ph-proof').hidden = !out.length;
+    lockNote($('sk-ph-grid'), 'sk-ph-lock', 'full_history', d.history && d.history.hidden > 0
+      ? { title: `Based on the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
   }
 
   function renderPhase() {
@@ -1465,7 +1487,7 @@
     renderPhaseProof(d);
   }
 
-  // ── Ratings: KEYN Score, technical rating, Wall Street, grades vs sector ──
+  // ── Ratings: Keyn Score, technical rating, Wall Street, grades vs sector ──
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const FAIL_CLS = { 'Low': 'sb', 'Elevated': 'h', 'High': 's', 'Very high': 'ss' };
@@ -1518,7 +1540,7 @@
       <div class="sk-rx-f"><span>${o.meta || ''}</span><span class="sk-rx-go">View rankings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></span></div></a>`);
     if (d.keyn) {
       const s = d.keyn.score;
-      col({ name: 'KEYN Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
+      col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
         tip: 'How likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
@@ -1551,7 +1573,7 @@
       <span class="sk-sn-v ${cls}">${esc(val)}${num ? `<i>${num}</i>` : ''}</span>
       <span class="sk-sn-d">${desc}</span></button>`);
     const r = ratings || {};
-    if (r.keyn) card('ratings', 'KEYN Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
+    if (r.keyn) card('ratings', 'Keyn Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
       r.keyn.score >= 8 ? 'Likely to beat the S&amp;P 500' : r.keyn.score <= 3 ? 'Likely to trail the S&amp;P 500' : 'Likely to match the S&amp;P 500');
     const fr = r.keyn && r.keyn.failure;
     if (fr) card('ratings', 'Failure Risk', fr.level, FAIL_CLS[fr.level] || 'h', '',
@@ -1631,7 +1653,7 @@
     box.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
   }
 
-  // KEYN Score: how stocks with this rating did in the walk-forward backtest
+  // Keyn Score: how stocks with this rating did in the walk-forward backtest
   const pctTxt = v => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100)).toLocaleString('en-US')}%`;
   function renderKeynBacktest(k) {
     if (!k) return;
@@ -1837,6 +1859,8 @@
       : `Profit earned each year on the money put into the business, against the typical company in ${d.compare || 'its industry'}`;
     $('sk-moat-ret-card').hidden = !(d.series || []).some(r => r.ret != null);
     renderMoatChart(d);
+    lockNote($('sk-moat-chart'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0
+      ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
 
     const peers = d.peers || [];
     $('sk-moat-peer-note').textContent = d.industry ? `Closest in size, ${d.industry}` : '';
@@ -2137,6 +2161,17 @@
       `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
     $('sk-inst-note').textContent = `As of ${qLabel(d.period)}` + (d.prev_period ? `, changes vs ${qLabel(d.prev_period)}` : '');
 
+    const iwrap = $('sk-inst-table').parentNode;
+    if (!d.top) {   // free plan: the summary only; the holder table stays on the server
+      $('sk-inst-table').innerHTML = '';
+      iwrap.hidden = true;
+      lockNote(iwrap, 'sk-inst-lock', 'ownership_full', { title: 'See every holder and how they changed',
+        body: 'The full 13F holder table, holdings quarter by quarter and filters are part of Keyn Unlocked.' });
+      $('sk-inst-card').hidden = false;
+      return;
+    }
+    iwrap.hidden = false;
+    lockNote(iwrap, 'sk-inst-lock', 'ownership_full', null);
     let html = `<thead><tr><th>Holder</th><th>Shares</th><th>Value</th><th>% of Shares Out</th><th>Change (shares)</th><th>Change</th></tr></thead><tbody>`;
     html += d.top.map(h => {
       const prevShares = h.change != null ? h.shares - h.change : null;
@@ -2337,9 +2372,28 @@
   function renderInsiders() {
     if (!stock || stock.is_etf) return;
     const list = stock.insiders || [];
-    const card = $('sk-ins-card');
-    if (!stock.fundamentals && !list.length) return;  // not an SEC filer we track
+    const card = $('sk-ins-card'), sm = stock.insider_summary;
+    if (!stock.fundamentals && !list.length && !(sm && sm.trades)) return;  // not an SEC filer we track
     card.hidden = false;
+    const iwrap = $('sk-ins-table').parentNode;
+    if (stock.ownership_locked) {   // free plan: totals from the server; the trade list stays there
+      const net = (b, s2) => b - s2;
+      $('sk-ins-summary').innerHTML = sm && sm.trades ? [
+        ['Open-market buys (90d)', big(sm.buys_90), sm.buys_90 ? 'sk-up' : ''],
+        ['Open-market sales (90d)', big(sm.sells_90), sm.sells_90 ? 'sk-dn' : ''],
+        ['Net (90d)', big(net(sm.buys_90, sm.sells_90)), dirCls(net(sm.buys_90, sm.sells_90))],
+        ['Net (12 months)', big(net(sm.buys_365, sm.sells_365)), dirCls(net(sm.buys_365, sm.sells_365))],
+        ['Buyers / sellers (12 months)', `<span class="sk-up">${num(sm.buyers_365, 0)}</span> / <span class="sk-dn">${num(sm.sellers_365, 0)}</span>`, ''],
+      ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${String(v).replace(/\$0\.00$/, '$0')}</div></div>`).join('') : '';
+      $('sk-ins-note').textContent = sm && sm.trades ? `${num(sm.trades, 0)} transaction${sm.trades === 1 ? '' : 's'} since ${date(sm.first_trade)}` : '';
+      $('sk-ins-table').innerHTML = '';
+      iwrap.hidden = true;
+      lockNote(iwrap, 'sk-ins-lock', 'ownership_full', { title: 'See every insider trade',
+        body: 'The full Form 4 table, monthly buying and selling, and filters by role and trade type are part of Keyn Unlocked.' });
+      return;
+    }
+    iwrap.hidden = false;
+    lockNote(iwrap, 'sk-ins-lock', 'ownership_full', null);
     if (!list.length) {
       $('sk-ins-summary').innerHTML = '';
       $('sk-ins-table').innerHTML = `<tbody><tr><td class="sk-empty">No insider transactions filed in the period we have collected.</td></tr></tbody>`;
@@ -2348,7 +2402,7 @@
     const cutoff = Date.now() - 90 * 86400000;
     const recent = list.filter(t => t.trade_date && new Date(t.trade_date + 'T12:00:00') >= cutoff);
     const sum = code => recent.filter(t => t.code === code).reduce((a, t) => a + (t.value || 0), 0);
-    const buys = sum('P'), sells = sum('S');
+    const buys = sm ? sm.buys_90 : sum('P'), sells = sm ? sm.sells_90 : sum('S');   // the server's totals when it sent them
     $('sk-ins-summary').innerHTML = [
       ['Open-market buys (90d)', big(buys), buys ? 'sk-up' : ''],
       ['Open-market sales (90d)', big(sells), sells ? 'sk-dn' : ''],

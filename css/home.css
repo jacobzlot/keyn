@@ -25,70 +25,83 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .dn { color: var(--red); }
 .flat { color: rgba(16,24,40,0.6); }
 
-/* ── Signed-in top row ────────────────────────────────────────────────────── */
+/* ── Signed-in top row: portfolio (same look as the stock page chart) + holdings ── */
 .hm-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 22px;
-  height: 560px;
+  gap: 32px;
+  height: 600px;
+  margin-top: 12px;
 }
 .hm-top-left { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 
-.hm-port { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 14px 12px;; }
-.hm-port-head { display: flex; align-items: baseline; gap: 12px; padding: 0 0 0 0; flex-wrap: wrap; }
-.hm-port-val { font-size: 35px; font-weight: 700; color: #1f2430; line-height: 1; letter-spacing: -0.5px; }
-.hm-port-delta { font-size: 19px; font-weight: 600; }
-.hm-port-chart { position: relative; flex: 1; min-height: 0; margin-top: 6px; }
-.hm-port-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.hm-port { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.hm-port-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hm-port-id { min-width: 0; }
+.hm-me { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); margin-bottom: 14px; max-width: 100%; }
+.hm-me-av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff;
+  font: 700 12px/1 var(--font); overflow: hidden; }
+.hm-me-av img { width: 100%; height: 100%; object-fit: cover; }
+.hm-me-nm { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-me-meta { font-size: 13px; color: #86868b; white-space: nowrap; }
+.hm-me:hover .hm-me-nm { text-decoration: underline; }
+.hm-port-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #86868b; }
+.hm-port-head { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.hm-port-val { font-size: clamp(30px, 2.6vw, 40px); font-weight: 700; color: var(--text); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.hm-port-delta { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; }
+.hm-port-when { font-size: 14px; color: #86868b; margin-top: 8px; min-height: 20px; }
+.hm-port-chart { position: relative; flex: 1; min-height: 0; margin-top: 12px; }
+.hm-port-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
 .hm-port-hover {
-  position: absolute; top: 0; transform: translateX(-50%);
-  font-size: 13px; color: rgba(16,24,40,0.55); white-space: nowrap; pointer-events: none;
+  position: absolute; top: 2px; transform: translateX(-50%);
+  font-size: 13px; color: #86868b; white-space: nowrap; pointer-events: none;
 }
 .hm-port-empty {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; color: rgba(16,24,40,0.6); font-size: 17px;
 }
-.hm-ranges { display: flex; gap: 6px; border-bottom: 2px solid rgba(16,24,40,0.12); margin: 6px 6px 0; }
+.hm-ranges { display: flex; gap: 4px; }
 .hm-range {
-  font-family: var(--font); font-size: 14px; font-weight: 600; color: var(--text);
-  background: none; border: none; cursor: pointer; padding: 3px 6px; position: relative; opacity: 0.85;
+  font-family: var(--font); font-size: 14px; font-weight: 700; color: var(--text); min-width: 44px; height: 36px; padding: 0 10px;
+  background: none; border: none; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s;
 }
-.hm-range:hover { opacity: 1; }
-.hm-range.active { color: var(--green); opacity: 1; }
-.hm-range.active::after {
-  content: ''; position: absolute; left: 4px; right: 4px; bottom: -2px; height: 2px; background: var(--green);
-}
+.hm-range:hover:not(.active) { color: var(--accent); }
+.hm-range.active { background: var(--panel); }
+.hm-port-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; margin-top: 14px; }
+.hm-port-stats:empty { display: none; }
+.hm-ps { border-top: 1px solid #e6e8ec; padding-top: 12px; min-width: 0; }
+.hm-ps-l { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #86868b; }
+.hm-ps-v { font-size: 17px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-ps-v small { font-size: 13px; font-weight: 500; margin-left: 4px; }
+.hm-ps-v a { color: var(--accent); text-decoration: none; }
+.hm-ps-v a:hover { text-decoration: underline; }
 
-.hm-ad {
-  height: 150px; flex-shrink: 0; border-radius: 8px; position: relative; overflow: hidden;
-  background: linear-gradient(110deg, #cdeee0 0%, #b9e6d4 55%, #a6dec8 100%);
-  display: flex; align-items: center; justify-content: center;
-}
-.hm-ad-tag {
-  position: absolute; top: 10px; right: 12px; font-size: 11px; font-weight: 700; letter-spacing: 1px;
-  color: #1b2340; background: rgba(16,24,40,0.6); border-radius: 4px; padding: 2px 7px;
-}
-.hm-ad-text { font-size: 38px; font-weight: 700; color: rgba(27, 35, 64, 0.35); letter-spacing: -0.5px; }
+.hm-ad { display: none; }
+.hm-ad.k-ad-on { display: block; height: 120px; flex-shrink: 0; border-radius: 14px; background: #f8f9fb; }
 
-.hm-stocks { display: flex; flex-direction: column; padding: 14px 16px 16px;; min-height: 0; }
-.hm-stocks-title { font-size: 21px; font-weight: 400; margin-bottom: 6px; }
-.hm-stocks-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(16,24,40,.15) transparent; }
+.hm-stocks { display: flex; flex-direction: column; padding: 18px 18px 18px; min-height: 0; background: #fff;
+  border: 1px solid #e6e8ec; border-radius: 14px; }
+.hm-stocks-hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.hm-stocks-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.hm-stocks-all { font-size: 13px; font-weight: 600; color: #86868b; text-decoration: none; }
+.hm-stocks-all:hover { color: var(--accent); }
+.hm-stocks-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(16,24,40,.15) transparent; margin: 0 -8px; }
 .hm-stock-row {
-  display: grid; grid-template-columns: 70px minmax(0, 1fr) 66px; align-items: center; gap: 10px;
-  padding: 7px 0; border-radius: 6px;
+  display: grid; grid-template-columns: 72px minmax(0, 1fr) 64px; align-items: center; gap: 10px;
+  padding: 8px; border-radius: 10px; cursor: pointer;
 }
-.hm-stock-row:hover { background: rgba(16,24,40,0.03); }
-.hm-stock-tk { font-size: 16px; font-weight: 400; line-height: 1.05; }
-.hm-stock-sh { display: block; font-size: 11px; color: rgba(16,24,40,0.7); }
-.hm-stock-spark { width: 100%; height: 34px; display: block; }
-.hm-stock-pct { font-size: 14px; text-align: right; }
-.hm-stocks-empty { color: rgba(16,24,40,0.5); font-size: 15px; line-height: 1.4; padding: 12px 0; }
+.hm-stock-row:hover { background: #f6f7f9; }
+.hm-stock-tk { font-size: 15px; font-weight: 600; line-height: 1.1; }
+.hm-stock-sh { display: block; font-size: 12px; color: #86868b; margin-top: 2px; }
+.hm-stock-spark { width: 100%; height: 32px; display: block; }
+.hm-stock-pct { font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.hm-stocks-empty { color: rgba(16,24,40,0.5); font-size: 15px; line-height: 1.4; padding: 12px 8px; }
 .hm-add {
-  margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;
-  font-size: 17px; font-weight: 600; color: var(--text); text-decoration: none;
-  border: 2px solid var(--text); border-radius: 16px; padding: 9px 0 6px;
+  margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px;
+  font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none;
+  border: 1.5px solid var(--text); border-radius: 8px;
 }
-.hm-add:hover { border-color: var(--accent); color: var(--accent); }
+.hm-add:hover { background: #f3f4f6; }
 
 /* ── Index strip ──────────────────────────────────────────────────────────── */
 .hm-indexes { display: flex; align-items: center; gap: 18px; position: relative; min-width: 0; }
@@ -281,7 +294,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-main { grid-template-columns: minmax(0, 1fr); }
   .hm-news { flex: none; max-height: 640px; }
   .hm-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hm-top { grid-template-columns: minmax(0, 1fr) 280px; }
+  .hm-top { grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
+  .hm-port-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
 }
 @media (max-width: 760px) {
   .hm-dials { grid-template-columns: minmax(0, 1fr); }
@@ -292,11 +306,11 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-sd-groups { grid-template-columns: minmax(0, 1fr); }
   .hm { padding-bottom: 40px; gap: 24px; }
   .hm-top { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .hm-port { height: 340px; flex: none; }
-  .hm-port-val { font-size: 28px; }
-  .hm-port-delta { font-size: 16px; }
-  .hm-ad { height: 96px; }
-  .hm-ad-text { font-size: 26px; }
+  .hm-port { height: auto; flex: none; }
+  .hm-port-chart { height: 260px; flex: none; }
+  .hm-ranges { width: 100%; justify-content: space-between; }
+  .hm-range { flex: 1; min-width: 0; }
+  .hm-ad.k-ad-on { height: 100px; }
   .hm-stocks-list { max-height: 420px; }
   .hm-h2 { font-size: 21px; }
   .hm-map { height: 420px; }

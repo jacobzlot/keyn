@@ -1,4 +1,4 @@
-/* KEYN stroke field: a canvas of short strokes that drift with a slow flow and
+/* Keyn stroke field: a canvas of short strokes that drift with a slow flow and
  * swirl around the pointer. Used on the landing page and the login/signup pages.
  *
  *   keynField(canvas, { gap, len, ink, hi, hiAlpha, radius, mask(u, v, width), shape })
@@ -119,7 +119,7 @@
     size();
   };
 
-  // The KEYN key mark (content/brand/svg/keyn-mark-color.svg), for shape: { d: KEYN_MARK.d, ... }
+  // The Keyn key mark (content/brand/svg/keyn-mark-color.svg), for shape: { d: KEYN_MARK.d, ... }
   window.keynField.MARK = {
     w: 132, h: 204,
     d: 'M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z',

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Profile</title>
+<title>Keyn – Profile</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -11,21 +11,81 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/community.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="sp-main">
-  <section class="sp-card">
-    <div class="sp-eyebrow">Profile</div>
-    <h1 class="sp-title">Using KEYN on this device</h1>
-    <p class="sp-text">Profiles arrive with accounts. For now you are using KEYN without an account, and your data stays in this browser.</p>
-    <div class="sp-actions"><a class="sp-btn" href="portfolio.html">Open portfolio</a><button class="sp-btn" id="sp-out">Sign out</button></div>
+<main class="cm cm-page" style="max-width:1080px">
+
+  <!-- Loading / not found / signed out -->
+  <section class="cm-set-sec" id="pf-msg" hidden style="margin-top:12px">
+    <h1 class="cm-h2" id="pf-msg-h"></h1>
+    <p class="cm-lede" id="pf-msg-p"></p>
+    <div class="cm-save" id="pf-msg-act"></div>
   </section>
+
+  <div id="pf" hidden>
+    <header class="cm-prof">
+      <span id="pf-av"></span>
+      <div style="min-width:0">
+        <h1 class="cm-prof-nm" id="pf-name"></h1>
+        <div class="cm-prof-hd"><span id="pf-handle"></span><span id="pf-follows-you" class="cm-pill firm" style="margin-left:8px" hidden>Follows you</span></div>
+        <p class="cm-prof-bio" id="pf-bio" hidden></p>
+        <div class="cm-prof-meta">
+          <a href="#" data-list="followers"><b id="pf-followers">0</b> followers</a>
+          <a href="#" data-list="following"><b id="pf-following">0</b> following</a>
+          <span><b id="pf-ratings-n">0</b> ratings</span>
+          <span id="pf-joined"></span>
+        </div>
+      </div>
+      <div class="cm-prof-act" id="pf-act"></div>
+    </header>
+
+    <!-- Analyst score -->
+    <section class="cm-sec">
+      <div class="cm-sec-hd"><h2 class="cm-h3">Analyst record</h2><a class="cm-sub" style="font-size:14px;font-weight:600;text-decoration:none" href="community.html#leaderboard">Leaderboard</a></div>
+      <div class="cm-score" id="pf-score"></div>
+    </section>
+
+    <!-- Calls vs S&P 500 -->
+    <section class="cm-sec cm-card" id="pf-track-card" style="padding:22px 24px 16px">
+      <div class="cm-chart-hd">
+        <div>
+          <div class="cm-label">Following their calls</div>
+          <div class="cm-chart-big" id="pf-track-big" style="margin-top:8px">–</div>
+          <div class="cm-chart-sub" id="pf-track-sub"></div>
+        </div>
+        <div class="cm-legend"><span style="--c:#0a9f3c" id="pf-leg-a">Their calls</span><span style="--c:rgba(134,134,139,.9)">S&amp;P 500</span></div>
+      </div>
+      <div class="cm-chart" id="pf-chart"></div>
+      <p class="cm-hint" style="margin-top:10px">An equal-weight mix of their open calls: Buy owns the stock, Sell shorts it, Hold sits out. Each call runs until its time frame ends or a newer call on the same stock replaces it.</p>
+    </section>
+
+    <!-- Tabs -->
+    <section class="cm-sec">
+      <div class="cm-tabs" role="tablist" id="pf-tabs">
+        <button class="cm-tab" role="tab" data-tab="ratings" aria-selected="true">Ratings</button>
+        <button class="cm-tab" role="tab" data-tab="posts" aria-selected="false">Posts</button>
+        <button class="cm-tab" role="tab" data-tab="portfolio" aria-selected="false" hidden>Portfolio</button>
+      </div>
+      <div style="margin-top:18px">
+        <div data-pane="ratings"><div class="cm-lb-wrap"><table class="cm-rt" id="pf-rt" hidden>
+          <thead><tr><th>Stock</th><th>Call</th><th>Posted</th><th>Price then</th><th>Target</th><th>Return</th><th>vs S&amp;P 500</th><th>Result</th></tr></thead>
+          <tbody></tbody></table></div>
+          <div id="pf-rt-empty" class="cm-empty" hidden></div>
+          <p class="cm-hint" id="pf-anon" style="margin-top:12px" hidden></p>
+          <div class="cm-more" id="pf-rt-more" hidden><button class="cm-btn sm" type="button">Show more</button></div>
+        </div>
+        <div data-pane="posts" hidden></div>
+        <div data-pane="portfolio" hidden></div>
+      </div>
+    </section>
+  </div>
 </main>
+<script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('profile');</script>
-<script>
-document.getElementById('sp-out').addEventListener('click', () => { KEYN.auth.signOut(); location.href = '/'; });
-</script>
+<script src="partials/keyn-community.js"></script>
+<script src="profile.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* KEYN landing page (welcome.html). Light theme, brand greens, Outfit display + Inter body. */
+/* Keyn landing page (welcome.html). Light theme, brand greens, Outfit display + Inter body. */
 
 :root {
   --ink: #0b0f14;
@@ -383,7 +383,7 @@ button { font: inherit; color: inherit; }
 .wl-pill.mid { background: #f2f4f7; color: var(--ink-2); }
 .wl-pill.lo { background: #fef3f2; color: #b42318; }
 
-/* KEYN Index chart */
+/* Keyn Index chart */
 .wl-idx { padding: 24px 24px 20px; box-shadow: 0 40px 80px -40px rgba(16, 24, 40, .22); }
 .wl-idx-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .wl-idx-legend { display: flex; gap: 16px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
@@ -499,7 +499,7 @@ button { font: inherit; color: inherit; }
   .wl-brand img { height: 26px; }
   .wl-announce-in { font-size: 13px; gap: 8px; }
   .wl-announce-text { display: none; }
-  .wl-announce-go::before { content: "The KEYN Index is live · "; font-weight: 500; color: var(--ink-2); }
+  .wl-announce-go::before { content: "The Keyn Index is live · "; font-weight: 500; color: var(--ink-2); }
   .wl-hero-cta { flex-direction: column; align-items: stretch; }
   .wl-hero-cta .wl-btn, .wl-search { width: 100%; }
   .wl-search kbd { display: none; }
