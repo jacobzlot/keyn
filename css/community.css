@@ -169,6 +169,13 @@
 .cm-call-nm { font-weight: 600; color: var(--cm-ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .cm-call-meta { font-size: 12.5px; color: var(--cm-faint); }
 .cm-call-r { text-align: right; display: grid; gap: 3px; justify-items: end; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* Member theses (stock page ratings card, feed, profile) */
+.cm-th-list { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--cm-line-2); }
+.cm-call.cm-th-row { align-items: start; }
+.cm-th-x { font-size: 13.5px; color: #475467; line-height: 1.45; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cm-th-read { font: 600 13px/1.2 var(--font); color: var(--accent); text-decoration: none; white-space: nowrap; }
+.cm-th-read:hover { text-decoration: underline; }
+.cm-rated .cm-th-read { margin-left: auto; }
 
 /* ── Leaderboard ── */
 .cm-lb { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }

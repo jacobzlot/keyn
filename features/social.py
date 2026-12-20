@@ -3,7 +3,8 @@ Community: posts on stock pages and in the main feed, replies, likes, follows, b
 
 - A post made on a stock page belongs to that stock; any $TICKER in a post also shows it on that
   stock's page (post_symbols).
-- Non-anonymous ratings are announced as posts automatically (ratings.ON_RATED).
+- Non-anonymous ratings are announced as posts automatically (ratings.ON_RATED), theses included
+  (a rating posted with a thesis links to it).
 - Authors can edit a post for EDIT_MINUTES and delete it any time. Moderators (admins) can hide
   posts; hidden and deleted posts keep a placeholder in threads so replies still make sense.
 - Text only, escaped by the browser when shown; links are made clickable client-side.
@@ -31,7 +32,7 @@ POST_SQL = """
            p.handle, p.display_name, p.avatar_url, p.deleted_at AS user_deleted,
            s.stars, s.success_rate, s.rank,
            r.rating AS r_rating, r.price_target AS r_target, r.price_at AS r_price, r.horizon_days AS r_horizon,
-           r.symbol AS r_symbol,
+           r.symbol AS r_symbol, (SELECT th.id FROM theses th WHERE th.rating_id = po.rating_id) AS thesis_id,
            (%(viewer)s::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM post_likes l
                WHERE l.post_id = po.id AND l.user_id = %(viewer)s::uuid)) AS liked
     FROM posts po JOIN profiles p ON p.id = po.user_id
@@ -66,7 +67,8 @@ def post_json(r, viewer):
            "rating": None}
     if r["rating_id"] and not gone:
         out["rating"] = {"id": r["rating_id"], "rating": r["r_rating"], "priceTarget": r["r_target"],
-                         "priceAt": r["r_price"], "horizonDays": r["r_horizon"], "symbol": r["r_symbol"]}
+                         "priceAt": r["r_price"], "horizonDays": r["r_horizon"], "symbol": r["r_symbol"],
+                         "thesisId": r.get("thesis_id")}
     if mine and not gone:
         import datetime
         age = datetime.datetime.now(datetime.timezone.utc) - r["created_at"]
