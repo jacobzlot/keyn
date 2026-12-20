@@ -1,5 +1,5 @@
 """
-KEYN Dashboard – Flask backend
+Keyn Dashboard – Flask backend
 Run locally: python app.py
 Run on Railway: see Procfile (gunicorn, threaded)
 
@@ -38,6 +38,12 @@ FRED_API_KEY = os.environ.get("FRED_API_KEY", "")
 YAHOO_BASE   = os.environ.get("YAHOO_BASE", "https://query1.finance.yahoo.com")
 PORT         = int(os.environ.get("PORT", 5000))
 DEBUG        = os.environ.get("DEBUG", "false").lower() == "true"
+# all: serve the site and run the background loops (a single process, as on Railway). web: serve
+# only, so instances can scale out. worker: the loops only, in one process (worker.py).
+ROLE         = os.environ.get("KEYN_ROLE", "all").strip().lower()
+if ROLE not in ("all", "web", "worker"):
+    raise SystemExit(f"KEYN_ROLE must be all, web or worker, not {ROLE!r}")
+BACKGROUND   = ROLE in ("all", "worker")
 ROOT         = os.path.dirname(os.path.abspath(__file__))
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -227,6 +233,42 @@ def json_response(data, ttl):
 def error_response(e):
     status = getattr(e, "status", 500)
     return jsonify({"error": str(e)}), status if 400 <= status < 600 else 500
+
+
+# ── Plans: what this request's viewer may see (features/plans.py enforces paid features) ──
+def viewer_has(feature):
+    """True when the person making this request has the feature. A missing, expired or
+    one-factor token on a public endpoint counts as signed out, never as an error."""
+    from features import plans
+    if not plans.paywall_on():
+        return True
+    from features.accounts import current_user
+    from features.common import ApiError
+    try:
+        user = current_user(required=False)
+    except ApiError:
+        user = None
+    return plans.user_has(user, feature)
+
+
+def per_viewer(resp, ttl):
+    """A response that differs by plan must never be shared by a CDN or browser cache."""
+    from features import plans
+    if plans.paywall_on():
+        resp.headers["Cache-Control"] = f"private, max-age={ttl}"
+        resp.headers["Vary"] = "Authorization"
+    return resp
+
+
+def _trim_fy_series(out):
+    """Free view of a {series: [{fy, ...}]} payload: the newest FREE_HISTORY_YEARS fiscal years."""
+    from features.plans import FREE_HISTORY_YEARS
+    ser = out.get("series") or []
+    fys = [r.get("fy") for r in ser if r.get("fy") is not None]
+    if not fys:
+        return out
+    keep = [r for r in ser if r.get("fy") is None or r["fy"] > max(fys) - FREE_HISTORY_YEARS]
+    return dict(out, series=keep, history={"years": FREE_HISTORY_YEARS, "full": False, "hidden": len(ser) - len(keep)})
 
 
 # ── Yahoo session (cookie + crumb, needed for screener/options) ──────────────
@@ -532,7 +574,7 @@ def api_quotes():
     return json_response(results, QUOTE_TTL)
 
 
-# ── API: stock cards (name, price, % change, KEYN score) ───────────────────────
+# ── API: stock cards (name, price, % change, Keyn score) ───────────────────────
 
 def _sparks(symbols):
     """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
@@ -756,6 +798,7 @@ def api_news():
 
 # ── Database-backed endpoints (need DATABASE_URL) ────────────────────────────
 import db  # noqa: E402
+from features.plans import require_feature  # noqa: E402
 
 # Apply migrations at startup too, so the schema exists even if the platform's
 # start command skips `python db.py`. Advisory-locked and a no-op when current.
@@ -798,6 +841,37 @@ def api_status():
         return json_response(cached("status", 30, load), 30)
     except Exception as e:
         return jsonify({"database": True, "error": type(e).__name__}), 500
+
+
+@app.route("/healthz")
+def healthz():
+    """Load balancer health check: no upstream calls, so a slow source never fails it. ?db=1 also
+    checks Postgres (for uptime monitors; a database blip should not take every instance out)."""
+    out = {"ok": True, "role": ROLE}
+    if request.args.get("db") and db.enabled():
+        try:
+            with db.pool().connection(timeout=3) as conn:
+                conn.execute("SELECT 1")
+            out["db"] = True
+        except Exception as e:
+            out.update(ok=False, db=False, error=type(e).__name__)
+    resp = jsonify(out)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200 if out["ok"] else 503
+
+
+# The site's one address (e.g. keyn.com). When set, any other hostname (the platform's own
+# *.onrender.com or *.up.railway.app, www, an old domain) redirects there: sign-in is per origin.
+CANONICAL_HOST = os.environ.get("CANONICAL_HOST", "").strip().lower()
+
+
+@app.before_request
+def _canonical_host():
+    if CANONICAL_HOST and request.path != "/healthz" and request.host.split(":")[0].lower() != CANONICAL_HOST:
+        from flask import redirect
+        qs = request.query_string.decode("latin-1")
+        return redirect(f"https://{CANONICAL_HOST}{request.path}{'?' + qs if qs else ''}",
+                        301 if request.method in ("GET", "HEAD") else 308)
 
 
 FIN_FIELDS = ("period_type, period_end, fiscal_year, fiscal_period, revenue, gross_profit, "
@@ -941,6 +1015,22 @@ def _load_peers(sym, industry, sector, mcap, is_etf, n=10):
     return [_jsonable(r) for r in rows]
 
 
+def _insider_summary(cik):
+    """Open-market buying and selling by insiders over 3, 6 and 12 months (Form 4, codes P and S)."""
+    r = _db_rows("""SELECT
+          count(*) AS trades, max(trade_date) AS last_trade, min(trade_date) AS first_trade,
+          coalesce(sum(value) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 90), 0) AS buys_90,
+          coalesce(sum(value) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 90), 0) AS sells_90,
+          coalesce(sum(value) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 182), 0) AS buys_182,
+          coalesce(sum(value) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 182), 0) AS sells_182,
+          coalesce(sum(value) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 365), 0) AS buys_365,
+          coalesce(sum(value) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 365), 0) AS sells_365,
+          count(DISTINCT owner_name) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 365) AS buyers_365,
+          count(DISTINCT owner_name) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 365) AS sellers_365
+        FROM insider_trades WHERE issuer_cik = %s""", (cik,))
+    return _jsonable(r[0]) if r else None
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
                               t.cik, t.active
@@ -968,6 +1058,7 @@ def _load_stock(sym):
                       shares, price, value, shares_after
                FROM insider_trades WHERE issuer_cik = %s
                ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 100""", (cik,))]
+        out["insider_summary"] = _insider_summary(cik)
     try:
         out["institutions"] = cached(f"inst:{sym}", 3600, lambda: _load_institutions(
             sym, (out["quote"] or {}).get("shares_out")))
@@ -1006,7 +1097,110 @@ def api_stock(sym):
         return jsonify({"error": "unknown symbol"}), 404
     if not row.get("is_etf"):
         row = dict(row, peer_margins=_safe(_peer_margins, sym, row.get("industry"), row.get("sector")))
-    return json_response(row, 60)
+    return per_viewer(json_response(_stock_for_viewer(row), 60), 60)
+
+
+@app.route("/api/stock/<sym>/ownership")
+@require_feature("ownership_full")
+def api_stock_ownership(sym):
+    """Keyn Unlocked: every insider trade we hold, monthly insider buying and selling, 13F holdings
+    for the last 8 quarters and every holder this quarter with its change (closed positions too)."""
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = cached(f"own:{sym}", 3600, lambda: _load_ownership(sym))
+    except Exception as e:
+        return error_response(e)
+    if out is None:
+        return jsonify({"error": "not available"}), 404
+    return per_viewer(json_response(out, 900), 900)
+
+
+def _quarter_ends(last, n):
+    out, q = [], last
+    for _ in range(n):
+        out.append(q)
+        q = datetime.date(q.year, (q.month - 1) // 3 * 3 + 1, 1) - datetime.timedelta(1)
+    return out[::-1]
+
+
+def _load_ownership(sym):
+    t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
+    if not t:
+        return None
+    cik = t[0]["cik"]
+    out = {"symbol": sym, "insiders": [], "insider_monthly": [], "inst_history": [], "holders": [], "closed": []}
+    if cik:
+        out["insiders"] = [_jsonable(r) for r in _db_rows(
+            """SELECT owner_name, relationship, trade_date, filed_date, code, acquired,
+                      shares, price, value, shares_after
+               FROM insider_trades WHERE issuer_cik = %s
+               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 1000""", (cik,))]
+        out["insider_monthly"] = [_jsonable(r) for r in _db_rows(
+            """SELECT date_trunc('month', trade_date)::date AS month,
+                      coalesce(sum(value) FILTER (WHERE code = 'P'), 0) AS buys,
+                      coalesce(sum(value) FILTER (WHERE code = 'S'), 0) AS sells,
+                      count(*) FILTER (WHERE code = 'P') AS buy_n, count(*) FILTER (WHERE code = 'S') AS sell_n
+               FROM insider_trades
+               WHERE issuer_cik = %s AND trade_date >= date_trunc('month', CURRENT_DATE) - interval '35 months'
+               GROUP BY 1 ORDER BY 1""", (cik,))]
+    cusips = [r["cusip"] for r in _db_rows("SELECT cusip FROM cusip_map WHERE symbol = %s", (sym,))]
+    if cusips:
+        period, prev_period = _report_periods()
+        q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
+        shares_out = q[0]["shares_out"] if q else None
+        hist = _db_rows("""SELECT f.period, count(DISTINCT f.filer_cik) AS holders,
+                                  sum(h.shares)::bigint AS shares, sum(h.value)::bigint AS value
+                           FROM inst_holdings h JOIN inst_filings f USING (accession)
+                           WHERE h.cusip = ANY(%s) AND f.effective AND f.period = ANY(%s)
+                           GROUP BY f.period ORDER BY f.period""", (cusips, _quarter_ends(period, 8)))
+        out["inst_history"] = [dict(_jsonable(r), ownership_pct=round(r["shares"] / shares_out * 100, 2)
+                                    if shares_out and r["shares"] else None) for r in hist]
+        cur, prev = _holders(cusips, period), _holders(cusips, prev_period)
+        has_prev = bool(prev)
+
+        def status(c):
+            if not has_prev:
+                return None
+            if c not in prev:
+                return "new"
+            d = cur[c]["shares"] - prev[c]["shares"]
+            return "increased" if d > 0 else "decreased" if d < 0 else "unchanged"
+        top = sorted(cur.items(), key=lambda kv: kv[1]["shares"] or 0, reverse=True)[:300]
+        out["holders"] = [{"name": r["name"], "shares": r["shares"], "value": r["value"],
+                           "pct_out": round(r["shares"] / shares_out * 100, 3) if shares_out else None,
+                           "prev_shares": prev[c]["shares"] if c in prev else None,
+                           "change": (r["shares"] - prev[c]["shares"]) if c in prev else None,
+                           "status": status(c)} for c, r in top]
+        gone = sorted(((c, r) for c, r in prev.items() if c not in cur), key=lambda kv: kv[1]["shares"] or 0, reverse=True)[:100]
+        out["closed"] = [{"name": r["name"], "prev_shares": r["shares"], "prev_value": r["value"]} for c, r in gone]
+        out["period"], out["prev_period"] = period.isoformat(), prev_period.isoformat() if has_prev else None
+    return out
+
+
+def _stock_for_viewer(row):
+    """The stock payload trimmed to the viewer's plan: free users get FREE_HISTORY_YEARS of
+    statements and the ownership summaries; the full tables stay on the server."""
+    from features.plans import FREE_HISTORY_YEARS
+    row = dict(row)
+    fins = row.get("financials") or []
+    if viewer_has("full_history"):
+        row["history"] = {"full": True, "years": None, "hidden": 0}
+    else:
+        n = {"A": FREE_HISTORY_YEARS, "Q": FREE_HISTORY_YEARS * 4}   # the newest 5 annual reports, 20 quarters
+        keep = []
+        for pt, k in n.items():
+            keep += sorted((r for r in fins if r.get("period_type") == pt),
+                           key=lambda r: r.get("period_end") or "", reverse=True)[:k]
+        row["financials"] = keep
+        row["history"] = {"full": False, "years": FREE_HISTORY_YEARS, "hidden": len(fins) - len(keep)}
+    if not viewer_has("ownership_full"):
+        row["ownership_locked"] = True
+        row["insiders"] = []
+        if row.get("institutions"):
+            row["institutions"] = dict(row["institutions"], top=None)
+    return row
 
 
 def _peer_margins(sym, industry, sector):
@@ -1068,7 +1262,7 @@ def api_stock_live(sym):
         return error_response(e)
 
 
-# ── KEYN Score (research/score → data/score.json) ───────────────────────────
+# ── Keyn Score (research/score → data/score.json) ───────────────────────────
 _score = {"mtime": 0, "data": None}
 _score_lock = threading.Lock()
 
@@ -1099,7 +1293,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── KEYN Top Rated index: every stock rated Buy or Strong Buy, by market value ─
+# ── Keyn Top Rated index: every stock rated Buy or Strong Buy, by market value ─
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1190,7 +1384,7 @@ def _index_live_in_step(bt):
                 with db.pool().connection() as conn:
                     keyn_index.run(conn)
             except Exception:
-                log.exception("KEYN index: live recompute failed")
+                log.exception("Keyn index: live recompute failed")
         return ok()
 
 
@@ -1363,7 +1557,7 @@ def _index_sampler():
         time.sleep(60 - time.time() % 60 + 5)   # a few seconds after each minute
 
 
-if db.enabled():
+if db.enabled() and BACKGROUND:   # one sampler for the whole site: it writes the shared minute series
     threading.Thread(target=_index_sampler, name="index-sampler", daemon=True).start()
 
 
@@ -1387,7 +1581,7 @@ def api_index_keyn_intraday():
 # ── The index as a symbol: ^KEYN on the stock page, search and quotes ─────────
 # Served from our own data in the shapes Yahoo uses, so stock.html shows it like any index.
 
-KEYN_SYM, KEYN_NAME = "^KEYN", "KEYN Top Rated"
+KEYN_SYM, KEYN_NAME = "^KEYN", "Keyn Top Rated"
 
 
 def _close_ts(day):
@@ -1504,7 +1698,7 @@ def _keyn_chart(interval, rng):
                          "close": [round(x, 3) for _, _, x in pts]}]}]}}
 
 
-# ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
+# ── Ratings: Keyn Score, technical rating, Wall Street, factor grades ─────────
 
 GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
 GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
@@ -1621,7 +1815,7 @@ def _keyn_backtest():
 
 
 def _sector_rank(sym, sector):
-    """(rank, count) of the stock's KEYN percentile among scored stocks in its sector; 1 = best."""
+    """(rank, count) of the stock's Keyn percentile among scored stocks in its sector; 1 = best."""
     stocks = ((_score_data() or {}).get("stocks")) or {}
     me = (stocks.get(sym) or {}).get("p")
     if me is None or not sector:
@@ -1819,6 +2013,7 @@ def _merge_4h(ts, O, H, L, C, V, session):
 
 
 @app.route("/api/stock/<sym>/technicals/bars")
+@require_feature("technicals")
 def api_stock_technicals_bars(sym):
     """Candles of a chosen size, with the chart's studies, for the Technicals chart.
     ?range= picks the window; ?interval= the candle size (default: the range's own)."""
@@ -1829,13 +2024,14 @@ def api_stock_technicals_bars(sym):
         return jsonify({"error": "not available"}), 404
     ttl = 3600 if iv in ("1wk", "1mo") else 60
     try:
-        return json_response(cached(f"txbars:{sym}:{rng}:{iv}:{int(bool(picked))}", ttl,
-                                    lambda: _tech_bars(sym, rng, iv, bool(picked))), ttl)
+        return per_viewer(json_response(cached(f"txbars:{sym}:{rng}:{iv}:{int(bool(picked))}", ttl,
+                                               lambda: _tech_bars(sym, rng, iv, bool(picked))), ttl), ttl)
     except Exception as e:
         return error_response(e)
 
 
 @app.route("/api/stock/<sym>/technicals")
+@require_feature("technicals")
 def api_stock_technicals(sym):
     """Everything the stock page's Technicals view shows, plus the backtested technical rating."""
     sym = valid_symbol(sym).upper()
@@ -1850,10 +2046,10 @@ def api_stock_technicals(sym):
     except Exception as e:
         print(f"[technical] {sym}: {type(e).__name__}: {e}", flush=True)
         rating = None
-    return json_response({**out, "symbol": sym, "rating": rating}, 300)
+    return per_viewer(json_response({**out, "symbol": sym, "rating": rating}, 300), 300)
 
 
-# ── Screener: every rated stock with its KEYN, Technical, Wall Street ratings and grades ──
+# ── Screener: every rated stock with its Keyn, Technical, Wall Street ratings and grades ──
 def _screen_table():
     def load():
         try:
@@ -1870,8 +2066,28 @@ def _screen_table():
         except Exception:
             log.exception("screener: moat scores unavailable")
             moat = {}
-        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat)
+        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
+                                   inst_periods=_report_periods())
     return cached("screen_table", 600, load)
+
+
+def _screener_locked(want):
+    """The paid columns (advanced screener) among want that this request's user can't have."""
+    from features import plans
+    from features.accounts import current_user
+    from features.common import ApiError
+    paid = [k for k in want if k in screener_data.PAID_KEYS]
+    if not paid or not plans.paywall_on():
+        return []
+    try:
+        user = current_user(required=False)
+    except ApiError:   # an expired or bad token: the free screener still works
+        user = None
+    try:
+        return [] if plans.user_has(user, "advanced_screener") else paid
+    except Exception:
+        log.exception("screener: plan check failed")
+        return paid
 
 
 @app.route("/api/screener/data")
@@ -1885,10 +2101,19 @@ def api_screener_data():
         return error_response(e)
     want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
+    # The advanced screener's extra columns go only to users whose plan has them; the rest are named
+    # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
+    # private, so a shared cache never hands one user's columns to another.
+    from features import plans
+    locked = _screener_locked(want)
+    per_user = plans.paywall_on() and any(k in screener_data.PAID_KEYS for k in want)
+    want = [k for k in want if k not in locked]
+    counts = {k: v for k, v in t["counts"].items() if k not in locked} if locked else t["counts"]
     import gzip
     import json
     # not cached per column set: the combinations are unbounded, and gzip of a few columns is fast
-    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "counts": t["counts"], "cols": {k: t["cols"][k] for k in want}},
+    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "counts": counts, "locked": locked,
+                                     "cols": {k: t["cols"][k] for k in want}},
                                     separators=(",", ":"), default=str).encode(), 5)
     if "gzip" in request.headers.get("Accept-Encoding", ""):
         resp = app.response_class(body, mimetype="application/json")
@@ -1896,7 +2121,11 @@ def api_screener_data():
         resp.headers["Vary"] = "Accept-Encoding"
     else:
         resp = app.response_class(gzip.decompress(body), mimetype="application/json")
-    resp.headers["Cache-Control"] = "public, max-age=600"
+    if per_user:   # withheld columns: not kept at all, so they appear right after an upgrade
+        resp.headers["Cache-Control"] = "private, no-store" if locked else "private, max-age=600"
+        resp.headers["Vary"] = ", ".join(filter(None, [resp.headers.get("Vary"), "Authorization"]))
+    else:
+        resp.headers["Cache-Control"] = "public, max-age=600"
     return resp
 
 
@@ -2493,7 +2722,9 @@ def api_stock_phase(sym):
         return error_response(e)
     if out is None:
         return jsonify({"error": "not available"}), 404
-    return json_response(out, 900)
+    if not viewer_has("full_history"):
+        out = _trim_fy_series(out)
+    return per_viewer(json_response(out, 900), 900)
 
 
 def _moat_all():
@@ -2591,8 +2822,8 @@ def _moat_warm():
         print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
 
 
-if db.enabled():
-    threading.Thread(target=_moat_warm, daemon=True).start()
+if db.enabled() and ROLE != "worker":   # warms this process's cache, so only where requests are served
+    threading.Thread(target=_moat_warm, name="moat-warm", daemon=True).start()
 
 
 def _top_backfill(n=2000):
@@ -2635,8 +2866,8 @@ def _top_backfill(n=2000):
         print(f"[backfill] failed: {type(e).__name__}: {e}", flush=True)
 
 
-if db.enabled():
-    threading.Thread(target=_top_backfill, daemon=True).start()
+if db.enabled() and BACKGROUND:
+    threading.Thread(target=_top_backfill, name="top-backfill", daemon=True).start()
 
 
 @app.route("/api/stock/<sym>/moat")
@@ -2650,7 +2881,9 @@ def api_stock_moat(sym):
         return error_response(e)
     if out is None:
         return jsonify({"error": "not available"}), 404
-    return json_response(out, 900)
+    if not viewer_has("full_history"):
+        out = _trim_fy_series(out)
+    return per_viewer(json_response(out, 900), 900)
 
 
 @app.route("/api/stock/<sym>/news")
@@ -3087,8 +3320,15 @@ def api_trending_ipos():
         return error_response(e)
 
 
+# ── Accounts, billing, ratings, social ... (features/: one blueprint per feature) ──
+import features  # noqa: E402
+
+app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
+features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_screen_table)
+
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    print(f"\n  KEYN Dashboard running at http://localhost:{PORT}\n")
+    print(f"\n  Keyn Dashboard running at http://localhost:{PORT}\n")
     app.run(host="0.0.0.0", port=PORT, debug=DEBUG, threaded=True)

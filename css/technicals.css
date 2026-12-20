@@ -72,7 +72,7 @@ html.tx-dark .ksk { background: rgba(255,255,255,0.08); }
 html.tx-dark .tx-switch { border-color: rgba(255,255,255,0.2); }
 html.tx-dark .sk-chart-skel path { fill: rgba(255,255,255,0.05); }
 
-/* KEYN rating parts reused from stock.css, recoloured */
+/* Keyn rating parts reused from stock.css, recoloured */
 html.tx-dark .sk-rx-s i, html.tx-dark .sk-gx-bar { background: rgba(255,255,255,0.08); }
 html.tx-dark .sk-rx-s span { color: var(--tx-faint); }
 html.tx-dark .sk-rx-s.on span { color: var(--text); }

@@ -17,8 +17,8 @@ const SOURCES = {   // key: [short name, refresh, full description for the appen
   f13:      ['SEC 13F', 'Quarterly', 'SEC 13F fund holdings, 45 days after each quarter'],
   finra:    ['FINRA', 'Twice a month', 'FINRA short interest'],
   sic:      ['SEC company record', 'Weekly', 'SEC company record (SIC industry code)'],
-  model:    ['KEYN model', 'Weekdays', 'KEYN rating model, scored each weekday morning'],
-  moat:     ['KEYN moat model', 'On each 10-K', 'KEYN moat model on SEC filings'],
+  model:    ['Keyn model', 'Weekdays', 'Keyn rating model, scored each weekday morning'],
+  moat:     ['Keyn moat model', 'On each 10-K', 'Keyn moat model on SEC filings'],
   calc:     ['Derived', 'With its inputs', 'Derived from other measures'],
 };
 
@@ -37,7 +37,7 @@ const S = {
   concentration: { t: 'judgment', s: 'tenk', f: 'Concentrated when the largest named customer is 25%+ of sales; Some when one is 10–25%; Diversified when we read the 10-K and it names none at 10%+ (the SEC requires companies to name any customer at 10%+).' },
   div_status:    { t: 'judgment', s: 'calc', f: 'None: no yield and no paying streak. Cut: Dividend Growth 3Y below −2% a year. Grower: 10+ year streak and Dividend Growth 5Y above 0. Established: 5+ year streak. Starter: anything else that pays.' },
 
-  // ── KEYN Formulas (scores behind the verdicts) ───────────────────────────────
+  // ── Keyn Formulas (scores behind the verdicts) ───────────────────────────────
   health_score:  { t: 'judgment', s: 'calc', f: 'Sum of five parts, 0–100: cash generation 25, profit record 25, leverage 20, interest cover 15, liquidity 15. Point tables under Financial Health below.', more: 'health' },
   risk_score:    { t: 'judgment', s: 'calc', f: 'Sum of six parts, 0–100: price swings 45, financial health 20, losses 10, steadiness 10, short interest 10, one customer 5. Point tables under Risk below.', more: 'risk' },
   mgmt_score:    { t: 'judgment', s: 'calc', f: 'Sum of six parts, 0–100. Point tables under Capital Allocation below.', more: 'mgmt' },
@@ -51,7 +51,7 @@ const S = {
   net_rev:       { t: 'formula', s: 'calc', f: '(Estimates Raised (30D) − Estimates Cut (30D)) ÷ Analysts, within ±100%', why: 'Which way the analysts are leaning right now. Rising estimates have tended to lead prices.' },
 
   // ── Ratings ─────────────────────────────────────────────────────────────────
-  keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 60 inputs, including Financial Health, Risk and Capital Allocation. 1–10. Details under KEYN Rating below.', more: 'keyn' },
+  keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 60 inputs, including Financial Health, Risk and Capital Allocation. 1–10. Details under Keyn Rating below.', more: 'keyn' },
   technical:     { t: 'judgment', s: 'prices', f: 'Four price signals ranked against US stocks 2011–2026 and weighted: nearness to the 52-week high ×2, low 1-year volatility ×2, price vs 200-day average ×1, 6-month return skipping the last month ×1. Weighted percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
   wall_street:   { t: 'forecast', s: 'analysts', f: '6 − the average brokerage rating (brokers use 1 = Strong Buy to 5 = Strong Sell), so 5 = Strong Buy. Ratings older than 14 days are dropped.' },
   analysts:      { t: 'forecast', s: 'analysts', f: 'Count of analysts in the consensus.' },
@@ -188,7 +188,7 @@ const S = {
 // Long-form pages for the judgments. Tables: [header, ...rows]
 const DETAIL = {
   keyn: {
-    title: 'KEYN Rating',
+    title: 'Keyn Rating',
     q: 'How likely is this stock to beat the S&P 500 over the next 12 months?',
     data: 'About 60 inputs per stock, each turned into a percentile rank every month: price momentum and trend, sales and earnings growth, earnings surprises, margins and returns, accruals, asset and share growth, valuation yields, insider buying, how the stock trades (beta, idiosyncratic volatility, skew, drawdown), and Financial Health, Risk and Capital Allocation with their inputs (free cash flow, cash runway, debt cover, ROIC, years profitable, dilution). Many are also ranked within the sector.',
     how: [
@@ -196,7 +196,7 @@ const DETAIL = {
       'Combined = average of the two models’ ranks, placed against every stock of $10M and up.',
       'The combined value’s percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
     ],
-    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value (no stock above 9%), every stock rated Buy or Strong Buy beat it by 2.4% a year (the KEYN Top Rated index).',
+    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value (no stock above 9%), every stock rated Buy or Strong Buy beat it by 2.4% a year (the Keyn Top Rated index).',
   },
   grades: {
     title: 'Factor Grades',
@@ -312,8 +312,8 @@ const DETAIL = {
 const TIERS = {
   fact:     { name: 'Facts', short: 'Not up for debate', desc: 'Reported or measured numbers with a textbook formula. Two people with the same filing get the same answer. Where sources differ, we say which line we use.' },
   forecast: { name: 'Forecasts', short: 'Other people’s opinions', desc: 'Analysts’ estimates, targets and ratings. Not facts, and not our judgment: we report the consensus as it is.' },
-  judgment: { name: 'KEYN Judgments', short: 'Subjective, our rules', desc: 'Answers to questions without a single correct formula: our cut-offs, point tables and models. Each one says what data it uses, how it is scored and what is still missing.' },
-  formula:  { name: 'KEYN Formulas', short: 'New measures', desc: 'Composites that combine two or more facts into one number most screeners don’t offer.' },
+  judgment: { name: 'Keyn Judgments', short: 'Subjective, our rules', desc: 'Answers to questions without a single correct formula: our cut-offs, point tables and models. Each one says what data it uses, how it is scored and what is still missing.' },
+  formula:  { name: 'Keyn Formulas', short: 'New measures', desc: 'Composites that combine two or more facts into one number most screeners don’t offer.' },
 };
 
 module.exports = { SOURCES, S, DETAIL, TIERS };

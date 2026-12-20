@@ -1,5 +1,5 @@
 // Shared by screener.html (screen gallery) and screen.html (one screen):
-// the column catalog, KEYN's ready-made screens, filtering, formatting and saved screens.
+// the column catalog, Keyn's ready-made screens, filtering, formatting and saved screens.
 (function () {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,32 +19,32 @@
   // ── Column catalog ──
   // key: [label, category, format, description, default sort dir]
   // formats: text | cap | big (dollars) | price | pct | chg (signed %) | pts (signed points) | x (multiple)
-  //          n (count) | yrs | yrs1 | of5 | vol (shares) | ratio | keyn | five | grade | moat | tag | date | trend
+  //          n (count) | sn (signed count) | yrs | yrs1 | of5 | vol (shares) | ratio | keyn | five | grade | moat | tag | date | trend
   const M = {
     val_view:      ['Valuation', 'At a Glance', 'tag', 'Cheap to Expensive against its own sector: the Valuation Grade in plain words. Describes price, not future return.', 'desc'],
     growth_view:   ['Growth', 'At a Glance', 'tag', 'Hypergrowth (40%+), Fast (15%+), Steady (5%+), Slow or Shrinking: average of last year’s and 3-year sales growth.', 'desc'],
     profitable:    ['Profitable', 'At a Glance', 'tag', 'Yes when net income over the last 12 months is above zero.', 'desc'],
     health:        ['Financial Health', 'At a Glance', 'tag', 'Strong to Distressed, from debt against earnings, interest cover, liquidity, cash flow and profit record.', 'desc'],
     risk:          ['Risk', 'At a Glance', 'tag', 'Low to Very high, from price swings, financial health, losses, steadiness of sales, customer reliance and short interest.', 'asc'],
-    fail_risk:     ['Failure Risk', 'At a Glance', 'tag', 'Low to Very high: the KEYN model’s chance the company is delisted for bankruptcy or failing exchange rules within a year, learned from every US stock delisted since 2010.', 'asc'],
+    fail_risk:     ['Failure Risk', 'At a Glance', 'tag', 'Low to Very high: the Keyn model’s chance the company is delisted for bankruptcy or failing exchange rules within a year, learned from every US stock delisted since 2010.', 'asc'],
     mgmt:          ['Capital Allocation', 'At a Glance', 'tag', 'How well management uses shareholders’ money: returns on capital and their trend, share count, cash behind profit, insider buying, debt.', 'desc'],
     resilience:    ['Demand Resilience', 'At a Glance', 'tag', 'Resilient, Cyclical or Highly cyclical, from sales in the 2008–09 and 2020 recessions.', 'desc'],
     concentration: ['Customer Concentration', 'At a Glance', 'tag', 'Diversified when no customer is 10%+ of sales, Concentrated when one is 25%+, from the annual report.', 'desc'],
     div_status:    ['Dividend Status', 'At a Glance', 'tag', 'Grower (10+ years, rising), Established (5+ years), Starter, Cut, or None.', 'desc'],
 
-    health_score:  ['Health Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Financial Health. Higher is safer.', 'desc'],
-    risk_score:    ['Risk Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Risk. Higher is riskier.', 'asc'],
-    mgmt_score:    ['Capital Allocation Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Capital Allocation.', 'desc'],
-    quality_value: ['Quality + Value Score', 'KEYN Formulas', 'n', '0–100: average percentile on earnings yield (EBIT / EV) and return on invested capital. Good businesses at cheap prices.', 'desc'],
-    rps_3y:        ['Revenue per Share Growth 3Y', 'KEYN Formulas', 'chg', 'Yearly sales growth per share over 3 years: growth after dilution or buybacks.', 'desc'],
-    gevs:          ['Growth-Adjusted EV/Sales', 'KEYN Formulas', 'ratio', 'EV / Sales divided by revenue growth (in %). Like PEG, for sales. Lower is cheaper for the growth.', 'asc'],
-    ret_risk:      ['Return per Unit of Risk', 'KEYN Formulas', 'ratio', '1-year price return divided by 1-year volatility.', 'desc'],
-    net_cash_pct:  ['Net Cash % of Market Cap', 'KEYN Formulas', 'pct', 'Cash minus debt as a share of market cap. Negative means net debt.', 'desc'],
-    adj_fcf_yield: ['Dilution-Adjusted FCF Yield', 'KEYN Formulas', 'pct', 'FCF yield minus last year’s growth in share count. Stock paid to staff is a real cost that free cash flow leaves out.', 'desc'],
-    ins_cap:       ['Insider Buying % of Cap', 'KEYN Formulas', 'pct', 'Insider net buying over 90 days as a share of market cap, so a $1M buy at a small company counts more than at a giant.', 'desc'],
-    net_rev:       ['Net Estimate Revisions', 'KEYN Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
+    health_score:  ['Health Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Financial Health. Higher is safer.', 'desc'],
+    risk_score:    ['Risk Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Risk. Higher is riskier.', 'asc'],
+    mgmt_score:    ['Capital Allocation Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Capital Allocation.', 'desc'],
+    quality_value: ['Quality + Value Score', 'Keyn Formulas', 'n', '0–100: average percentile on earnings yield (EBIT / EV) and return on invested capital. Good businesses at cheap prices.', 'desc'],
+    rps_3y:        ['Revenue per Share Growth 3Y', 'Keyn Formulas', 'chg', 'Yearly sales growth per share over 3 years: growth after dilution or buybacks.', 'desc'],
+    gevs:          ['Growth-Adjusted EV/Sales', 'Keyn Formulas', 'ratio', 'EV / Sales divided by revenue growth (in %). Like PEG, for sales. Lower is cheaper for the growth.', 'asc'],
+    ret_risk:      ['Return per Unit of Risk', 'Keyn Formulas', 'ratio', '1-year price return divided by 1-year volatility.', 'desc'],
+    net_cash_pct:  ['Net Cash % of Market Cap', 'Keyn Formulas', 'pct', 'Cash minus debt as a share of market cap. Negative means net debt.', 'desc'],
+    adj_fcf_yield: ['Dilution-Adjusted FCF Yield', 'Keyn Formulas', 'pct', 'FCF yield minus last year’s growth in share count. Stock paid to staff is a real cost that free cash flow leaves out.', 'desc'],
+    ins_cap:       ['Insider Buying % of Cap', 'Keyn Formulas', 'pct', 'Insider net buying over 90 days as a share of market cap, so a $1M buy at a small company counts more than at a giant.', 'desc'],
+    net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
-    keyn:          ['KEYN Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
+    keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
     technical:     ['Technical Rating', 'Ratings', 'five', 'Price trend, nearness to the 52-week high and steadiness, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Ratings', 'n', 'Number of analysts covering the stock.', 'desc'],
@@ -57,6 +57,8 @@
     eps_up:        ['Estimates Raised (30D)', 'Ratings', 'n', 'Analysts who raised this year’s EPS estimate in the last 30 days.', 'desc'],
     eps_down:      ['Estimates Cut (30D)', 'Ratings', 'n', 'Analysts who cut this year’s EPS estimate in the last 30 days.', 'asc'],
     eps_rev:       ['EPS Estimate Change (90D)', 'Ratings', 'chg', 'Change in the average EPS estimate for next fiscal year over 90 days.', 'desc'],
+    target_chg:    ['Price Target Change (90D)', 'Ratings', 'chg', 'Change in the average analyst price target over the last 90 days.', 'desc'],
+    net_upgrades:  ['Net Upgrades (90D)', 'Ratings', 'sn', 'Wall Street rating upgrades minus downgrades in the last 90 days.', 'desc'],
 
     sector:        ['Sector', 'Company', 'text', 'Broad sector the company belongs to.', 'asc'],
     industry:      ['Industry', 'Company', 'text', 'Industry, from the SEC filing code.', 'asc'],
@@ -165,12 +167,20 @@
     inst_holders:  ['Institutional Holders', 'Ownership & Risk', 'n', 'Funds holding the stock in their latest 13F.', 'desc'],
     ins_net:       ['Insider Net Buying (90D)', 'Ownership & Risk', 'big', 'Insider buys minus sells over 90 days, in dollars.', 'desc'],
     ins_buyers:    ['Insider Buys (6M)', 'Ownership & Risk', 'n', 'Open-market insider purchases filed in the last 6 months.', 'desc'],
+    ins_buyers_90: ['Insider Buyers (90D)', 'Ownership & Risk', 'n', 'Different insiders who bought shares on the open market in the last 90 days. Several buying at once says more than one.', 'desc'],
+    ins_buy_90:    ['Insider Buying (90D)', 'Ownership & Risk', 'big', 'Dollars insiders spent buying shares on the open market in 90 days. Sales are left out: many are planned months ahead.', 'desc'],
+    inst_chg:      ['Fund Shares Change (QoQ)', 'Ownership & Risk', 'chg', 'Change in shares held by funds filing 13F reports, from the quarter before to the latest reported quarter.', 'desc'],
+    inst_holders_chg: ['Fund Holders Change (QoQ)', 'Ownership & Risk', 'chg', 'Change in the number of funds holding the stock in their 13F reports, quarter over quarter.', 'desc'],
     short_pct:     ['Short Interest', 'Ownership & Risk', 'pct', 'Shares sold short as a share of the float.', 'desc'],
     vol_1y:        ['Volatility (1Y)', 'Ownership & Risk', 'pct', 'Yearly volatility of daily returns.', 'asc'],
   };
   const CATEGORIES = ['At a Glance', 'Ratings', 'Company', 'Profitability', 'Balance Sheet', 'Growth', 'Valuation',
-                      'Dividends & Buybacks', 'Moat & Business', 'Price & Momentum', 'Ownership & Risk', 'KEYN Formulas'];
+                      'Dividends & Buybacks', 'Moat & Business', 'Price & Momentum', 'Ownership & Risk', 'Keyn Formulas'];
   const METRICS = Object.fromEntries(Object.entries(M).map(([k, [l, c, f, d, dir]]) => [k, { key: k, label: l, cat: c, fmt: f, desc: d, dir }]));
+  // The advanced screener's extra filters, part of Keyn Unlocked. The server leaves them out of the
+  // data for users without it (screener_data.PAID_KEYS): keep the two lists the same.
+  const PAID = ['ins_buyers_90', 'ins_buy_90', 'inst_chg', 'inst_holders_chg', 'target_chg', 'net_upgrades'];
+  for (const k of PAID) METRICS[k].paid = true;
   // The filters most people reach for first
   const POPULAR = ['keyn', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_level', 'moat_dir',
                    'phase', 'resilience', 'concentration', 'div_status', 'cap', 'sector', 'trend'];
@@ -200,7 +210,7 @@
   for (const [k, list] of Object.entries(TAGS)) TONE[k] = Object.fromEntries(list);
 
   // Short column headers for the table
-  const SHORT = { keyn: 'KEYN', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
+  const SHORT = { keyn: 'Keyn', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
                   profitability: 'Profit', momentum: 'Momentum', revisions: 'Revisions', change_pct: 'Today',
                   moat_level: 'Moat', moat: 'Moat Score', market_cap: 'Mkt Cap', avg_volume: 'Avg Vol', rel_volume: 'Rel Vol',
                   inst_pct: 'Inst. Own', ins_net: 'Insider Net', ins_buyers: 'Insider Buys', earnings_at: 'Earnings',
@@ -221,7 +231,9 @@
                   rps_3y: 'Rev/Sh 3Y', gevs: 'Growth-Adj EV/S', ret_risk: 'Return/Risk', net_cash_pct: 'Net Cash %', adj_fcf_yield: 'Adj. FCF Yld', ins_cap: 'Insider % Cap', net_rev: 'Net Revisions', pricing: 'Pricing', cost_adv: 'Cost Adv.', lockin: 'Switching',
                   scale_adv: 'Scale', predictability: 'Predictable', recession: 'Recession', top_customer: 'Top Cust.',
                   cash_runway: 'Runway', debt_ebitda: 'Debt/EBITDA', de: 'D/E', pe_fwd: 'Fwd P/E', perf_1w: '1W', perf_1m: '1M',
-                  perf_3m: '3M', perf_6m: '6M', perf_ytd: 'YTD', perf_1y: '1Y', net_debt: 'Net Debt', fcf: 'FCF' };
+                  perf_3m: '3M', perf_6m: '6M', perf_ytd: 'YTD', perf_1y: '1Y', net_debt: 'Net Debt', fcf: 'FCF',
+                  ins_buyers_90: 'Insider Buyers', ins_buy_90: 'Insider Buying', inst_chg: 'Fund Shares', inst_holders_chg: 'Fund Holders',
+                  target_chg: 'Target Chg', net_upgrades: 'Net Upgrades' };
   const head = k => SHORT[k] || METRICS[k].label;
 
   // Table views: column sets for the result tabs
@@ -260,6 +272,7 @@
       case 'x': return v.toFixed(1) + 'x';
       case 'ratio': return v.toFixed(2);
       case 'n': return Math.round(v).toLocaleString('en-US');
+      case 'sn': return `<span class="${dirCls(v)}">${sign(v)}${Math.abs(Math.round(v)).toLocaleString('en-US')}</span>`;
       case 'vol': return bigN(v);
       case 'keyn': return `<span class="sc-rt"><b>${v}</b>${pill(keynLabel(v))}</span>`;
       case 'five': return `<span class="sc-rt"><b>${v.toFixed(2)}</b>${pill(fiveLabel(v))}</span>`;
@@ -275,7 +288,7 @@
       default: return esc(v);
     }
   }
-  // Plain-text value (CSV export, card stats)
+  // Plain-text value (filter hints, card stats)
   function plain(k, v) {
     if (v == null || v === '') return '';
     const f = METRICS[k] ? METRICS[k].fmt : 'text';
@@ -285,6 +298,7 @@
     if (f === 'trend') return TRENDS[v];
     if (f === 'cap') return CAPS[v] || v;
     if (f === 'chg') return sign(v) + pctS(Math.abs(v));
+    if (f === 'sn') return sign(v) + Math.abs(Math.round(v));
     if (f === 'pts' || f === 'yrs' || f === 'yrs1' || f === 'of5') return cell(k, v).replace(/<[^>]+>/g, '');
     return cell(k, v).replace(/<[^>]+>/g, '');
   }
@@ -337,6 +351,10 @@
       return u.s === '$B' ? `$${trimNum(n)}B` : u.s === 'M' ? `${trimNum(n)}M` : `${trimNum(n)}${u.s}`;
       // n.b. trimNum keeps up to 4 decimals
     };
+    // "just above / below zero" presets read better by name than as ≥ 0.0001%
+    const tiny = v => v != null && Math.abs(v) === 0.000001;
+    const named = (tiny(f.min) || tiny(f.max)) && (PRESETS[f.k] || []).find(p => p[1] === f.min && p[2] === f.max);
+    if (named) return `${m.label}: ${named[0]}`;
     if (f.min != null && f.max != null) return `${m.label}: ${show(f.min)} to ${show(f.max)}`;
     if (f.min != null) return `${m.label} ≥ ${show(f.min)}`;
     return `${m.label} ≤ ${show(f.max)}`;
@@ -443,6 +461,12 @@
     inst_pct: [P('Over 25%', 0.25), P('Over 50%', 0.5), P('Over 75%', 0.75), P('Under 10%', null, 0.1)],
     inst_holders: [P('50 or more', 50), P('250 or more', 250), P('1,000 or more', 1000)],
     ins_net: [P('Net buying', 1), P('Net selling', null, -1)], ins_buyers: [P('1 or more', 1), P('2 or more', 2), P('3 or more', 3)],
+    ins_buyers_90: [P('1 or more', 1), P('2 or more', 2), P('3 or more', 3)],
+    ins_buy_90: [P('Any buying', 1), P('Over $100K', 1e5), P('Over $1M', 1e6), P('Over $10M', 1e7)],
+    inst_chg: [P('Funds adding', 0.000001), P('Up 5%+', 0.05), P('Up 10%+', 0.1), P('Funds selling', null, -0.000001), P('Down 10%+', null, -0.1)],
+    inst_holders_chg: [P('More funds', 0.000001), P('Up 10%+', 0.1), P('Up 25%+', 0.25), P('Fewer funds', null, -0.000001)],
+    target_chg: [P('Raised', 0.000001), P('Raised 10%+', 0.1), P('Cut', null, -0.000001), P('Cut 10%+', null, -0.1)],
+    net_upgrades: [P('More upgrades', 1), P('2 or more net', 2), P('More downgrades', null, -1)],
     short_pct: [P('Under 2%', null, 0.02), P('Over 10%', 0.1), P('Over 20%', 0.2)],
     vol_1y: [P('Under 20%', null, 0.2), P('Under 30%', null, 0.3), P('Over 50%', 0.5)],
   };
@@ -462,16 +486,16 @@
     return out;
   }
 
-  // ── KEYN's screens ──
+  // ── Keyn's screens ──
   const R_BUY = ['Strong Buy', 'Buy'];
   const BASE = ['price', 'change_pct', 'market_cap'];
   const S = (id, group, icon, name, desc, filters, cols, sort, dir = 'desc') => ({ id, group, icon, name, desc, filters, cols, sort, dir });
   const SCREENS = [
     S('all', 'Start here', 'grid', 'All stocks', 'Every US-listed stock we cover, biggest first. Add filters and columns to make it yours.',
       [], ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk'], 'market_cap'),
-    S('top-keyn', 'Ratings', 'star', 'Top KEYN rated', 'Stocks with a KEYN rating of 9 or 10, our strongest call to beat the S&P 500.',
+    S('top-keyn', 'Ratings', 'star', 'Top Keyn rated', 'Stocks with a Keyn rating of 9 or 10, our strongest call to beat the S&P 500.',
       [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
-    S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from KEYN, the technicals and Wall Street at once.',
+    S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from Keyn, the technicals and Wall Street at once.',
       [{ k: 'keyn', in: R_BUY }, { k: 'technical', in: R_BUY }, { k: 'wall_street', in: R_BUY }, { k: 'analysts', min: 3 }],
       [...BASE, 'keyn', 'technical', 'wall_street', 'analysts', 'upside'], 'keyn'),
     S('street-favorites', 'Ratings', 'users', 'Wall Street favorites', 'Strong Buy from brokerage analysts, with at least 10 covering the stock.',
@@ -525,7 +549,7 @@
       [...BASE, 'mom_12m', 'vs_ma200', 'off_high', 'momentum', 'technical'], 'mom_12m'),
     S('near-highs', 'Growth', 'peak', 'Near 52-week highs', 'Within 3% of the 52-week high. $2B and up.',
       [{ k: 'off_high', min: -0.03 }, { k: 'market_cap', min: 2e9 }], [...BASE, 'off_high', 'range_52w', 'vs_ma50', 'technical', 'keyn'], 'off_high'),
-    S('small-caps-rising', 'Growth', 'seed', 'Small caps on the rise', 'Small companies in an uptrend with a KEYN rating of Buy or better.',
+    S('small-caps-rising', 'Growth', 'seed', 'Small caps on the rise', 'Small companies in an uptrend with a Keyn rating of Buy or better.',
       [{ k: 'cap', in: ['small'] }, { k: 'trend', in: ['1'] }, { k: 'keyn', in: R_BUY }], [...BASE, 'keyn', 'rev_growth', 'mom_12m', 'technical'], 'keyn'),
 
     S('reliable-dividends', 'Income', 'calendar', 'Reliable dividends', 'Yields of 2.5%+ paid 10 years running, with no more than 75% of profit paid out.',
@@ -593,38 +617,114 @@
   };
   const icon = (name, cls) => `<svg class="${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.grid}</svg>`;
 
-  // ── My screens (this browser only, like the portfolio) ──
-  const STORE = 'keyn_screens';
-  function mine() {
+  // ── My screens ──
+  // Signed in with the advanced screener (Keyn Unlocked, or anyone while the paywall is off): saved to
+  // the account (/api/screens), and this browser's own list is copied there once. Signed out while the
+  // feature is free: this browser only (keyn_screens), as before. Otherwise "locked": the browser's
+  // screens are kept and shown locked, and come back on upgrade.
+  const STORE = 'keyn_screens', FEATURE = 'advanced_screener';
+  // mode: 'pending' while a signed-in visitor's account is still answering (no screens to show yet,
+  // so a stale copy in this browser never stands in for the account's), then local, server or locked
+  const signedIn = () => { try { return !!(window.KEYNAccount && KEYNAccount.hasSession()); } catch (e) { return false; } };
+  const acct = { mode: signedIn() ? 'pending' : 'local', list: [], max: 50, extra: null };   // extra: may use the paid filters (null: not known yet)
+  function localMine() {
     try { const a = JSON.parse(localStorage.getItem(STORE) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
-  function saveMine(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch (e) { return false; } }
+  function saveLocal(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch (e) { return false; } }
   function clean(s) {   // keep only known columns and well-formed filters
     const cols = (s.cols || []).filter(k => METRICS[k]);
     const filters = (s.filters || []).filter(f => f && METRICS[f.k]).map(upgrade);
     return { id: s.id, group: 'Mine', icon: 'user', name: String(s.name || 'My screen').slice(0, 60),
              desc: String(s.desc || '').slice(0, 200), cols, filters,
              sort: METRICS[s.sort] || s.sort === 'symbol' ? s.sort : 'market_cap', dir: s.dir === 'asc' ? 'asc' : 'desc',
-             updated: s.updated || Date.now() };
+             updated: s.updated || Date.now(), alerts: !!s.alerts, new: s.new || 0 };
   }
+  const mine = () => acct.mode === 'server' ? acct.list : acct.mode === 'pending' ? [] : localMine();
   function find(id) {
     const p = SCREENS.find(s => s.id === id);
     if (p) return JSON.parse(JSON.stringify(p));
     const m = mine().find(s => s.id === id);
     return m ? clean(m) : null;
   }
-  function upsert(s) {
-    const list = mine(), i = list.findIndex(x => x.id === s.id), c = clean(Object.assign({}, s, { updated: Date.now() }));
-    if (i >= 0) list[i] = c; else list.unshift(c);
-    return saveMine(list) ? c : null;
+  const A = () => window.KEYNAccount;
+  // Which store applies to this visitor; loads the account's screens once. Resolves to the mode.
+  let inited = null;
+  const initMine = () => inited || (inited = initNow());
+  async function initNow() {
+    const L = window.KeynLock, a = A(), signed = !!(a && a.hasSession && a.hasSession());
+    let can = true;
+    if (L) can = await L.has(FEATURE).catch(() => false);
+    acct.extra = can;
+    if (!can) return (acct.mode = 'locked');
+    if (!signed || !(a.live && a.live())) return (acct.mode = 'local');
+    try {
+      let d = await a.api('/api/screens');
+      // the browser's screens go to the account once each (a list of ids already sent, per account)
+      const me = await a.me().catch(() => null), key = me && 'keyn_screens_sent:' + me.id;
+      let sent = [];
+      try { sent = key ? JSON.parse(localStorage.getItem(key) || '[]') : []; } catch (e) { sent = []; }
+      const fresh = key ? localMine().filter(s => s && s.id && !sent.includes(s.id)) : [];
+      if (fresh.length) {
+        d = await a.api('/api/screens/import', { method: 'POST', body: { screens: fresh.map(clean) } });
+        try { localStorage.setItem(key, JSON.stringify([...sent, ...fresh.map(s => s.id)])); } catch (e) { /* full */ }
+      }
+      acct.list = d.screens.map(clean); acct.max = d.max || acct.max;
+      return (acct.mode = 'server');
+    } catch (e) {
+      if (L && L.isLocked(e)) { acct.extra = false; return (acct.mode = 'locked'); }
+      return (acct.mode = 'local');   // the account didn't answer: this browser's list, as before
+    }
   }
-  function remove(id) { saveMine(mine().filter(s => s.id !== id)); }
+  const toServer = c => ({ name: c.name, desc: c.desc, cols: c.cols, filters: c.filters, sort: c.sort, dir: c.dir });
+  function keep(c) {   // put a screen the server returned into the list, newest first
+    const x = clean(c), i = acct.list.findIndex(s => s.id === x.id);
+    if (i >= 0) acct.list.splice(i, 1);
+    acct.list.unshift(x);
+    return x;
+  }
+  // Save a screen: resolves to the saved screen; rejects with the server's error (too many, ...)
+  async function upsert(s) {
+    if (acct.mode === 'pending') await initMine();
+    const c = clean(Object.assign({}, s, { updated: Date.now() }));
+    if (acct.mode === 'server') {
+      const d = await A().api('/api/screens/' + encodeURIComponent(c.id), { method: 'PUT', body: toServer(c) });
+      return keep(d.screen);
+    }
+    if (acct.mode === 'locked') { const e = new Error('locked'); e.status = 402; throw e; }
+    const list = localMine(), i = list.findIndex(x => x.id === c.id);
+    if (i >= 0) list[i] = c; else list.unshift(c);
+    if (!saveLocal(list)) throw new Error('Couldn’t save in this browser. Check that site storage is allowed.');
+    return c;
+  }
+  async function remove(id) {
+    if (acct.mode === 'pending') await initMine();
+    if (acct.mode === 'server') {
+      await A().api('/api/screens/' + encodeURIComponent(id), { method: 'DELETE' });
+      acct.list = acct.list.filter(s => s.id !== id);
+    } else saveLocal(localMine().filter(s => s.id !== id));
+  }
+  async function setAlerts(id, on) {
+    const d = await A().api('/api/screens/' + encodeURIComponent(id), { method: 'PATCH', body: { alerts: !!on } });
+    return keep(d.screen);
+  }
+  // New matches (alert-on screens): {items, unread, byScreen}
+  async function newMatches(id) {
+    return A().api('/api/screens/alerts' + (id ? '?screen=' + encodeURIComponent(id) : ''));
+  }
+  async function markRead(id) {
+    const d = await A().api('/api/screens/alerts/read', { method: 'POST', body: id ? { screen: id } : {} });
+    for (const s of acct.list) s.new = (d.byScreen || {})[s.id] || 0;
+    return d;
+  }
   const newId = () => 'my-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-  // ── Data ── one request per set of columns; rows are cached by key so later requests add columns
-  const cache = { rows: null, have: new Set(), asOf: null, counts: {} };
+  // ── Data ── one request per set of columns; rows are cached by key so later requests add columns.
+  // Columns the server withholds (paid, see PAID) come back in "locked" and aren't asked for again.
+  const cache = { rows: null, have: new Set(), locked: new Set(), asOf: null, counts: {} };
+  const isLocked = k => !!(METRICS[k] && METRICS[k].paid) && (cache.locked.has(k) || acct.extra === false);
+  const ready = k => cache.have.has(k) || isLocked(k);
   async function load(keys) {
-    const want = keys.filter(k => METRICS[k] && !cache.have.has(k));
+    const want = keys.filter(k => METRICS[k] && !ready(k));
     if (cache.rows && !want.length) return cache.rows;
     const r = await fetch('/api/screener/data?cols=' + encodeURIComponent(want.join(',')));
     if (!r.ok) throw new Error(r.status);
@@ -636,13 +736,15 @@
       for (let i = 0; i < n; i++) cache.rows[i][k] = v[i];
       cache.have.add(k);
     }
+    for (const k of d.locked || []) cache.locked.add(k);
     cache.asOf = d.as_of;
-    cache.counts = d.counts || cache.counts;
+    cache.counts = Object.assign({}, cache.counts, d.counts || {});
     return cache.rows;
   }
 
   window.SCR = { upgrade, METRICS, CATEGORIES, POPULAR, TAGS, TONE, VIEWS, PRESETS, relative, keynLabel, fiveLabel,
-                 SCREENS, GROUPS, GROUP_NAMES, LABELS, CAPS, CAP_TIP, MOAT_LEVELS, TRENDS,
+                 SCREENS, GROUPS, GROUP_NAMES, LABELS, CAPS, CAP_TIP, MOAT_LEVELS, TRENDS, PAID, FEATURE,
                  head, shortName, cell, plain, kindOf, test, active, unit, describe, run, needs, icon, esc, grade,
-                 mine, find, upsert, remove, newId, load, cache };
+                 mine, localMine, find, initMine, upsert, remove, setAlerts, newMatches, markRead, newId,
+                 acct, load, cache, isLocked, ready };
 })();

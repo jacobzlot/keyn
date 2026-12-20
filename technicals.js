@@ -25,7 +25,7 @@
   }
   const CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
 
-  // Colours on the dark page. Up/down match the KEYN rating meter; studies are distinct on black.
+  // Colours on the dark page. Up/down match the Keyn rating meter; studies are distinct on black.
   const COL = {
     up: '#3dbb6a', dn: '#f0705f', sma20: '#60a5fa', sma50: '#f5b546', sma200: '#c084fc', band: '#94a3b8',
     text: '#f2f4f7', muted: '#98a2b3', faint: '#667085', grid: 'rgba(255,255,255,0.06)', line: '#c7cbd3',
@@ -119,14 +119,19 @@
     document.addEventListener('keydown', onKey);
     const id = ++req, sym = opts.symbol;
     (cache[sym] ? Promise.resolve(cache[sym]) : fetch(`/api/stock/${encodeURIComponent(sym)}/technicals`).then(r => {
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
       return r.json();
     })).then(d => {
       if (id !== req) return;
       cache[sym] = d; data = d;
       render();
-    }).catch(() => {
+    }).catch(e => {
       if (id !== req) return;
+      if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
+        stopRain();
+        root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`;
+        return;
+      }
       root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(sym)}.</div>`;
     });
   }

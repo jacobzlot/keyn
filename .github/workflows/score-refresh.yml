@@ -1,5 +1,5 @@
 # Nightly KEYN Score refresh: updates the research data, rebuilds the scores and commits
-# data/score.json only when it changed (Railway then redeploys). Runs Tuesday–Saturday
+# data/score.json only when it changed (the host then redeploys from main). Runs Tuesday–Saturday
 # mornings, after each US trading day; can also be started by hand from the Actions tab.
 name: Score refresh
 

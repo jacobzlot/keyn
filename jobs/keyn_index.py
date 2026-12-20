@@ -1,10 +1,10 @@
 """
-KEYN Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
+Keyn Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
 with no stock above MAX_WEIGHT, rebuilt daily. A stock joins the day its rating reaches 8 and leaves
 the day it falls to Hold (7) or lower.
 
 Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
-portfolio is rebuilt from the current KEYN ratings (data/score.json) and quotes, with the same rule
+portfolio is rebuilt from the current Keyn ratings (data/score.json) and quotes, with the same rule
 as the backtest (pick()). Between rebuilds weights drift with prices.
 MAX_WEIGHT is the cap that did best in the 2016–2026 walk-forward test
 (research/score/index_backtest.py --caps, data/keyn_index_caps.json).

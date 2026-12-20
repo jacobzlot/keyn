@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Dashboard</title>
+<title>Keyn – Dashboard</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -20,10 +20,25 @@
   <!-- ── Signed in: portfolio + holdings ─────────────────────────────────── -->
   <section class="hm-top" id="hm-top" hidden>
     <div class="hm-top-left">
-      <div class="hm-card hm-port" id="hm-port">
-        <div class="hm-port-head">
-          <span class="hm-port-val" id="hm-port-val">$0.00</span>
-          <span class="hm-port-delta" id="hm-port-delta"></span>
+      <div class="hm-port" id="hm-port">
+        <div class="hm-port-top">
+          <div class="hm-port-id">
+            <a class="hm-me" id="hm-me" hidden></a>
+            <div class="hm-port-label" id="hm-port-label">Your portfolio</div>
+            <div class="hm-port-head">
+              <span class="hm-port-val" id="hm-port-val">$0.00</span>
+              <span class="hm-port-delta" id="hm-port-delta"></span>
+            </div>
+            <div class="hm-port-when" id="hm-port-when">Today</div>
+          </div>
+          <div class="hm-ranges" id="hm-ranges">
+            <button class="hm-range active" data-range="1D">1D</button>
+            <button class="hm-range" data-range="1W">1W</button>
+            <button class="hm-range" data-range="1M">1M</button>
+            <button class="hm-range" data-range="YTD">YTD</button>
+            <button class="hm-range" data-range="1Y">1Y</button>
+            <button class="hm-range" data-range="ALL">ALL</button>
+          </div>
         </div>
         <div class="hm-port-chart" id="hm-port-chart">
           <canvas id="hm-port-canvas"></canvas>
@@ -34,26 +49,16 @@
             <a class="hm-btn" href="portfolio.html">Add your first stock</a>
           </div>
         </div>
-        <div class="hm-ranges" id="hm-ranges">
-          <button class="hm-range active" data-range="1D">1D</button>
-          <button class="hm-range" data-range="1W">1W</button>
-          <button class="hm-range" data-range="1M">1M</button>
-          <button class="hm-range" data-range="YTD">YTD</button>
-          <button class="hm-range" data-range="1Y">1Y</button>
-          <button class="hm-range" data-range="ALL">ALL</button>
-        </div>
+        <div class="hm-port-stats" id="hm-port-stats"></div>
       </div>
-      <div class="hm-ad" aria-label="Advertisement">
-        <span class="hm-ad-tag">AD</span>
-        <span class="hm-ad-text">Your ad here</span>
-      </div>
+      <div class="hm-ad" data-ad="home" aria-label="Advertisement"></div>
     </div>
 
-    <aside class="hm-card hm-stocks">
-      <h2 class="hm-stocks-title">Stocks</h2>
+    <aside class="hm-stocks">
+      <div class="hm-stocks-hd"><h2 class="hm-stocks-title">Stocks</h2><a class="hm-stocks-all" href="portfolio.html">Portfolio</a></div>
       <div class="hm-stocks-list" id="hm-stocks-list"></div>
       <a class="hm-add" href="portfolio.html">
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
         Add more
       </a>
     </aside>
@@ -146,7 +151,9 @@
 
 <div class="hm-tip" id="hm-tip" hidden></div>
 
+<script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
+<script src="partials/keyn-ads.js"></script>
 <script>KEYN.initPage('dashboard');</script>
 <script src="home.js"></script>
 </body>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Keyn – Signing in</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/content/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/auth.css" />
+</head>
+<body class="au">
+  <main class="au-busy-page">
+    <div class="au-form-wrap" style="text-align:center">
+      <a href="/" aria-label="Keyn home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" height="28" /></a>
+      <div class="au-spin" id="cb-spin" style="margin-top:40px" aria-hidden="true"></div>
+      <h1 class="au-h1" id="cb-t">Signing you in</h1>
+      <p class="au-lede" id="cb-sub" aria-live="polite">One moment.</p>
+    </div>
+  </main>
+  <script src="partials/keyn-account.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    const next = (n => /^\/(?![\/\\])/.test(n || '') ? n : '/')(q.get('next'));
+    function fail(m) {
+      $('cb-spin').hidden = true;
+      $('cb-t').textContent = 'We couldn\u2019t sign you in';
+      $('cb-sub').innerHTML = esc(m) + '<br><a class="au-link" href="login.html" style="margin-top:14px;display:inline-block">Go to log in</a>';
+    }
+    const err = q.get('error_description') || h.get('error_description');
+    if (err) return fail(err);
+    try {
+      const sb = await KEYNAccount.client();
+      const { data, error } = await sb.auth.getSession();          // waits for the ?code= exchange
+      if (error || !data.session) {
+        return fail('This link has expired or was already used. If you just confirmed your email, that worked: log in to continue.');
+      }
+      const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        location.replace('/login.html?mfa=1' + (next !== '/' ? '&next=' + encodeURIComponent(next) : ''));
+        return;
+      }
+      await KEYNAccount.afterSignIn();
+      location.replace(next);
+    } catch (e) {
+      fail(e && e.code === 'accounts_off' ? 'Accounts aren\u2019t open yet.' : 'Something went wrong. Try again.');
+    }
+  })();
+  </script>
+</body>
+</html>

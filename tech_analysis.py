@@ -2,10 +2,10 @@
 Technicals view for the stock page: indicators, levels, patterns and plain-English readings,
 from daily bars only. Pure Python (no pandas), so it runs anywhere app.py does.
 
-The headline rating is KEYN's backtested technical rating (technical.py). This module adds the
+The headline rating is Keyn's backtested technical rating (technical.py). This module adds the
 detail behind a chart reading: trend, momentum, volume, volatility, relative strength vs SPY,
 support/resistance, candlestick patterns, divergences and an ATR-based trade frame. These readings
-are descriptive. KEYN's backtest found single oscillators (RSI, MACD, crossovers) carried little
+are descriptive. Keyn's backtest found single oscillators (RSI, MACD, crossovers) carried little
 edge on their own, so nothing here is combined into a second score.
 
 Input:  bars  {"t": [unix s], "o", "h", "l", "c", "v", "a": adjusted close}, oldest first

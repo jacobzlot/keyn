@@ -27,7 +27,7 @@
     <td>${bar(58)}</td><td class="cp-hide-xs">${bar(46)}</td><td>${bar(54)}</td><td class="cp-hide-sm">${bar(38)}</td><td class="cp-hide-sm">${bar(84 + i * 23 % 40)}</td></tr>`).join('');
 
   fetch('/api/list?' + qs.toString()).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
-    document.title = `KEYN – ${d.title}`;
+    document.title = `Keyn – ${d.title}`;
     $('cp-title').textContent = d.title;
     $('cp-sub').textContent = [d.subtitle, `${d.count.toLocaleString()} companies`, `${big(d.total_cap)} combined`].filter(Boolean).join(', ');
     $('cp-tabs').innerHTML = (d.nav || []).map(n =>
