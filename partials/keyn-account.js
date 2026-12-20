@@ -151,9 +151,14 @@
   const norm = raw => raw == null ? null : JSON.stringify(readJSON(raw, raw));
   const base = () => readJSON(ls.get(BASE_KEY), {});
   const setBase = b => ls.set(BASE_KEY, JSON.stringify(b));
+  // Linked brokerage holdings ("source": "broker") come from the server only, one per account and
+  // ticker: a local copy is never merged back in (it may be one the broker no longer reports).
+  const posKey = x => x && (x.source === 'broker' ? 'broker:' + x.accountId + ':' + x.ticker : x.ticker);
   const byTicker = (a, b) => {
-    const out = Array.isArray(a) ? a.slice() : [], have = new Set(out.map(x => x && x.ticker));
-    (Array.isArray(b) ? b : []).forEach(x => { if (x && x.ticker && !have.has(x.ticker)) { out.push(x); have.add(x.ticker); } });
+    const out = Array.isArray(a) ? a.slice() : [], have = new Set(out.map(posKey));
+    (Array.isArray(b) ? b : []).forEach(x => {
+      if (x && x.ticker && x.source !== 'broker' && !have.has(posKey(x))) { out.push(x); have.add(posKey(x)); }
+    });
     return out;
   };
   function merge(key, server, local) {

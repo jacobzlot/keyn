@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/keyn-brokers.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
@@ -22,10 +23,12 @@
     <div class="sp-actions"><button class="sp-btn" id="sp-clear">Clear data on this device</button></div>
     <p class="sp-note" id="sp-msg"></p>
   </section>
+  <section class="sp-card kb-card" id="kb-settings" hidden></section>
 </main>
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('settings');</script>
+<script src="partials/keyn-brokers.js"></script>
 <script>
 document.getElementById('sp-clear').addEventListener('click', () => {
   if (!confirm('Remove your portfolio, cash balance and shortlist from this browser?')) return;

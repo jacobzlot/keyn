@@ -26,9 +26,9 @@ from collections import defaultdict
 from flask import Blueprint, request
 
 import db
-from features import accounts
+
 from features.accounts import current_user, login_required
-from features.common import ApiError, body, execute, ok, one, rate_limit, require_db, rows, text
+from features.common import ApiError, body, ok, one, rate_limit, require_db, rows, text
 
 bp = Blueprint("ratings", __name__)
 
