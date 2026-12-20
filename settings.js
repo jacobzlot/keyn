@@ -7,7 +7,7 @@
 
   const ERR = {
     same_password: 'That is your current password. Choose a new one.',
-    weak_password: 'Choose a stronger password: at least 10 characters with letters and numbers.',
+    weak_password: 'Choose a stronger password: at least 8 characters with letters and numbers.',
     reauthentication_needed: 'For your security, log in again before changing your password.',
     email_exists: 'That email is already used by another account.',
     email_address_invalid: 'Enter a valid email address.',
@@ -194,7 +194,7 @@
     $('st-password-form').addEventListener('submit', async e => {
       e.preventDefault();
       const f = e.currentTarget, p1 = $('st-pw1').value, p2 = $('st-pw2').value;
-      if (p1.length < 10) return msg(f, 'Use at least 10 characters.');
+      if (p1.length < 8) return msg(f, 'Use at least 8 characters.');
       if (p1 !== p2) return msg(f, 'The passwords don\'t match.');
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
       const { error } = await sb.auth.updateUser({ password: p1 });
