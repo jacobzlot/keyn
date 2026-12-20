@@ -166,7 +166,10 @@
   }
   window.KeynTech = { mount, unmount, setRange, redraw, intro: codeRain };
 
-  // ── Intro: columns of green digits stream down the page for a moment ─────
+  // ── Intro: strands of green digits fall once down the side margins ─────
+  // Every strand falls at the same constant speed, its digits flicker as it
+  // goes, and it leaves through the bottom of the screen; strands enter over
+  // the first ~1.2 s, so the whole thing lasts about 3-4 s.
   let rain = null;
   function stopRain() {
     if (!rain) return;
@@ -174,7 +177,7 @@
     rain.cv.remove();
     rain = null;
   }
-  function codeRain(ms = 1700) {
+  function codeRain() {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     stopRain();
     const cv = document.createElement('canvas');
@@ -188,39 +191,45 @@
     // only in the empty margins either side of the page content
     const box = root ? root.getBoundingClientRect() : { left: 0, right: W }, gl = box.left - 16, gr = box.right + 16;
     if (gl < 36 && W - gr < 36) { cv.remove(); return; }
-    const CW = W < 560 ? 15 : 18, LH = W < 560 ? 16 : 18, GLYPHS = '0123456789012345678901234567890123456789.%+−$';
-    const g = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    const CW = 16, LH = 17, V = Math.max(0.35, H / 2000), STAGGER = 1200, FLIP = 90;
+    const g = () => (Math.random() * 10) | 0;
     const drops = [];
-    for (let x = 4; x < W; x += CW) {
-      if ((x + CW > gl && x < gr) || Math.random() > 0.7) continue;
-      const len = 6 + ((Math.random() * 20) | 0);
-      drops.push({ x, y: -Math.random() * H * 0.9, v: 0.25 + Math.random() * 0.7, len, ch: Array.from({ length: len }, g) });
+    for (let x = 4; x + CW <= W; x += CW) {
+      if ((x + CW > gl && x < gr) || Math.random() > 0.55) continue;
+      const len = 4 + ((Math.random() * 11) | 0);
+      drops.push({
+        x: x + CW / 2, len, ch: Array.from({ length: len }, g),
+        y0: -Math.random() * STAGGER * V,      // head position at t = 0 (above the top)
+        a: 0.45 + Math.random() * 0.45,        // each strand has its own brightness
+        flip: Math.random() * FLIP,
+      });
     }
+    if (!drops.length) { cv.remove(); return; }
+    // last strand's tail clears the bottom edge
+    const end = Math.max(...drops.map(d => (H + d.len * LH - d.y0) / V));
     rain = { cv, raf: 0 };
-    let t0 = 0, prev = 0;
+    let t0 = 0;
     const frame = now => {
       if (!rain || rain.cv !== cv) return;
-      if (!t0) t0 = prev = now;
-      const t = now - t0, dt = Math.min(48, now - prev);
-      prev = now;
-      if (t >= ms) { stopRain(); return; }
-      const a = t < ms * 0.12 ? t / (ms * 0.12) : t > ms * 0.7 ? (ms - t) / (ms * 0.3) : 1;
+      if (!t0) t0 = now;
+      const t = now - t0;
+      if (t >= end) { stopRain(); return; }
       ctx.clearRect(0, 0, W, H);
-      ctx.font = `500 ${W < 560 ? 13 : 14}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      ctx.font = '500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       drops.forEach(d => {
-        d.y += d.v * dt;
-        if (d.y - d.len * LH > H) { d.y = -Math.random() * H * 0.3; d.v = 0.25 + Math.random() * 0.7; }
-        if (Math.random() < 0.08) d.ch[(Math.random() * d.len) | 0] = g();
+        const head = d.y0 + V * t;                // constant speed: position from elapsed time
+        if (head < 0 || head - d.len * LH > H) return;
+        if (t - d.flip >= FLIP) {                 // digits keep changing as the strand falls
+          d.flip = t;
+          for (let k = 0; k < d.len; k++) if (Math.random() < 0.35) d.ch[k] = g();
+        }
+        ctx.fillStyle = `rgba(52,184,131,${d.a})`;
         for (let k = 0; k < d.len; k++) {
-          const y = d.y - k * LH;
-          if (y < -LH || y > H) continue;
-          if (!k) { ctx.fillStyle = `rgba(214,252,232,${a})`; ctx.shadowColor = 'rgba(52,184,131,0.9)'; ctx.shadowBlur = 8; }
-          else { ctx.fillStyle = `rgba(52,184,131,${a * (1 - k / d.len) * 0.85})`; ctx.shadowBlur = 0; }
-          ctx.fillText(d.ch[k], d.x + CW / 2, y);
+          const y = head - (k + 1) * LH;
+          if (y > -LH && y < H) ctx.fillText(d.ch[k], d.x, y);
         }
       });
-      ctx.shadowBlur = 0;
       rain.raf = requestAnimationFrame(frame);
     };
     rain.raf = requestAnimationFrame(frame);
