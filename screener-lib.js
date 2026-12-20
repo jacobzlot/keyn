@@ -47,18 +47,18 @@
     keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
     technical:     ['Technical Rating', 'Ratings', 'five', 'Price trend, nearness to the 52-week high and steadiness, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
-    analysts:      ['Analysts', 'Ratings', 'n', 'Number of analysts covering the stock.', 'desc'],
-    upside:        ['Target Upside', 'Ratings', 'chg', 'Average analyst price target against today’s price.', 'desc'],
+    analysts:      ['Analysts', 'Analysts & Earnings', 'n', 'Number of analysts covering the stock.', 'desc'],
+    upside:        ['Price Target Upside', 'Analysts & Earnings', 'chg', 'Average analyst price target against today’s price.', 'desc'],
     valuation:     ['Valuation Grade', 'Ratings', 'grade', 'How cheap the stock is against others in its sector.', 'desc'],
     growth:        ['Growth Grade', 'Ratings', 'grade', 'Sales and earnings growth and earnings surprises against its sector.', 'desc'],
     profitability: ['Profitability Grade', 'Ratings', 'grade', 'Returns and margins against its sector.', 'desc'],
     momentum:      ['Momentum Grade', 'Ratings', 'grade', 'Price performance over the past year against its sector.', 'desc'],
     revisions:     ['Revisions Grade', 'Ratings', 'grade', 'Recent changes to analyst estimates against its sector.', 'desc'],
-    eps_up:        ['Estimates Raised (30D)', 'Ratings', 'n', 'Analysts who raised this year’s EPS estimate in the last 30 days.', 'desc'],
-    eps_down:      ['Estimates Cut (30D)', 'Ratings', 'n', 'Analysts who cut this year’s EPS estimate in the last 30 days.', 'asc'],
-    eps_rev:       ['EPS Estimate Change (90D)', 'Ratings', 'chg', 'Change in the average EPS estimate for next fiscal year over 90 days.', 'desc'],
-    target_chg:    ['Price Target Change (90D)', 'Ratings', 'chg', 'Change in the average analyst price target over the last 90 days.', 'desc'],
-    net_upgrades:  ['Net Upgrades (90D)', 'Ratings', 'sn', 'Wall Street rating upgrades minus downgrades in the last 90 days.', 'desc'],
+    eps_up:        ['Estimates Raised (30D)', 'Analysts & Earnings', 'n', 'Analysts who raised this year’s EPS estimate in the last 30 days.', 'desc'],
+    eps_down:      ['Estimates Cut (30D)', 'Analysts & Earnings', 'n', 'Analysts who cut this year’s EPS estimate in the last 30 days.', 'asc'],
+    eps_rev:       ['EPS Estimate Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average EPS estimate for next fiscal year over 90 days.', 'desc'],
+    target_chg:    ['Price Target Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average analyst price target over the last 90 days.', 'desc'],
+    net_upgrades:  ['Net Upgrades (90D)', 'Analysts & Earnings', 'sn', 'Wall Street rating upgrades minus downgrades in the last 90 days.', 'desc'],
 
     sector:        ['Sector', 'Company', 'text', 'Broad sector the company belongs to.', 'asc'],
     industry:      ['Industry', 'Company', 'text', 'Industry, from the SEC filing code.', 'asc'],
@@ -66,14 +66,14 @@
     cap:           ['Size', 'Company', 'cap', 'Size group by market value.', 'desc'],
     market_cap:    ['Market Cap', 'Company', 'big', 'Total value of all shares.', 'desc'],
     ev:            ['Enterprise Value', 'Company', 'big', 'Market cap plus debt, minus cash.', 'desc'],
-    shares_out:    ['Shares Outstanding', 'Company', 'vol', 'Shares the company has issued.', 'desc'],
+    shares_out:    ['Shares Outstanding', 'Ownership & Shorts', 'vol', 'Shares the company has issued.', 'desc'],
     phase:         ['Phase', 'Company', 'tag', 'Where the company is in its life: from startup and hypergrowth to mature or declining, from its last 3 years of results.', 'asc'],
-    earnings_at:   ['Next Earnings', 'Company', 'date', 'Date of the next earnings report.', 'asc'],
+    earnings_at:   ['Next Earnings Date', 'Analysts & Earnings', 'date', 'Date of the next earnings report.', 'asc'],
 
-    revenue:       ['Revenue', 'Profitability', 'big', 'Sales over the last 12 months.', 'desc'],
-    net_income:    ['Net Income', 'Profitability', 'big', 'Profit over the last 12 months.', 'desc'],
-    fcf:           ['Free Cash Flow', 'Profitability', 'big', 'Cash from operations minus capital spending, last 12 months.', 'desc'],
-    ebitda:        ['EBITDA', 'Profitability', 'big', 'Earnings before interest, tax, depreciation and amortization, last 12 months.', 'desc'],
+    revenue:       ['Revenue', 'Financials', 'big', 'Sales over the last 12 months.', 'desc'],
+    net_income:    ['Net Income', 'Financials', 'big', 'Profit over the last 12 months.', 'desc'],
+    fcf:           ['Free Cash Flow', 'Financials', 'big', 'Cash from operations minus capital spending, last 12 months.', 'desc'],
+    ebitda:        ['EBITDA', 'Financials', 'big', 'Earnings before interest, tax, depreciation and amortization, last 12 months.', 'desc'],
     gross_margin:  ['Gross Margin', 'Profitability', 'pct', 'Sales left after the direct cost of what was sold.', 'desc'],
     op_margin:     ['Operating Margin', 'Profitability', 'pct', 'Sales left after all running costs.', 'desc'],
     net_margin:    ['Net Margin', 'Profitability', 'pct', 'Sales left as profit.', 'desc'],
@@ -81,13 +81,13 @@
     roic:          ['Return on Invested Capital', 'Profitability', 'pct', 'After-tax operating profit over the money tied up in the business, last fiscal year. Not shown for banks and insurers.', 'desc'],
     roe:           ['Return on Equity', 'Profitability', 'pct', 'Profit over shareholders’ equity.', 'desc'],
     roa:           ['Return on Assets', 'Profitability', 'pct', 'Profit over total assets.', 'desc'],
-    profit_years:  ['Profitable Years', 'Profitability', 'of5', 'Years with a profit out of the last 5.', 'desc'],
+    profit_years:  ['Profitable Years (of 5)', 'Profitability', 'of5', 'Years with a profit out of the last 5.', 'desc'],
     fcf_conv:      ['Cash Conversion', 'Profitability', 'pct', 'Free cash flow over net income. Above 100% means profits arrive as cash.', 'desc'],
     rnd_pct:       ['R&D % of Revenue', 'Profitability', 'pct', 'Research and development spending as a share of sales, last fiscal year.', 'desc'],
     sga_pct:       ['SG&A % of Revenue', 'Profitability', 'pct', 'Selling, general and admin costs as a share of sales, last fiscal year.', 'asc'],
 
     debt:          ['Total Debt', 'Balance Sheet', 'big', 'All borrowings.', 'asc'],
-    cash:          ['Cash', 'Balance Sheet', 'big', 'Cash and cash equivalents.', 'desc'],
+    cash:          ['Cash & Equivalents', 'Balance Sheet', 'big', 'Cash and cash equivalents.', 'desc'],
     net_debt:      ['Net Debt', 'Balance Sheet', 'big', 'Debt minus cash. Negative means more cash than debt.', 'asc'],
     de:            ['Debt / Equity', 'Balance Sheet', 'ratio', 'Debt over shareholders’ equity.', 'asc'],
     current_ratio: ['Current Ratio', 'Balance Sheet', 'ratio', 'Short-term assets over short-term liabilities.', 'desc'],
@@ -96,13 +96,13 @@
     cash_runway:   ['Cash Runway', 'Balance Sheet', 'yrs1', 'For companies burning cash: years until the cash runs out at the last 12 months’ rate.', 'desc'],
 
     rev_growth:    ['Revenue Growth', 'Growth', 'chg', 'Last 12 months of sales against the 12 before.', 'desc'],
-    rev_fwd:       ['Revenue Growth (Est.)', 'Growth', 'chg', 'Analysts’ expected sales growth this fiscal year.', 'desc'],
+    rev_fwd:       ['Revenue Growth This Year (Est.)', 'Analysts & Earnings', 'chg', 'Analysts’ expected sales growth this fiscal year.', 'desc'],
     rev_3y:        ['Revenue Growth 3Y', 'Growth', 'chg', 'Yearly sales growth over 3 years.', 'desc'],
     rev_5y:        ['Revenue Growth 5Y', 'Growth', 'chg', 'Yearly sales growth over 5 years.', 'desc'],
-    rev_streak:    ['Revenue Growth Streak', 'Growth', 'yrs', 'Years in a row that sales grew.', 'desc'],
+    rev_streak:    ['Revenue Growth Years', 'Growth', 'yrs', 'Years in a row that sales grew.', 'desc'],
     gp_growth:     ['Gross Profit Growth', 'Growth', 'chg', 'Gross profit in the last fiscal year against the year before.', 'desc'],
     eps_growth:    ['EPS Growth', 'Growth', 'chg', 'Last 12 months of earnings per share against the 12 before.', 'desc'],
-    eps_fwd:       ['EPS Growth (Est.)', 'Growth', 'chg', 'Analysts’ expected earnings growth this fiscal year.', 'desc'],
+    eps_fwd:       ['EPS Growth This Year (Est.)', 'Analysts & Earnings', 'chg', 'Analysts’ expected earnings growth this fiscal year.', 'desc'],
     eps_3y:        ['EPS Growth 3Y', 'Growth', 'chg', 'Yearly earnings per share growth over 3 years.', 'desc'],
     fcf_3y:        ['FCF Growth 3Y', 'Growth', 'chg', 'Yearly free cash flow growth over 3 years.', 'desc'],
     rule40:        ['Rule of 40', 'Growth', 'pct', 'Revenue growth plus FCF margin. 40% or more is the classic bar for a healthy growth company.', 'desc'],
@@ -126,10 +126,10 @@
     payout:        ['Payout Ratio', 'Dividends & Buybacks', 'pct', 'Share of last year’s profit paid out as dividends.', 'asc'],
     div_3y:        ['Dividend Growth 3Y', 'Dividends & Buybacks', 'chg', 'Yearly growth of the dividend per share over 3 years.', 'desc'],
     div_5y:        ['Dividend Growth 5Y', 'Dividends & Buybacks', 'chg', 'Yearly growth of the dividend per share over 5 years.', 'desc'],
-    div_years:     ['Dividend Streak', 'Dividends & Buybacks', 'yrs', 'Years in a row with a dividend, in SEC filings since 2009.', 'desc'],
+    div_years:     ['Dividend Payment Years', 'Dividends & Buybacks', 'yrs', 'Years in a row with a dividend, in SEC filings since 2009.', 'desc'],
     buyback_yield: ['Buyback Yield', 'Dividends & Buybacks', 'pct', 'Shares bought back last fiscal year as a share of market cap.', 'desc'],
     sh_yield:      ['Shareholder Yield', 'Dividends & Buybacks', 'pct', 'Dividend yield plus buyback yield: all cash handed back to owners.', 'desc'],
-    shares_1y:     ['Share Count Change 1Y', 'Dividends & Buybacks', 'chg', 'Change in diluted shares over the last fiscal year. Falling means each share owns more.', 'asc'],
+    shares_1y:     ['Shares Change (YoY)', 'Dividends & Buybacks', 'chg', 'Change in diluted shares over the last fiscal year. Falling means each share owns more.', 'asc'],
     shares_3y:     ['Share Count Change 3Y', 'Dividends & Buybacks', 'chg', 'Yearly change in diluted shares over 3 years.', 'asc'],
 
     moat:          ['Moat Score', 'Moat & Business', 'moat', 'Our 0–10 score of how lasting the company’s edge over rivals is.', 'desc'],
@@ -143,39 +143,351 @@
     recession:     ['Recession Sales Change', 'Moat & Business', 'chg', 'Worst yearly sales change in the 2008–09 and 2020 recessions.', 'desc'],
     top_customer:  ['Top Customer Share', 'Moat & Business', 'pct', 'Sales from the largest customer (or group) named in the annual report. Only shown when 10% or more.', 'asc'],
 
-    price:         ['Price', 'Price & Momentum', 'price', 'Last price.', 'desc'],
-    change_pct:    ['Today', 'Price & Momentum', 'chg', 'Change since yesterday’s close.', 'desc'],
-    volume:        ['Volume', 'Price & Momentum', 'vol', 'Shares traded today.', 'desc'],
-    avg_volume:    ['Avg Volume (3M)', 'Price & Momentum', 'vol', 'Average daily shares traded over 3 months.', 'desc'],
-    rel_volume:    ['Relative Volume', 'Price & Momentum', 'ratio', 'Today’s volume against the 3-month average.', 'desc'],
-    perf_1w:       ['1W Performance', 'Price & Momentum', 'chg', 'Price change over 1 week.', 'desc'],
-    perf_1m:       ['1M Performance', 'Price & Momentum', 'chg', 'Price change over 1 month.', 'desc'],
-    perf_3m:       ['3M Performance', 'Price & Momentum', 'chg', 'Price change over 3 months.', 'desc'],
-    perf_6m:       ['6M Performance', 'Price & Momentum', 'chg', 'Price change over 6 months.', 'desc'],
-    perf_ytd:      ['YTD Performance', 'Price & Momentum', 'chg', 'Price change since the start of the year.', 'desc'],
-    perf_1y:       ['1Y Performance', 'Price & Momentum', 'chg', 'Price change over 1 year.', 'desc'],
-    mom_12m:       ['12M Momentum', 'Price & Momentum', 'chg', 'Price change over 12 months, leaving out the latest month.', 'desc'],
-    off_high:      ['From 52W High', 'Price & Momentum', 'chg', 'How far the price is below its 52-week high.', 'desc'],
-    range_52w:     ['52W Range Position', 'Price & Momentum', 'pct', 'Where the price sits between its 52-week low (0%) and high (100%).', 'desc'],
-    trend:         ['Trend', 'Price & Momentum', 'trend', 'Uptrend when price is above the 50-day average and that is above the 200-day.', 'desc'],
-    vs_ma50:       ['vs 50D Average', 'Price & Momentum', 'chg', 'Price against its 50-day moving average.', 'desc'],
-    vs_ma200:      ['vs 200D Average', 'Price & Momentum', 'chg', 'Price against its 200-day moving average.', 'desc'],
-    ma50:          ['50D Average', 'Price & Momentum', 'price', '50-day moving average price.', 'desc'],
-    ma200:         ['200D Average', 'Price & Momentum', 'price', '200-day moving average price.', 'desc'],
+    price:         ['Price', 'Price & Volume', 'price', 'Last price.', 'desc'],
+    change_pct:    ['Price Change 1D', 'Price & Volume', 'chg', 'Change since yesterday’s close.', 'desc'],
+    volume:        ['Volume', 'Price & Volume', 'vol', 'Shares traded today.', 'desc'],
+    avg_volume:    ['Avg Volume (3M)', 'Price & Volume', 'vol', 'Average daily shares traded over 3 months.', 'desc'],
+    rel_volume:    ['Relative Volume', 'Price & Volume', 'ratio', 'Today’s volume against the 3-month average.', 'desc'],
+    perf_1w:       ['Price Change 1W', 'Performance', 'chg', 'Price change over 1 week.', 'desc'],
+    perf_1m:       ['Price Change 1M', 'Performance', 'chg', 'Price change over 1 month.', 'desc'],
+    perf_3m:       ['Price Change 3M', 'Performance', 'chg', 'Price change over 3 months.', 'desc'],
+    perf_6m:       ['Price Change 6M', 'Performance', 'chg', 'Price change over 6 months.', 'desc'],
+    perf_ytd:      ['Price Change YTD', 'Performance', 'chg', 'Price change since the start of the year.', 'desc'],
+    perf_1y:       ['Price Change 1Y', 'Performance', 'chg', 'Price change over 1 year.', 'desc'],
+    mom_12m:       ['12M Momentum', 'Performance', 'chg', 'Price change over 12 months, leaving out the latest month.', 'desc'],
+    off_high:      ['Change From 52W High', 'Performance', 'chg', 'How far the price is below its 52-week high.', 'desc'],
+    range_52w:     ['Position in 52W Range', 'Performance', 'pct', 'Where the price sits between its 52-week low (0%) and high (100%).', 'desc'],
+    trend:         ['Trend', 'Technicals', 'trend', 'Uptrend when price is above the 50-day average and that is above the 200-day.', 'desc'],
+    vs_ma50:       ['Price vs 50-Day MA', 'Technicals', 'chg', 'Price against its 50-day moving average.', 'desc'],
+    vs_ma200:      ['Price vs 200-Day MA', 'Technicals', 'chg', 'Price against its 200-day moving average.', 'desc'],
+    ma50:          ['50-Day Moving Average', 'Technicals', 'price', '50-day moving average price.', 'desc'],
+    ma200:         ['200-Day Moving Average', 'Technicals', 'price', '200-day moving average price.', 'desc'],
 
-    inst_pct:      ['Institutional Ownership', 'Ownership & Risk', 'pct', 'Share of stock held by funds filing 13F reports.', 'desc'],
-    inst_holders:  ['Institutional Holders', 'Ownership & Risk', 'n', 'Funds holding the stock in their latest 13F.', 'desc'],
-    ins_net:       ['Insider Net Buying (90D)', 'Ownership & Risk', 'big', 'Insider buys minus sells over 90 days, in dollars.', 'desc'],
-    ins_buyers:    ['Insider Buys (6M)', 'Ownership & Risk', 'n', 'Open-market insider purchases filed in the last 6 months.', 'desc'],
-    ins_buyers_90: ['Insider Buyers (90D)', 'Ownership & Risk', 'n', 'Different insiders who bought shares on the open market in the last 90 days. Several buying at once says more than one.', 'desc'],
-    ins_buy_90:    ['Insider Buying (90D)', 'Ownership & Risk', 'big', 'Dollars insiders spent buying shares on the open market in 90 days. Sales are left out: many are planned months ahead.', 'desc'],
-    inst_chg:      ['Fund Shares Change (QoQ)', 'Ownership & Risk', 'chg', 'Change in shares held by funds filing 13F reports, from the quarter before to the latest reported quarter.', 'desc'],
-    inst_holders_chg: ['Fund Holders Change (QoQ)', 'Ownership & Risk', 'chg', 'Change in the number of funds holding the stock in their 13F reports, quarter over quarter.', 'desc'],
-    short_pct:     ['Short Interest', 'Ownership & Risk', 'pct', 'Shares sold short as a share of the float.', 'desc'],
-    vol_1y:        ['Volatility (1Y)', 'Ownership & Risk', 'pct', 'Yearly volatility of daily returns.', 'asc'],
+    inst_pct:      ['Institutional Ownership', 'Ownership & Shorts', 'pct', 'Share of stock held by funds filing 13F reports.', 'desc'],
+    inst_holders:  ['Institutional Holders', 'Ownership & Shorts', 'n', 'Funds holding the stock in their latest 13F.', 'desc'],
+    ins_net:       ['Insider Net Buying (90D)', 'Ownership & Shorts', 'big', 'Insider buys minus sells over 90 days, in dollars.', 'desc'],
+    ins_buyers:    ['Insider Buys (6M)', 'Ownership & Shorts', 'n', 'Open-market insider purchases filed in the last 6 months.', 'desc'],
+    short_pct:     ['Short % of Shares Out', 'Ownership & Shorts', 'pct', 'Shares sold short as a share of the float.', 'desc'],
+    vol_1y:        ['Volatility (1Y)', 'Technicals', 'pct', 'Yearly volatility of daily returns.', 'asc'],
+
+    // ── 015: the wider catalog ──
+    // Price & Volume
+    open:          ['Open Price', 'Price & Volume', 'price', 'Price at today’s open.', 'desc'],
+    day_low:       ['Low Price', 'Price & Volume', 'price', 'Lowest price today.', 'desc'],
+    day_high:      ['High Price', 'Price & Volume', 'price', 'Highest price today.', 'desc'],
+    prev_close:    ['Previous Close', 'Price & Volume', 'price', 'Closing price the trading day before.', 'desc'],
+    price_date:    ['Stock Price Date', 'Price & Volume', 'day', 'Trading day of the last price.', 'desc'],
+    dollar_vol:    ['Dollar Volume', 'Price & Volume', 'big', 'Shares traded today times the price.', 'desc'],
+    avg_volume_10d: ['Avg Volume (10D)', 'Price & Volume', 'vol', 'Average shares traded a day over the last 10 days.', 'desc'],
+    pre_price:     ['Premarket Price', 'Price & Volume', 'price', 'Last trade before the open (4:00–9:30 am ET). Filled when prices are refreshed before the open.', 'desc'],
+    pre_chg:       ['Premarket % Change', 'Price & Volume', 'chg', 'Premarket price against the previous close.', 'desc'],
+    post_price:    ['After-Hours Price', 'Price & Volume', 'price', 'Last trade after the close (4:00–8:00 pm ET). After the evening refresh, the after-hours close.', 'desc'],
+    post_chg:      ['After-Hours % Change', 'Price & Volume', 'chg', 'After-hours price against today’s close.', 'desc'],
+    low_52w:       ['52-Week Low', 'Price & Volume', 'price', 'Lowest price in the last 52 weeks.', 'desc'],
+    high_52w:      ['52-Week High', 'Price & Volume', 'price', 'Highest price in the last 52 weeks.', 'desc'],
+    gap:           ['Day’s Gap', 'Price & Volume', 'chg', 'Today’s open against the previous close.', 'desc'],
+    chg_open:      ['Change From Open', 'Price & Volume', 'chg', 'Last price against today’s open.', 'desc'],
+    day_pos:       ['Position in Day’s Range', 'Price & Volume', 'pct', 'Where the last price sits between today’s low (0%) and high (100%).', 'desc'],
+
+    // Performance
+    chg_52w_low:   ['Change From 52W Low', 'Performance', 'chg', 'Last price against the 52-week low.', 'desc'],
+    hi52_day:      ['52-Week High Date', 'Performance', 'day', 'Day of the 52-week high.', 'desc'],
+    lo52_day:      ['52-Week Low Date', 'Performance', 'day', 'Day of the 52-week low.', 'desc'],
+    ath:           ['All-Time High', 'Performance', 'price', 'Highest price ever traded, split-adjusted.', 'desc'],
+    ath_chg:       ['From All-Time High', 'Performance', 'chg', 'Last price against the all-time high.', 'desc'],
+    ath_day:       ['All-Time High Date', 'Performance', 'day', 'When the all-time high was set (for highs over two years old, the week of it).', 'desc'],
+    atl:           ['All-Time Low', 'Performance', 'price', 'Lowest price ever traded, split-adjusted.', 'asc'],
+    atl_chg:       ['From All-Time Low', 'Performance', 'chg', 'Last price against the all-time low.', 'desc'],
+    atl_day:       ['All-Time Low Date', 'Performance', 'day', 'When the all-time low was set (for lows over two years old, the week of it).', 'desc'],
+    ret_first:     ['Return Since First Trade', 'Performance', 'chg', 'Price now against the open on its first trading day in the price record (the IPO for listings since the 1980s). Split-adjusted, before dividends. IPO offer prices aren’t available.', 'desc'],
+    perf_3y:       ['Price Change 3Y', 'Performance', 'chg', 'Price change over 3 years, before dividends.', 'desc'],
+    perf_5y:       ['Price Change 5Y', 'Performance', 'chg', 'Price change over 5 years, before dividends.', 'desc'],
+    perf_10y:      ['Price Change 10Y', 'Performance', 'chg', 'Price change over 10 years, before dividends.', 'desc'],
+    perf_15y:      ['Price Change 15Y', 'Performance', 'chg', 'Price change over 15 years, before dividends.', 'desc'],
+    perf_20y:      ['Price Change 20Y', 'Performance', 'chg', 'Price change over 20 years, before dividends.', 'desc'],
+    tr_1w:         ['Total Return 1W', 'Performance', 'chg', 'Change with dividends reinvested, over 1 week.', 'desc'],
+    tr_1m:         ['Total Return 1M', 'Performance', 'chg', 'Change with dividends reinvested, over 1 month.', 'desc'],
+    tr_3m:         ['Total Return 3M', 'Performance', 'chg', 'Change with dividends reinvested, over 3 months.', 'desc'],
+    tr_6m:         ['Total Return 6M', 'Performance', 'chg', 'Change with dividends reinvested, over 6 months.', 'desc'],
+    tr_ytd:        ['Total Return YTD', 'Performance', 'chg', 'Change with dividends reinvested, since the end of last year.', 'desc'],
+    tr_1y:         ['Total Return 1Y', 'Performance', 'chg', 'Change with dividends reinvested, over 1 year.', 'desc'],
+    tr_3y:         ['Total Return 3Y', 'Performance', 'chg', 'Change with dividends reinvested, over 3 years.', 'desc'],
+    tr_5y:         ['Total Return 5Y', 'Performance', 'chg', 'Change with dividends reinvested, over 5 years.', 'desc'],
+    tr_10y:        ['Total Return 10Y', 'Performance', 'chg', 'Change with dividends reinvested, over 10 years.', 'desc'],
+    tr_15y:        ['Total Return 15Y', 'Performance', 'chg', 'Change with dividends reinvested, over 15 years.', 'desc'],
+    tr_20y:        ['Total Return 20Y', 'Performance', 'chg', 'Change with dividends reinvested, over 20 years.', 'desc'],
+    tr_all:        ['Total Return (Since First Trade)', 'Performance', 'chg', 'Change with dividends reinvested since its first trading day in the price record.', 'desc'],
+    cagr_1y:       ['Return CAGR 1Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 1 year.', 'desc'],
+    cagr_3y:       ['Return CAGR 3Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 3 years.', 'desc'],
+    cagr_5y:       ['Return CAGR 5Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 5 years.', 'desc'],
+    cagr_10y:      ['Return CAGR 10Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 10 years.', 'desc'],
+    cagr_15y:      ['Return CAGR 15Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 15 years.', 'desc'],
+    cagr_20y:      ['Return CAGR 20Y', 'Performance', 'chg', 'Yearly growth rate of the total return over 20 years.', 'desc'],
+    cagr_all:      ['Annual Return (Since First Trade)', 'Performance', 'chg', 'Yearly growth rate of the total return since its first trading day in the price record.', 'desc'],
+
+    // Technicals and risk
+    rsi:           ['RSI (14)', 'Technicals', 'n1', 'Relative Strength Index over 14 days: over 70 is often read as overbought, under 30 as oversold.', 'desc'],
+    rsi_w:         ['Weekly RSI', 'Technicals', 'n1', 'RSI over 14 weeks.', 'desc'],
+    rsi_m:         ['Monthly RSI', 'Technicals', 'n1', 'RSI over 14 months.', 'desc'],
+    rs:            ['Relative Strength (RS)', 'Technicals', 'n', '1–99 rank of the last year’s price change against all US stocks, the latest quarter counted twice. 80+ is the top fifth.', 'desc'],
+    atr:           ['Average True Range (ATR)', 'Technicals', 'price', 'Average daily trading range over 14 days, gaps included.', 'desc'],
+    atr_pct:       ['ATR %', 'Technicals', 'pct', 'ATR as a share of the price: how far it typically moves in a day.', 'asc'],
+    ma20:          ['20-Day Moving Average', 'Technicals', 'price', 'Average close over the last 20 trading days.', 'desc'],
+    ma150:         ['150-Day Moving Average', 'Technicals', 'price', 'Average close over the last 150 trading days.', 'desc'],
+    vs_ma20:       ['Price vs 20-Day MA', 'Technicals', 'chg', 'Last price against its 20-day average.', 'desc'],
+    vs_ma150:      ['Price vs 150-Day MA', 'Technicals', 'chg', 'Last price against its 150-day average.', 'desc'],
+    ma50_200:      ['50-Day vs 200-Day MA', 'Technicals', 'chg', 'How far the 50-day average is above (golden cross) or below (death cross) the 200-day.', 'desc'],
+    beta_1y:       ['Beta (1Y)', 'Technicals', 'ratio', 'How much it moved with the S&P 500 over the last year of daily returns. 1 = in step, 2 = twice as much.', 'asc'],
+    beta_2y:       ['Beta (2Y)', 'Technicals', 'ratio', 'Beta from two years of daily returns.', 'asc'],
+    beta_5y:       ['Beta (5Y)', 'Technicals', 'ratio', 'Beta from five years of weekly returns.', 'asc'],
+    sharpe_1y:     ['Sharpe Ratio (1Y)', 'Technicals', 'ratio', 'Total return above the T-bill rate per unit of volatility, over 1 year. Above 1 is strong.', 'desc'],
+    sharpe_3y:     ['Sharpe Ratio (3Y)', 'Technicals', 'ratio', 'Sharpe ratio over 3 years (weekly returns).', 'desc'],
+    sharpe_5y:     ['Sharpe Ratio (5Y)', 'Technicals', 'ratio', 'Sharpe ratio over 5 years (weekly returns).', 'desc'],
+    sortino_1y:    ['Sortino Ratio (1Y)', 'Technicals', 'ratio', 'Like Sharpe, but only downside swings count as risk. Over 1 year.', 'desc'],
+    sortino_3y:    ['Sortino Ratio (3Y)', 'Technicals', 'ratio', 'Sortino ratio over 3 years (weekly returns).', 'desc'],
+    sortino_5y:    ['Sortino Ratio (5Y)', 'Technicals', 'ratio', 'Sortino ratio over 5 years (weekly returns).', 'desc'],
+    mdd_1y:        ['Max Drawdown (1Y)', 'Technicals', 'chg', 'Largest fall from a peak over the last year, with dividends.', 'desc'],
+    mdd_3y:        ['Max Drawdown (3Y)', 'Technicals', 'chg', 'Largest fall from a peak over 3 years (weekly closes).', 'desc'],
+    mdd_5y:        ['Max Drawdown (5Y)', 'Technicals', 'chg', 'Largest fall from a peak over 5 years (weekly closes).', 'desc'],
+    mdd_all:       ['Max Drawdown (All-Time)', 'Technicals', 'chg', 'Largest fall from a peak since its first trade (weekly closes).', 'desc'],
+    calmar_1y:     ['Calmar Ratio (1Y)', 'Technicals', 'ratio', 'Total return divided by the max drawdown, over 1 year.', 'desc'],
+    calmar_3y:     ['Calmar Ratio (3Y)', 'Technicals', 'ratio', 'Yearly return divided by the max drawdown, over 3 years.', 'desc'],
+    calmar_5y:     ['Calmar Ratio (5Y)', 'Technicals', 'ratio', 'Yearly return divided by the max drawdown, over 5 years.', 'desc'],
+    vol_3y:        ['Volatility (3Y)', 'Technicals', 'pct', 'Yearly standard deviation of weekly returns over 3 years.', 'asc'],
+    vol_5y:        ['Volatility (5Y)', 'Technicals', 'pct', 'Yearly standard deviation of weekly returns over 5 years.', 'asc'],
+    vol_10y:       ['Volatility (10Y)', 'Technicals', 'pct', 'Yearly standard deviation of weekly returns over 10 years.', 'asc'],
+
+    // Company
+    country:       ['Country', 'Company', 'text', 'Country of the headquarters.', 'asc'],
+    state:         ['U.S. State', 'Company', 'text', 'State of the headquarters, for US companies.', 'asc'],
+    employees:     ['Employees', 'Company', 'n', 'Full-time employees, from the latest annual report.', 'desc'],
+    emp_chg:       ['Employees Change', 'Company', 'n', 'Change since the previous count we saw. Fills in as companies report new counts.', 'desc'],
+    emp_growth:    ['Employees Growth', 'Company', 'chg', 'Employee count against the previous count we saw.', 'desc'],
+    founded:       ['Founded', 'Company', 'year', 'Year founded or incorporated, from the company description.', 'asc'],
+    ipo_date:      ['IPO / First Trade Date', 'Company', 'day', 'First trading day in the price record: the IPO for listings since the 1980s.', 'desc'],
+    report_date:   ['Financial Report Date', 'Company', 'day', 'When the latest quarterly or annual report was filed with the SEC.', 'desc'],
+    last_10k:      ['Last 10-K Release Date', 'Company', 'day', 'When the latest annual report was filed.', 'desc'],
+    fy_end:        ['Fiscal Year End', 'Company', 'text', 'Month the fiscal year ends.', 'asc'],
+    is_spac:       ['Is SPAC', 'Company', 'tag', 'Blank-check company that hasn’t merged yet.', 'asc'],
+    primary:       ['Is Primary Listing', 'Company', 'tag', 'For companies with several share classes listed, the class with the most dollar volume.', 'desc'],
+    options:       ['Options', 'Company', 'tag', 'Has listed options.', 'desc'],
+    in_index:      ['In Index', 'Company', 'multi', 'Major US indexes it belongs to: S&P 500, Nasdaq-100, Dow Jones, Russell 2000.', 'asc'],
+    w_sp500:       ['S&P 500 Weight', 'Company', 'pct2', 'Share of the S&P 500 (from the holdings of the SPDR S&P 500 ETF, SPY).', 'desc'],
+    w_ndx:         ['Nasdaq-100 Weight', 'Company', 'pct2', 'Share of the Nasdaq-100 (from the holdings of Invesco QQQ).', 'desc'],
+    w_dji:         ['Dow Jones Weight', 'Company', 'pct2', 'Share of the Dow Jones Industrial Average (from the holdings of the SPDR Dow ETF).', 'desc'],
+    w_rut:         ['Russell 2000 Weight', 'Company', 'pct2', 'Share of the Russell 2000 (from the holdings of the iShares Russell 2000 ETF).', 'desc'],
+    price_cur:     ['Price Currency', 'Company', 'text', 'Currency the stock trades in.', 'asc'],
+    fin_cur:       ['Financial Currency', 'Company', 'text', 'Currency the company reports in.', 'asc'],
+    split_type:    ['Last Stock Split', 'Company', 'text', 'Ratio of the latest split, such as 4-for-1 or 1-for-10 reverse.', 'asc'],
+    split_date:    ['Last Stock Split Date', 'Company', 'day', 'When the latest split took effect.', 'desc'],
+
+    // Analysts & Earnings
+    last_earnings: ['Last Earnings Date', 'Analysts & Earnings', 'day', 'Date of the last earnings report.', 'desc'],
+    earnings_time: ['Earnings Time', 'Analysts & Earnings', 'tag', 'Whether the next report comes before the open or after the close; “Not confirmed” while the date is an estimate.', 'asc'],
+    est_eps_q:     ['EPS Estimate (Next Report)', 'Analysts & Earnings', 'eps', 'Analysts’ average EPS estimate for the quarter reported next.', 'desc'],
+    est_rev_q:     ['Revenue Estimate (Next Report)', 'Analysts & Earnings', 'big', 'Analysts’ average revenue estimate for the quarter reported next.', 'desc'],
+    eps_g_q:       ['EPS Growth This Quarter (Est.)', 'Analysts & Earnings', 'chg', 'Estimated EPS for the quarter reported next against the same quarter a year earlier.', 'desc'],
+    eps_g_nq:      ['EPS Growth Next Quarter (Est.)', 'Analysts & Earnings', 'chg', 'Estimated EPS for the quarter after against a year earlier.', 'desc'],
+    eps_g_ny:      ['EPS Growth Next Year (Est.)', 'Analysts & Earnings', 'chg', 'Estimated EPS for next fiscal year against this year’s estimate.', 'desc'],
+    eps_g_2y:      ['EPS Growth Next 2Y (Est., CAGR)', 'Analysts & Earnings', 'chg', 'Yearly growth from last fiscal year’s EPS to next fiscal year’s estimate.', 'desc'],
+    rev_g_q:       ['Revenue Growth This Quarter (Est.)', 'Analysts & Earnings', 'chg', 'Estimated revenue for the quarter reported next against the same quarter a year earlier.', 'desc'],
+    rev_g_nq:      ['Revenue Growth Next Quarter (Est.)', 'Analysts & Earnings', 'chg', 'Estimated revenue for the quarter after against a year earlier.', 'desc'],
+    rev_g_ny:      ['Revenue Growth Next Year (Est.)', 'Analysts & Earnings', 'chg', 'Estimated revenue for next fiscal year against this year’s estimate.', 'desc'],
+    rev_g_2y:      ['Revenue Growth Next 2Y (Est., CAGR)', 'Analysts & Earnings', 'chg', 'Yearly growth from last fiscal year’s revenue to next fiscal year’s estimate.', 'desc'],
+    eps_surprise:  ['Last EPS Surprise', 'Analysts & Earnings', 'chg', 'Last reported EPS against the analysts’ estimate.', 'desc'],
+    beat_streak:   ['EPS Beat Streak', 'Analysts & Earnings', 'n', 'Quarters in a row with EPS above the estimate (of the last four).', 'desc'],
+    target:        ['Price Target', 'Analysts & Earnings', 'price', 'Average analyst price target.', 'desc'],
+    target_median: ['Price Target (Median)', 'Analysts & Earnings', 'price', 'Median analyst price target.', 'desc'],
+    target_low:    ['Price Target (Low)', 'Analysts & Earnings', 'price', 'Lowest analyst price target.', 'desc'],
+    target_high:   ['Price Target (High)', 'Analysts & Earnings', 'price', 'Highest analyst price target.', 'desc'],
+    upside_low:    ['Low Price Target Upside', 'Analysts & Earnings', 'chg', 'Lowest price target against the last price.', 'desc'],
+    upside_high:   ['High Price Target Upside', 'Analysts & Earnings', 'chg', 'Highest price target against the last price.', 'desc'],
+
+    // Valuation
+    sector_pe:     ['Sector P/E', 'Valuation', 'x', 'Median P/E of the profitable stocks in its sector.', 'asc'],
+    sector_pe_fwd: ['Sector Forward P/E', 'Valuation', 'x', 'Median forward P/E of the stocks in its sector.', 'asc'],
+    industry_pe:   ['Industry P/E', 'Valuation', 'x', 'Median P/E of the profitable stocks in its industry (5 or more).', 'asc'],
+    industry_pe_fwd: ['Industry Forward P/E', 'Valuation', 'x', 'Median forward P/E of the stocks in its industry (5 or more).', 'asc'],
+    ps_fwd:        ['Forward P/S', 'Valuation', 'x', 'Market cap over next fiscal year’s revenue estimate.', 'asc'],
+    ev_sales_fwd:  ['Forward EV/Sales', 'Valuation', 'x', 'Enterprise value over next fiscal year’s revenue estimate.', 'asc'],
+    ev_earnings:   ['EV / Earnings', 'Valuation', 'x', 'Enterprise value over net income (TTM).', 'asc'],
+    ev_fcf:        ['EV / FCF', 'Valuation', 'x', 'Enterprise value over free cash flow (TTM).', 'asc'],
+    p_ebitda:      ['Price / EBITDA', 'Valuation', 'x', 'Market cap over EBITDA (TTM).', 'asc'],
+    fcf_ev:        ['FCF / EV Yield', 'Valuation', 'pct', 'Free cash flow over enterprise value.', 'desc'],
+    p_tbv:         ['Price / Tangible Book', 'Valuation', 'x', 'Market cap over book value less goodwill and intangibles.', 'asc'],
+    p_fcf_sbc:     ['P/FCF-SBC Ratio', 'Valuation', 'x', 'Market cap over free cash flow after stock-based pay.', 'asc'],
+    p_ocf_sbc:     ['P/OCF-SBC Ratio', 'Valuation', 'x', 'Market cap over operating cash flow after stock-based pay.', 'asc'],
+    pe_avg_3y:     ['Average P/E (3Y)', 'Valuation', 'x', 'Average of the P/E at the last 3 fiscal year ends; loss years left out.', 'asc'],
+    pe_avg_5y:     ['Average P/E (5Y)', 'Valuation', 'x', 'Average of the P/E at the last 5 fiscal year ends; loss years left out.', 'asc'],
+    pe_avg_10y:    ['Average P/E (10Y)', 'Valuation', 'x', 'Average of the P/E at the last 10 fiscal year ends; loss years left out.', 'asc'],
+    cape:          ['P/E 10 (CAPE)', 'Valuation', 'x', 'Market cap over average net income of the last 10 fiscal years (Shiller-style).', 'asc'],
+    ffo:           ['Funds From Operations (FFO)', 'Valuation', 'big', 'REITs only: net income plus depreciation and amortization (TTM).', 'desc'],
+    p_ffo:         ['P/FFO Ratio', 'Valuation', 'x', 'REITs only: market cap over FFO.', 'asc'],
+
+    // Fair value and scores
+    lynch_fv:      ['Lynch Fair Value', 'Fair Value & Scores', 'price', 'EPS times its 5-year growth rate (held between 5 and 25): Peter Lynch’s fair P/E equals growth.', 'desc'],
+    lynch_up:      ['Lynch Upside', 'Fair Value & Scores', 'chg', 'Lynch fair value against the price.', 'desc'],
+    graham_num:    ['Graham Number', 'Fair Value & Scores', 'price', '√(22.5 × EPS × book value per share): the most Graham would pay for a defensive stock.', 'desc'],
+    graham_up:     ['Graham Upside', 'Fair Value & Scores', 'chg', 'Graham number against the price.', 'desc'],
+    graham_fv:     ['Graham Formula Value', 'Fair Value & Scores', 'price', 'EPS × (8.5 + 2 × growth) × 4.4 ÷ Aaa bond yield. Growth: the 2-year EPS estimate, else the last 5 years, held between 0 and 15%.', 'desc'],
+    graham_fv_up:  ['Graham Formula Upside', 'Fair Value & Scores', 'chg', 'Graham formula value against the price.', 'desc'],
+    wacc:          ['WACC', 'Fair Value & Scores', 'pct', 'Weighted cost of capital: equity at the 10-year Treasury plus beta × 5%, debt at its interest rate after tax.', 'asc'],
+    altman_z:      ['Altman Z-Score', 'Fair Value & Scores', 'ratio', 'Bankruptcy-risk score: over 3 is safe, under 1.8 distressed. Not for banks and insurers.', 'desc'],
+    piotroski:     ['Piotroski F-Score', 'Fair Value & Scores', 'n', '0–9, a point each for: profit, cash flow, rising return on assets, cash above profit, less leverage, better liquidity, no new shares, wider gross margin, faster asset turnover.', 'desc'],
+    sloan:         ['Sloan Ratio', 'Fair Value & Scores', 'pct', '(Net income − operating − investing cash flow) ÷ assets. Beyond ±10%, profit is running ahead of cash.', 'asc'],
+    asset_turnover: ['Asset Turnover', 'Fair Value & Scores', 'ratio', 'Revenue over total assets.', 'desc'],
+    inv_turnover:  ['Inventory Turnover', 'Fair Value & Scores', 'ratio', 'Cost of sales over inventory.', 'desc'],
+    gp_assets:     ['Gross Profitability', 'Fair Value & Scores', 'pct', 'Gross profit over total assets (Novy-Marx): a strong predictor of returns.', 'desc'],
+    ncav_ps:       ['Net Current Asset Value / Share', 'Fair Value & Scores', 'eps', 'Current assets minus all liabilities, per share (Graham’s net-net value).', 'desc'],
+    p_ncav:        ['Price / NCAV', 'Fair Value & Scores', 'x', 'Price over net current asset value per share. Under 0.67 is a classic net-net.', 'asc'],
+
+    // Financials (trailing twelve months)
+    eps_ttm:       ['EPS (TTM)', 'Financials', 'eps', 'Diluted earnings per share over the last 12 months.', 'desc'],
+    gp:            ['Gross Profit', 'Financials', 'big', 'Revenue minus cost of sales (TTM).', 'desc'],
+    op_income:     ['Operating Income', 'Financials', 'big', 'Profit from operations (TTM).', 'desc'],
+    ebit:          ['EBIT', 'Financials', 'big', 'Pretax income plus interest expense (TTM).', 'desc'],
+    ocf:           ['Operating Cash Flow', 'Financials', 'big', 'Cash from operations (TTM).', 'desc'],
+    da:            ['Depreciation & Amortization', 'Financials', 'big', 'TTM.', 'desc'],
+    capex:         ['Capital Expenditures', 'Financials', 'big', 'Spending on property and equipment (TTM).', 'desc'],
+    cfi:           ['Investing Cash Flow', 'Financials', 'big', 'Net cash from investing (TTM).', 'desc'],
+    cff:           ['Financing Cash Flow', 'Financials', 'big', 'Net cash from financing (TTM).', 'desc'],
+    net_cf:        ['Net Cash Flow', 'Financials', 'big', 'Change in cash over the last 12 months.', 'desc'],
+    net_borrowing: ['Net Borrowing', 'Financials', 'big', 'Debt issued minus debt repaid (TTM).', 'asc'],
+    ocf_sbc:       ['Operating Cash Flow − SBC', 'Financials', 'big', 'Operating cash flow after stock-based pay (TTM).', 'desc'],
+    fcf_sbc:       ['Free Cash Flow − SBC', 'Financials', 'big', 'Free cash flow after stock-based pay (TTM).', 'desc'],
+    fcf_ps:        ['FCF / Share', 'Financials', 'eps', 'Free cash flow per share (TTM).', 'desc'],
+    sbc:           ['Stock-Based Compensation', 'Financials', 'big', 'TTM.', 'asc'],
+    rnd:           ['Research & Development', 'Financials', 'big', 'TTM.', 'desc'],
+    tax:           ['Income Taxes', 'Financials', 'big', 'TTM.', 'desc'],
+
+    // Profitability
+    pretax_margin: ['Pretax Margin', 'Profitability', 'pct', 'Pretax income over revenue (TTM).', 'desc'],
+    ebitda_margin: ['EBITDA Margin', 'Profitability', 'pct', 'EBITDA over revenue (TTM).', 'desc'],
+    ebit_margin:   ['EBIT Margin', 'Profitability', 'pct', 'EBIT over revenue (TTM).', 'desc'],
+    sbc_pct:       ['SBC / Revenue', 'Profitability', 'pct', 'Stock-based pay as a share of revenue.', 'asc'],
+    tax_rate:      ['Effective Tax Rate', 'Profitability', 'pct', 'Income taxes over pretax income (TTM).', 'asc'],
+    tax_rev:       ['Tax / Revenue', 'Profitability', 'pct', 'Income taxes over revenue (TTM).', 'asc'],
+    capex_rev:     ['Capex / Revenue', 'Profitability', 'pct', 'Capital spending as a share of revenue.', 'asc'],
+    capex_da:      ['Capex / D&A', 'Profitability', 'ratio', 'Capital spending over depreciation: over 1 means it’s growing its asset base.', 'desc'],
+    roce:          ['Return on Capital Employed', 'Profitability', 'pct', 'EBIT over total assets minus current liabilities.', 'desc'],
+    roe_5y:        ['Return on Equity (5Y)', 'Profitability', 'pct', 'Average return on equity over the last 5 fiscal years.', 'desc'],
+    roa_5y:        ['Return on Assets (5Y)', 'Profitability', 'pct', 'Average return on assets over the last 5 fiscal years.', 'desc'],
+    roic_5y:       ['Return on Capital (5Y)', 'Profitability', 'pct', 'Average after-tax operating income over equity plus net debt, last 5 fiscal years.', 'desc'],
+    roic_chg_3y:   ['ROIC Change (3Y)', 'Profitability', 'pts', 'Return on capital now against 3 fiscal years ago.', 'desc'],
+    roic_chg_5y:   ['ROIC Change (5Y)', 'Profitability', 'pts', 'Return on capital now against 5 fiscal years ago.', 'desc'],
+    roic_chg_10y:  ['ROIC Change (10Y)', 'Profitability', 'pts', 'Return on capital now against 10 fiscal years ago.', 'desc'],
+    profit_run_y:  ['Profitable Years', 'Profitability', 'yrs', 'Fiscal years in a row with a profit, counting back from the latest (up to 11).', 'desc'],
+    profit_run_q:  ['Profitable Quarters', 'Profitability', 'n', 'Quarters in a row with a profit, counting back from the latest (up to 12).', 'desc'],
+    rev_per_emp:   ['Revenue Per Employee', 'Profitability', 'big', 'Revenue (TTM) over employees.', 'desc'],
+    profit_per_emp: ['Profits Per Employee', 'Profitability', 'big', 'Net income (TTM) over employees.', 'desc'],
+
+    // Growth
+    rev_g_qy:      ['Revenue Growth (Q)', 'Growth', 'chg', 'Latest quarter’s revenue against the same quarter a year earlier.', 'desc'],
+    rev_qoq:       ['Revenue Growth (QoQ)', 'Growth', 'chg', 'Latest quarter’s revenue against the quarter before.', 'desc'],
+    rev_10y:       ['Revenue Growth 10Y', 'Growth', 'chg', 'Yearly growth rate of revenue over 10 fiscal years.', 'desc'],
+    rev_q_streak:  ['Revenue Growth Quarters', 'Growth', 'n', 'Quarters in a row with revenue above a year earlier (up to 8).', 'desc'],
+    ni_growth:     ['Net Income Growth', 'Growth', 'chg', 'Net income (TTM) against the 12 months before. Only from a profit.', 'desc'],
+    ni_g_qy:       ['Net Income Growth (Q)', 'Growth', 'chg', 'Latest quarter against the same quarter a year earlier.', 'desc'],
+    ni_qoq:        ['Net Income Growth (QoQ)', 'Growth', 'chg', 'Latest quarter against the quarter before.', 'desc'],
+    ni_3y:         ['Net Income Growth 3Y', 'Growth', 'chg', 'Yearly growth rate of net income over 3 fiscal years.', 'desc'],
+    ni_5y:         ['Net Income Growth 5Y', 'Growth', 'chg', 'Yearly growth rate of net income over 5 fiscal years.', 'desc'],
+    ni_streak:     ['Net Income Growth Years', 'Growth', 'yrs', 'Fiscal years in a row with higher net income.', 'desc'],
+    ni_q_streak:   ['Net Income Growth Quarters', 'Growth', 'n', 'Quarters in a row with net income above a year earlier.', 'desc'],
+    eps_g_qy:      ['EPS Growth (Q)', 'Growth', 'chg', 'Latest quarter’s EPS against the same quarter a year earlier.', 'desc'],
+    eps_qoq:       ['EPS Growth (QoQ)', 'Growth', 'chg', 'Latest quarter’s EPS against the quarter before.', 'desc'],
+    eps_5y:        ['EPS Growth 5Y', 'Growth', 'chg', 'Yearly growth rate of diluted EPS over 5 fiscal years (split-adjusted).', 'desc'],
+    eps_10y:       ['EPS Growth 10Y', 'Growth', 'chg', 'Yearly growth rate of diluted EPS over 10 fiscal years (split-adjusted).', 'desc'],
+    eps_streak:    ['EPS Growth Years', 'Growth', 'yrs', 'Fiscal years in a row with higher EPS.', 'desc'],
+    eps_q_streak:  ['EPS Growth Quarters', 'Growth', 'n', 'Quarters in a row with EPS above a year earlier.', 'desc'],
+    gp_g_qy:       ['Gross Profit Growth (Q)', 'Growth', 'chg', 'Latest quarter against the same quarter a year earlier.', 'desc'],
+    gp_3y:         ['Gross Profit Growth 3Y', 'Growth', 'chg', 'Yearly growth rate over 3 fiscal years.', 'desc'],
+    gp_5y:         ['Gross Profit Growth 5Y', 'Growth', 'chg', 'Yearly growth rate over 5 fiscal years.', 'desc'],
+    oi_growth:     ['Op. Income Growth', 'Growth', 'chg', 'Operating income (TTM) against the 12 months before.', 'desc'],
+    oi_g_qy:       ['Op. Income Growth (Q)', 'Growth', 'chg', 'Latest quarter against the same quarter a year earlier.', 'desc'],
+    oi_3y:         ['Op. Income Growth 3Y', 'Growth', 'chg', 'Yearly growth rate over 3 fiscal years.', 'desc'],
+    oi_5y:         ['Op. Income Growth 5Y', 'Growth', 'chg', 'Yearly growth rate over 5 fiscal years.', 'desc'],
+    fcf_growth:    ['FCF Growth', 'Growth', 'chg', 'Free cash flow (TTM) against the 12 months before.', 'desc'],
+    fcf_g_qy:      ['FCF Growth (Q)', 'Growth', 'chg', 'Latest quarter against the same quarter a year earlier.', 'desc'],
+    fcf_qoq:       ['FCF Growth (QoQ)', 'Growth', 'chg', 'Latest quarter against the quarter before.', 'desc'],
+    fcf_5y:        ['FCF Growth 5Y', 'Growth', 'chg', 'Yearly growth rate over 5 fiscal years.', 'desc'],
+    ocf_growth:    ['OCF Growth', 'Growth', 'chg', 'Operating cash flow (TTM) against the 12 months before.', 'desc'],
+    ocf_g_qy:      ['OCF Growth (Q)', 'Growth', 'chg', 'Latest quarter against the same quarter a year earlier.', 'desc'],
+    ocf_qoq:       ['OCF Growth (QoQ)', 'Growth', 'chg', 'Latest quarter against the quarter before.', 'desc'],
+    ocf_3y:        ['OCF Growth 3Y', 'Growth', 'chg', 'Yearly growth rate over 3 fiscal years.', 'desc'],
+    ocf_5y:        ['OCF Growth 5Y', 'Growth', 'chg', 'Yearly growth rate over 5 fiscal years.', 'desc'],
+    ocf_10y:       ['OCF Growth 10Y', 'Growth', 'chg', 'Yearly growth rate over 10 fiscal years.', 'desc'],
+    bvps_3y:       ['Book Value Per Share Growth 3Y', 'Growth', 'chg', 'Yearly growth rate over 3 fiscal years (split-adjusted).', 'desc'],
+    bvps_5y:       ['Book Value Per Share Growth 5Y', 'Growth', 'chg', 'Yearly growth rate over 5 fiscal years (split-adjusted).', 'desc'],
+    bvps_10y:      ['Book Value Per Share Growth 10Y', 'Growth', 'chg', 'Yearly growth rate over 10 fiscal years (split-adjusted).', 'desc'],
+
+    // Balance sheet
+    total_cash:    ['Total Cash', 'Balance Sheet', 'big', 'Cash plus short-term investments.', 'desc'],
+    net_cash:      ['Net Cash (Debt)', 'Balance Sheet', 'big', 'Total cash minus total debt; negative means net debt.', 'desc'],
+    net_cash_ps:   ['Net Cash Per Share', 'Balance Sheet', 'eps', 'Net cash (debt) per share.', 'desc'],
+    net_cash_g:    ['Net Cash Growth', 'Balance Sheet', 'chg', 'Net cash against a year earlier (only when it was positive).', 'desc'],
+    cash_cap:      ['Cash / Market Cap', 'Balance Sheet', 'pct', 'Total cash as a share of market cap.', 'desc'],
+    cash_debt:     ['Cash / Debt', 'Balance Sheet', 'ratio', 'Total cash over total debt.', 'desc'],
+    debt_g_yoy:    ['Debt Growth (YoY)', 'Balance Sheet', 'chg', 'Total debt against a year earlier.', 'asc'],
+    debt_g_qoq:    ['Debt Growth (QoQ)', 'Balance Sheet', 'chg', 'Total debt against the quarter before.', 'asc'],
+    debt_3y:       ['Debt Growth 3Y', 'Balance Sheet', 'chg', 'Yearly growth rate of total debt over 3 fiscal years.', 'asc'],
+    debt_5y:       ['Debt Growth 5Y', 'Balance Sheet', 'chg', 'Yearly growth rate of total debt over 5 fiscal years.', 'asc'],
+    assets:        ['Total Assets', 'Balance Sheet', 'big', 'Latest balance sheet.', 'desc'],
+    equity:        ['Shareholders’ Equity', 'Balance Sheet', 'big', 'Latest balance sheet.', 'desc'],
+    bvps:          ['Book Value Per Share', 'Balance Sheet', 'eps', 'Shareholders’ equity per share.', 'desc'],
+    tbv:           ['Tangible Book Value', 'Balance Sheet', 'big', 'Equity minus goodwill and intangible assets.', 'desc'],
+    tbvps:         ['Tangible Book Value Per Share', 'Balance Sheet', 'eps', 'Tangible book value per share.', 'desc'],
+    ppe:           ['Property, Plant & Equipment', 'Balance Sheet', 'big', 'Net of depreciation.', 'desc'],
+    goodwill:      ['Goodwill', 'Balance Sheet', 'big', 'Latest balance sheet.', 'asc'],
+    cur_assets:    ['Current Assets', 'Balance Sheet', 'big', 'Latest balance sheet.', 'desc'],
+    lt_assets:     ['Long-Term Assets', 'Balance Sheet', 'big', 'Total assets minus current assets.', 'desc'],
+    cur_liab:      ['Current Liabilities', 'Balance Sheet', 'big', 'Latest balance sheet.', 'asc'],
+    lt_liab:       ['Long-Term Liabilities', 'Balance Sheet', 'big', 'Total liabilities minus current liabilities.', 'asc'],
+    liabilities:   ['Total Liabilities', 'Balance Sheet', 'big', 'Latest balance sheet.', 'asc'],
+    wc:            ['Working Capital', 'Balance Sheet', 'big', 'Current assets minus current liabilities.', 'desc'],
+    nwc:           ['Net Working Capital', 'Balance Sheet', 'big', 'Current assets less cash, minus current liabilities less short-term debt.', 'desc'],
+    wc_turnover:   ['Working Capital Turnover', 'Balance Sheet', 'ratio', 'Revenue over working capital.', 'desc'],
+    quick_ratio:   ['Quick Ratio', 'Balance Sheet', 'ratio', 'Cash, short-term investments and receivables over current liabilities.', 'desc'],
+    debt_fcf:      ['Debt / FCF', 'Balance Sheet', 'x', 'Years of free cash flow to repay all debt.', 'asc'],
+    nd_equity:     ['Net Debt / Equity', 'Balance Sheet', 'ratio', 'Debt minus cash, over equity.', 'asc'],
+    nd_ebitda:     ['Net Debt / EBITDA', 'Balance Sheet', 'x', 'Debt minus cash, over EBITDA.', 'asc'],
+    nd_fcf:        ['Net Debt / FCF', 'Balance Sheet', 'x', 'Debt minus cash, over free cash flow.', 'asc'],
+    dso:           ['Days Sales Outstanding', 'Balance Sheet', 'n', 'Receivables over revenue, in days: how long customers take to pay.', 'asc'],
+    dio:           ['Days Inventory Outstanding', 'Balance Sheet', 'n', 'Inventory over cost of sales, in days.', 'asc'],
+    dpo:           ['Days Payables Outstanding', 'Balance Sheet', 'n', 'Payables over cost of sales, in days.', 'desc'],
+    ccc:           ['Cash Conversion Cycle', 'Balance Sheet', 'n', 'Days sales outstanding + inventory days − payables days.', 'asc'],
+
+    // Dividends
+    dps:           ['Dividend Per Share', 'Dividends & Buybacks', 'eps', 'Yearly dividend at the current rate.', 'desc'],
+    last_div:      ['Last Dividend', 'Dividends & Buybacks', 'eps', 'Amount of the latest dividend.', 'desc'],
+    div_ttm:       ['Dividends (TTM)', 'Dividends & Buybacks', 'eps', 'Dividends per share with ex-dates in the last 12 months.', 'desc'],
+    yield_ttm:     ['Dividend Yield (TTM)', 'Dividends & Buybacks', 'pct', 'Dividends of the last 12 months over the price.', 'desc'],
+    avg_yield_5y:  ['5Y Avg Dividend Yield', 'Dividends & Buybacks', 'pct', 'Average dividend yield over 5 years.', 'desc'],
+    div_1y:        ['Dividend Growth (1Y)', 'Dividends & Buybacks', 'chg', 'Dividends of the last 12 months against the 12 before.', 'desc'],
+    div_up_years:  ['Dividend Growth Years', 'Dividends & Buybacks', 'yrs', 'Calendar years in a row the dividend rate rose (records back to the 1970s).', 'desc'],
+    div_10y:       ['Dividend Growth 10Y', 'Dividends & Buybacks', 'chg', 'Yearly growth rate of dividends per share over 10 fiscal years.', 'desc'],
+    fcf_payout:    ['FCF Payout Ratio', 'Dividends & Buybacks', 'pct', 'Dividends paid over free cash flow (TTM).', 'asc'],
+    div_freq:      ['Dividend Payout Frequency', 'Dividends & Buybacks', 'tag', 'How often it paid over the last two years.', 'asc'],
+    ex_div:        ['Ex-Dividend Date', 'Dividends & Buybacks', 'day', 'Buy before this day to get the next (or latest) dividend.', 'desc'],
+    pay_date:      ['Dividend Payment Date', 'Dividends & Buybacks', 'day', 'When the next (or latest) dividend is paid.', 'desc'],
+    net_buyback:   ['Buyback Yield / Dilution', 'Dividends & Buybacks', 'chg', 'Fall in the diluted share count over the last fiscal year: positive means buybacks outpaced new shares.', 'desc'],
+
+    // Ownership and short interest
+    float_shares:  ['Float', 'Ownership & Shorts', 'vol', 'Shares available to trade (excludes insiders and other locked-up holders).', 'desc'],
+    float_pct:     ['Float %', 'Ownership & Shorts', 'pct', 'Float as a share of shares outstanding.', 'desc'],
+    shares_qoq:    ['Shares Change (QoQ)', 'Ownership & Shorts', 'chg', 'Shares outstanding against the quarter before.', 'asc'],
+    insider_pct:   ['Shares Held by Insiders', 'Ownership & Shorts', 'pct', 'Share of stock held by officers, directors and 10% owners.', 'desc'],
+    short_float:   ['Short % of Float', 'Ownership & Shorts', 'pct', 'Shares sold short as a share of the float.', 'asc'],
+    short_ratio:   ['Short Ratio (Days to Cover)', 'Ownership & Shorts', 'ratio', 'Shares short over average daily volume.', 'asc'],
+    short_chg:     ['Short Interest Change', 'Ownership & Shorts', 'chg', 'Shares short against a month earlier.', 'asc'],
+    // advanced screener (paid)
+    ins_buyers_90: ['Insider Buyers (90D)', 'Ownership & Shorts', 'n', 'Different insiders who bought shares on the open market in the last 90 days. Several buying at once says more than one.', 'desc'],
+    ins_buy_90:    ['Insider Buying (90D)', 'Ownership & Shorts', 'big', 'Dollars insiders spent buying shares on the open market in 90 days. Sales are left out: many are planned months ahead.', 'desc'],
+    inst_chg:      ['Fund Shares Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in shares held by funds filing 13F reports, from the quarter before to the latest reported quarter.', 'desc'],
+    inst_holders_chg: ['Fund Holders Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in the number of funds holding the stock in their 13F reports, quarter over quarter.', 'desc'],
   };
-  const CATEGORIES = ['At a Glance', 'Ratings', 'Company', 'Profitability', 'Balance Sheet', 'Growth', 'Valuation',
-                      'Dividends & Buybacks', 'Moat & Business', 'Price & Momentum', 'Ownership & Risk', 'Keyn Formulas'];
+  const CATEGORIES = ['At a Glance', 'Ratings', 'Analysts & Earnings', 'Company', 'Price & Volume', 'Performance', 'Technicals',
+                      'Valuation', 'Fair Value & Scores', 'Financials', 'Profitability', 'Growth', 'Balance Sheet',
+                      'Dividends & Buybacks', 'Ownership & Shorts', 'Moat & Business', 'Keyn Formulas'];
   const METRICS = Object.fromEntries(Object.entries(M).map(([k, [l, c, f, d, dir]]) => [k, { key: k, label: l, cat: c, fmt: f, desc: d, dir }]));
   // The advanced screener's extra filters, part of Keyn Unlocked. The server leaves them out of the
   // data for users without it (screener_data.PAID_KEYS): keep the two lists the same.
@@ -205,6 +517,11 @@
     resilience: [['Resilient', 'g'], ['Cyclical', 'm'], ['Highly cyclical', 'b']],
     concentration: [['Diversified', 'g'], ['Some', 'm'], ['Concentrated', 'b']],
     div_status: [['Grower', 'g'], ['Established', 'g'], ['Starter', 'm'], ['Cut', 'b'], ['None', 'n']],
+    is_spac: [['No', 'n'], ['Yes', 'm']],
+    primary: [['Yes', 'g'], ['No', 'n']],
+    options: [['Yes', 'g'], ['No', 'n']],
+    div_freq: [['Monthly', 'g'], ['Quarterly', 'g'], ['Semi-Annual', 'm'], ['Annual', 'm'], ['Irregular', 'n']],
+    earnings_time: [['Before open', 'n'], ['After close', 'n'], ['During market', 'n'], ['Not confirmed', 'm']],
   };
   const TONE = {};
   for (const [k, list] of Object.entries(TAGS)) TONE[k] = Object.fromEntries(list);
@@ -232,6 +549,67 @@
                   scale_adv: 'Scale', predictability: 'Predictable', recession: 'Recession', top_customer: 'Top Cust.',
                   cash_runway: 'Runway', debt_ebitda: 'Debt/EBITDA', de: 'D/E', pe_fwd: 'Fwd P/E', perf_1w: '1W', perf_1m: '1M',
                   perf_3m: '3M', perf_6m: '6M', perf_ytd: 'YTD', perf_1y: '1Y', net_debt: 'Net Debt', fcf: 'FCF',
+                  perf_3y: '3Y', perf_5y: '5Y', perf_10y: '10Y', perf_15y: '15Y', perf_20y: '20Y',
+                  tr_1w: 'TR 1W', tr_1m: 'TR 1M', tr_3m: 'TR 3M', tr_6m: 'TR 6M', tr_ytd: 'TR YTD', tr_1y: 'TR 1Y', tr_3y: 'TR 3Y',
+                  tr_5y: 'TR 5Y', tr_10y: 'TR 10Y', tr_15y: 'TR 15Y', tr_20y: 'TR 20Y', tr_all: 'TR All',
+                  cagr_1y: 'CAGR 1Y', cagr_3y: 'CAGR 3Y', cagr_5y: 'CAGR 5Y', cagr_10y: 'CAGR 10Y', cagr_15y: 'CAGR 15Y',
+                  cagr_20y: 'CAGR 20Y', cagr_all: 'CAGR All', ret_first: 'Since IPO',
+                  prev_close: 'Prev Close', day_low: 'Low', day_high: 'High', price_date: 'Price Date', dollar_vol: '$ Volume',
+                  avg_volume_10d: 'Avg Vol 10D', pre_price: 'Pre-Mkt', pre_chg: 'Pre-Mkt %', post_price: 'After Hrs',
+                  post_chg: 'After Hrs %', low_52w: '52W Low', high_52w: '52W High', chg_open: 'From Open', day_pos: 'Day Pos.',
+                  chg_52w_low: 'From Low', hi52_day: '52W High Date', lo52_day: '52W Low Date', ath: 'ATH', ath_chg: 'From ATH',
+                  ath_day: 'ATH Date', atl: 'ATL', atl_chg: 'From ATL', atl_day: 'ATL Date',
+                  rsi: 'RSI', rsi_w: 'RSI (W)', rsi_m: 'RSI (M)', rs: 'RS', atr: 'ATR', atr_pct: 'ATR %',
+                  ma20: 'MA 20', ma50: 'MA 50', ma150: 'MA 150', ma200: 'MA 200', vs_ma20: 'vs 20D', vs_ma150: 'vs 150D',
+                  ma50_200: '50D vs 200D', beta_1y: 'Beta 1Y', beta_2y: 'Beta 2Y', beta_5y: 'Beta 5Y',
+                  sharpe_1y: 'Sharpe 1Y', sharpe_3y: 'Sharpe 3Y', sharpe_5y: 'Sharpe 5Y', sortino_1y: 'Sortino 1Y',
+                  sortino_3y: 'Sortino 3Y', sortino_5y: 'Sortino 5Y', mdd_1y: 'Max DD 1Y', mdd_3y: 'Max DD 3Y',
+                  mdd_5y: 'Max DD 5Y', mdd_all: 'Max DD All', calmar_1y: 'Calmar 1Y', calmar_3y: 'Calmar 3Y',
+                  calmar_5y: 'Calmar 5Y', vol_1y: 'Vol 1Y', vol_3y: 'Vol 3Y', vol_5y: 'Vol 5Y', vol_10y: 'Vol 10Y',
+                  emp_chg: 'Emp. Chg', emp_growth: 'Emp. Growth', ipo_date: 'IPO Date', report_date: 'Report Date',
+                  last_10k: 'Last 10-K', fy_end: 'FY End', is_spac: 'SPAC', primary: 'Primary', in_index: 'Index',
+                  w_sp500: 'S&P Wt.', w_ndx: 'NDX Wt.', w_dji: 'Dow Wt.', w_rut: 'R2K Wt.', price_cur: 'Currency',
+                  fin_cur: 'Fin. Currency', split_type: 'Last Split', split_date: 'Split Date',
+                  last_earnings: 'Last Earnings', earnings_time: 'Time', est_eps_q: 'Next EPS Est.', est_rev_q: 'Next Rev Est.',
+                  eps_g_q: 'EPS Gr. This Q', eps_g_nq: 'EPS Gr. Next Q', eps_g_ny: 'EPS Gr. Next Y', eps_g_2y: 'EPS Gr. 2Y Est.',
+                  rev_g_q: 'Rev Gr. This Q', rev_g_nq: 'Rev Gr. Next Q', rev_g_ny: 'Rev Gr. Next Y', rev_g_2y: 'Rev Gr. 2Y Est.',
+                  eps_surprise: 'EPS Surprise', beat_streak: 'Beats', target: 'Target', target_median: 'Target Med.',
+                  target_low: 'Target Low', target_high: 'Target High', upside: 'Upside', upside_low: 'Upside Low', upside_high: 'Upside High',
+                  sector_pe: 'Sector P/E', sector_pe_fwd: 'Sector Fwd P/E', industry_pe: 'Ind. P/E', industry_pe_fwd: 'Ind. Fwd P/E',
+                  ps_fwd: 'Fwd P/S', ev_sales_fwd: 'Fwd EV/S', ev_earnings: 'EV/E', ev_fcf: 'EV/FCF', p_ebitda: 'P/EBITDA',
+                  fcf_ev: 'FCF/EV', p_tbv: 'P/TBV', p_fcf_sbc: 'P/FCF-SBC', p_ocf_sbc: 'P/OCF-SBC',
+                  pe_avg_3y: 'Avg P/E 3Y', pe_avg_5y: 'Avg P/E 5Y', pe_avg_10y: 'Avg P/E 10Y', cape: 'CAPE', p_ffo: 'P/FFO',
+                  lynch_fv: 'Lynch FV', lynch_up: 'Lynch Up.', graham_num: 'Graham #', graham_up: 'Graham Up.',
+                  graham_fv: 'Graham FV', graham_fv_up: 'Graham FV Up.', altman_z: 'Altman Z', piotroski: 'F-Score',
+                  sloan: 'Sloan', asset_turnover: 'Asset Turn.', inv_turnover: 'Inv. Turn.', gp_assets: 'GP/Assets',
+                  ncav_ps: 'NCAV/Sh', p_ncav: 'P/NCAV', eps_ttm: 'EPS', op_income: 'Op. Income', ocf: 'OCF',
+                  da: 'D&A', capex: 'Capex', cfi: 'CF Invest.', cff: 'CF Financing', net_cf: 'Net CF', net_borrowing: 'Net Borrow.',
+                  ocf_sbc: 'OCF-SBC', fcf_sbc: 'FCF-SBC', fcf_ps: 'FCF/Sh', rnd: 'R&D',
+                  pretax_margin: 'Pretax Mgn', ebitda_margin: 'EBITDA Mgn', ebit_margin: 'EBIT Mgn', sbc_pct: 'SBC %',
+                  tax_rate: 'Tax Rate', tax_rev: 'Tax/Rev', capex_rev: 'Capex/Rev', capex_da: 'Capex/D&A', roce: 'ROCE',
+                  roe_5y: 'ROE 5Y', roa_5y: 'ROA 5Y', roic_5y: 'ROIC 5Y', roic_chg_3y: 'ROIC Chg 3Y', roic_chg_5y: 'ROIC Chg 5Y',
+                  roic_chg_10y: 'ROIC Chg 10Y', profit_run_y: 'Profit Yrs', profit_run_q: 'Profit Qtrs',
+                  rev_per_emp: 'Rev/Emp.', profit_per_emp: 'Profit/Emp.',
+                  rev_g_qy: 'Rev Gr. (Q)', rev_qoq: 'Rev QoQ', rev_10y: 'Rev 10Y', rev_q_streak: 'Rev Gr. Qtrs',
+                  ni_growth: 'NI Growth', ni_g_qy: 'NI Gr. (Q)', ni_qoq: 'NI QoQ', ni_3y: 'NI 3Y', ni_5y: 'NI 5Y',
+                  ni_streak: 'NI Gr. Yrs', ni_q_streak: 'NI Gr. Qtrs', eps_g_qy: 'EPS Gr. (Q)', eps_qoq: 'EPS QoQ',
+                  eps_5y: 'EPS 5Y', eps_10y: 'EPS 10Y', eps_streak: 'EPS Gr. Yrs', eps_q_streak: 'EPS Gr. Qtrs',
+                  gp_g_qy: 'GP Gr. (Q)', gp_3y: 'GP 3Y', gp_5y: 'GP 5Y', oi_growth: 'OI Growth', oi_g_qy: 'OI Gr. (Q)',
+                  oi_3y: 'OI 3Y', oi_5y: 'OI 5Y', fcf_growth: 'FCF Growth', fcf_g_qy: 'FCF Gr. (Q)', fcf_qoq: 'FCF QoQ',
+                  fcf_5y: 'FCF 5Y', ocf_growth: 'OCF Growth', ocf_g_qy: 'OCF Gr. (Q)', ocf_qoq: 'OCF QoQ', ocf_3y: 'OCF 3Y',
+                  ocf_5y: 'OCF 5Y', ocf_10y: 'OCF 10Y', bvps_3y: 'BVPS 3Y', bvps_5y: 'BVPS 5Y', bvps_10y: 'BVPS 10Y',
+                  total_cash: 'Total Cash', net_cash: 'Net Cash', net_cash_ps: 'Net Cash/Sh', net_cash_g: 'Net Cash Gr.',
+                  cash_cap: 'Cash/Cap', cash_debt: 'Cash/Debt', debt_g_yoy: 'Debt YoY', debt_g_qoq: 'Debt QoQ',
+                  debt_3y: 'Debt 3Y', debt_5y: 'Debt 5Y', equity: 'Equity', bvps: 'BVPS', tbv: 'Tang. Book', tbvps: 'TBVPS',
+                  ppe: 'PP&E', cur_assets: 'Curr. Assets', lt_assets: 'LT Assets', cur_liab: 'Curr. Liab.', lt_liab: 'LT Liab.',
+                  liabilities: 'Liabilities', wc: 'Work. Cap.', nwc: 'Net WC', wc_turnover: 'WC Turn.', quick_ratio: 'Quick',
+                  debt_fcf: 'Debt/FCF', nd_equity: 'ND/Equity', nd_ebitda: 'ND/EBITDA', nd_fcf: 'ND/FCF',
+                  dso: 'DSO', dio: 'DIO', dpo: 'DPO', ccc: 'CCC', dps: 'DPS', last_div: 'Last Div.', div_ttm: 'Div. TTM',
+                  yield_ttm: 'Yield TTM', avg_yield_5y: 'Avg Yield 5Y', div_1y: 'Div Gr. 1Y', div_up_years: 'Div Gr. Yrs',
+                  div_10y: 'Div Gr. 10Y', fcf_payout: 'FCF Payout', div_freq: 'Frequency', ex_div: 'Ex-Div',
+                  pay_date: 'Pay Date', net_buyback: 'Net Buyback', float_shares: 'Float', float_pct: 'Float %',
+                  shares_qoq: 'Shares QoQ', insider_pct: 'Insider Own', short_float: 'Short % Float', short_ratio: 'Days to Cover',
+                  short_chg: 'Short Chg',
                   ins_buyers_90: 'Insider Buyers', ins_buy_90: 'Insider Buying', inst_chg: 'Fund Shares', inst_holders_chg: 'Fund Holders',
                   target_chg: 'Target Chg', net_upgrades: 'Net Upgrades' };
   const head = k => SHORT[k] || METRICS[k].label;
@@ -246,6 +624,17 @@
     ['valuation', 'Valuation', ['price', 'market_cap', 'pe_ttm', 'pe_fwd', 'peg', 'p_gp', 'ev_ebitda', 'p_fcf', 'fcf_yield', 'valuation', 'upside']],
     ['income', 'Income', ['price', 'market_cap', 'div_yield', 'payout', 'div_5y', 'div_years', 'buyback_yield', 'sh_yield', 'shares_3y']],
     ['momentum', 'Momentum', ['price', 'change_pct', 'market_cap', 'perf_1m', 'perf_ytd', 'perf_1y', 'off_high', 'vs_ma200', 'trend', 'rel_volume', 'technical']],
+    ['price', 'Price & Volume', ['price', 'change_pct', 'open', 'day_low', 'day_high', 'volume', 'avg_volume', 'dollar_vol', 'pre_chg', 'post_chg', 'low_52w', 'high_52w']],
+    ['returns', 'Returns', ['price', 'market_cap', 'tr_ytd', 'tr_1y', 'tr_3y', 'tr_5y', 'tr_10y', 'cagr_5y', 'cagr_10y', 'ath_chg', 'ret_first']],
+    ['technicals', 'Technicals', ['price', 'change_pct', 'rsi', 'rs', 'atr_pct', 'vs_ma50', 'vs_ma200', 'ma50_200', 'beta_1y', 'vol_1y', 'mdd_1y']],
+    ['risk', 'Risk', ['market_cap', 'beta_5y', 'vol_3y', 'sharpe_3y', 'sortino_3y', 'mdd_5y', 'altman_z', 'piotroski', 'nd_ebitda', 'short_float']],
+    ['dividends', 'Dividends', ['price', 'div_yield', 'dps', 'payout', 'fcf_payout', 'div_5y', 'div_up_years', 'div_freq', 'ex_div', 'pay_date']],
+    ['financials', 'Financials', ['market_cap', 'revenue', 'gp', 'op_income', 'net_income', 'ebitda', 'eps_ttm', 'ocf', 'fcf', 'sbc']],
+    ['balance', 'Balance Sheet', ['market_cap', 'total_cash', 'debt', 'net_cash', 'assets', 'equity', 'bvps', 'current_ratio', 'quick_ratio', 'de']],
+    ['earnings', 'Earnings', ['price', 'earnings_at', 'earnings_time', 'est_eps_q', 'eps_g_q', 'rev_g_q', 'last_earnings', 'eps_surprise', 'beat_streak', 'eps_rev']],
+    ['fairvalue', 'Fair Value', ['price', 'target', 'upside', 'lynch_fv', 'lynch_up', 'graham_num', 'graham_up', 'graham_fv', 'pe_avg_5y', 'pe_ttm']],
+    ['shorts', 'Short Interest', ['price', 'market_cap', 'float_shares', 'short_float', 'short_pct', 'short_ratio', 'short_chg', 'insider_pct', 'inst_pct']],
+    ['company', 'Company', ['market_cap', 'sector', 'industry', 'country', 'employees', 'founded', 'ipo_date', 'in_index', 'w_sp500', 'fy_end']],
   ];
   // "Alphabet Inc. - Class C Capital Stock" -> "Alphabet Inc. Class C"; "Coca-Cola Company (The)" -> "Coca-Cola Company"
   const shortName = n => String(n || '').replace(/\s*\(The\)$/i, '').replace(/\s+-\s+(Class [A-Z]).*$/i, ' $1')
@@ -255,11 +644,16 @@
   const NA = '<span class="sc-na">–</span>';
   const bigN = v => { const a = Math.abs(v), s = v < 0 ? '−' : '';
     return a >= 1e12 ? s + (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? s + (a / 1e9).toFixed(1) + 'B' : a >= 1e6 ? s + (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? s + (a / 1e3).toFixed(0) + 'K' : s + a.toFixed(0); };
-  const pctS = (v, d = 1) => (v * 100).toFixed(d) + '%';
+  // over 1,000%: whole numbers with separators (+263,100%)
+  const pctS = (v, d = 1) => Math.abs(v) >= 10 ? Math.round(v * 100).toLocaleString('en-US') + '%' : (v * 100).toFixed(d) + '%';
   const sign = v => v > 0 ? '+' : v < 0 ? '−' : '';
   const dirCls = v => v == null || Math.abs(v) < 1e-9 ? 'sc-flat' : v > 0 ? 'sc-up' : 'sc-dn';
   const pill = l => l ? `<span class="sc-pill ${LABEL_CLS[l]}">${l}</span>` : NA;
   const SHORT_MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Days from today to an ISO date (negative: past)
+  const daysTo = v => (new Date(v + 'T12:00:00') - new Date()) / 864e5;
+  // Date metrics that can be ahead or behind (the others are in the past)
+  const BOTH_WAYS = new Set(['ex_div', 'pay_date']);
 
   function cell(k, v) {
     if (v == null || v === '') return NA;
@@ -284,6 +678,12 @@
       case 'yrs1': return `${v.toFixed(1)} yrs`;
       case 'of5': return `<span class="sc-of5 n${v}"><b>${v}</b>/5</span>`;
       case 'date': { const d = new Date(v + 'T12:00:00'); return `${SHORT_MONTH[d.getMonth()]} ${d.getDate()}`; }
+      case 'day': { const d = new Date(v + 'T12:00:00'); return `${SHORT_MONTH[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; }
+      case 'year': return String(v);
+      case 'eps': return (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2);
+      case 'n1': return v.toFixed(1);
+      case 'pct2': return pctS(v, 2);
+      case 'multi': return esc(v);
       case 'trend': return `<span class="sc-tag t-${v > 0 ? 'g' : v < 0 ? 'b' : 'm'}">${TRENDS[v]}</span>`;
       default: return esc(v);
     }
@@ -309,10 +709,11 @@
   // {k, days: N} on dates (next N days).
   function kindOf(k) {
     const f = METRICS[k].fmt;
-    if (['text', 'cap', 'tag', 'trend'].includes(f)) return 'set';
+    if (['text', 'cap', 'tag', 'trend', 'multi'].includes(f)) return 'set';
     if (f === 'keyn' || f === 'five') return 'rating';
     if (f === 'grade') return 'grade';
     if (f === 'date') return 'date';
+    if (f === 'day') return 'day';
     return 'num';
   }
   function test(f, v) {
@@ -320,17 +721,23 @@
     if (v == null || v === '') return false;
     if (kind === 'rating') return f.in.includes(METRICS[f.k].fmt === 'keyn' ? keynLabel(v) : fiveLabel(v));
     if (kind === 'grade') return f.in.includes(grade(v)[0]);
-    if (kind === 'set') return f.in.includes(String(v));
+    if (kind === 'set') return METRICS[f.k].fmt === 'multi' ? String(v).split(', ').some(x => f.in.includes(x)) : f.in.includes(String(v));
     if (kind === 'date') {
-      const d = (new Date(v + 'T12:00:00') - new Date()) / 864e5;
+      const d = daysTo(v);
       return d >= -1 && d <= f.days;
+    }
+    if (kind === 'day') {
+      const d = daysTo(v);
+      if (f.ago > 0) return d <= -f.ago;
+      return f.days > 0 ? d >= -1 && d <= f.days : d <= 1 && d >= f.days;
     }
     return (f.min == null || v >= f.min) && (f.max == null || v <= f.max);
   }
   // Units used to type a number into a filter
   function unit(k) {
     const f = METRICS[k].fmt;
-    if (f === 'pct' || f === 'chg') return { s: '%', m: 100 };
+    if (f === 'pct' || f === 'chg' || f === 'pct2') return { s: '%', m: 100 };
+    if (f === 'eps') return { s: '$', m: 1 };
     if (f === 'pts') return { s: ' pts', m: 100 };
     if (f === 'yrs' || f === 'yrs1') return { s: ' yrs', m: 1 };
     if (f === 'big') return { s: '$B', m: 1e-9 };
@@ -339,16 +746,18 @@
     return { s: '', m: 1 };
   }
   const trimNum = n => String(+n.toFixed(4));
+  const dayText = n => n >= 365 && n % 365 === 0 ? (n === 365 ? '1 year' : `${n / 365} years`) : `${n} days`;
   function describe(f) {
     const m = METRICS[f.k], kind = kindOf(f.k);
     if (kind === 'date') return `${m.label}: next ${f.days} days`;
+    if (kind === 'day') return `${m.label}: ${f.ago > 0 ? `over ${dayText(f.ago)} ago` : f.days > 0 ? `next ${dayText(f.days)}` : `last ${dayText(-f.days)}`}`;
     if (kind !== 'num') {
       const vals = f.in.map(v => f.k === 'cap' ? CAPS[v] : f.k === 'trend' ? TRENDS[v] : v);
       return `${m.label}: ${vals.length > 2 ? vals.slice(0, 2).join(', ') + ` +${vals.length - 2}` : vals.join(', ')}`;
     }
     const u = unit(f.k), show = v => {
       const n = v * u.m;
-      return u.s === '$B' ? `$${trimNum(n)}B` : u.s === 'M' ? `${trimNum(n)}M` : `${trimNum(n)}${u.s}`;
+      return u.s === '$B' ? `$${trimNum(n)}B` : u.s === 'M' ? `${trimNum(n)}M` : u.s === '$' ? `$${trimNum(n)}` : `${trimNum(n)}${u.s}`;
       // n.b. trimNum keeps up to 4 decimals
     };
     // "just above / below zero" presets read better by name than as ≥ 0.0001%
@@ -370,6 +779,7 @@
     const kind = kindOf(f.k);
     if (kind === 'num') return f.min != null || f.max != null;
     if (kind === 'date') return f.days > 0;
+    if (kind === 'day') return !!f.days || f.ago > 0;
     return Array.isArray(f.in) && f.in.length > 0;
   }
   function run(screen, rows) {
@@ -470,6 +880,86 @@
     short_pct: [P('Under 2%', null, 0.02), P('Over 10%', 0.1), P('Over 20%', 0.2)],
     vol_1y: [P('Under 20%', null, 0.2), P('Under 30%', null, 0.3), P('Over 50%', 0.5)],
   };
+  {
+    const set = (keys, list) => keys.split(' ').forEach(k => { PRESETS[k] = list; });
+    const RISK_ADJ = [P('Over 0.5', 0.5), P('Over 1', 1), P('Over 2', 2), P('Negative', null, 0)];
+    const DD = [P('Under 10%', -0.1), P('Under 20%', -0.2), P('Under 35%', -0.35), P('Over 50%', null, -0.5)];
+    const VOLAT = [P('Under 20%', null, 0.2), P('Under 30%', null, 0.3), P('Over 50%', 0.5)];
+    const BETA = [P('Under 0.5', null, 0.5), P('0.5 to 1', 0.5, 1), P('1 to 1.5', 1, 1.5), P('Over 1.5', 1.5), P('Negative', null, 0)];
+    const MA = [P('Above', 0), P('Below', null, 0), P('10%+ above', 0.1), P('10%+ below', null, -0.1)];
+    const STREAK_Y = [P('2+ years', 2), P('3+ years', 3), P('5+ years', 5), P('10+ years', 10)];
+    const STREAK_Q = [P('2+ quarters', 2), P('4+ quarters', 4), P('8+ quarters', 8)];
+    const BIG_PRICE = [P('Under $5', null, 5), P('$5 to $50', 5, 50), P('Over $50', 50), P('Over $100', 100)];
+    const UPSIDE = [P('Any upside', 0), P('Over 10%', 0.1), P('Over 25%', 0.25), P('Over 50%', 0.5), P('Downside', null, 0)];
+    const RATIO = [P('Under 1', 0, 1), P('Under 2', 0, 2), P('Under 5', 0, 5), P('Over 10', 10)];
+    const SMALL_PCT = [P('Under 1%', null, 0.01), P('Under 5%', null, 0.05), P('Over 10%', 0.1), P('Over 20%', 0.2)];
+    const OWN = [P('Over 5%', 0.05), P('Over 10%', 0.1), P('Over 25%', 0.25), P('Over 50%', 0.5)];
+    const MOVE = [P('Up', 0), P('Up 2%+', 0.02), P('Up 5%+', 0.05), P('Down', null, 0), P('Down 5%+', null, -0.05)];
+    set('perf_3y perf_5y perf_10y perf_15y perf_20y tr_1w tr_1m tr_3m tr_6m tr_ytd tr_1y tr_3y tr_5y tr_10y tr_15y tr_20y tr_all ret_first', PERF);
+    set('cagr_1y cagr_3y cagr_5y cagr_10y cagr_15y cagr_20y cagr_all', [P('Positive', 0), P('Over 7%', 0.07), P('Over 10%', 0.1), P('Over 15%', 0.15), P('Over 25%', 0.25), P('Negative', null, 0)]);
+    set('pre_chg post_chg gap chg_open', MOVE);
+    set('ma50 ma200 open day_low day_high prev_close pre_price post_price low_52w high_52w ath atl ma20 ma150 atr target target_median target_low target_high lynch_fv graham_num graham_fv', BIG_PRICE);
+    set('dollar_vol', [P('Over $1M', 1e6), P('Over $10M', 1e7), P('Over $100M', 1e8), P('Over $1B', 1e9)]);
+    set('avg_volume_10d float_shares', [P('Over 1M', 1e6), P('Over 10M', 1e7), P('Over 100M', 1e8), P('Under 20M', null, 2e7)]);
+    set('day_pos', [P('Top quarter', 0.75), P('Upper half', 0.5), P('Bottom quarter', null, 0.25)]);
+    set('chg_52w_low atl_chg', [P('Within 10%', null, 0.1), P('Up 25%+', 0.25), P('Up 50%+', 0.5), P('Doubled', 1)]);
+    set('ath_chg', [P('At a high (within 3%)', -0.03), P('Within 10%', -0.1), P('Down 25%+', null, -0.25), P('Down 50%+', null, -0.5), P('Down 80%+', null, -0.8)]);
+    set('rsi rsi_w rsi_m', [P('Overbought (70+)', 70), P('Over 50', 50), P('Under 50', null, 50), P('Oversold (under 30)', null, 30)]);
+    set('rs', [P('80 or more', 80), P('90 or more', 90), P('Under 30', null, 30)]);
+    set('atr_pct', [P('Under 2%', null, 0.02), P('Under 4%', null, 0.04), P('Over 5%', 0.05)]);
+    set('vs_ma20 vs_ma150', MA);
+    set('ma50_200', [P('Golden cross (50 above 200)', 0), P('Death cross (50 below 200)', null, 0)]);
+    set('beta_1y beta_2y beta_5y', BETA);
+    set('sharpe_1y sharpe_3y sharpe_5y sortino_1y sortino_3y sortino_5y calmar_1y calmar_3y calmar_5y', RISK_ADJ);
+    set('mdd_1y mdd_3y mdd_5y mdd_all', DD);
+    set('vol_3y vol_5y vol_10y', VOLAT);
+    set('employees', [P('Under 100', null, 100), P('Over 1,000', 1000), P('Over 10,000', 1e4), P('Over 100,000', 1e5)]);
+    set('emp_chg', [P('Hiring', 1), P('Cutting', null, -1)]);
+    set('emp_growth', [P('Growing', 0.000001), P('Over 10%', 0.1), P('Shrinking', null, -0.000001)]);
+    set('founded', [P('Before 1900', null, 1899), P('Before 1950', null, 1949), P('Since 2000', 2000), P('Since 2010', 2010)]);
+    set('w_sp500 w_ndx w_dji w_rut', [P('Over 0.1%', 0.001), P('Over 1%', 0.01), P('Over 3%', 0.03)]);
+    set('est_eps_q eps_ttm fcf_ps', [P('Positive', 0.000001), P('Over $1', 1), P('Over $5', 5), P('Negative', null, 0)]);
+    set('est_rev_q', DOLLARS.slice(0, 4));
+    set('eps_g_q eps_g_nq eps_g_ny eps_g_2y rev_g_q rev_g_nq rev_g_ny rev_g_2y', UP);
+    set('eps_surprise', [P('Beat', 0), P('Beat 5%+', 0.05), P('Beat 10%+', 0.1), P('Missed', null, 0)]);
+    set('beat_streak', [P('1 or more', 1), P('2 or more', 2), P('All 4', 4), P('None', null, 0)]);
+    set('upside_low upside_high', UPSIDE);
+    set('lynch_up graham_up graham_fv_up', UPSIDE);
+    set('sector_pe sector_pe_fwd industry_pe industry_pe_fwd ev_earnings ev_fcf p_ebitda p_fcf_sbc p_ocf_sbc pe_avg_3y pe_avg_5y pe_avg_10y cape p_ffo nd_fcf debt_fcf', MULT);
+    set('ps_fwd ev_sales_fwd p_tbv p_ncav', [P('Under 0.67x', 0, 0.67), P('Under 1x', 0, 1), P('Under 2x', 0, 2), P('Under 5x', 0, 5), P('Over 10x', 10)]);
+    set('fcf_ev', [P('Positive', 0), P('Over 5%', 0.05), P('Over 8%', 0.08), P('Over 12%', 0.12)]);
+    set('wacc', [P('Under 7%', null, 0.07), P('Under 9%', null, 0.09), P('Over 11%', 0.11)]);
+    set('altman_z', [P('Safe (over 3)', 3), P('Grey zone (1.8 to 3)', 1.8, 3), P('Distressed (under 1.8)', null, 1.8)]);
+    set('piotroski', [P('8 or 9', 8), P('6 or more', 6), P('3 or less', null, 3)]);
+    set('sloan', [P('Within ±10%', -0.1, 0.1), P('Over 10%', 0.1), P('Under −10%', null, -0.1)]);
+    set('asset_turnover inv_turnover', [P('Over 0.5', 0.5), P('Over 1', 1), P('Over 2', 2), P('Over 5', 5)]);
+    set('gp_assets roce roe_5y roa_5y roic_5y pretax_margin ebitda_margin ebit_margin', MARGIN);
+    set('ncav_ps net_cash_ps bvps tbvps dps last_div div_ttm', [P('Positive', 0.000001), P('Over $1', 1), P('Over $5', 5), P('Negative', null, 0)]);
+    set('gp op_income ebit ocf da capex cfi cff net_cf net_borrowing ocf_sbc fcf_sbc sbc rnd tax ffo total_cash net_cash assets equity tbv ppe goodwill cur_assets lt_assets cur_liab lt_liab liabilities wc nwc rev_per_emp profit_per_emp', DOLLARS);
+    set('sbc_pct tax_rev capex_rev', SMALL_PCT);
+    set('tax_rate', [P('Under 15%', null, 0.15), P('15% to 25%', 0.15, 0.25), P('Over 25%', 0.25)]);
+    set('capex_da', [P('Over 1', 1), P('Over 2', 2), P('Under 1', null, 1)]);
+    set('roic_chg_3y roic_chg_5y roic_chg_10y', [P('Rising', 0), P('Up 5+ pts', 0.05), P('Falling', null, 0), P('Down 5+ pts', null, -0.05)]);
+    set('profit_run_y ni_streak eps_streak div_up_years', STREAK_Y);
+    set('profit_run_q rev_q_streak ni_q_streak eps_q_streak', STREAK_Q);
+    set('rev_g_qy rev_qoq rev_10y ni_growth ni_g_qy ni_qoq ni_3y ni_5y eps_g_qy eps_qoq eps_5y eps_10y gp_g_qy gp_3y gp_5y oi_growth oi_g_qy oi_3y oi_5y fcf_growth fcf_g_qy fcf_qoq fcf_5y ocf_growth ocf_g_qy ocf_qoq ocf_3y ocf_5y ocf_10y bvps_3y bvps_5y bvps_10y net_cash_g div_1y div_10y', UP);
+    set('debt_g_yoy debt_g_qoq debt_3y debt_5y', [P('Paying down', null, 0), P('Down 10%+', null, -0.1), P('Rising', 0), P('Up 20%+', 0.2)]);
+    set('cash_cap', [P('Over 10%', 0.1), P('Over 25%', 0.25), P('Over 50%', 0.5)]);
+    set('cash_debt quick_ratio wc_turnover', [P('Over 0.5', 0.5), P('Over 1', 1), P('Over 2', 2), P('Under 0.5', null, 0.5)]);
+    set('nd_equity', [P('Net cash', null, 0), P('Under 0.5', null, 0.5), P('Under 1', null, 1), P('Over 2', 2)]);
+    set('nd_ebitda', [P('Net cash', null, 0), P('Under 1x', null, 1), P('Under 3x', null, 3), P('Over 4x', 4)]);
+    set('dso dio dpo', [P('Under 30 days', null, 30), P('Under 60 days', null, 60), P('Over 90 days', 90)]);
+    set('ccc', [P('Negative', null, 0), P('Under 30 days', null, 30), P('Over 90 days', 90)]);
+    set('yield_ttm avg_yield_5y', [P('Pays a dividend', 0.0001), P('Over 2%', 0.02), P('Over 3%', 0.03), P('Over 5%', 0.05)]);
+    set('fcf_payout', [P('Under 50%', null, 0.5), P('Under 75%', null, 0.75), P('Over 100%', 1)]);
+    set('net_buyback', [P('Net buybacks', 0.000001), P('Over 2%', 0.02), P('Diluting', null, -0.000001), P('Diluting 5%+', null, -0.05)]);
+    set('float_pct', [P('Under 50%', null, 0.5), P('Over 80%', 0.8), P('Over 95%', 0.95)]);
+    set('shares_qoq', [P('Shrinking', null, -0.001), P('Flat', -0.001, 0.001), P('Up 1%+', 0.01), P('Up 5%+', 0.05)]);
+    set('insider_pct', OWN);
+    set('short_float', [P('Under 2%', null, 0.02), P('Over 10%', 0.1), P('Over 20%', 0.2), P('Over 30%', 0.3)]);
+    set('short_ratio', [P('Under 2 days', null, 2), P('Over 5 days', 5), P('Over 10 days', 10)]);
+    set('short_chg', [P('Rising', 0), P('Up 20%+', 0.2), P('Falling', null, 0), P('Down 20%+', null, -0.2)]);
+  }
   // value at percentile q of a column (rows with a value only)
   function quantile(rows, k, q) {
     const v = rows.map(r => r[k]).filter(x => x != null).sort((a, b) => a - b);

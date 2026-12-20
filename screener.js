@@ -11,7 +11,8 @@
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
   const PAGE = 50;
-  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Price & Momentum': 'Momentum', 'Ownership & Risk': 'Ownership', 'Keyn Formulas': 'Formulas' };
+  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Analysts & Earnings': 'Analysts', 'Price & Volume': 'Price',
+                  'Fair Value & Scores': 'Fair Value', 'Ownership & Shorts': 'Ownership', 'Keyn Formulas': 'Formulas' };
   const TABS = [...CATEGORIES.map(c => [c, SHORT[c] || c]), ['all', 'All']];   // short tab labels, so every tab fits in one row
   const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
   const LOCK = '<svg class="sx-lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
@@ -313,6 +314,13 @@
 
   // ── Filter popover ──
   let popKey = null, popAnchor = null;
+  // An empty filter of the right shape for a measure
+  const blank = k => { const kind = SCR.kindOf(k);
+    return kind === 'num' ? { k, min: null, max: null } : kind === 'date' || kind === 'day' ? { k, days: 0 } : { k, in: [] }; };
+  // Windows for past dates; [label, days, ago]: days > 0 next N days, days < 0 last N days, ago: over N days ago
+  const DAY_OPTS = [['Last 7 days', -7], ['Last 30 days', -30], ['Last 90 days', -90], ['Last year', -365],
+                    ['Over 1 year ago', 0, 365], ['Over 5 years ago', 0, 1825], ['Over 10 years ago', 0, 3650], ['Over 25 years ago', 0, 9125]];
+  const DAY_OPTS_BOTH = [['Next 7 days', 7], ['Next 30 days', 30], ['Next 90 days', 90], ['Last 30 days', -30], ['Last 90 days', -90], ['Last year', -365]];
   function closePop() { $('sx-pop').hidden = true; popKey = null; if (popAnchor) popAnchor.classList.remove('open'); popAnchor = null; }
   async function openPop(k, anchor) {
     if (popKey === k) { closePop(); return; }
@@ -331,7 +339,7 @@
     if (SCR.isLocked(k)) { drawLockPop(k); place(); renderBuilder(); return; }   // the server withheld it
     if (!fOf(k)) {
       const kind = SCR.kindOf(k);
-      cur.filters.push(kind === 'num' ? { k, min: null, max: null } : kind === 'date' ? { k, days: 0 } : { k, in: [] });
+      cur.filters.push(blank(k));
     }
     drawPop(); place();
   }
@@ -382,6 +390,12 @@
     } else if (kind === 'date') {
       body = `<div class="sx-opts">${[7, 14, 30, 90].map(d => { const n = base.filter(r => SCR.test({ k, days: d }, r[k])).length;
         return `<button type="button" class="sx-opt${f.days === d ? ' on' : ''}" data-days="${d}"><span>Next ${d} days</span><em>${n.toLocaleString()}</em></button>`; }).join('')}</div>`;
+    } else if (kind === 'day') {
+      const list = ['ex_div', 'pay_date'].includes(k) ? DAY_OPTS_BOTH : DAY_OPTS;
+      body = `<div class="sx-opts">${list.map(([l, d, ago = 0]) => {
+        const n = base.filter(r => has(r) && SCR.test({ k, days: d, ago }, r[k])).length;
+        const on = (f.days || 0) === d && (f.ago || 0) === ago;
+        return `<button type="button" class="sx-opt${on ? ' on' : ''}" data-days="${d}" data-ago="${ago}"><span>${l}</span><em>${n.toLocaleString()}</em></button>`; }).join('')}</div>`;
     } else {
       let opts;
       if (kind === 'rating') opts = LABELS.map(l => [l, l]);
@@ -389,6 +403,7 @@
       else if (k === 'cap') opts = Object.keys(CAPS).map(v => [v, CAPS[v], CAP_TIP[v]]);
       else if (k === 'trend') opts = ['1', '0', '-1'].map(v => [v, TRENDS[v]]);
       else if (TAGS[k]) opts = TAGS[k].map(([v]) => [v, v]);
+      else if (m.fmt === 'multi') opts = [...new Set(base.flatMap(r => r[k] ? String(r[k]).split(', ') : []))].sort((a, b) => (a === 'None') - (b === 'None') || a.localeCompare(b)).map(v => [v, v]);
       else opts = [...new Set(base.map(r => r[k]).filter(Boolean))].sort().map(v => [v, v]);
       const cnt = v => base.reduce((a, r) => a + (SCR.test({ k, in: [v] }, r[k]) ? 1 : 0), 0);
       const list = opts.map(([v, l, tip]) => [v, l, tip, cnt(v)]).filter(o => o[3] || f.in.includes(o[0]));
@@ -436,8 +451,13 @@
     const tg = t.closest('[data-tg]');
     if (tg) { const v = tg.dataset.tg; f.in = f.in.includes(v) ? f.in.filter(x => x !== v) : [...f.in, v]; changed(); return; }
     const dd = t.closest('[data-days]');
-    if (dd) { f.days = f.days === +dd.dataset.days ? 0 : +dd.dataset.days; changed(); return; }
-    if (t.closest('[data-popclear]')) { cur.filters = cur.filters.filter(x => x.k !== popKey); cur.filters.push(SCR.kindOf(popKey) === 'num' ? { k: popKey, min: null, max: null } : SCR.kindOf(popKey) === 'date' ? { k: popKey, days: 0 } : { k: popKey, in: [] }); changed(); return; }
+    if (dd) {
+      const d = +dd.dataset.days, ago = +(dd.dataset.ago || 0), on = (f.days || 0) === d && (f.ago || 0) === ago;
+      f.days = on ? 0 : d;
+      if (SCR.kindOf(popKey) === 'day') { if (on || !ago) delete f.ago; else f.ago = ago; }
+      changed(); return;
+    }
+    if (t.closest('[data-popclear]')) { cur.filters = cur.filters.filter(x => x.k !== popKey); cur.filters.push(blank(popKey)); changed(); return; }
     if (t.closest('[data-popdone]')) { closePop(); $('sx-results-anchor'); document.querySelector('.sx-results').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   });
   let typing;

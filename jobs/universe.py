@@ -75,6 +75,46 @@ def fetch_sic(cik):
         return cik, None, None
 
 
+OPTIONS_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/options.txt"
+
+
+def fetch_optionable():
+    """Underlying symbols with listed options (Nasdaq Options Market series list, ~100 MB, streamed)."""
+    from jobs.common import http
+    out = set()
+    with http.get(OPTIONS_URL, stream=True, timeout=120) as r:
+        r.raise_for_status()
+        col = None
+        for line in r.iter_lines(decode_unicode=True):
+            parts = (line or "").split("|")
+            if col is None:
+                col = parts.index("Underlying Symbol") if "Underlying Symbol" in parts else None
+                if col is None:
+                    raise RuntimeError("options list: no 'Underlying Symbol' column")
+                continue
+            if len(parts) > col and parts[col]:
+                t = parts[col].strip().upper().replace(".", "-").replace(" ", "-")
+                out.add(t)
+                if len(t) >= 4 and t[-1] in "ABC" and "-" not in t:   # class shares: BRKB -> BRK-B
+                    out.add(t[:-1] + "-" + t[-1])
+    return out
+
+
+def mark_options(conn):
+    try:
+        syms = fetch_optionable()
+    except Exception as e:   # optional extra: never fails the universe job
+        log(f"universe: options list unavailable: {type(e).__name__}: {e}")
+        return
+    if len(syms) < 2000:
+        log(f"universe: options list has only {len(syms)} underlyings; left as it was")
+        return
+    with conn.cursor() as cur:
+        cur.execute("UPDATE tickers SET has_options = (symbol = ANY(%s)) WHERE active", (list(syms),))
+    conn.commit()
+    log(f"universe: {len(syms)} optionable underlyings")
+
+
 def run(conn, sic_limit=8000):
     listings = fetch_listings()
     if len(listings) < 3000:  # guard: never deactivate the universe on a bad download
@@ -113,6 +153,7 @@ def run(conn, sic_limit=8000):
                 classified += _write_sic(conn, batch)
                 batch = []
         classified += _write_sic(conn, batch)
+    mark_options(conn)
     return len(rows)
 
 

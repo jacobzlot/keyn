@@ -15,6 +15,10 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run analyst_scores # member + Wall Street rating track records and leaderboard
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
+  python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
+  python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
+  python -m jobs.run pricestats    # screener price statistics from stored prices (returns, risk, RSI)
+  python -m jobs.run indexes       # index weights (S&P 500, Nasdaq-100, Dow, Russell 2000), weekly
   python -m jobs.run brokers       # refresh linked brokerage holdings (SnapTrade), nightly when configured
   python -m jobs.run screen_alerts # new matches for saved screens with alerts on, after the data jobs
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
@@ -27,13 +31,15 @@ import sys
 import traceback
 
 import db
-from jobs import analyst_scores, analysts, brokers, business, financials, history, insiders, institutions, news, prices, screen_alerts, sp500, technicals, keyn_index, universe
+from jobs import (analyst_scores, analysts, brokers, business, financials, history, indexes, insiders, institutions,
+                  keyn_index, longhistory, news, pricestats, prices, profiles, screen_alerts, sp500, technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
+        "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
         "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
 
 # job -> hours after which a missing success counts as stale
@@ -41,6 +47,7 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
+                 "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
                  "analyst_scores": 24 * 4, "screen_alerts": 24 * 4}
 
 
@@ -117,6 +124,10 @@ def nightly():
         age = hours_since_success(conn, "sp500")
     if age is None or age > 24 * 6:
         ok = run_job("sp500") and ok
+    with db.connect() as conn:
+        age = hours_since_success(conn, "indexes")
+    if age is None or age > 24 * 6:
+        ok = run_job("indexes") and ok
     ok = run_job("prices") and ok
     # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
     ok = run_job("financials") and ok
@@ -125,8 +136,11 @@ def nightly():
     ok = run_job("institutions") and ok
     ok = run_job("analysts") and ok
     ok = run_job("news") and ok
+    ok = run_job("profiles") and ok   # before longhistory: a new split there queues a re-fetch
     ok = run_job("history") and ok   # the longest Yahoo job, and nothing above needs it
+    ok = run_job("longhistory") and ok
     ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
+    ok = run_job("pricestats") and ok   # screener returns and risk, from stored prices only
     ok = run_job("keyn_index") and ok   # Keyn Top Rated index, from stored prices and scores
     ok = run_job("analyst_scores") and ok   # rating track records, from stored prices + analyst actions
     if brokers.enabled():

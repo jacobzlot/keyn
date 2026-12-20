@@ -7,7 +7,13 @@
 | `financials` | F-4 | SEC XBRL company facts → statements, TTM, ratios | nightly: companies that filed a 10-K/10-Q (SEC daily index) + backfill |
 | `insiders` | F-5 | SEC Form 4 filings (daily index) | nightly; first run backfills `INSIDER_BACKFILL_DAYS` (30) |
 | `news` | – | Yahoo search headlines per stock + headline sentiment (`news_headlines`) | nightly; history starts at the first run |
+| `profiles` | – | Yahoo quoteSummary: country, employees, float, short interest, insider %, splits, dividend dates, earnings history (`company_profile`) | nightly, 1,500 stocks a run, each refreshed weekly |
+| `longhistory` | – | Yahoo weekly bars back to the first trade, dividends, splits, all-time high/low (`price_long`) | nightly: 1,500 new + stocks that split + 250 oldest |
+| `pricestats` | – | stored prices only: returns to 20Y, total return, CAGR, RSI, ATR, beta, Sharpe/Sortino, drawdowns, dividend streaks (`price_stats`); SEC statements → TTM, growth, streaks, Piotroski (`fin_stats`) | nightly, after `technicals` |
+| `indexes` | – | ETF holdings files: SPY (S&P 500 weights), QQQ (Nasdaq-100), DIA (Dow), IWM (Russell 2000) → `index_members` | weekly (auto from `nightly`) |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
+
+`prices` also stores ^IRX / ^TNX (and FRED's Aaa yield when reachable) in `market_rates` for Sharpe, WACC and the Graham formula; `universe` marks optionable stocks from Nasdaq Trader's options list.
 
 ```bash
 python -m jobs.run nightly        # what the cron runs (schedule: render.yaml, or the Railway cron service)
