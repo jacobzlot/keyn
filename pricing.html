@@ -38,7 +38,7 @@
   <div class="pr-banner" id="pr-banner" hidden></div>
   <div class="pr-hero">
     <h1 class="cm-h1">Research like a pro</h1>
-    <p class="cm-lede">KEYN is free to use. Pro adds raw data, your real brokerage holdings and an ad-free site.</p>
+    <p class="cm-lede">Keyn is free to use. Keyn Unlocked adds technical analysis, full history, full ownership data, portfolio analytics, the advanced screener and an ad-free site.</p>
   </div>
   <div class="pr-toggle" id="pr-toggle" hidden>
     <div class="cm-seg" role="group" aria-label="Billing period">
@@ -56,11 +56,11 @@
       <a class="cm-btn block" id="pr-free-cta" href="signup.html">Create a free account</a>
     </section>
     <section class="pr-plan pro">
-      <div class="pr-name">KEYN Pro <span class="cm-pill pro">PRO</span></div>
+      <div class="pr-name">Keyn Unlocked</div>
       <div class="pr-price" id="pr-price">–</div>
       <div class="pr-sub" id="pr-price-sub"></div>
       <ul class="pr-list" id="pr-pro"></ul>
-      <button class="cm-btn ink block" type="button" id="pr-cta">Get KEYN Pro</button>
+      <button class="cm-btn ink block" type="button" id="pr-cta">Get Keyn Unlocked</button>
       <p class="cm-err" id="pr-err" style="margin-top:10px"></p>
     </section>
   </div>
@@ -104,7 +104,7 @@
     if (!live || !p) {
       $('pr-price').innerHTML = 'Soon';
       $('pr-price-sub').textContent = 'Everything is free while KEYN is in beta.';
-      $('pr-cta').textContent = 'Pro opens soon'; $('pr-cta').disabled = true;
+      $('pr-cta').textContent = 'Opening soon'; $('pr-cta').disabled = true;
       return;
     }
     const per = interval === 'year' ? p.amount / 12 : p.amount;
@@ -114,7 +114,7 @@
     $('pr-price-sub').textContent = sub;
     const pro = me && me.plan !== 'free';
     $('pr-cta').disabled = !!pro;
-    $('pr-cta').textContent = pro ? 'You have KEYN Pro' : trial ? `Start ${trial}-day free trial` : 'Get KEYN Pro';
+    $('pr-cta').textContent = pro ? 'You have Keyn Unlocked' : trial ? `Start ${trial}-day free trial` : 'Get Keyn Unlocked';
   }
 
   async function start() {
@@ -133,7 +133,7 @@
     } catch (e) { live = false; }
     paint();
     if (q.get('checkout') === 'success') {
-      banner('<b>Welcome to KEYN Pro.</b>&nbsp;Your plan is active. It can take a few seconds to show everywhere.', 'ok');
+      banner('<b>Welcome to Keyn Unlocked.</b>&nbsp;Your plan is active. It can take a few seconds to show everywhere.', 'ok');
       setTimeout(async () => { me = await A.me(true).catch(() => me); paint(); }, 2500);
     } else if (q.get('checkout') === 'canceled') banner('Checkout was canceled. You have not been charged.');
     if (q.get('code')) { $('pr-code-in').value = q.get('code'); checkCode(); }

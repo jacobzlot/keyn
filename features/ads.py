@@ -10,7 +10,7 @@ Placements (one per page, never inside data tables or forms):
   stock      under Key stats on a stock's Overview tab
   screener   under the results table
   community  in the right column of the community page
-Pro members never see ads (partials/keyn-ads.js checks the plan). /ads.txt is served from ADSENSE_CLIENT.
+Keyn Unlocked members never see ads (partials/keyn-ads.js checks the plan). /ads.txt is served from ADSENSE_CLIENT.
 """
 import os
 import re

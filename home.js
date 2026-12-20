@@ -299,7 +299,7 @@
       el.href = 'profile.html?u=' + encodeURIComponent(me.handle);
       el.innerHTML = `<span class="hm-me-av" style="background:${COLORS[hsh % COLORS.length]}">${av}</span>
         <span style="min-width:0"><span class="hm-me-nm">${esc(me.displayName || '@' + me.handle)}</span>
-        <span class="hm-me-meta">${me.displayName ? '@' + esc(me.handle) : ''}${me.plan && me.plan !== 'free' ? (me.displayName ? ' · ' : '') + 'Pro' : ''}</span></span>`;
+        <span class="hm-me-meta">${me.displayName ? '@' + esc(me.handle) : ''}${me.plan && me.plan !== 'free' ? (me.displayName ? ' · ' : '') + 'Unlocked' : ''}</span></span>`;
       el.hidden = false;
       renderStats(series ? series.vals[series.vals.length - 1] : positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice || 0) * p.shares, 0));
     }

@@ -80,8 +80,8 @@
   }
 
   async function upgradePrompt() {
-    if (await dialog({ title: 'Part of KEYN Pro', ok: 'See plans',
-      text: 'Linking a brokerage is included with KEYN Pro. Your holdings stay in sync with no typing.' })) {
+    if (await dialog({ title: 'Part of Keyn Unlocked', ok: 'See plans',
+      text: 'Linking a brokerage is included with Keyn Unlocked. Your holdings stay in sync with no typing.' })) {
       location.href = 'pricing.html';
     }
   }

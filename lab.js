@@ -724,7 +724,7 @@
         <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and sorting.</p>
         <div class="lb-gate-a"><a class="lb-btn primary" href="login.html">Log in</a><a class="lb-btn" href="signup.html">Create an account</a></div></div>`;
     }
-    return `<div class="lb-gate">${LOCK}<h2>The Laboratory is part of KEYN Pro</h2>
+    return `<div class="lb-gate">${LOCK}<h2>The Laboratory is part of Keyn Unlocked</h2>
       <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and sorting.</p>
       <div class="lb-gate-a"><a class="lb-btn primary" href="pricing.html">See plans</a><a class="lb-btn" href="screener.html">Open the screener</a></div></div>`;
   }

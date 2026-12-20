@@ -1,15 +1,15 @@
 """
-Billing: Stripe subscriptions, discount codes, comp (free Pro) codes.
+Billing: Stripe subscriptions, discount codes, comp (free Keyn Unlocked) codes.
 
 Stripe is called over its REST API with `requests` (no SDK). Env:
   STRIPE_SECRET_KEY            sk_live_... / sk_test_...   (billing is off until set)
   STRIPE_WEBHOOK_SECRET        whsec_... from the webhook endpoint for /api/stripe/webhook
-  STRIPE_PRICE_PRO_MONTHLY     price_... for KEYN Pro billed monthly
-  STRIPE_PRICE_PRO_YEARLY      price_... for KEYN Pro billed yearly (optional)
+  STRIPE_PRICE_PRO_MONTHLY     price_... for Keyn Unlocked billed monthly
+  STRIPE_PRICE_PRO_YEARLY      price_... for Keyn Unlocked billed yearly (optional)
   STRIPE_TRIAL_DAYS            optional free trial length for new subscribers
 
 Codes (admin page or API):
-  comp      free Pro for N months (or forever) with no card: friends and family, press, testers
+  comp      free Keyn Unlocked for N months (or forever) with no card: friends and family, press, testers
   discount  percent off at checkout for N months (or forever): mirrored into a Stripe coupon +
             promotion code so Stripe applies it and handles proration and invoices
 """
@@ -217,9 +217,9 @@ def _describe(r):
     months = r["months"]
     span = "forever" if not months else f"{months} month{'s' if months != 1 else ''}"
     if r["kind"] == "comp":
-        return {"code": r["code"], "kind": "comp", "months": months, "label": f"Free KEYN Pro for {span}" if months else "Free KEYN Pro, no end date"}
+        return {"code": r["code"], "kind": "comp", "months": months, "label": f"Free {plans.PLAN_NAMES['pro']} for {span}" if months else f"Free {plans.PLAN_NAMES['pro']}, no end date"}
     return {"code": r["code"], "kind": "discount", "percentOff": r["percent_off"], "months": months,
-            "label": f"{r['percent_off']}% off KEYN Pro " + (f"for {span}" if months else "for as long as you subscribe")}
+            "label": f"{r['percent_off']}% off {plans.PLAN_NAMES['pro']} " + (f"for {span}" if months else "for as long as you subscribe")}
 
 
 @bp.route("/api/billing/plans")
@@ -240,7 +240,7 @@ def api_code_check(code):
 @bp.route("/api/billing/redeem", methods=["POST"])
 @login_required
 def api_redeem():
-    """Comp codes grant Pro here and now. Discount codes are applied at checkout instead."""
+    """Comp codes grant Keyn Unlocked here and now. Discount codes are applied at checkout instead."""
     user = current_user()
     rate_limit(f"code:{user['id']}", 20, 3600)
     r = _code_row(body().get("code"))
@@ -274,7 +274,7 @@ def api_checkout():
     interval = d.get("interval") if d.get("interval") in PRICES else next(iter(PRICES))
     st = billing_state(user["id"])
     if st["source"] == "stripe":
-        raise ApiError("You already have KEYN Pro. Manage it from Billing.", 409, "already_subscribed")
+        raise ApiError(f"You already have {plans.PLAN_NAMES['pro']}. Manage it from Billing.", 409, "already_subscribed")
     data = {
         "mode": "subscription", "customer": _customer(user), "client_reference_id": user["id"],
         "line_items": [{"price": PRICES[interval], "quantity": 1}],
@@ -406,7 +406,7 @@ def api_admin_codes_create():
         if not 1 <= pct <= 100:
             raise ApiError("percentOff must be 1-100")
         if not STRIPE_KEY:
-            raise ApiError("Discount codes need Stripe. Use a comp code for free Pro.", 503, "billing_off")
+            raise ApiError("Discount codes need Stripe. Use a free-access code instead.", 503, "billing_off")
     months = int(d["months"]) if str(d.get("months") or "").strip() else None
     maxr = int(d["maxRedemptions"]) if str(d.get("maxRedemptions") or "").strip() else None
     if (months is not None and not 1 <= months <= 120) or (maxr is not None and maxr < 1):

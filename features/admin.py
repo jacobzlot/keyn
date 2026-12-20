@@ -3,7 +3,7 @@ Admin commands (run on the app host, with DATABASE_URL set):
 
   python -m features.admin grant you@example.com     make an account an admin
   python -m features.admin revoke you@example.com
-  python -m features.admin comp you@example.com 12   give Pro for 12 months (omit months: forever)
+  python -m features.admin comp you@example.com 12   give Keyn Unlocked for 12 months (omit months: forever)
 """
 import sys
 
@@ -35,7 +35,7 @@ def main(argv):
                             ON CONFLICT (user_id, source, source_ref) DO UPDATE
                             SET ends_at = EXCLUDED.ends_at, status = 'active', updated_at = now()""",
                          (uid, months, months))
-            print(f"@{handle} has Pro {'for ' + str(months) + ' months' if months else 'with no end date'}")
+            print(f"@{handle} has Keyn Unlocked {'for ' + str(months) + ' months' if months else 'with no end date'}")
 
 
 if __name__ == "__main__":

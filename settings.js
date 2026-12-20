@@ -129,18 +129,18 @@
     const cfg = await A.config(), b = me.billing || { plan: 'free' };
     const paywall = cfg.billing && cfg.billing.paywall, billingLive = cfg.billing && cfg.billing.live;
     const pro = b.plan !== 'free';
-    $('st-plan').innerHTML = esc(me.planName || (pro ? 'KEYN Pro' : 'Free')) + (pro ? ' <span class="cm-pill pro">PRO</span>' : '');
+    $('st-plan').innerHTML = esc(me.planName || (pro ? 'Keyn Unlocked' : 'Free'));
     let d = '';
     if (!pro) d = paywall ? 'Upgrade for the Laboratory, brokerage linking, alerts and no ads.' : 'Everything is free while KEYN is in beta.';
     else if (b.source === 'code') d = b.endsAt ? `Free access from a code until ${date(b.endsAt)}` : 'Free access from a code, with no end date';
     else if (b.source === 'admin') d = 'Complimentary access';
     else if (b.status === 'trialing') d = `Free trial${b.endsAt ? ' until ' + date(b.endsAt) : ''}`;
-    else if (b.status === 'past_due') d = 'Your last payment didn\'t go through. Update your card to keep Pro.';
+    else if (b.status === 'past_due') d = 'Your last payment didn\'t go through. Update your card to keep Keyn Unlocked.';
     else if (b.cancelAtPeriodEnd) d = `Ends ${b.endsAt ? date(b.endsAt) : 'at the end of this period'}`;
     else d = b.endsAt ? `Renews ${date(b.endsAt)}` : 'Active';
     $('st-plan-d').textContent = d;
     const act = [];
-    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn green sm" href="pricing.html">See KEYN Pro</a>');
+    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn green sm" href="pricing.html">See Keyn Unlocked</a>');
     if (b.hasCustomer && billingLive) act.push('<button class="cm-btn sm" type="button" id="st-portal">Manage billing</button>');
     $('st-plan-act').innerHTML = act.join('');
     const p = $('st-portal');
@@ -159,7 +159,7 @@
       try {
         const r = await A.api('/api/billing/redeem', { method: 'POST', body: { code } });
         if (r.applied) {
-          $('st-redeem-ok').textContent = 'Code applied. Enjoy KEYN Pro.';
+          $('st-redeem-ok').textContent = 'Code applied. Enjoy Keyn Unlocked.';
           $('st-code').value = '';
           me = await A.me(true); renderPlan();
         } else {
