@@ -1,0 +1,170 @@
+/* ── Brokerage linking (partials/keyn-brokers.js) ─────────────────────────────
+   Portfolio: "Link brokerage" button + status line in the positions panel.
+   Settings: "Linked accounts" card. Requires keyn-dashboard.css tokens.        */
+
+/* Portfolio: button next to the + in the positions header */
+.kb-link-btn {
+  margin-left: auto;
+  margin-right: 10px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.kb-link-btn:hover { background: rgba(var(--accent-rgb), 0.14); }
+
+/* Portfolio: linked brokers, sync time and actions under the header */
+.kb-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid rgba(16,24,40,0.06);
+  font-size: 11px;
+  color: rgba(16,24,40,0.45);
+  flex-shrink: 0;
+}
+.kb-strip[hidden] { display: none; }
+.kb-strip-names { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.kb-strip-msg.err { color: var(--red); }
+.kb-strip-acts { margin-left: auto; display: flex; gap: 12px; }
+.kb-strip-acts button,
+.kb-strip-acts a {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+.kb-strip-acts button:hover,
+.kb-strip-acts a:hover { text-decoration: underline; }
+
+/* Portfolio: empty state, under "+ Add Stock" */
+.kb-empty-link {
+  pointer-events: all;
+  margin-top: 10px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.kb-empty-link:hover { text-decoration: underline; }
+.kb-empty-link[hidden], .kb-link-btn[hidden] { display: none; }
+
+/* Linked rows: subtle marker that the position is synced, not typed in */
+.pp-row-linked .pp-row-ticker::after {
+  content: 'Linked';
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  color: var(--accent-dark);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+/* Settings card */
+.kb-card { margin-top: 16px; }
+.kb-card[hidden] { display: none; }
+.kb-card .sp-title { font-size: 26px; }
+.kb-list { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.kb-conn { background: var(--bg); border-radius: 10px; padding: 14px 16px; }
+.kb-conn-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kb-conn-name { font-size: 16px; font-weight: 600; color: var(--text); }
+.kb-conn-sub { font-size: 12px; color: rgba(16,24,40,0.45); margin-top: 2px; }
+.kb-conn-sub.err { color: var(--red); }
+.kb-conn-acts { display: flex; gap: 8px; flex-shrink: 0; }
+.kb-acct {
+  font-size: 13px;
+  color: rgba(16,24,40,0.65);
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid rgba(16,24,40,0.06);
+}
+.kb-acct-err { display: block; font-size: 12px; color: var(--red); margin-top: 2px; }
+.kb-btn {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: 1.5px solid rgba(16,24,40,0.18);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.kb-btn:hover { border-color: rgba(16,24,40,0.4); }
+.kb-btn.danger { color: var(--red); }
+.kb-note { margin-top: 16px; font-size: 14px; color: rgba(16,24,40,0.7); }
+.kb-note.err { color: var(--red); }
+.kb-card .sp-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Dialog (sign in, upgrade, confirm) */
+.kb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16,24,40,0.193);
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.kb-overlay.open { opacity: 1; }
+.kb-dialog {
+  width: 420px;
+  max-width: 92vw;
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 28px;
+  border: 1px solid rgba(var(--accent-rgb), 0.1);
+  box-shadow: 0 32px 80px rgba(16,24,40,0.245);
+  font-family: var(--font);
+  transform: translateY(12px) scale(0.98);
+  transition: transform 0.2s;
+}
+.kb-overlay.open .kb-dialog { transform: none; }
+.kb-dlg-title { font-size: 22px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.kb-dlg-text { margin-top: 10px; font-size: 14px; line-height: 1.5; color: rgba(16,24,40,0.65); }
+.kb-dlg-btns { display: flex; gap: 12px; margin-top: 24px; }
+.kb-dlg-btns button {
+  flex: 1;
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 11px 16px;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s;
+}
+.kb-dlg-cancel { background: rgba(16,24,40,0.05); border: 1px solid rgba(16,24,40,0.09); color: rgba(16,24,40,0.5); }
+.kb-dlg-cancel:hover { background: rgba(16,24,40,0.08); }
+.kb-dlg-ok { flex: 2 !important; background: var(--accent); border: none; color: #ffffff; }
+.kb-dlg-ok.danger { background: var(--red); }
+.kb-dlg-ok:hover { opacity: 0.88; }
+
+@media (max-width: 600px) {
+  .kb-conn-top { flex-direction: column; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-overlay, .kb-dialog { transition: none; }
+}

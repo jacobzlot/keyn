@@ -1,5 +1,5 @@
 /**
- * KEYN Portfolio Page Logic – keyn-portfolio.js
+ * Keyn Portfolio Page Logic – keyn-portfolio.js
  * Requires: keyn-partials.js, keyn-dashboard.css, portfolio.css
  */
 
@@ -106,8 +106,11 @@ const statCashEl   = document.getElementById('stat-cash');
 
 // ── Cash balance ───────────────────────────────────────────────────────────
 function getCash() { try { return parseFloat(localStorage.getItem('keyn_cash') || '0') || 0; } catch { return 0; } }
-function setCash(v) { try { localStorage.setItem('keyn_cash', String(Math.max(0, v))); } catch {} }
-function refreshCashStat() { if (statCashEl) statCashEl.textContent = fmt$(getCash()); }
+function setCash(v) { try { localStorage.setItem('keyn_cash', String(Math.max(0, v))); } catch {} holdingsChanged(); }
+// Cash held in linked brokerage accounts (keyn-brokers.js) is shown with the manual balance but never saved into it
+function linkedCash() { return (window.KEYNBrokers && window.KEYNBrokers.linkedCash) || 0; }
+function refreshCashStat() { if (statCashEl) statCashEl.textContent = fmt$(getCash() + linkedCash()); }
+window.addEventListener('keyn:brokers', refreshCashStat);
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 function fmt$(v) {
@@ -154,7 +157,7 @@ function openModal(ticker = null) {
 
   if (ticker) {
     // Edit mode
-    const p = positions.find(pos => pos.ticker === ticker);
+    const p = positions.find(pos => pos.ticker === ticker && !isLinked(pos));
     titleEl.textContent       = 'Edit Position';
     subEl.textContent         = ticker;
     fTicker.value             = ticker;
@@ -282,7 +285,7 @@ submitBtn.addEventListener('click', async () => {
 
   // ── Edit mode ──────────────────────────────────────────────────────────────
   if (editingTicker) {
-    const idx = positions.findIndex(p => p.ticker === editingTicker);
+    const idx = positions.findIndex(p => p.ticker === editingTicker && !isLinked(p));
     if (idx !== -1) {
       const p       = positions[idx];
       const changed = shares !== p.shares || avg !== p.avgPrice || purchaseDate !== p.purchaseDate;
@@ -308,7 +311,7 @@ submitBtn.addEventListener('click', async () => {
   }
 
   // ── Add mode ───────────────────────────────────────────────────────────────
-  if (positions.find(p => p.ticker === ticker)) {
+  if (positions.find(p => p.ticker === ticker && !isLinked(p))) {
     errEl.textContent = `${ticker} already exists. Click its row to edit it.`;
     return;
   }
@@ -352,10 +355,17 @@ submitBtn.addEventListener('click', async () => {
 // ── Persistence ────────────────────────────────────────────────────────────
 function save() {
   try { localStorage.setItem('keyn_portfolio', JSON.stringify(positions)); } catch (e) {}
+  holdingsChanged();
 }
 
+// Holdings or cash edited on this page: other scripts here (portfolio analytics) listen for this
+function holdingsChanged() { window.dispatchEvent(new Event('keyn:portfolio')); }
+
+// Positions synced from a linked brokerage ("source": "broker") are read-only here
+function isLinked(p) { return !!p && p.source === 'broker'; }
+
 function removePosition(ticker) {
-  positions = positions.filter(p => p.ticker !== ticker);
+  positions = positions.filter(p => p.ticker !== ticker || isLinked(p));
   save(); renderAll();
 }
 
@@ -445,8 +455,13 @@ function renderList() {
     const dayChg  = pc > 0 ? ((p.currentPrice - pc) / pc) * 100 : 0;
     const isUp    = dayChg >= 0;
 
+    const linked = isLinked(p);
     const row = document.createElement('div');
-    row.className = 'pp-row';
+    row.className = 'pp-row' + (linked ? ' pp-row-linked' : '');
+    if (linked) {
+      row.dataset.ticker = p.ticker;
+      row.title = `Synced from ${p.broker || 'your brokerage'}${p.account ? ' (' + p.account + ')' : ''}`;
+    }
 
     const DPR = window.devicePixelRatio || 1;
     const SW = 150, SH = 56;
@@ -454,7 +469,7 @@ function renderList() {
     row.innerHTML = `
       <div class="pp-row-info">
         <div class="pp-row-ticker ticker-hover" data-ticker="${p.ticker}" title="Open ${p.ticker}">${p.ticker}</div>
-        <div class="pp-row-sub">${p.shares} sh \u00b7 avg ${fmt$(p.avgPrice)}</div>
+        <div class="pp-row-sub">${p.shares} sh \u00b7 ${linked ? escHtml(p.broker || 'Linked') : 'avg ' + fmt$(p.avgPrice)}</div>
       </div>
       <canvas width="${SW * DPR}" height="${SH * DPR}" style="width:${SW}px;height:${SH}px;display:block;"></canvas>
       <div class="pp-row-nums">
@@ -463,12 +478,16 @@ function renderList() {
       </div>
     `;
 
-    row.addEventListener('click', () => openModal(p.ticker));
+    if (!linked) row.addEventListener('click', () => openModal(p.ticker));
 
     if (fetching > 0 && (!p.prices || p.prices.length < 2)) row.querySelector('canvas').classList.add('pp-spark-skel');
     else sparkline(row.querySelector('canvas'), p.prices, isUp ? 'up' : 'dn', pc);
     listEl.appendChild(row);
   });
+}
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function sparkline(canvas, prices, dir, refPrice) {
@@ -635,8 +654,8 @@ async function fetch1D() {
         p.changePct = Math.round((lastBarPrice - pc) / pc * 100 * 1e4) / 1e4;
       }
       anyUpdated = true;
-      console.log(`[KEYN] ${p.ticker} 1D fetched: ${pairs.length} bars, last=$${p.prices[p.prices.length-1]?.toFixed(2)}`);
-    } catch(e) { console.warn('[KEYN] 1D fetch failed:', p.ticker, e.message); }
+      console.log(`[Keyn] ${p.ticker} 1D fetched: ${pairs.length} bars, last=$${p.prices[p.prices.length-1]?.toFixed(2)}`);
+    } catch(e) { console.warn('[Keyn] 1D fetch failed:', p.ticker, e.message); }
   }));
 
   if (anyUpdated) {
@@ -679,7 +698,7 @@ async function fetchAndDraw(range) {
           prices: pairs.map(pt => pt.price),
           times:  pairs.map(pt => formatTimeLabel(pt.ts, range, tz)),
         };
-      } catch(e) { console.warn(`[KEYN] fetchChart ${range} failed for ${p.ticker}:`, e.message); }
+      } catch(e) { console.warn(`[Keyn] fetchChart ${range} failed for ${p.ticker}:`, e.message); }
     }));
   }
 
@@ -766,7 +785,8 @@ function drawChart(hoverIdx = null) {
     let total = 0;
     positions.forEach(p => {
       const { prices } = getRangeData(p);
-      total += prices[Math.min(i, prices.length - 1)] * p.shares;
+      const v = prices.length ? prices[Math.min(i, prices.length - 1)] : (p.currentPrice || p.avgPrice || 0);
+      total += v * p.shares;
     });
     vals.push(total);
   }
@@ -915,6 +935,20 @@ async function refreshLive() {
   }
 }
 
+
+// Holdings changed elsewhere (another tab, or the account sync brought in linked brokerage holdings).
+// Only a change to the holdings themselves reloads; price updates saved by another tab are ignored.
+const holdingsSig = list => JSON.stringify((list || []).map(p => p && [p.ticker, p.shares, p.avgPrice, p.purchaseDate, p.source, p.accountId]));
+window.addEventListener('storage', e => {
+  if (e.key === 'keyn_cash') { refreshCashStat(); return; }
+  if (e.key !== 'keyn_portfolio') return;
+  let next;
+  try { next = JSON.parse(localStorage.getItem('keyn_portfolio') || '[]'); } catch (err) { return; }
+  if (!Array.isArray(next) || holdingsSig(next) === holdingsSig(positions)) return;
+  positions = next;
+  renderAll();
+  refreshLive();
+});
 
 // Initial load
 refreshLive();

@@ -11,13 +11,16 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
   python -m jobs.run technicals    # technical rating per ticker from stored daily prices
-  python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt daily
+  python -m jobs.run keyn_index    # Keyn Top Rated index level, rebuilt daily
+  python -m jobs.run analyst_scores # member + Wall Street rating track records and leaderboard
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
   python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
   python -m jobs.run pricestats    # screener price statistics from stored prices (returns, risk, RSI)
   python -m jobs.run indexes       # index weights (S&P 500, Nasdaq-100, Dow, Russell 2000), weekly
+  python -m jobs.run brokers       # refresh linked brokerage holdings (SnapTrade), nightly when configured
+  python -m jobs.run screen_alerts # new matches for saved screens with alerts on, after the data jobs
   python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
   python -m jobs.run check         # alert on jobs that have not succeeded recently
   python -m jobs.run prices --limit 50
@@ -28,22 +31,24 @@ import sys
 import traceback
 
 import db
-from jobs import (analysts, business, financials, history, indexes, insiders, institutions, keyn_index, longhistory, news,
-                  pricestats, prices, profiles, sp500, technicals, universe)
+from jobs import (analyst_scores, analysts, brokers, business, financials, history, indexes, insiders, institutions,
+                  keyn_index, longhistory, news, pricestats, prices, profiles, screen_alerts, sp500, technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
-        "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run}
+        "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
+        "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
-                 "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8}
+                 "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
+                 "analyst_scores": 24 * 4, "screen_alerts": 24 * 4}
 
 
 def alert(text):
@@ -52,7 +57,7 @@ def alert(text):
     if not url:
         return
     try:  # "text" for Slack, "content" for Discord
-        http.post(url, json={"text": f"KEYN: {text}", "content": f"KEYN: {text}"}, timeout=10)
+        http.post(url, json={"text": f"Keyn: {text}", "content": f"Keyn: {text}"}, timeout=10)
     except Exception as e:
         log(f"alert webhook failed: {e}")
 
@@ -105,6 +110,11 @@ def check():
 
 
 def nightly():
+    try:   # rate-limit records (some hold IP addresses) are kept 2 days; worker.py also prunes when it runs
+        from features import common
+        common.prune_rate_events()
+    except Exception as e:
+        log(f"pruning rate events failed: {type(e).__name__}: {e}")
     with db.connect() as conn:
         age = hours_since_success(conn, "universe")
     ok = True
@@ -131,7 +141,11 @@ def nightly():
     ok = run_job("longhistory") and ok
     ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
     ok = run_job("pricestats") and ok   # screener returns and risk, from stored prices only
-    ok = run_job("keyn_index") and ok   # KEYN Top Rated index, from stored prices and scores
+    ok = run_job("keyn_index") and ok   # Keyn Top Rated index, from stored prices and scores
+    ok = run_job("analyst_scores") and ok   # rating track records, from stored prices + analyst actions
+    if brokers.enabled():
+        ok = run_job("brokers") and ok  # linked brokerage holdings (SnapTrade)
+    ok = run_job("screen_alerts") and ok   # saved screens' new matches, from tonight's data
     return check() and ok
 
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Settings</title>
+<title>Keyn – Settings</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -11,26 +11,140 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/keyn-brokers.css" />
+<link rel="stylesheet" href="css/community.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="sp-main">
-  <section class="sp-card">
-    <div class="sp-eyebrow">Settings</div>
-    <h1 class="sp-title">This device</h1>
-    <p class="sp-text">Accounts are on the way. Until then, your portfolio, cash balance and shortlist are stored in this browser only.</p>
-    <div class="sp-actions"><button class="sp-btn" id="sp-clear">Clear data on this device</button></div>
-    <p class="sp-note" id="sp-msg"></p>
-  </section>
+<main class="cm cm-page" style="max-width:1080px">
+  <h1 class="cm-h1">Settings</h1>
+
+  <!-- Not signed in to an account -->
+  <div id="st-out" hidden>
+    <section class="cm-set-sec" style="margin-top:28px">
+      <h2 id="st-out-h">Log in to manage your account</h2>
+      <p class="cm-lede" id="st-out-p">Your profile, privacy, plan, linked brokerages and security settings are here once you log in.</p>
+      <div class="cm-save" id="st-out-act"><a class="cm-btn ink" href="login.html?next=%2Fsettings.html">Log in</a><a class="cm-btn" href="signup.html">Create an account</a></div>
+    </section>
+    <section class="cm-set-sec" style="margin-top:20px">
+      <h2>This device</h2>
+      <p class="cm-lede">Without an account, your portfolio, cash balance and shortlist are stored in this browser only.</p>
+      <div class="cm-save"><button class="cm-btn" id="st-clear" type="button">Clear data on this device</button><span class="cm-ok" id="st-clear-msg"></span></div>
+    </section>
+  </div>
+
+  <!-- Signed in -->
+  <div class="cm-set" id="st-in" hidden>
+    <nav class="cm-set-nav" aria-label="Settings sections">
+      <a href="#profile">Profile</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#billing">Plan</a>
+      <a href="#kb-settings" id="st-nav-brokers" hidden>Brokerages</a>
+      <a href="#security">Security</a>
+      <a href="#delete" class="danger">Delete account</a>
+    </nav>
+    <div class="cm-set-body">
+
+      <section class="cm-set-sec" id="profile">
+        <h2>Profile</h2>
+        <p class="cm-lede">How you appear on posts, ratings and the leaderboard. <a href="#" id="st-view" class="cm-sub" style="font-weight:600">View your profile</a></p>
+        <form id="st-profile" novalidate>
+          <div class="cm-form-grid">
+            <div class="cm-field"><label for="st-name">Name</label><input id="st-name" class="cm-input" maxlength="60" autocomplete="name"></div>
+            <div class="cm-field"><label for="st-handle">Username</label><div class="cm-at"><input id="st-handle" class="cm-input" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off"></div>
+              <span class="cm-hint" id="st-handle-hint">3 to 20 letters, numbers or _</span></div>
+            <div class="cm-field full"><label for="st-bio">Bio</label><textarea id="st-bio" class="cm-textarea" maxlength="280" rows="3" placeholder="What you invest in and how you think about it."></textarea>
+              <span class="cm-hint" id="st-bio-n">0 / 280</span></div>
+          </div>
+          <div class="cm-save"><button class="cm-btn ink" type="submit" id="st-save" disabled>Save changes</button><span class="cm-err" id="st-profile-err"></span><span class="cm-ok" id="st-profile-ok"></span></div>
+        </form>
+      </section>
+
+      <section class="cm-set-sec" id="privacy">
+        <h2>Privacy</h2>
+        <div class="cm-rows">
+          <div class="cm-row"><div><div class="cm-row-t">Rate anonymously by default</div>
+            <div class="cm-row-d">New ratings hide your name. They still count toward your score, and like every rating they can't be edited or deleted. You can change this on each rating.</div></div>
+            <label class="cm-switch"><input type="checkbox" id="st-anon" aria-label="Rate anonymously by default"><i></i></label></div>
+          <div class="cm-row"><div><div class="cm-row-t">Show my portfolio on my profile</div>
+            <div class="cm-row-d">Others see which stocks you hold, their weights and returns. Never share counts or dollar amounts.</div></div>
+            <label class="cm-switch"><input type="checkbox" id="st-public" aria-label="Show my portfolio on my profile"><i></i></label></div>
+        </div>
+      </section>
+
+      <section class="cm-set-sec" id="billing">
+        <h2>Plan</h2>
+        <div class="cm-plan">
+          <div><div class="cm-plan-nm" id="st-plan">Free</div><div class="cm-plan-d" id="st-plan-d"></div></div>
+          <div class="cm-row-r" id="st-plan-act"></div>
+        </div>
+        <form class="cm-redeem" id="st-redeem" novalidate>
+          <input class="cm-input" id="st-code" placeholder="Have a code?" autocomplete="off" spellcheck="false" aria-label="Code">
+          <button class="cm-btn" type="submit">Redeem</button>
+        </form>
+        <p class="cm-err" id="st-redeem-err" style="margin-top:8px"></p><p class="cm-ok" id="st-redeem-ok" style="margin-top:8px"></p>
+      </section>
+
+      <section class="cm-set-sec kb-card" id="kb-settings" hidden></section>
+
+      <section class="cm-set-sec" id="security">
+        <h2>Security</h2>
+        <div class="cm-rows">
+          <div class="cm-row"><div><div class="cm-row-t">Email</div><div class="cm-row-d" id="st-email"></div></div>
+            <div class="cm-row-r"><button class="cm-btn sm" type="button" data-open="email">Change</button></div></div>
+          <form class="cm-row stack" id="st-email-form" hidden novalidate>
+            <div class="cm-field" style="max-width:420px"><label for="st-email-new">New email</label><input id="st-email-new" class="cm-input" type="email" autocomplete="email"></div>
+            <div class="cm-save" style="margin-top:0"><button class="cm-btn ink sm" type="submit">Send confirmation</button><button class="cm-btn ghost sm" type="button" data-cancel>Cancel</button><span class="cm-err"></span><span class="cm-ok"></span></div>
+          </form>
+
+          <div class="cm-row"><div><div class="cm-row-t">Password</div><div class="cm-row-d">Use at least 8 characters.</div></div>
+            <div class="cm-row-r"><button class="cm-btn sm" type="button" data-open="password">Change</button></div></div>
+          <form class="cm-row stack" id="st-password-form" hidden novalidate>
+            <div class="cm-form-grid" style="margin-top:0;max-width:560px">
+              <div class="cm-field"><label for="st-pw1">New password</label><input id="st-pw1" class="cm-input" type="password" autocomplete="new-password" minlength="8"></div>
+              <div class="cm-field"><label for="st-pw2">Confirm</label><input id="st-pw2" class="cm-input" type="password" autocomplete="new-password"></div>
+            </div>
+            <div class="cm-save" style="margin-top:0"><button class="cm-btn ink sm" type="submit">Update password</button><button class="cm-btn ghost sm" type="button" data-cancel>Cancel</button><span class="cm-err"></span><span class="cm-ok"></span></div>
+          </form>
+
+          <div class="cm-row"><div><div class="cm-row-t">Two-step verification <span class="cm-status" id="st-mfa-status" style="margin-left:6px">Off</span></div>
+            <div class="cm-row-d">Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) when you log in.</div></div>
+            <div class="cm-row-r" id="st-mfa-act"></div></div>
+          <div class="cm-row stack" id="st-mfa-setup" hidden>
+            <div class="cm-qr">
+              <img id="st-qr" alt="QR code to add Keyn to your authenticator app">
+              <div>
+                <div class="cm-row-t">Scan this code with your authenticator app</div>
+                <div class="cm-row-d">Can't scan it? Enter this key instead:</div>
+                <div class="cm-secret" id="st-secret"></div>
+                <form id="st-mfa-form" class="cm-field" style="margin-top:16px" novalidate>
+                  <label for="st-mfa-code">Then enter the 6-digit code it shows</label>
+                  <input id="st-mfa-code" class="cm-input cm-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+                  <div class="cm-save" style="margin-top:8px"><button class="cm-btn ink sm" type="submit">Turn on</button><button class="cm-btn ghost sm" type="button" data-cancel>Cancel</button><span class="cm-err"></span></div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-row"><div><div class="cm-row-t">Sign out everywhere</div><div class="cm-row-d">Ends your Keyn sessions on every device, including this one.</div></div>
+            <div class="cm-row-r"><button class="cm-btn sm" type="button" id="st-out-all">Sign out everywhere</button></div></div>
+        </div>
+      </section>
+
+      <section class="cm-set-sec danger" id="delete">
+        <h2>Delete account</h2>
+        <p class="cm-lede">Removes your profile, posts, follows, synced portfolio and linked brokerages, and cancels any subscription. Your ratings and published theses stay on the public record as "Former member", because ratings are permanent.</p>
+        <div class="cm-save"><button class="cm-btn" type="button" id="st-delete" style="border-color:#d92d20;color:#d92d20">Delete my account</button></div>
+      </section>
+      <p class="cm-sub" style="font-size:13.5px;margin-top:8px"><a href="terms.html" style="color:inherit">Terms</a> · <a href="privacy.html" style="color:inherit">Privacy</a> · <a href="mailto:support@keyninvest.com" style="color:inherit">support@keyninvest.com</a></p>
+    </div>
+  </div>
 </main>
+<script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('settings');</script>
-<script>
-document.getElementById('sp-clear').addEventListener('click', () => {
-  if (!confirm('Remove your portfolio, cash balance and shortlist from this browser?')) return;
-  ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-  document.getElementById('sp-msg').textContent = 'Cleared.';
-});
-</script>
+<script src="partials/keyn-community.js"></script>
+<script src="partials/keyn-brokers.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>

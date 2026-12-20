@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Stock</title>
+<title>Keyn – Stock</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/stock.css" />
+<link rel="stylesheet" href="css/community.css" />
 <link rel="stylesheet" href="css/technicals.css" />
 </head>
 <body>
@@ -81,6 +82,7 @@
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="sk-nav-tab" data-tab="trades" hidden>Trades</button>
             <button type="button" class="sk-nav-tab" data-tab="ratings" hidden>Ratings</button>
             <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
             <button type="button" class="sk-nav-tab" data-tab="moat" hidden>Moat</button>
@@ -103,6 +105,7 @@
         <div class="sk-ovs sk-skel" aria-hidden="true"><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div><div class="sk-sn"><span class="sk-sn-k"><i class="ksk" style="width:86px"></i></span><span class="sk-sn-v"><i class="ksk" style="width:74px"></i></span><span class="sk-sn-d"><i class="ksk" style="width:160px"></i></span></div></div>
         <section class="sk-sec sk-ov-stats" id="sk-quick" hidden></section>
         <section class="sk-sec sk-ov-stats sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Key stats</h2><div class="sk-panel-grid"><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:84px"></i></div><div class="sk-q-val"><i class="ksk" style="width:70px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:46px"></i></div><div class="sk-q-val"><i class="ksk" style="width:54px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:104px"></i></div><div class="sk-q-val"><i class="ksk" style="width:64px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:70px"></i></div><div class="sk-q-val"><i class="ksk" style="width:44px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:64px"></i></div><div class="sk-q-val"><i class="ksk" style="width:52px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:100px"></i></div><div class="sk-q-val"><i class="ksk" style="width:96px"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:76px"></i></div><div class="sk-q-val"><i class="ksk" style="width:100%"></i></div></div><div class="sk-q-row"><div class="sk-q-lbl"><i class="ksk" style="width:98px"></i></div><div class="sk-q-val"><i class="ksk" style="width:100%"></i></div></div></div></section>
+        <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
         <section class="sk-sec" id="sk-hold" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Holdings</h2><span class="sk-card-note" id="sk-hold-meta"></span></div>
           <div class="sk-table-wrap"><table class="sk-hold-table" id="sk-hold-table"></table></div>
@@ -131,8 +134,32 @@
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Similar Companies</h2><div class="sk-chips"><i class="ksk" style="width:118px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:114px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:108px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:104px;height:33px;border-radius:8px"></i><i class="ksk" style="width:100px;height:33px;border-radius:8px"></i></div></section>
       </div>
 
+      <!-- ══ TRADES (^KEYN only): the index as a model portfolio ═════════════ -->
+      <div class="sk-tab" data-tab="trades" hidden>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Trades</h2><span class="sk-card-note" id="sk-trd-note"></span></div>
+          <div class="sk-ins-summary sk-trd-summary" id="sk-trd-summary"></div>
+          <p class="sk-trd-intro" id="sk-trd-intro"></p>
+        </section>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Sold</h2><span class="sk-card-note" id="sk-sold-note"></span></div>
+          <div class="sk-table-wrap"><table class="sk-hold-table sk-trd-table" id="sk-sold-table"></table></div>
+          <button type="button" class="sk-read-more sk-hold-more" id="sk-sold-more" hidden></button>
+        </section>
+        <section class="sk-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Bought</h2><span class="sk-card-note" id="sk-bought-note"></span></div>
+          <div class="sk-table-wrap"><table class="sk-hold-table sk-trd-table" id="sk-bought-table"></table></div>
+          <button type="button" class="sk-read-more sk-hold-more" id="sk-bought-more" hidden></button>
+          <div class="sk-card-foot" id="sk-trd-foot"></div>
+        </section>
+      </div>
+
       <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="ratings" hidden>
+        <section class="sk-card" id="sk-cm-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Member Ratings</h2><span class="sk-card-note">Public and permanent</span></div>
+          <div id="sk-cm-ratings"></div>
+        </section>
         <section class="sk-card" id="sk-rs-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Ratings</h2></div>
           <div class="sk-rx" id="sk-rs"></div>
@@ -142,7 +169,7 @@
           <div class="sk-gx" id="sk-gr-rows"></div>
         </section>
         <section class="sk-card sk-score" id="sk-score" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">KEYN Score</h2><span class="sk-card-note" id="sk-score-asof"></span></div>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Score</h2><span class="sk-card-note" id="sk-score-asof"></span></div>
           <div class="sk-kx-ranks" id="sk-score-ranks" hidden></div>
           <div class="sk-kx">
             <div class="sk-kx-col">
@@ -164,7 +191,7 @@
             <div class="sk-kb-stats" id="sk-kb-stats"></div>
             <div class="sk-tr-chart sk-kb-chart" id="sk-kb-chart"></div>
             <p class="sk-tr-note" id="sk-kb-note"></p>
-            <a class="sk-rx-go sk-kb-go" href="stock.html?s=%5EKEYN">KEYN Top Rated index<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+            <a class="sk-rx-go sk-kb-go" href="stock.html?s=%5EKEYN">Keyn Top Rated index<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
           </div>
           <p class="sk-tr-note" id="sk-score-note"></p>
         </section>
@@ -434,7 +461,7 @@
       <div class="sk-tab" data-tab="comments" hidden>
         <section class="sk-card sk-comments">
           <div class="sk-card-hdr"><h2 class="sk-card-title">Comments</h2></div>
-          <p class="sk-empty-big">Discussion for <b class="sk-sym-fill"></b> is coming soon.</p>
+          <div id="sk-cm-feed"></div>
         </section>
       </div>
 
@@ -444,9 +471,35 @@
     </div>
   </div>
 </div>
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-lock.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage(null);</script>
 <script src="technicals.js"></script>
 <script src="stock.js"></script>
+<script src="stock-ownership.js"></script>
+<script src="partials/keyn-community.js"></script>
+<script src="partials/keyn-ads.js"></script>
+<script>
+// Member ratings (Ratings tab) and discussion (Comments tab), loaded the first time each tab opens.
+(function () {
+  const q = new URLSearchParams(location.search);
+  const sym = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
+  if (!sym || sym === '^KEYN') { const c = document.getElementById('sk-cm-card'); if (c) c.hidden = true; return; }
+  const mounts = {
+    ratings: () => KC.stockRatings(document.getElementById('sk-cm-ratings'), sym),
+    comments: () => KC.feed(document.getElementById('sk-cm-feed'), {
+      query: { symbol: sym }, composer: { symbol: sym, sentiment: true, placeholder: 'What do you think about $' + sym + '?' },
+      empty: '<b>No posts about ' + KC.esc(sym) + ' yet</b>Start the conversation.' }),
+  };
+  Object.keys(mounts).forEach(name => {
+    const pane = document.querySelector('.sk-tab[data-tab="' + name + '"]');
+    if (!pane) return;
+    const go = () => { if (!pane.hidden && mounts[name]) { mounts[name](); mounts[name] = null; } };
+    new MutationObserver(go).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
+    go();
+  });
+})();
+</script>
 </body>
 </html>

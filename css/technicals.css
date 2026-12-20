@@ -72,7 +72,7 @@ html.tx-dark .ksk { background: rgba(255,255,255,0.08); }
 html.tx-dark .tx-switch { border-color: rgba(255,255,255,0.2); }
 html.tx-dark .sk-chart-skel path { fill: rgba(255,255,255,0.05); }
 
-/* KEYN rating parts reused from stock.css, recoloured */
+/* Keyn rating parts reused from stock.css, recoloured */
 html.tx-dark .sk-rx-s i, html.tx-dark .sk-gx-bar { background: rgba(255,255,255,0.08); }
 html.tx-dark .sk-rx-s span { color: var(--tx-faint); }
 html.tx-dark .sk-rx-s.on span { color: var(--text); }
@@ -123,7 +123,8 @@ html.tx-dark .sk-rx-n { color: var(--tx-faint); }
 .tx-xa-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .tx-empty { padding: 120px 0; text-align: center; font-size: 15px; color: var(--muted); }
 
-/* Studies menu */
+/* Candle size + studies menus */
+.tx-menus { display: flex; gap: 8px; }
 .tx-ind { position: relative; }
 .tx-ind-btn {
   display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px 0 12px; border-radius: 999px;
@@ -143,6 +144,16 @@ html.tx-dark .sk-rx-n { color: var(--tx-faint); }
 .tx-menu-g { display: flex; flex-direction: column; padding: 4px 0; }
 .tx-menu-g + .tx-menu-g { border-top: 1px solid var(--tx-line); margin-top: 2px; padding-top: 6px; }
 .tx-menu-g .tx-cap { padding: 4px 10px 6px; }
+.tx-iv-btn > span { min-width: 46px; }
+.tx-iv-menu { width: 232px; }
+.tx-iv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 4px 4px; }
+.tx-iv {
+  height: 32px; padding: 0 4px; border: 1px solid transparent; border-radius: 8px; background: rgba(255,255,255,0.04); cursor: pointer;
+  font-family: inherit; font-size: 13px; font-weight: 500; color: #b8bec9; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.tx-iv:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+.tx-iv.far { color: #6b7280; }
+.tx-iv.on { background: rgba(var(--accent-rgb), 0.14); border-color: rgba(var(--accent-rgb), 0.55); color: var(--accent); font-weight: 600; }
 .tx-mi {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; cursor: pointer;
   font-family: inherit; font-size: 13px; font-weight: 500; color: #b8bec9; text-align: left;

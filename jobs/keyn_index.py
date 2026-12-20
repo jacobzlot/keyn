@@ -1,10 +1,10 @@
 """
-KEYN Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
+Keyn Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
 with no stock above MAX_WEIGHT, rebuilt daily. A stock joins the day its rating reaches 8 and leaves
 the day it falls to Hold (7) or lower.
 
 Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
-portfolio is rebuilt from the current KEYN ratings (data/score.json) and quotes, with the same rule
+portfolio is rebuilt from the current Keyn ratings (data/score.json) and quotes, with the same rule
 as the backtest (pick()). Between rebuilds weights drift with prices.
 MAX_WEIGHT is the cap that did best in the 2016–2026 walk-forward test
 (research/score/index_backtest.py --caps, data/keyn_index_caps.json).
@@ -12,7 +12,11 @@ MAX_WEIGHT is the cap that did best in the 2016–2026 walk-forward test
 The whole live stretch is recomputed every run from price_daily, so history re-fetched after a
 split or a correction fixes past levels too. A one-day move above SPLIT_JUMP on a bar without an
 adjusted close counts as no move and queues the ticker's history for re-fetch. Safe to re-run.
+
+The same run follows the index with a NOTIONAL model portfolio (model_trades()): share counts,
+average costs and the trades each rebuild makes, for the Trades tab on the index page.
 """
+import bisect
 import json
 import math
 import os
@@ -27,6 +31,8 @@ SCORES = os.path.join(ROOT, "data", "score.json")
 MIN_MEMBERS = 20
 BUY = 8               # Buy is 8, Strong Buy 9–10; Hold (4–7) and below are sold
 MAX_WEIGHT = 0.09     # no stock above 9%: the best cap in the backtest (7–10% all within 0.1%/yr of it)
+NOTIONAL = 1_000_000  # model portfolio: dollars following the index from its live start
+MOVE_MIN = 0.25       # an add or trim is listed when it changes the holding by 25% or more
 
 
 def _load(fp):
@@ -73,8 +79,8 @@ def _build(conn, day):
 
 
 def _prices(conn, symbols, start):
-    """symbol -> {day: (adjusted price, has its own adjusted close)}; the latest adjustment factor
-    is carried forward to bars stored after the last history fetch."""
+    """symbol -> {day: (adjusted price, has its own adjusted close, close)}; the latest adjustment
+    factor is carried forward to bars stored after the last history fetch."""
     out = {}
     cur = None
     for sym, d, cl, adj in conn.execute(
@@ -85,8 +91,67 @@ def _prices(conn, symbols, start):
             out[sym] = {}
         if adj and cl:
             f = adj / cl
-        out[sym][d] = (cl * f if f else cl, bool(adj))
+        out[sym][d] = (cl * f if f else cl, bool(adj), cl)
     return out
+
+
+def model_trades(ports, levels, close, quiet=()):
+    """A NOTIONAL-dollar model portfolio that follows the index.
+
+    ports: {rebuild day: {symbol: weight}}, the first being the live start; levels: {day: index
+    level}; close: {symbol: {day: close}} (split-adjusted, no dividends); quiet: symbols whose
+    adds and trims are not listed (a likely unadjusted split makes their share counts jump).
+    At every rebuild each stock is set to weight × portfolio value at that close; the value grows
+    with the index level, so dividends are reinvested there. Costs are averaged: a buy blends its
+    price in, a sale leaves the average as it was.
+    Returns (trades, positions): trades are dicts with day, symbol, kind (new, add, exit, trim),
+    shares, price, shares_after, avg_cost (after a buy; of the shares sold for a sale) and since;
+    positions {symbol: {shares, avg_cost, since}}. The holdings at the start are not trades."""
+    days = {s: sorted(c) for s, c in close.items()}
+
+    def price(s, d):
+        ds = days.get(s)
+        i = bisect.bisect_right(ds, d) if ds else 0
+        return close[s][ds[i - 1]] if i else None
+
+    forms = sorted(ports)
+    if not forms or forms[0] not in levels:
+        return [], {}
+    v0, pos, trades = levels[forms[0]], {}, []
+    for k, d in enumerate(forms):
+        if d not in levels:
+            continue
+        value = NOTIONAL * levels[d] / v0
+        for s in sorted(set(pos) | set(ports[d])):
+            p = price(s, d)
+            if not p:
+                continue                    # no price yet: the holding stays as it is
+            h = pos.get(s)
+            have, want = (h["shares"] if h else 0.0), ports[d].get(s, 0.0) * value / p
+            if k == 0:
+                pos[s] = {"shares": want, "avg_cost": p, "since": d}
+                continue
+            n = want - have
+            if abs(n) <= 1e-9 * max(want, have):
+                continue
+            if n > 0:
+                if not h:
+                    h = pos[s] = {"shares": 0.0, "avg_cost": p, "since": d}
+                h["avg_cost"] = (h["avg_cost"] * have + p * n) / want
+                h["shares"] = want
+                kind = "add" if have else "new"
+                listed = kind == "new" or (n >= MOVE_MIN * have and s not in quiet)
+            else:
+                kind = "exit" if want <= 0 else "trim"
+                listed = kind == "exit" or (-n >= MOVE_MIN * have and s not in quiet)
+                if kind == "exit":
+                    del pos[s]
+                else:
+                    h["shares"] = want
+            if listed:
+                trades.append({"day": d, "symbol": s, "kind": kind, "shares": abs(n), "price": p,
+                               "shares_after": max(want, 0.0), "avg_cost": h["avg_cost"], "since": h["since"]})
+    return trades, pos
 
 
 def run(conn, limit=None):
@@ -124,7 +189,7 @@ def run(conn, limit=None):
     def last_px(sym, d):
         p = px.get(sym) or {}
         best = max((x for x in p if x <= d), default=None)
-        return p[best] if best else (None, False)
+        return p[best] if best else (None, False, None)
 
     spy_base = last_px("SPY", start)[0]
     if not spy_base:
@@ -135,7 +200,7 @@ def run(conn, limit=None):
     for d in days[1:]:
         before = sum(vals.values())
         for s in vals:
-            p, own = (px.get(s) or {}).get(d, (None, False))
+            p, own, _ = (px.get(s) or {}).get(d, (None, False, None))
             if p and prev.get(s):
                 r = p / prev[s] - 1
                 if abs(math.log(1 + r)) > SPLIT_JUMP and not own:   # likely an unadjusted split
@@ -151,12 +216,24 @@ def run(conn, limit=None):
             vals = dict(ports[d])
             prev = {s: last_px(s, d)[0] for s in vals}
 
+    trades, held = model_trades(ports, {d: lv for d, lv, _, _ in rows},
+                                {s: {d: x[2] for d, x in p.items() if x[2]} for s, p in px.items() if s != "SPY"},
+                                quiet=suspect)
+
     with conn.cursor() as cur:
         cur.execute("DELETE FROM keyn_index_daily")
         cur.executemany("INSERT INTO keyn_index_daily (day, level, spy, n) VALUES (%s, %s, %s, %s)", rows)
+        cur.execute("DELETE FROM keyn_index_trades")
+        cur.executemany("INSERT INTO keyn_index_trades (day, symbol, kind, shares, price, shares_after, avg_cost, since) "
+                        "VALUES (%(day)s, %(symbol)s, %(kind)s, %(shares)s, %(price)s, %(shares_after)s, %(avg_cost)s, %(since)s)",
+                        trades)
+        cur.execute("DELETE FROM keyn_index_positions")
+        cur.executemany("INSERT INTO keyn_index_positions (symbol, shares, avg_cost, since) VALUES (%s, %s, %s, %s)",
+                        [(s, h["shares"], h["avg_cost"], h["since"]) for s, h in held.items()])
         if suspect:
             cur.executemany("INSERT INTO price_history_state (symbol, refreshed_at) VALUES (%s, 'epoch') "
                             "ON CONFLICT (symbol) DO UPDATE SET refreshed_at = 'epoch'", [(s,) for s in suspect])
     conn.commit()
-    log(f"keyn_index: {len(rows)} days {start} → {latest}, level {level:.2f}, {len(suspect)} queued for history re-fetch")
+    log(f"keyn_index: {len(rows)} days {start} → {latest}, level {level:.2f}, {len(trades)} trades listed, "
+        f"{len(suspect)} queued for history re-fetch")
     return len(rows)

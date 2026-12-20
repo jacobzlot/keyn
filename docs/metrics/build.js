@@ -85,7 +85,7 @@ function build() {
     <section class="part">
       <div class="ph"><span class="pn">Part ${n}</span><h1>${TIERS[t].name}</h1><p class="ps">${TIERS[t].short}</p></div>
       <p class="lead">${esc(TIERS[t].desc)}</p>
-      ${byTier(t).map(([cat, ks]) => `<h3>${esc(t !== 'formula' && cat === 'KEYN Formulas' ? 'Scores' : cat)}<span>${ks.length}</span></h3>${table(ks)}`).join('')}
+      ${byTier(t).map(([cat, ks]) => `<h3>${esc(t !== 'formula' && cat === 'Keyn Formulas' ? 'Scores' : cat)}<span>${ks.length}</span></h3>${table(ks)}`).join('')}
     </section>`;
 
   const grid = rows => `<table class="pts"><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
@@ -108,7 +108,7 @@ function build() {
   const tiers = ['fact', 'forecast', 'judgment', 'formula'];
   const date = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>KEYN Metrics</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Keyn Metrics</title><style>
   @page { size: Letter; margin: 0.65in 0.6in 0.7in; }
   :root { --ink:#0d1220; --mute:#5b6475; --faint:#8a93a3; --line:#e5e8ee; --panel:#f5f7fa; --accent:#2f6bdc;
           --fact:#2f6bdc; --forecast:#8a5cf6; --judgment:#d97706; --formula:#0a9f3c; }
@@ -172,9 +172,9 @@ function build() {
   </style></head><body>
 
   <div class="cover">
-    <div class="brand"><i></i>KEYN</div>
+    <div class="brand"><i></i>Keyn</div>
     <h1>Every measure,<br>and how we calculate it</h1>
-    <div class="sub">All ${keys.length} measures in the KEYN screener, sorted by how much judgment goes into each one, with the formula, the data behind it and how often it refreshes.</div>
+    <div class="sub">All ${keys.length} measures in the Keyn screener, sorted by how much judgment goes into each one, with the formula, the data behind it and how often it refreshes.</div>
     <div class="tiers">${tiers.map(t => `<div class="tier" style="--c:var(--${t})"><div class="n">${count(t)}</div>
       <div class="t">${TIERS[t].name}</div><div class="s">${TIERS[t].short}</div></div>`).join('')}</div>
     <div class="meta"><span>Methodology guide</span><span>${date}</span></div>
@@ -211,7 +211,7 @@ function build() {
     <div class="ph"><span class="pn">Appendix</span><h1>Data and refresh</h1><p class="ps">Where every number comes from and how it stays current</p></div>
     <table class="src-t"><tbody>${Object.entries(SOURCES).filter(([k]) => k !== 'calc').map(([k, [, b, a]]) =>
       `<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${keys.filter(x => S[x].s === k).length} measures</td></tr>`).join('')}</tbody></table>
-    <p class="lead" style="margin-top:14px">Nightly jobs run after the US close: prices and quotes, SEC filings (only companies that filed that day, found through the SEC daily index), insider filings, analyst data and technical ratings. The KEYN Rating, factor grades, volatility and short interest are rebuilt each weekday morning. Moat, phase and the business measures recompute whenever a company files a new 10-K. Every source is free and public; no measure depends on a paid feed.</p>
+    <p class="lead" style="margin-top:14px">Nightly jobs run after the US close: prices and quotes, SEC filings (only companies that filed that day, found through the SEC daily index), insider filings, analyst data and technical ratings. The Keyn Rating, factor grades, volatility and short interest are rebuilt each weekday morning. Moat, phase and the business measures recompute whenever a company files a new 10-K. Every source is free and public; no measure depends on a paid feed.</p>
   </section>
   </body></html>`;
   return html;
@@ -226,7 +226,7 @@ function build() {
     path: OUT, format: 'Letter', printBackground: true, preferCSSPageSize: true,
     displayHeaderFooter: true, headerTemplate: '<span></span>',
     footerTemplate: `<div style="width:100%;font:7pt Inter,sans-serif;color:#8a93a3;padding:0 0.6in;display:flex;justify-content:space-between">
-      <span>KEYN Metrics</span><span><span class="pageNumber"></span></span></div>`,
+      <span>Keyn Metrics</span><span><span class="pageNumber"></span></span></div>`,
   });
   if (process.argv.includes('--html')) fs.writeFileSync(OUT.replace('.pdf', '.html'), html);
   await browser.close();

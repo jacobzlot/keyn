@@ -3,28 +3,136 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Laboratory</title>
+<title>Keyn – Laboratory</title>
+<meta name="description" content="Raw data tables for US stocks: financial statements, 20 years of history, daily prices, analyst, insider and fund data. Filter and sort on screen." />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
-<link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/lab.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="sp-main">
-  <section class="sp-card">
-    <div class="sp-eyebrow">Coming soon</div>
-    <h1 class="sp-title">Laboratory</h1>
-    <p class="sp-text">A workspace for testing ideas before you put money behind them.</p>
-    <ul class="sp-list"><li>Screen stocks on fundamentals, ownership and analyst data</li>
-      <li>Backtest a basket against the S&amp;P 500</li><li>Model "what if" changes to your portfolio</li></ul>
-    <div class="sp-actions"><a class="sp-btn" href="/">Back to dashboard</a></div>
+<main class="lb">
+  <aside class="lb-rail" id="lb-rail" aria-label="Datasets"></aside>
+
+  <section class="lb-main">
+    <header class="lb-head">
+      <div class="lb-id">
+        <span id="lb-icon"></span>
+        <div class="lb-id-t">
+          <div class="lb-kicker">Laboratory</div>
+          <h1 id="lb-name"><i class="ksk" style="width:220px"></i></h1>
+          <p id="lb-desc"><i class="ksk" style="width:420px"></i></p>
+        </div>
+      </div>
+      <div class="lb-actions">
+        <button class="lb-btn" type="button" id="lb-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>Share</button>
+      </div>
+    </header>
+
+    <section class="lb-build" aria-label="What to show">
+      <div class="lb-row">
+        <div class="lb-lbl">Companies</div>
+        <div class="lb-ctl">
+          <div class="lb-seg lb-mode" id="lb-mode" role="tablist">
+            <button type="button" data-mode="tickers" role="tab">Tickers</button>
+            <button type="button" data-mode="group" role="tab">Group</button>
+          </div>
+          <div class="lb-tickers" id="lb-tickers">
+            <div class="lb-chips" id="lb-chips"></div>
+            <div class="lb-add">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+              <input id="lb-q" type="text" placeholder="Add a ticker" autocomplete="off" spellcheck="false" aria-label="Add a company by ticker or name" />
+              <div class="lb-sug" id="lb-sug" hidden role="listbox"></div>
+            </div>
+            <div class="lb-quick" id="lb-quick"></div>
+          </div>
+          <div class="lb-group" id="lb-group" hidden>
+            <label class="lb-sel"><span>Sector</span><select id="lb-sector"></select></label>
+            <label class="lb-sel lb-sel-ind"><span>Industry</span><select id="lb-industry"></select></label>
+            <div class="lb-sizes"><span>Size</span><div class="lb-tg" id="lb-size"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="lb-row" id="lb-when">
+        <div class="lb-lbl">Time</div>
+        <div class="lb-ctl">
+          <div class="lb-seg" id="lb-period" role="tablist" aria-label="Period">
+            <button type="button" data-period="A">Annual</button>
+            <button type="button" data-period="Q">Quarterly</button>
+          </div>
+          <div class="lb-dates" id="lb-dates">
+            <div class="lb-seg lb-presets" id="lb-presets" aria-label="Date range"></div>
+            <div class="lb-range">
+              <input type="date" id="lb-from" aria-label="From" />
+              <span>to</span>
+              <input type="date" id="lb-to" aria-label="To" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lb-row">
+        <div class="lb-lbl">Filters</div>
+        <div class="lb-ctl">
+          <div class="lb-chips" id="lb-filters"></div>
+          <button type="button" class="lb-addf" id="lb-addf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add filter</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="lb-results" id="lb-results">
+      <div class="lb-tbar">
+        <div class="lb-count" id="lb-count"></div>
+        <div class="lb-tools">
+          <div class="lb-seg" id="lb-layout" aria-label="Layout" hidden>
+            <button type="button" data-layout="table">Table</button>
+            <button type="button" data-layout="statement">Statement</button>
+          </div>
+          <button class="lb-btn lb-tog" type="button" id="lb-exact" aria-pressed="false" title="Show every digit instead of 1.2B">Full numbers</button>
+          <button class="lb-btn" type="button" id="lb-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
+        </div>
+      </div>
+      <div class="lb-notes" id="lb-notes"></div>
+      <div class="lb-tbox" id="lb-tbox">
+        <table class="lb-table" id="lb-table"></table>
+      </div>
+      <nav class="lb-pager" id="lb-pager" aria-label="Pages"></nav>
+    </section>
+    <p class="lb-foot" id="lb-foot"></p>
   </section>
 </main>
+
+<div class="lb-pop" id="lb-pop" hidden role="dialog" aria-modal="false"></div>
+
+<div class="lb-modal" id="lb-modal" hidden>
+  <div class="lb-dlg" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-t">
+    <header class="lb-dlg-h">
+      <h2 id="lb-dlg-t">Columns</h2>
+      <button class="lb-x" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="lb-dlg-b" id="lb-dlg-b"></div>
+    <footer class="lb-dlg-f">
+      <button class="lb-link" type="button" id="lb-cols-def">Defaults</button>
+      <button class="lb-link" type="button" id="lb-cols-all">All</button>
+      <span class="lb-dlg-n" id="lb-cols-n"></span>
+      <button class="lb-btn" type="button" data-close>Cancel</button>
+      <button class="lb-btn primary" type="button" id="lb-cols-ok">Show columns</button>
+    </footer>
+  </div>
+</div>
+
+<div class="lb-modal" id="lb-up" hidden>
+  <div class="lb-dlg lb-dlg-sm" role="dialog" aria-modal="true" aria-labelledby="lb-up-t">
+    <div class="lb-gate" id="lb-up-b"></div>
+  </div>
+</div>
+
+<script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('laboratory');</script>
+<script src="lab.js"></script>
 </body>
 </html>

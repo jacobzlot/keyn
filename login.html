@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KEYN – Log in</title>
+  <title>Keyn – Log in</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="/content/favicon-32.png" />
   <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -21,12 +21,12 @@
       <a class="au-logo" href="/" tabindex="-1"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" /></a>
 
       <div class="au-float au-float-1" id="au-float-index">
-        <div class="au-float-k"><i class="au-dot"></i>KEYN Index · Live</div>
+        <div class="au-float-k"><i class="au-dot"></i>Keyn Index · Live</div>
         <div class="au-float-v"><b>–</b><span></span></div>
         <svg class="spark" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
       </div>
       <div class="au-float au-float-2" id="au-float-score">
-        <div class="au-float-row"><span class="au-score">–</span><div><div class="au-float-k">KEYN Score</div><div class="au-float-v" style="margin-top:6px"><b style="font-size:17px">–</b></div></div></div>
+        <div class="au-float-row"><span class="au-score">–</span><div><div class="au-float-k">Keyn Score</div><div class="au-float-v" style="margin-top:6px"><b style="font-size:17px">–</b></div></div></div>
       </div>
 
       <div class="au-art-foot">
@@ -37,17 +37,21 @@
     <!-- Right: form -->
     <main class="au-main">
       <div class="au-form-wrap au-stage">
-        <h1 class="au-h1">Log in to KEYN</h1>
+        <h1 class="au-h1" id="au-h1">Log in to Keyn</h1>
 
         <form class="au-form" id="au-login" novalidate>
           <div class="au-notice" id="au-notice" role="status">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
             <div>
-              <p><b>Accounts open soon.</b> Until then KEYN works on this device – your portfolio and watchlist are saved in this browser. Nothing you type here is sent.</p>
+              <p><b>Accounts open soon.</b> Until then Keyn works on this device – your portfolio and watchlist are saved in this browser. Nothing you type here is sent.</p>
               <button type="button" class="au-link" id="au-device">Continue on this device →</button>
             </div>
           </div>
 
+          <div class="au-notice" id="au-msg" role="status" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>
+            <p id="au-msg-t"></p>
+          </div>
           <div class="au-field">
             <label for="au-email">Email</label>
             <div class="au-input"><input id="au-email" name="email" type="email" inputmode="email" autocomplete="username" spellcheck="false" placeholder="you@example.com" aria-describedby="au-email-err" /></div>
@@ -72,8 +76,19 @@
             Keep me logged in for up to 30 days
           </label>
 
+          <div class="au-captcha" id="au-captcha" hidden></div>
           <button class="au-btn au-btn-ink au-btn-block" type="submit" id="au-submit">Log in</button>
           <a class="au-link au-forgot" href="#" id="au-forgot">Forgot your password?</a>
+        </form>
+        <form class="au-form" id="au-mfa" novalidate hidden>
+          <p class="au-lede">Enter the 6-digit code from your authenticator app.</p>
+          <div class="au-field">
+            <label for="au-code">Two-factor code</label>
+            <div class="au-input"><input id="au-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" aria-describedby="au-code-err" /></div>
+            <p class="au-err" id="au-code-err" aria-live="polite"></p>
+          </div>
+          <button class="au-btn au-btn-ink au-btn-block" type="submit" id="au-mfa-submit">Verify</button>
+          <a class="au-link au-forgot" href="#" id="au-mfa-cancel">Use a different account</a>
         </form>
 
         <div class="au-or"><span>or</span></div>
@@ -93,13 +108,15 @@
           </button>
         </div>
 
-        <p class="au-alt">Not on KEYN? <a href="signup.html">Create an account</a></p>
-        <p class="au-legal">KEYN is a research tool, not investment advice.</p>
+        <p class="au-alt">Not on Keyn? <a href="signup.html">Create an account</a></p>
+        <p class="au-terms"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a></p>
+        <p class="au-legal">Keyn is a research tool, not investment advice.</p>
       </div>
     </main>
   </div>
 
-  <script src="partials/keyn-partials.js"></script>
+  <script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-partials.js"></script>
   <script src="partials/keyn-field.js"></script>
   <script src="auth.js"></script>
   <script>KEYNAuth.login();</script>

@@ -645,7 +645,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-price-row .sk-range { flex: 1; padding: 4px 0 0; }
 }
 
-/* ── KEYN Score (sidebar) ─────────────────────────────────────────────── */
+/* ── Keyn Score (sidebar) ─────────────────────────────────────────────── */
 .sk-score { padding-bottom: 28px; margin-bottom: 28px; border-bottom: 1px solid rgba(134, 134, 139, 0.25); }
 .sk-score-top { display: flex; align-items: center; gap: 14px; }
 .sk-score-num {
@@ -1017,7 +1017,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-tp-v em { display: none; }
 }
 
-/* KEYN Score: backtest of stocks with the same rating */
+/* Keyn Score: backtest of stocks with the same rating */
 .sk-kb { margin: 28px 0 24px; }
 .sk-kb-t { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
 .sk-kb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -1138,7 +1138,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-gx-p { font-size: 12px; color: #86868b; }
 .sk-gx-p b { color: var(--text); font-variant-numeric: tabular-nums; }
 
-/* KEYN Score: ranks, drivers, inputs */
+/* Keyn Score: ranks, drivers, inputs */
 .sk-tab .sk-score { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
 .sk-kx-ranks { display: flex; flex-wrap: wrap; gap: 12px 48px; padding: 4px 0 24px; }
 .sk-kx-r { display: flex; flex-direction: column; gap: 4px; }
@@ -1206,7 +1206,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-tab[data-tab="ratings"] .sk-card-hdr { margin-bottom: 20px; }
 @media (max-width: 760px) { .sk-tab[data-tab="ratings"] > .sk-card { padding-top: 40px; } }
 
-/* ── KEYN Top Rated index: holdings (Overview) ── */
+/* ── Keyn Top Rated index: holdings (Overview) ── */
 .sk-hold-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .sk-hold-table th { text-align: left; font-size: 12px; font-weight: 600; color: #86868b; padding: 8px; border-bottom: 1px solid #eaecf0; white-space: nowrap; }
 .sk-hold-table td { padding: 10px 8px; border-bottom: 1px solid #f2f4f7; white-space: nowrap; }
@@ -1229,6 +1229,14 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-hold-table .sk-up { color: var(--green); }
 .sk-hold-table .sk-dn { color: var(--red); }
 .sk-hold-more { display: block; margin: 16px auto 0; }
+/* ── Keyn Top Rated index: trades (Trades tab) ── */
+.sk-trd-summary { gap: 16px 40px; margin-bottom: 4px; }
+.sk-trd-summary small { font-size: 13px; font-weight: 500; color: #475467; margin-left: 6px; }
+.sk-trd-intro { font-size: 14px; line-height: 1.55; color: #475467; max-width: 760px; margin: 12px 0 0; }
+.sk-trd-table th.r { text-align: right; }
+.sk-trd-table .sk-code { padding: 2px 8px; }
+.sk-trd-gone { color: #98a2b3; }
+#sk-hold-meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
 @media (max-width: 760px) {
   .sk-hold-table { font-size: 13px; }
   .sk-hold-table td, .sk-hold-table th { padding-left: 6px; padding-right: 6px; }
@@ -1262,3 +1270,4 @@ a.sk-q-tag:hover { text-decoration: underline; }
   background: rgba(16,24,40,0.09); animation: ksk-pulse 0.9s ease-in-out infinite alternate;
 }
 @media (prefers-reduced-motion: reduce) { .sk-chart-skel svg, .sk-nav.sk-loading .sk-nav-tab[hidden]::after { animation: none; } }
+.sk-fin-more { padding: 12px 0 0; }

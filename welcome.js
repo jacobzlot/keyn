@@ -1,4 +1,4 @@
-/* KEYN landing page (welcome.html): live data, motion, and the canvas fields.
+/* Keyn landing page (welcome.html): live data, motion, and the canvas fields.
  * Every section works without its data: a failed request leaves a calm
  * empty state, never a broken layout. Motion is off under prefers-reduced-motion. */
 (function () {
@@ -53,7 +53,7 @@
   const SCREEN = ['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AVGO', 'TSLA', 'JPM', 'LLY', 'V', 'WMT', 'ORCL', 'XOM', 'MA', 'NFLX',
     'COST', 'HD', 'PG', 'JNJ', 'BAC', 'KO', 'CRM', 'AMD'];
   const PORTFOLIO = [['AAPL', 26], ['NVDA', 22], ['MSFT', 18], ['AMZN', 14], ['COST', 11], ['JPM', 9]];   // illustrative weights
-  const TAPE_IDX = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^KEYN', 'KEYN Index']];
+  const TAPE_IDX = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^KEYN', 'Keyn Index']];
   const ALL = [...new Set([...SCREEN, ...MAP, ...HERO, ...PORTFOLIO.map(p => p[0])])].slice(0, 40);
 
   const cardsP = settle(getJSON('/api/cards?symbols=' + encodeURIComponent(ALL.join(','))));
@@ -124,7 +124,7 @@
     const a = Math.abs(v);
     return '$' + (a >= 1e9 ? (a / 1e9).toFixed(1) + 'B' : a >= 1e6 ? Math.round(a / 1e6) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a));
   };
-  // A sample of the data KEYN has on every stock (same fields and wording as the stock page)
+  // A sample of the data Keyn has on every stock (same fields and wording as the stock page)
   function dataPoints(q, sc) {
     const k = (sc && sc.k) || {};
     const p1 = (v, plus = true) => v == null ? null : [(plus && v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1) + '%', dir(v)];
@@ -137,7 +137,7 @@
       ['12-month momentum', p1(k.mom_12_1), ''],
       ['Return on equity', p1(k.roe, false), ''],
       ['Failure risk', sc && sc.f ? [sc.f, /high/i.test(sc.f) ? 'dn' : /low/i.test(sc.f) ? 'up' : ''] : null, ''],
-      ['KEYN Score', s != null ? [s + '/10', s >= 8 ? 'up' : s <= 3 ? 'dn' : ''] : null, s != null ? scoreLabel(s) : ''],
+      ['Keyn Score', s != null ? [s + '/10', s >= 8 ? 'up' : s <= 3 ? 'dn' : ''] : null, s != null ? scoreLabel(s) : ''],
     ].filter(r => r[1]);
   }
 
@@ -329,7 +329,7 @@
     });
     SCREEN.forEach(sym => {
       const q = cards && cards[sym];
-      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${stockURL(sym)}"><b>${esc(sym)}</b><span class="px">${money(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span>${q.score != null ? `<span class="sc ${scoreTier(q.score) === 'hi' ? '' : scoreTier(q.score) === 'lo' ? 'low' : 'mid'}" title="KEYN Score">${q.score}/10</span>` : ''}</a>`);
+      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${stockURL(sym)}"><b>${esc(sym)}</b><span class="px">${money(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span>${q.score != null ? `<span class="sc ${scoreTier(q.score) === 'hi' ? '' : scoreTier(q.score) === 'lo' ? 'low' : 'mid'}" title="Keyn Score">${q.score}/10</span>` : ''}</a>`);
     });
     if (!items.length) { track.parentElement.hidden = true; return; }
     const html = items.join('');
@@ -337,7 +337,7 @@
     track.style.setProperty('--tape-dur', Math.max(40, items.length * 4.2) + 's');
   }
 
-  /* ── KEYN Score: beat-rate bars, dial, counters ────────── */
+  /* ── Keyn Score: beat-rate bars, dial, counters ────────── */
   const dial = { set: null };
 
   async function initBeat() {
@@ -360,7 +360,7 @@
     axis.innerHTML = keys.map(k => `<span>${k}</span>`).join('');
     $('wl-base').style.setProperty('--b', (b.base_beat_rate / top * 100).toFixed(1) + '%');
     $('wl-base-lbl').textContent = `All stocks: ${Math.round(b.base_beat_rate * 100)}%`;
-    bars.setAttribute('aria-label', 'Share of stocks that beat the S&P 500 over the next 12 months, by KEYN Score: ' +
+    bars.setAttribute('aria-label', 'Share of stocks that beat the S&P 500 over the next 12 months, by Keyn Score: ' +
       keys.map(k => `score ${k} ${Math.round((br[k] || 0) * 100)}%`).join(', ') + `; all stocks ${Math.round(b.base_beat_rate * 100)}%.`);
     $('wl-beat-note').textContent = `${b.period ? b.period + ' ' : ''}backtest, not live results. Tests include companies that later went bust. Past results do not guarantee future returns.`;
     onView(bars, () => bars.classList.add('is-in'));
@@ -501,7 +501,7 @@
     });
   }
 
-  /* ── KEYN Index chart ──────────────────────────────────── */
+  /* ── Keyn Index chart ──────────────────────────────────── */
   async function initIndex() {
     const box = $('wl-idx-chart'), svg = $('wl-idx-svg'), tip = $('wl-idx-tip');
     const [d, q] = await Promise.all([settle(getJSON('/api/index/keyn')), settle(getJSON('/api/quotes?symbols=%5EKEYN'))]);
@@ -606,7 +606,7 @@
       if (S[i] != null) { ds.style.display = ''; ds.style.left = cx + 'px'; ds.style.top = geo.y(S[i]) + 'px'; } else ds.style.display = 'none';
       const dt = new Date(T[i]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
       const isLive = tLive && T[i] >= tLive;
-      tip.innerHTML = `<div>${dt} · ${isLive ? 'Live' : 'Backtest'}</div><div><b>KEYN</b> $${level(K[i])}</div>${S[i] != null ? `<div><b>S&amp;P 500</b> $${level(S[i])}</div>` : ''}`;
+      tip.innerHTML = `<div>${dt} · ${isLive ? 'Live' : 'Backtest'}</div><div><b>Keyn</b> $${level(K[i])}</div>${S[i] != null ? `<div><b>S&amp;P 500</b> $${level(S[i])}</div>` : ''}`;
       tip.hidden = false;
       const tw = tip.offsetWidth;
       tip.style.left = Math.min(Math.max(cx, tw / 2), geo.W - tw / 2) + 'px';

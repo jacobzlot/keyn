@@ -1,4 +1,4 @@
-/* KEYN login + signup (login.html, signup.html). Light theme, brand greens. */
+/* Keyn login + signup (login.html, signup.html). Light theme, brand greens. */
 
 :root {
   --ink: #0b0f14;
@@ -134,6 +134,8 @@ button, input { font: inherit; color: inherit; }
 .au-form .au-btn-ink { margin-top: 28px; }
 .au-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .au-forgot { display: inline-block; margin-top: 18px; }
+.au-terms { margin: 16px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: center; }
+.au-terms a { color: inherit; text-decoration: underline; }
 .au-alt { margin: 32px 0 0; font-size: 14.5px; color: var(--muted); text-align: center; }
 .au-alt a { font-weight: 600; color: var(--ink); text-decoration: none; background: linear-gradient(var(--brand), var(--brand)) 0 100% / 100% 2px no-repeat; padding-bottom: 2px; }
 .au-legal { margin: 24px 0 0; font-size: 12px; color: #98a2b3; text-align: center; line-height: 1.6; }
@@ -297,3 +299,18 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; }
 }
+
+/* Accounts: CAPTCHA slot, two-factor step, info messages, sign-up skip link */
+body.au [hidden] { display: none !important; }
+.au-captcha { margin-top: 18px; }
+.au-captcha:empty { display: none; }
+#au-mfa .au-lede { margin-top: 0; }
+#au-code { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.au-notice + .au-field { margin-top: 18px; }
+.au-notice .au-link { margin-top: 6px; display: inline-block; }
+.su-skip { margin: 22px 0 0; text-align: center; }
+.au-busy-page { min-height: 100vh; display: grid; place-items: center; padding: 32px; text-align: center; }
+.au-busy-page .au-h1 { margin-top: 18px; }
+.au-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--mint-2); border-top-color: var(--brand); animation: au-rot .9s linear infinite; margin: 0 auto; }
+@keyframes au-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .au-spin { animation-duration: 3s; } }

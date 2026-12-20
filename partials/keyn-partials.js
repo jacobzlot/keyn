@@ -1,7 +1,7 @@
 /**
- * KEYN Partials – keyn-partials.js
+ * Keyn Partials – keyn-partials.js
  *
- * Injects the shared top header (logo, search, nav links) into any KEYN page,
+ * Injects the shared top header (logo, search, nav links) into any Keyn page,
  * then wires up search and ticker links. There is no sidebar.
  *
  * Usage – in the page body, where the header goes:
@@ -14,24 +14,33 @@
  * Page IDs: dashboard | screener | portfolio | laboratory | community | settings | profile
  *           | login | signup | stock
  *
- * Signed-in state: real accounts arrive with F-8. Until then "signed in" means
- * the visitor chose to continue on this device (localStorage keyn_signed_in),
- * and all their data stays in this browser.
+ * Signed-in state: with accounts live (keyn-account.js, Supabase Auth) "signed in" means a
+ * Keyn account session on this device. Before accounts open, or for visitors who chose
+ * "Continue on this device", it is the per-device flag (localStorage keyn_signed_in).
  */
 
 (function () {
 
-  // ── Auth state (interim, pre-F-8) ─────────────────────────────────────────
-  // The same flag is mirrored into a cookie so the server can send "/" to the
-  // dashboard (signed in) or the landing page (signed out) without a redirect.
+  // ── Auth state ────────────────────────────────────────────────────────────
+  // The flag is mirrored into a cookie so the server can send "/" to the dashboard
+  // (signed in) or the landing page (signed out) without a redirect.
   const AUTH_KEY = 'keyn_signed_in';
+  const ACC = () => window.KEYNAccount || null;
   const setCookie = on => {
     document.cookie = AUTH_KEY + '=' + (on ? '1; max-age=31536000' : '; max-age=0') + '; path=/; SameSite=Lax';
   };
   const auth = {
-    signedIn() { try { return localStorage.getItem(AUTH_KEY) === '1'; } catch (e) { return false; } },
+    signedIn() {
+      if (ACC() && ACC().hasSession()) return true;
+      try { return localStorage.getItem(AUTH_KEY) === '1'; } catch (e) { return false; }
+    },
+    hasAccount() { return !!(ACC() && ACC().hasSession()); },
     signIn()   { try { localStorage.setItem(AUTH_KEY, '1'); } catch (e) {} setCookie(true); },
-    signOut()  { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} setCookie(false); },
+    signOut()  {
+      if (ACC()) return ACC().signOut();
+      try { localStorage.removeItem(AUTH_KEY); } catch (e) {} setCookie(false);
+      return Promise.resolve();
+    },
   };
   // Keep the cookie in step for visitors who signed in before it existed
   const hasCookie = /(?:^|;\s*)keyn_signed_in=1(?:;|$)/.test(document.cookie);
@@ -65,7 +74,7 @@
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
       <header class="kh" id="kh"><div class="kh-inner">
-        <a class="kh-logo" href="/" aria-label="KEYN home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
+        <a class="kh-logo" href="/" aria-label="Keyn home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">

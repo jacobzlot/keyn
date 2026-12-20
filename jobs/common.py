@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import requests
 
-SEC_UA = os.environ.get("SEC_USER_AGENT", "KEYN Dashboard keyn-admin@example.com")
+SEC_UA = os.environ.get("SEC_USER_AGENT", "Keyn Dashboard keyn-admin@example.com")
 
 http = requests.Session()
 http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20))
