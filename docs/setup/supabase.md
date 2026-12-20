@@ -1,6 +1,6 @@
 # Supabase setup (accounts)
 
-KEYN uses Supabase only for sign-in for now. The site's data stays in the current Postgres
+Keyn uses Supabase only for sign-in for now. The site's data stays in the current Postgres
 until the hosting move (`hosting.md`). Nothing changes on the live site until the accounts code is merged
 and the variables below are set. Dashboard menu names can shift slightly over time.
 
@@ -37,12 +37,12 @@ If it says the **legacy JWT secret** is in use, copy it to `SUPABASE_JWT_SECRET`
 Supabase's built-in sender allows only a few emails an hour, so use your own:
 1. resend.com → add and verify your domain (it gives you DNS records to add) → create an API key.
 2. **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`, port `465`,
-   user `resend`, password = the Resend API key, sender `KEYN <no-reply@your domain>`.
-3. Optional: edit the Confirm signup / Reset password email templates to match KEYN.
+   user `resend`, password = the Resend API key, sender `Keyn <no-reply@your domain>`.
+3. Optional: edit the Confirm signup / Reset password email templates to match Keyn.
 
 ## 6. Google sign-in
-1. console.cloud.google.com → new project `KEYN` → **APIs & Services → OAuth consent screen**:
-   External, app name KEYN, support email, your domain, logo optional → Publish.
+1. console.cloud.google.com → new project `Keyn` → **APIs & Services → OAuth consent screen**:
+   External, app name Keyn, support email, your domain, logo optional → Publish.
 2. **Credentials → Create credentials → OAuth client ID** → Web application.
    Authorized redirect URI: `https://<ref>.supabase.co/auth/v1/callback`
 3. Paste the Client ID and Client secret into **Supabase → Authentication → Sign In / Providers → Google** and enable it.
@@ -52,7 +52,7 @@ Needs an Apple Developer account ($99/yr). Until then set `AUTH_PROVIDERS=google
 Apple button is hidden.
 
 ## 8. Two-factor codes
-**Authentication → Multi-Factor**: TOTP (authenticator app) **enabled**. Users turn it on in KEYN Settings.
+**Authentication → Multi-Factor**: TOTP (authenticator app) **enabled**. Users turn it on in Keyn Settings.
 
 ## 9. Bot protection
 1. Cloudflare dashboard → **Turnstile → Add widget** for your domain (Managed mode).
@@ -61,7 +61,7 @@ Apple button is hidden.
    with CAPTCHA on in Supabase but no site key on the site, sign-ups fail.
 
 ## 10. Make yourself an admin
-After you sign up on KEYN, on the app host run:
+After you sign up on Keyn, on the app host run:
 `python -m features.admin grant you@example.com`
 (admins can create discount and comp codes and moderate posts).
 
