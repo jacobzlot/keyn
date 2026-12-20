@@ -43,11 +43,18 @@ adds the MX and SPF records). Resend's sending records live on a subdomain and d
   privacy policy `https://keyninvest.com/privacy.html`, terms `https://keyninvest.com/terms.html`,
   authorized domain `keyninvest.com`. The OAuth client's redirect URI stays the Supabase
   callback (`https://<ref>.supabase.co/auth/v1/callback`).
-- Make yourself admin and Unlocked. In a shell on the web service (`railway ssh`):
-  ```
-  python -m features.admin grant you@example.com
-  python -m features.admin comp you@example.com
-  ```
+- Supabase → **Authentication → Emails → SMTP Settings**: your own sender (Resend, see
+  `supabase.md` section 5). Supabase's built-in sender only reaches your own team's addresses,
+  so without this nobody else can confirm their email and finish signing up.
+- Make yourself admin: sign up on the site, then either
+  - in a shell on the web service (Railway CLI: `railway login`, `railway link`, `railway ssh`):
+    `python -m features.admin grant you@example.com`
+  - or, without the CLI, Railway → Postgres → **Data** → `profiles` → your row → `is_admin` = true
+- Give yourself Keyn Unlocked: **Admin → Make codes** → Free access, months blank → redeem the
+  code on Pricing (or `python -m features.admin comp you@example.com`).
+- **Admin → Setup** then lists every service with what's done and what's left, read from the
+  live site (Supabase providers, Stripe account, prices, portal, webhook deliveries, nightly jobs).
+  Sign-in buttons appear only for providers switched on in Supabase.
 
 ## 4. Optional: try the Stripe sandbox on the live site
 
