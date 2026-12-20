@@ -270,7 +270,7 @@
     primary:       ['Is Primary Listing', 'Company', 'tag', 'For companies with several share classes listed, the class with the most dollar volume.', 'desc'],
     options:       ['Options', 'Company', 'tag', 'Has listed options.', 'desc'],
     in_index:      ['In Index', 'Company', 'multi', 'Major US indexes it belongs to: S&P 500, Nasdaq-100, Dow Jones, Russell 2000.', 'asc'],
-    w_sp500:       ['S&P 500 Weight', 'Company', 'pct2', 'Share of the S&P 500 (from the holdings of the iShares Core S&P 500 ETF).', 'desc'],
+    w_sp500:       ['S&P 500 Weight', 'Company', 'pct2', 'Share of the S&P 500 (from the holdings of the SPDR S&P 500 ETF, SPY).', 'desc'],
     w_ndx:         ['Nasdaq-100 Weight', 'Company', 'pct2', 'Share of the Nasdaq-100 (from the holdings of Invesco QQQ).', 'desc'],
     w_dji:         ['Dow Jones Weight', 'Company', 'pct2', 'Share of the Dow Jones Industrial Average (from the holdings of the SPDR Dow ETF).', 'desc'],
     w_rut:         ['Russell 2000 Weight', 'Company', 'pct2', 'Share of the Russell 2000 (from the holdings of the iShares Russell 2000 ETF).', 'desc'],

@@ -2,7 +2,7 @@
 Index membership and weights for the screener, weekly, from the holdings files of the ETFs that
 track each index:
 
-  sp500  iShares Core S&P 500 (IVV)     weights onto the existing sp500 rows (jobs/sp500.py)
+  sp500  SPDR S&P 500 (SPY)             weights onto the existing sp500 rows (jobs/sp500.py)
   rut    iShares Russell 2000 (IWM)
   ndx    Invesco QQQ (Nasdaq-100)
   dji    SPDR Dow Jones Industrial Average (DIA)
@@ -21,13 +21,13 @@ from jobs.common import get, log
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/120 Safari/537.36", "Accept": "*/*"}
 ISHARES = "https://www.ishares.com/us/products/{}/{}/1467271812596.ajax?fileType=csv&fileName={}_holdings&dataType=fund"
+SSGA = "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{}.xlsx"
 SOURCES = {
-    "sp500": ("S&P 500", ISHARES.format(239726, "ishares-core-sp-500-etf", "IVV"), "ishares", 400),
+    "sp500": ("S&P 500", SSGA.format("spy"), "ssga", 400),
     "rut": ("Russell 2000", ISHARES.format(239710, "ishares-russell-2000-etf", "IWM"), "ishares", 1500),
     "ndx": ("Nasdaq-100", "https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0"
                           "?audienceType=Investor&action=download&ticker=QQQ", "invesco", 90),
-    "dji": ("Dow Jones", "https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/"
-                         "holdings-daily-us-en-dia.xlsx", "ssga", 28),
+    "dji": ("Dow Jones", SSGA.format("dia"), "ssga", 28),
 }
 
 
@@ -118,6 +118,8 @@ def parse_ssga(data):
 def fetch(code):
     name, url, kind, _ = SOURCES[code]
     r = get(url, headers=UA, timeout=60)
+    if kind != "ssga" and r.text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
+        raise ValueError("got a web page instead of the holdings file (download link moved?)")
     return parse_ssga(r.content) if kind == "ssga" else parse_ishares(r.text) if kind == "ishares" else parse_invesco(r.text)
 
 
