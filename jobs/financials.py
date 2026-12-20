@@ -53,6 +53,21 @@ FLOWS = {
             "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"],
     "sga": ["SellingGeneralAndAdministrativeExpense"],
     "advertising": ["AdvertisingExpense", "MarketingAndAdvertisingExpense"],
+    "sbc": ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
+    "ncf_investing": ["NetCashProvidedByUsedInInvestingActivities",
+                      "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations"],
+    "ncf_financing": ["NetCashProvidedByUsedInFinancingActivities",
+                      "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations"],
+    "ncf_net": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
+                "CashAndCashEquivalentsPeriodIncreaseDecrease",
+                "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect",
+                "CashPeriodIncreaseDecrease"],
+    "pretax_income": ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                      "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],
+    "debt_issued": ["ProceedsFromIssuanceOfLongTermDebt", "ProceedsFromIssuanceOfDebt",
+                    "ProceedsFromDebtNetOfIssuanceCosts", "ProceedsFromIssuanceOfSeniorLongTermDebt"],
+    "debt_repaid": ["RepaymentsOfLongTermDebt", "RepaymentsOfDebt", "RepaymentsOfSeniorDebt"],
+    "short_debt_net": ["ProceedsFromRepaymentsOfShortTermDebt", "ProceedsFromRepaymentsOfCommercialPaper"],
 }
 # IFRS filers (most 20-F / 40-F): annual figures only, for annual_history
 IFRS_FLOWS = {
@@ -108,17 +123,31 @@ INSTANTS = {
     "intangibles": ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
     "deferred_revenue": ["ContractWithCustomerLiability", "DeferredRevenue", "ContractWithCustomerLiabilityCurrent",
                          "DeferredRevenueCurrent"],
+    "inventory": ["InventoryNet", "InventoryNetOfAllowancesCustomerAdvancesAndProgressBillings"],
+    "receivables": ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "AccountsNotesAndLoansReceivableNetCurrent"],
+    "payables": ["AccountsPayableCurrent", "AccountsPayableAndAccruedLiabilitiesCurrent"],
+    "ppe": ["PropertyPlantAndEquipmentNet",
+            "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
+    "retained_earnings": ["RetainedEarningsAccumulatedDeficit"],
+    "short_investments": ["MarketableSecuritiesCurrent", "ShortTermInvestments",
+                          "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
+    "liab_equity": ["LiabilitiesAndStockholdersEquity"],
+    "equity_total": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
 }
 COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income",
            "ebitda", "d_and_a", "interest_expense", "income_tax", "eps_basic", "eps_diluted",
            "op_cash_flow", "capex", "free_cash_flow", "dividends_per_share", "total_assets",
            "current_assets", "total_liabilities", "current_liabilities", "equity", "cash",
-           "total_debt", "shares_out"]
-KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 6, 12, 20
+           "total_debt", "shares_out",
+           # added for the screener (015)
+           "sbc", "ncf_investing", "ncf_financing", "ncf_net", "net_borrowing", "pretax_income", "inventory",
+           "receivables", "payables", "ppe", "retained_earnings", "short_investments", "long_debt", "goodwill",
+           "intangibles", "rnd", "buybacks", "dividends_paid", "shares_diluted", "filed"]
+KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 11, 12, 20   # 11 years: 10-year growth
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
                 "buybacks", "dividends_paid", "shares_diluted", "income_tax", "rnd", "sga", "advertising",
                 *HIST_INSTANTS]
-VERSION = 7  # bump when extract() changes so every company is re-fetched once
+VERSION = 8  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -147,6 +176,18 @@ def _durations(gaap, concepts, unit):
             found[key] = (f["val"], *(prev[1:] if prev else (f.get("fy"), f.get("fp"))))
         for key, v in found.items():
             out.setdefault(key, v)
+    return out
+
+
+def _filed(gaap, concepts, unit="USD"):
+    """{period end: date of the first filing that reported it}, from duration facts."""
+    out = {}
+    for concept in concepts:
+        for f in _facts(gaap, concept, unit):
+            if "start" in f and f.get("filed"):
+                e, fd = _d(f["end"]), _d(f["filed"])
+                if e not in out or fd < out[e]:
+                    out[e] = fd
     return out
 
 
@@ -214,12 +255,15 @@ def extract(facts):
     if not gaap:
         return [], None, _foreign_history(facts)
     flows = {f: _split(_durations(gaap, c, "USD")) for f, c in FLOWS.items()}
-    flows["shares_diluted"] = _split(_durations(gaap, SHARE_CONCEPTS["us-gaap"], "shares"))
+    sd = _durations(gaap, SHARE_CONCEPTS["us-gaap"], "shares")
+    # share counts are averages, not sums: no quarter derived from year-to-date counts
+    flows["shares_diluted"] = (_split(sd)[0], {e: (s, *v) for (s, e), v in sd.items() if _kind(s, e) == "Q"})
     per_share = {f: _split(_durations(gaap, c, "USD/shares")) for f, c in PER_SHARE.items()}
     inst = {f: _instants(gaap, c) for f, c in INSTANTS.items()}
     dei = (facts.get("facts") or {}).get("dei") or {}
     shares = _instants(dei, ["EntityCommonStockSharesOutstanding"], "shares")
     bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
+    filed = _filed(gaap, FLOWS["net_income"] + FLOWS["revenue"])
 
     # Period list comes from revenue / net income (whichever the company reports)
     anchors = [flows["net_income"], flows["revenue"]]
@@ -245,6 +289,7 @@ def extract(facts):
             for field, m in inst.items():
                 row[field] = _near(m, end)
             row["shares_out"] = _near(shares, end, tol=120)
+            row["filed"] = filed.get(end)
             _derive(row, bank)
             periods.append(row)
     # some foreign filers once reported in USD and now in their own currency: keep the newer series
@@ -330,6 +375,15 @@ def _derive(row, bank=False):
         row["free_cash_flow"] = row["op_cash_flow"] - (g("capex") or 0)
     debt = [v for v in (g("long_debt"), g("short_debt")) if v is not None]
     row["total_debt"] = sum(debt) if debt else None
+    if g("total_liabilities") is None and g("liab_equity") is not None:
+        eq = g("equity_total") if g("equity_total") is not None else g("equity")
+        if eq is not None and g("liab_equity") - eq >= 0:
+            row["total_liabilities"] = g("liab_equity") - eq
+    if g("total_assets") is None and g("liab_equity") is not None:
+        row["total_assets"] = row["liab_equity"]
+    parts = [g("debt_issued"), g("debt_repaid"), g("short_debt_net")]
+    if any(v is not None for v in parts):
+        row["net_borrowing"] = (parts[0] or 0) - (parts[1] or 0) + (parts[2] or 0)
 
 
 def _ratio(a, b):

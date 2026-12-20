@@ -9,6 +9,7 @@ import math
 
 import business_score
 import phase_score
+import screener_more
 
 CAPS = [(200e9, "mega"), (10e9, "large"), (2e9, "mid"), (300e6, "small"), (50e6, "micro"), (0, "nano")]
 
@@ -346,7 +347,10 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     base = q("""SELECT t.symbol, t.name, t.sector, t.industry, t.exchange, t.cik,
                        q.price, q.change_pct, q.volume, q.avg_volume_3m, q.market_cap::float8 AS market_cap,
                        q.shares_out, q.pe_ttm, q.pe_fwd, q.price_to_book, q.dividend_yield, q.high_52w, q.low_52w,
-                       q.ma50, q.ma200, q.earnings_at, q.eps_ttm
+                       q.ma50, q.ma200, q.earnings_at, q.eps_ttm, t.sic, t.has_options,
+                       q.open, q.day_high, q.day_low, q.prev_close, q.market_time, q.pre_price, q.pre_change_pct,
+                       q.post_price, q.post_change_pct, q.div_rate, q.div_rate_ttm, q.div_pay_date, q.first_trade,
+                       q.last_earnings_at, q.earnings_estimated, q.currency, q.fin_currency, q.avg_volume_10d
                 FROM tickers t JOIN quotes q USING (symbol)
                 WHERE t.active AND NOT t.is_etf AND q.market_cap > 0 AND q.price > 0
                 ORDER BY q.market_cap DESC""")
@@ -361,12 +365,14 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     cons = {r["symbol"]: r for r in q(
         """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 ORDER BY symbol, day DESC""")}
-    targets = {r["symbol"]: r["target_mean"] for r in q(   # a day's run can store ratings without targets
-        """SELECT DISTINCT ON (symbol) symbol, target_mean FROM analyst_consensus
+    tgt_rows = {r["symbol"]: r for r in q(   # a day's run can store ratings without targets
+        """SELECT DISTINCT ON (symbol) symbol, target_mean, target_median, target_low, target_high FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 AND target_mean > 0 ORDER BY symbol, day DESC""")}
+    targets = {k: r["target_mean"] for k, r in tgt_rows.items()}
     est = {}
-    for r in q("""SELECT DISTINCT ON (symbol, period) symbol, period, eps_growth, rev_growth, up_30d, down_30d
-                  FROM analyst_estimates WHERE period IN ('0y', '+1y') AND day >= CURRENT_DATE - 14
+    for r in q("""SELECT DISTINCT ON (symbol, period) symbol, period, end_date, eps_avg, eps_year_ago, eps_growth,
+                         rev_avg, rev_year_ago, rev_growth, up_30d, down_30d
+                  FROM analyst_estimates WHERE period IN ('0q', '+1q', '0y', '+1y') AND day >= CURRENT_DATE - 14
                   ORDER BY symbol, period, day DESC"""):
         est.setdefault(r["symbol"], {})[r["period"]] = r
     inst = {r["symbol"]: r for r in q(
@@ -376,6 +382,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         "SELECT symbol, rating FROM technical_ratings WHERE day >= CURRENT_DATE - 7")}
     latest = q("SELECT max(day) AS d FROM price_daily")
     perf = _perf(q, latest[0]["d"] if latest else None)
+    more = screener_more.load(q)
 
     keys = ["symbol", "name", "sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
             "phase", "keyn", "fail_risk", "technical", "wall_street", "analysts", "upside",
@@ -398,7 +405,8 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover", "cash_runway",
             "val_view", "growth_view", "profitable", "health", "health_score", "risk", "risk_score", "mgmt", "mgmt_score",
             "resilience", "concentration", "div_status",
-            "rps_3y", "quality_value", "gevs", "ret_risk", "net_cash_pct", "adj_fcf_yield", "ins_cap", "net_rev"]
+            "rps_3y", "quality_value", "gevs", "ret_risk", "net_cash_pct", "adj_fcf_yield", "ins_cap", "net_rev",
+            *screener_more.KEYS]
     cols = {k: [] for k in keys}
     ranks = grade_ranks or {}
     for b in base:
@@ -519,9 +527,12 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             row[name.lower()] = g
         for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y"):
             row[k] = p / pf[k] - 1 if pf.get(k) else None
-        verdicts(row, m, b, f, cik in read10k, fin=b["sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or "")))
+        fin_co = b["sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or ""))
+        screener_more.row(row, b, more, c, tgt_rows.get(sym), est.get(sym) or {}, kk, fin_co)
+        verdicts(row, m, b, f, cik in read10k, fin=fin_co)
         for k in keys:
             cols[k].append(_num(row.get(k)))
     quality_value(cols)
+    screener_more.finish(cols, [b["cik"] for b in base])
     counts = {k: sum(v is not None for v in cols[k]) for k in keys}   # stocks with a value, per column
     return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts}
