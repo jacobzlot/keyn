@@ -81,6 +81,7 @@
   const BARS = { '3M': 63, '6M': 126, '1Y': 252, '5Y': 1260 };
   // Ranges drawn from their own candles (/technicals/bars); the rest use the daily series
   const EXT = { '1D': 1, '5D': 1, '1M': 1, 'ALL': 1 };
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const CANDLE = { '5m': '5-min candles', '15m': '15-min candles', '60m': 'Hourly candles', '1wk': 'Weekly candles', '1mo': 'Monthly candles' };
 
   let root = null, opts = {}, data = null, range = '6M', req = 0;
@@ -142,6 +143,7 @@
     try { f = new Intl.DateTimeFormat('en-US', { timeZone: j.tz, year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
     catch (e) { f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
     j.P = j.t.map(t => { const o = {}; f.formatToParts(new Date(t * 1000)).forEach(p => { o[p.type] = p.value; }); return o; });
+    j.D = j.P.map(o => `${o.year}-${String(MON.indexOf(o.month) + 1).padStart(2, '0')}-${o.day.padStart(2, '0')}`);
     return j;
   }
   // The series the chart draws for the current range: null while its candles load
@@ -164,7 +166,10 @@
   }
   window.KeynTech = { mount, unmount, setRange, redraw, intro: codeRain };
 
-  // ── Intro: columns of green digits stream down the page for a moment ─────
+  // ── Intro: strands of green digits fall once down the side margins ─────
+  // Every strand falls at the same constant speed, its digits flicker as it
+  // goes, and it leaves through the bottom of the screen; strands enter over
+  // the first ~1.2 s, so the whole thing lasts about 3-4 s.
   let rain = null;
   function stopRain() {
     if (!rain) return;
@@ -172,7 +177,7 @@
     rain.cv.remove();
     rain = null;
   }
-  function codeRain(ms = 1700) {
+  function codeRain() {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     stopRain();
     const cv = document.createElement('canvas');
@@ -183,41 +188,48 @@
     cv.width = W * DPR; cv.height = H * DPR;
     const ctx = cv.getContext('2d');
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const CW = W < 560 ? 15 : 18, LH = W < 560 ? 16 : 18, GLYPHS = '0123456789012345678901234567890123456789.%+−$';
-    const g = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    // only in the empty margins either side of the page content
+    const box = root ? root.getBoundingClientRect() : { left: 0, right: W }, gl = box.left - 16, gr = box.right + 16;
+    if (gl < 36 && W - gr < 36) { cv.remove(); return; }
+    const CW = 16, LH = 17, V = Math.max(0.35, H / 2000), STAGGER = 1200, FLIP = 90;
+    const g = () => (Math.random() * 10) | 0;
     const drops = [];
-    for (let x = 4; x < W; x += CW) {
-      if (Math.random() > 0.62) continue;
-      const len = 6 + ((Math.random() * 20) | 0);
-      drops.push({ x, y: -Math.random() * H * 0.9, v: 0.25 + Math.random() * 0.7, len, ch: Array.from({ length: len }, g) });
+    for (let x = 4; x + CW <= W; x += CW) {
+      if ((x + CW > gl && x < gr) || Math.random() > 0.55) continue;
+      const len = 4 + ((Math.random() * 11) | 0);
+      drops.push({
+        x: x + CW / 2, len, ch: Array.from({ length: len }, g),
+        y0: -Math.random() * STAGGER * V,      // head position at t = 0 (above the top)
+        a: 0.45 + Math.random() * 0.45,        // each strand has its own brightness
+        flip: Math.random() * FLIP,
+      });
     }
+    if (!drops.length) { cv.remove(); return; }
+    // last strand's tail clears the bottom edge
+    const end = Math.max(...drops.map(d => (H + d.len * LH - d.y0) / V));
     rain = { cv, raf: 0 };
-    let t0 = 0, prev = 0;
+    let t0 = 0;
     const frame = now => {
       if (!rain || rain.cv !== cv) return;
-      if (!t0) t0 = prev = now;
-      const t = now - t0, dt = Math.min(48, now - prev);
-      prev = now;
-      if (t >= ms) { stopRain(); return; }
-      const a = t < ms * 0.12 ? t / (ms * 0.12) : t > ms * 0.7 ? (ms - t) / (ms * 0.3) : 1;
+      if (!t0) t0 = now;
+      const t = now - t0;
+      if (t >= end) { stopRain(); return; }
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = `rgba(11,13,17,${0.55 * a})`;
-      ctx.fillRect(0, 0, W, H);
-      ctx.font = `500 ${W < 560 ? 13 : 14}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      ctx.font = '500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       drops.forEach(d => {
-        d.y += d.v * dt;
-        if (d.y - d.len * LH > H) { d.y = -Math.random() * H * 0.3; d.v = 0.25 + Math.random() * 0.7; }
-        if (Math.random() < 0.08) d.ch[(Math.random() * d.len) | 0] = g();
+        const head = d.y0 + V * t;                // constant speed: position from elapsed time
+        if (head < 0 || head - d.len * LH > H) return;
+        if (t - d.flip >= FLIP) {                 // digits keep changing as the strand falls
+          d.flip = t;
+          for (let k = 0; k < d.len; k++) if (Math.random() < 0.35) d.ch[k] = g();
+        }
+        ctx.fillStyle = `rgba(52,184,131,${d.a})`;
         for (let k = 0; k < d.len; k++) {
-          const y = d.y - k * LH;
-          if (y < -LH || y > H) continue;
-          if (!k) { ctx.fillStyle = `rgba(214,252,232,${a})`; ctx.shadowColor = 'rgba(52,184,131,0.9)'; ctx.shadowBlur = 8; }
-          else { ctx.fillStyle = `rgba(52,184,131,${a * (1 - k / d.len) * 0.85})`; ctx.shadowBlur = 0; }
-          ctx.fillText(d.ch[k], d.x + CW / 2, y);
+          const y = head - (k + 1) * LH;
+          if (y > -LH && y < H) ctx.fillText(d.ch[k], d.x, y);
         }
       });
-      ctx.shadowBlur = 0;
       rain.raf = requestAnimationFrame(frame);
     };
     rain.raf = requestAnimationFrame(frame);
@@ -291,21 +303,34 @@
   }
   // Bring the cross into view on a daily chart and pulse its ring
   let flash = 0;
+  // Does range r show the given trading day?
+  function holds(r, date) {
+    const d = data.series.d, n = d.length;
+    if (r === 'ALL') return true;
+    if (r === '1D') return date === d[n - 1];
+    if (r === '5D') return date >= d[Math.max(0, n - 5)];
+    if (r === '1M') return Date.parse(date) >= Date.parse(d[n - 1]) - 30 * 864e5;
+    const i = d.lastIndexOf(date);
+    return i >= 0 && windowFor(r, { s: data.series, daily: true }).bars.some(b => i >= b.a && i <= b.b);
+  }
+  // Keep the range if it shows the cross; otherwise move to the shortest range that does. Then pulse its ring.
   function showCross() {
-    const c = data.patterns.cross, i = data.series.d.lastIndexOf(c.date);
-    const shown = r => !EXT[r] && windowFor(r, { s: data.series, daily: true }).bars.some(b => i >= b.a && i <= b.b);
-    if (!shown(range)) {
-      const r = ['3M', '6M', '1Y'].find(shown) || '1Y';
+    const date = data.patterns.cross.date;
+    if (!holds(range, date)) {
+      const r = ['1D', '5D', '1M', '3M', '6M', '1Y', '5Y', 'ALL'].find(x => holds(x, date));
       if (opts.selectRange) opts.selectRange(r); else setRange(r);
     }
-    if (!on.sma50 || !on.sma200) {
-      on.sma50 = on.sma200 = true; save();
-      root.querySelectorAll('[data-study="sma50"], [data-study="sma200"]').forEach(x => x.classList.add('on'));
-      root.querySelector('.tx-ind-btn b').textContent = STUDIES.filter(([k]) => on[k]).length;
-    }
     root.querySelector('.tx-chart').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    flash = performance.now();
-    const tick = () => { drawChart(); if (flash && performance.now() - flash < 1800) requestAnimationFrame(tick); else { flash = 0; drawChart(); } };
+    const asked = performance.now();
+    flash = 0;
+    const tick = now => {
+      if (!flash) {
+        if (!source()) { if (now - asked < 8000) requestAnimationFrame(tick); return; }   // candles still loading
+        flash = now;
+      }
+      drawChart();
+      if (now - flash < 1800) requestAnimationFrame(tick); else { flash = 0; drawChart(); }
+    };
     requestAnimationFrame(tick);
   }
 
@@ -460,7 +485,7 @@
   }
   function row(s, label) {
     const tip = [s.detail, WHAT[s.key]].filter(Boolean).join(' ');
-    return `<div class="tx-row"><span class="tx-k"><span class="sk-dotted"${tipAttr(tip)}>${label || esc(s.name)}</span></span>${gauge(s.gauge, s.verdict)}<b class="tx-v ${VCLS[s.verdict]}${s.gauge ? '' : ' chip'}">${esc(s.value)}</b></div>`;
+    return `<div class="tx-row"><span class="tx-k"><span class="sk-dotted"${tipAttr(tip)}>${label || esc(s.name)}</span></span>${gauge(s.gauge, s.verdict)}<b class="tx-v ${VCLS[s.verdict]}${s.gauge == null ? ' chip' : ''}">${esc(s.value)}</b></div>`;
   }
   const sigs = (d, keys) => keys.map(k => d.signals.find(s => s.key === k)).filter(Boolean);
   const rowsOf = (list, labels = {}) => list.map(s => row(s, labels[s.key])).join('');
@@ -478,16 +503,21 @@
     if (t && fin(t.stop) && fin(t.t2)) {
       const lo = t.stop - (t.t2 - t.stop) * 0.04, hi = t.t2 + (t.t2 - t.stop) * 0.04;
       const p = v => clamp((v - lo) / (hi - lo) * 100, 0, 100);
-      const mark = (v, k, c) => `<span class="tx-rr-m ${c}${p(v) < 10 ? ' l' : p(v) > 90 ? ' r' : ''}" style="left:${p(v)}%"><em>${k}</em><i></i><b>${money(v)}</b></span>`;
-      plan = `<div class="tx-rr"${tipAttr('Reference long setup, not advice: stop about two daily ranges (ATR) below, or just under the nearest support; targets at resistance at least 1.5× the risk away.')}>
-          <i class="tx-rr-z risk" style="left:${p(t.stop)}%;width:${p(price) - p(t.stop)}%"></i>
-          <i class="tx-rr-z rew" style="left:${p(price)}%;width:${p(t.t2) - p(price)}%"></i>
-          ${mark(t.stop, 'Stop', 'dn')}${mark(price, 'Now', 'now')}${mark(t.t1, `T1 · ${f1(t.rr1)}R`, 'up')}${mark(t.t2, `T2 · ${f1(t.rr2)}R`, 'up')}
+      const tick = (v, c) => `<i class="tx-rr-t ${c}" style="left:${p(v)}%"></i>`;
+      const pt = (cls, label, v, pc) => `<div class="tx-plan-p ${cls}"><span>${label}</span><b>${money(v)}</b>${pc ? `<em>${sgn((v / price - 1) * 100)}</em>` : ''}</div>`;
+      plan = `<div class="tx-plan"${tipAttr('Reference long setup, not advice: stop about two daily ranges (ATR) below, or just under the nearest support; targets at resistance at least 1.5× the risk away.')}>
+          <div class="tx-rr">
+            <i class="tx-rr-z risk" style="left:${p(t.stop)}%;width:${p(price) - p(t.stop)}%"></i>
+            <i class="tx-rr-z rew" style="left:${p(price)}%;width:${p(t.t2) - p(price)}%"></i>
+            ${tick(t.stop, 'dn')}${tick(price, 'now')}${tick(t.t1, 'up')}${tick(t.t2, 'up')}
+          </div>
+          <div class="tx-plan-g">${pt('dn', 'Stop', t.stop, true)}${pt('now', 'Now', price)}${pt('up', `T1 · ${f1(t.rr1)}R`, t.t1, true)}${pt('up', `T2 · ${f1(t.rr2)}R`, t.t2, true)}</div>
         </div>`;
-      planX = `<div class="tx-kpis">
-          <div class="tx-kpi"><span>Risk</span><b class="dn">${sgn(-t.risk_pct)}</b><em>${money(t.risk)}/share</em></div>
-          <div class="tx-kpi"><span class="sk-dotted"${tipAttr('One standard deviation of the price over a week, from recent volatility.')}>1W move</span><b>±${money(t.move_1w)}</b></div>
-          <div class="tx-kpi"><span class="sk-dotted"${tipAttr('One standard deviation of the price over a month, from recent volatility.')}>1M move</span><b>±${money(t.move_1m)}</b></div>
+      const vr = (name, value, detail, verdict = 'neutral') => row({ key: 'x', name, value, verdict, detail, gauge: false });
+      planX = `<div class="tx-rows">
+          ${vr('Risk per share', `${money(t.risk)} · ${sgn(-t.risk_pct)}`, 'From the last close down to the stop.', 'bearish')}
+          ${vr('Typical 1-week move', `±${money(t.move_1w)}`, 'One standard deviation of the price over a week, from recent volatility.')}
+          ${vr('Typical 1-month move', `±${money(t.move_1m)}`, 'One standard deviation of the price over a month, from recent volatility.')}
         </div>`;
     }
     const L = d.levels, s = L.supports[0], r = L.resistances[0];
@@ -518,9 +548,6 @@
     return above.map(item).join('') + `<div class="tx-lv now"><b>${money(price)}</b><span class="tx-lv-l">Last close</span><span></span><span class="tx-lv-d"></span></div>` + below.map(item).join('');
   }
 
-  function pat(name, when, bias, tip) {
-    return `<div class="tx-pat ${VCLS[bias] || ''}"${tipAttr(tip)}><b>${esc(name)}</b><span>${esc(when)}</span></div>`;
-  }
   function momentumCard(d) {
     const P = d.performance || {};
     const core = ['1M', '3M', '6M', '1Y'];
@@ -531,9 +558,10 @@
     const rsi = sigs(d, ['rsi'])[0];
     const ess = `<div class="tx-rets">${rets}</div><div class="tx-rows">${rowsOf(sigs(d, ['rsi', 'macd']))}</div>`;
     const Pt = d.patterns || {};
-    const chips = [...(Pt.divergences || []).map(v => pat(`${v.type} · ${v.indicator}`, 'Last 90 days', v.bias, v.detail)),
-      ...(Pt.candles || []).map(c => pat(c.pattern, c.date, c.bias, c.meaning))].join('');
-    const extra = `<div class="tx-rows">${rowsOf(sigs(d, ['stoch', 'cci', 'willr']))}</div>${chips ? `<div class="tx-pats">${chips}</div>` : ''}`;
+    const word = b => b === 'bullish' ? 'Bullish' : b === 'bearish' ? 'Bearish' : 'Neutral';
+    const pats = [...(Pt.divergences || []).map(v => row({ key: 'x', value: word(v.bias), verdict: v.bias, detail: v.detail }, `${esc(v.indicator)} divergence <em>90D</em>`)),
+      ...(Pt.candles || []).map(c => row({ key: 'x', value: word(c.bias), verdict: c.bias, detail: c.meaning }, `${esc(c.pattern)} <em>${esc(c.date)}</em>`))].join('');
+    const extra = `<div class="tx-rows">${rowsOf(sigs(d, ['stoch', 'cci', 'willr']))}${pats}</div>`;
     return card('momentum', 'Momentum', 'How fast the price is moving and whether it is stretched.', rsi ? [rsiWord(rsi), VCLS[rsi.verdict]] : null, ess, extra);
   }
 
@@ -858,16 +886,22 @@
       }
     });
 
-    // golden / death crosses on daily charts (with the 50- and 200-day lines on): a ring, named on hover
-    const marks = [];
-    if (src.daily && on.sma50 && on.sma200) (data.crosses || []).forEach(cr => {
-      const j = B.findIndex(b => cr.i >= b.a && cr.i <= b.b), v = s.sma50[cr.i];
-      if (j < 0 || !fin(v) || v < lo || v > hi) return;
-      const golden = cr.kind === 'golden', y = Y(v);
+    // golden / death crosses of the daily 50- and 200-day averages: a ring, named on hover. Daily charts put it
+    // on the 50-day line; intraday, weekly and monthly charts on the close of that day's last candle.
+    const marks = [], DS = data.series;
+    (data.crosses || []).forEach(cr => {
+      const date = DS.d[cr.i], v = DS.sma50[cr.i], golden = cr.kind === 'golden';
+      let j = -1;
+      if (src.daily) j = B.findIndex(b => cr.i >= b.a && cr.i <= b.b);
+      else if (src.iv.endsWith('m')) j = s.D.lastIndexOf(date);
+      else if (date >= s.D[0]) for (let k = n - 1; k >= 0; k--) if (s.D[k] <= date) { j = k; break; }
+      if (j < 0) return;
+      if (src.daily && !(fin(v) && v >= lo && v <= hi)) return;
+      const y = src.daily ? Y(v) : Y(B[j].c);
       ctx.strokeStyle = golden ? COL.up : COL.dn; ctx.lineWidth = 2; ctx.fillStyle = COL.bg;
       ctx.beginPath(); ctx.arc(X(j), y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
-      marks.push({ x: X(j), y, golden, date: s.d[cr.i] });
-      if (flash && s.d[cr.i] === data.patterns.cross.date) {
+      marks.push({ x: X(j), y, golden, date, daily: src.daily });
+      if (flash && date === data.patterns.cross.date) {
         const ph = ((performance.now() - flash) % 900) / 900;
         ctx.strokeStyle = golden ? COL.up : COL.dn; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(X(j), y, 6 + ph * 16, 0, Math.PI * 2); ctx.stroke();
@@ -987,7 +1021,7 @@
       canvas.style.cursor = m ? 'help' : '';
       if (m) {
         tip.innerHTML = `<span><b class="${m.golden ? 'up' : 'dn'}">${m.golden ? 'Golden cross' : 'Death cross'}</b> · ${day(m.date)}</span>`
-          + `<span class="tx-tip-d">50-day average crossed ${m.golden ? 'above' : 'below'} the 200-day</span>`;
+          + `<span class="tx-tip-d">${m.daily ? '50-day' : 'Daily 50-day'} average crossed ${m.golden ? 'above' : 'below'} the 200-day</span>`;
         tip.style.left = clamp(m.x - tip.offsetWidth / 2, 0, canvas.clientWidth - tip.offsetWidth) + 'px';
         tip.style.top = (m.y - 12) + 'px';
       }
