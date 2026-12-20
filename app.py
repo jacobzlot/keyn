@@ -1099,7 +1099,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── KEYN Top Rated index: best-rated fifth of $10B+ stocks, by market value ───
+# ── KEYN Top Rated index: every stock rated Buy or Strong Buy, by market value ─
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1210,8 +1210,9 @@ def _index_payload():
     for h in hold:
         h["w"] = round(h["w"] / tot, 6)
     hold.sort(key=lambda h: -h["w"])
+    from jobs.keyn_index import MAX_WEIGHT
     return {"dates": dates, "index": idx, "spy": spy, "live_from": live_from, "formed": formed,
-            "holdings": hold, "stats": _index_stats(dates, idx, spy)}
+            "holdings": hold, "max_weight": MAX_WEIGHT, "stats": _index_stats(dates, idx, spy)}
 
 
 @app.route("/api/index/keyn")
@@ -1302,8 +1303,15 @@ def _index_backfill():
     the 1D chart runs from the open even when the sampler started late (a deploy or restart) and
     never mixes two sets of holdings. Runs again whenever the session or the holdings change."""
     hold = cached("index:keyn", 600, _index_payload)["holdings"]
-    syms = [h["symbol"] for h in hold]
     key = (datetime.datetime.now(NY).date(), tuple(sorted((h["symbol"], h["w"]) for h in hold)))
+    top, cum = [], 0.0               # the largest members, 99% of the weight: one request each
+    for h in hold:                   # (sorted by weight)
+        if cum >= 0.99:
+            break
+        top.append(h)
+        cum += h["w"]
+    hold = top
+    syms = [h["symbol"] for h in hold]
     if not hold or _backfilled["key"] == key:
         return
     from concurrent.futures import ThreadPoolExecutor

@@ -948,13 +948,14 @@
   }
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
-    $('sk-about-text').textContent = `KEYN Top Rated holds the best-rated fifth of US-listed stocks worth $10 billion or more, weighted by market value with no stock above 10%. `
-      + `It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
+    const cap = Math.round((keyn.max_weight || 0.1) * 100);
+    $('sk-about-text').textContent = `KEYN Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
+      + `A stock is bought when its rating reaches Buy and sold when it falls to Hold. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
       fact('Holdings', num((keyn.holdings || []).length, 0)),
-      fact('Weighting', 'Market value, 10% max'),
+      fact('Weighting', `Market value, ${cap}% max`),
       fact('Rebuilt', 'Every trading day'),
       fact('Benchmark', '<a href="stock.html?s=%5EGSPC">S&amp;P 500</a>'),
       fact('Live since', date(keyn.live_from)),

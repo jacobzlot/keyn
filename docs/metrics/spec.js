@@ -196,7 +196,7 @@ const DETAIL = {
       'Combined = average of the two models’ ranks, placed against every stock of $10M and up.',
       'The combined value’s percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
     ],
-    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value, the best-rated fifth of $10B+ stocks beat it by 3.7% a year (the KEYN Top Rated index).',
+    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value (no stock above 9%), every stock rated Buy or Strong Buy beat it by 2.4% a year (the KEYN Top Rated index).',
   },
   grades: {
     title: 'Factor Grades',
