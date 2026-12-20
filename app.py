@@ -38,6 +38,12 @@ FRED_API_KEY = os.environ.get("FRED_API_KEY", "")
 YAHOO_BASE   = os.environ.get("YAHOO_BASE", "https://query1.finance.yahoo.com")
 PORT         = int(os.environ.get("PORT", 5000))
 DEBUG        = os.environ.get("DEBUG", "false").lower() == "true"
+# all: serve the site and run the background loops (a single process, as on Railway). web: serve
+# only, so instances can scale out. worker: the loops only, in one process (worker.py).
+ROLE         = os.environ.get("KEYN_ROLE", "all").strip().lower()
+if ROLE not in ("all", "web", "worker"):
+    raise SystemExit(f"KEYN_ROLE must be all, web or worker, not {ROLE!r}")
+BACKGROUND   = ROLE in ("all", "worker")
 ROOT         = os.path.dirname(os.path.abspath(__file__))
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -800,6 +806,37 @@ def api_status():
         return jsonify({"database": True, "error": type(e).__name__}), 500
 
 
+@app.route("/healthz")
+def healthz():
+    """Load balancer health check: no upstream calls, so a slow source never fails it. ?db=1 also
+    checks Postgres (for uptime monitors; a database blip should not take every instance out)."""
+    out = {"ok": True, "role": ROLE}
+    if request.args.get("db") and db.enabled():
+        try:
+            with db.pool().connection(timeout=3) as conn:
+                conn.execute("SELECT 1")
+            out["db"] = True
+        except Exception as e:
+            out.update(ok=False, db=False, error=type(e).__name__)
+    resp = jsonify(out)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200 if out["ok"] else 503
+
+
+# The site's one address (e.g. keyn.com). When set, any other hostname (the platform's own
+# *.onrender.com or *.up.railway.app, www, an old domain) redirects there: sign-in is per origin.
+CANONICAL_HOST = os.environ.get("CANONICAL_HOST", "").strip().lower()
+
+
+@app.before_request
+def _canonical_host():
+    if CANONICAL_HOST and request.path != "/healthz" and request.host.split(":")[0].lower() != CANONICAL_HOST:
+        from flask import redirect
+        qs = request.query_string.decode("latin-1")
+        return redirect(f"https://{CANONICAL_HOST}{request.path}{'?' + qs if qs else ''}",
+                        301 if request.method in ("GET", "HEAD") else 308)
+
+
 FIN_FIELDS = ("period_type, period_end, fiscal_year, fiscal_period, revenue, gross_profit, "
               "operating_income, net_income, ebitda, eps_diluted, op_cash_flow, capex, "
               "free_cash_flow, total_assets, total_liabilities, equity, cash, total_debt, "
@@ -1355,7 +1392,7 @@ def _index_sampler():
         time.sleep(60 - time.time() % 60 + 5)   # a few seconds after each minute
 
 
-if db.enabled():
+if db.enabled() and BACKGROUND:   # one sampler for the whole site: it writes the shared minute series
     threading.Thread(target=_index_sampler, name="index-sampler", daemon=True).start()
 
 
@@ -2539,8 +2576,8 @@ def _moat_warm():
         print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
 
 
-if db.enabled():
-    threading.Thread(target=_moat_warm, daemon=True).start()
+if db.enabled() and ROLE != "worker":   # warms this process's cache, so only where requests are served
+    threading.Thread(target=_moat_warm, name="moat-warm", daemon=True).start()
 
 
 def _top_backfill(n=2000):
@@ -2583,8 +2620,8 @@ def _top_backfill(n=2000):
         print(f"[backfill] failed: {type(e).__name__}: {e}", flush=True)
 
 
-if db.enabled():
-    threading.Thread(target=_top_backfill, daemon=True).start()
+if db.enabled() and BACKGROUND:
+    threading.Thread(target=_top_backfill, name="top-backfill", daemon=True).start()
 
 
 @app.route("/api/stock/<sym>/moat")
