@@ -8,6 +8,7 @@ Account-backed features, each a Flask blueprint in its own module so they stay o
   social    posts, replies, likes, follows, feeds
   brokers   brokerage account linking (SnapTrade)
   lab       raw data tables
+  portfolio portfolio analytics (sectors, return vs the S&P 500, dividends, risk)
 
 app.py calls features.register(app) once.
 """
@@ -20,20 +21,24 @@ from features.common import ApiError
 log = logging.getLogger("keyn.features")
 
 
-def register(app, quote=None):
-    """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings."""
+def register(app, quote=None, **helpers):
+    """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings.
+    helpers: other app.py functions (yahoo_get, cached, ...). A module gets one by declaring
+    its name in upper case (QUOTE = None, YAHOO_GET = None)."""
     from features import accounts
     modules = [accounts]
-    for name in ("billing", "ratings", "social", "theses", "brokers", "lab", "ads"):
+    for name in ("billing", "ratings", "social", "theses", "brokers", "lab", "ads", "portfolio"):
         try:
             modules.append(__import__(f"features.{name}", fromlist=["bp"]))
         except ModuleNotFoundError as e:
             if e.name != f"features.{name}":
                 raise
+    helpers = {"quote": quote, **helpers}
     for m in modules:
         app.register_blueprint(m.bp)
-        if hasattr(m, "QUOTE") and quote is not None:
-            m.QUOTE = quote
+        for key, fn in helpers.items():
+            if fn is not None and hasattr(m, key.upper()):
+                setattr(m, key.upper(), fn)
 
     @app.errorhandler(ApiError)
     def _api_error(e):
