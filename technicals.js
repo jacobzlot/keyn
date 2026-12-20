@@ -37,7 +37,7 @@
     ['sma20', 'chart', 'MA 20', COL.sma20, 'Average of the last 20 candles: 20 days on a daily chart. Short-term trend.'],
     ['sma50', 'chart', 'MA 50', COL.sma50, 'Average of the last 50 candles. Medium-term trend.'],
     ['sma200', 'chart', 'MA 200', COL.sma200, 'Average of the last 200 candles. Long-term trend, the most watched.'],
-    ['vwap', 'chart', 'VWAP', COL.vwap, 'Average price paid today, weighted by volume. Intraday charts (1D, 5D, 1M) only.'],
+    ['vwap', 'chart', 'VWAP', COL.vwap, 'Average price paid today, weighted by volume. Intraday candles on 1D, 5D and 1M.'],
     ['bands', 'chart', 'Bollinger Bands', COL.band, 'Two standard deviations around the 20-day average. Most closes land inside.'],
     ['levels', 'chart', 'Support & resistance', '#d0d5dd', 'Nearest prices where the stock turned before.'],
     ['volume', 'chart', 'Volume', COL.faint, 'Shares traded each session.'],
@@ -78,11 +78,28 @@
     lastvol: 'Latest session’s volume against its 50-day average.',
     rs: 'Return against the S&P 500 over 3 and 6 months, averaged.',
   };
-  const BARS = { '3M': 63, '6M': 126, '1Y': 252, '5Y': 1260 };
-  // Ranges drawn from their own candles (/technicals/bars); the rest use the daily series
-  const EXT = { '1D': 1, '5D': 1, '1M': 1, 'ALL': 1 };
+  const BARS = { '1M': 21, '3M': 63, '6M': 126, '1Y': 252, '5Y': 1260 };
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const CANDLE = { '5m': '5-min candles', '15m': '15-min candles', '60m': 'Hourly candles', '1wk': 'Weekly candles', '1mo': 'Monthly candles' };
+  // Candle sizes. Daily candles come from the series above, every other size from /technicals/bars.
+  // FIT: the ranges each size can show (Yahoo keeps 1-min bars ~30 days, 5 to 30-min ~60, hourly ~2 years).
+  // AUTO: each range's own size until one is picked; a pick sticks wherever it fits.
+  const IVS = [['1m', '1 min'], ['5m', '5 min'], ['15m', '15 min'], ['30m', '30 min'], ['1h', '1 hour'], ['4h', '4 hour'], ['1d', '1 day'], ['1wk', '1 week'], ['1mo', '1 month']];
+  const IV_NAME = Object.fromEntries(IVS);
+  const FIT = {
+    '1m': ['1D', '5D'], '5m': ['1D', '5D'], '15m': ['1D', '5D', '1M'], '30m': ['1D', '5D', '1M'], '1h': ['5D', '1M', '3M', '6M'],
+    '4h': ['1M', '3M', '6M', 'YTD', '1Y'], '1d': ['1M', '3M', '6M', 'YTD', '1Y', '5Y'], '1wk': ['6M', 'YTD', '1Y', '5Y', 'ALL'], '1mo': ['1Y', '5Y', 'ALL'],
+  };
+  const AUTO = { '1D': '5m', '5D': '15m', '1M': '1h', '3M': '1d', '6M': '1d', 'YTD': '1d', '1Y': '1d', '5Y': '1wk', 'ALL': '1mo' };
+  const RANGES = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'ALL'];
+  const intra = iv => iv !== '1d' && iv !== '1wk' && iv !== '1mo';
+  const IV_KEY = 'keyn.tx.iv';
+  let ivPref = null;
+  try { const v = localStorage.getItem(IV_KEY); if (FIT[v]) ivPref = v; } catch (e) { /* private mode */ }
+  const picked = r => !!ivPref && FIT[ivPref].includes(r);
+  const ivFor = r => (picked(r) ? ivPref : AUTO[r] || '1d');
+  // the range a size moves to when it doesn't fit the current one: the nearest that it does
+  const nearest = iv => FIT[iv].slice().sort((a, b) => Math.abs(RANGES.indexOf(a) - RANGES.indexOf(range)) - Math.abs(RANGES.indexOf(b) - RANGES.indexOf(range))
+    || RANGES.indexOf(a) - RANGES.indexOf(b))[0];
 
   let root = null, opts = {}, data = null, range = '6M', req = 0;
   let hoverI = null, hoverY = null, geo = null, lvlTab = 'levels';
@@ -130,18 +147,34 @@
     range = r; hoverI = null;
     if (opts.onHover) opts.onHover(null);
     loadExt(r);
-    drawChart(); readout();
+    drawChart(); readout(); syncIv();
   }
-  // Intraday, weekly or monthly candles for the ranges daily bars can't serve
+  // Pick a candle size; if the range can't show it, move to the nearest range that can
+  function setIv(iv) {
+    ivPref = iv;
+    try { localStorage.setItem(IV_KEY, iv); } catch (e) { /* ignore */ }
+    menu(false);
+    if (!FIT[iv].includes(range)) {
+      const r = nearest(iv);
+      if (opts.selectRange) opts.selectRange(r); else setRange(r);
+      return;
+    }
+    hoverI = null;
+    if (opts.onHover) opts.onHover(null);
+    loadExt(range);
+    drawChart(); readout(); syncIv();
+  }
+  // Candles of any size but daily, from /technicals/bars
+  const extKey = r => `${opts.symbol}:${r}:${picked(r) ? ivPref : 'auto'}`;
   function loadExt(r) {
-    const sym = opts.symbol, key = sym + ':' + r;
-    if (!EXT[r] || extCache[key]) return;
+    const sym = opts.symbol, key = extKey(r), iv = ivFor(r);
+    if (iv === '1d' || extCache[key]) return;
     extCache[key] = { loading: true };
-    fetch(`/api/stock/${encodeURIComponent(sym)}/technicals/bars?range=${r}`).then(x => {
+    fetch(`/api/stock/${encodeURIComponent(sym)}/technicals/bars?range=${r}${picked(r) ? '&interval=' + iv : ''}`).then(x => {
       if (!x.ok) throw new Error(x.status);
       return x.json();
     }).then(j => { extCache[key] = prepExt(j); }).catch(() => { extCache[key] = { error: true }; })
-      .then(() => { if (root && opts.symbol === sym && range === r) { drawChart(); readout(); } });
+      .then(() => { if (root && data && opts.symbol === sym && range === r && extKey(r) === key) { drawChart(); readout(); syncIv(); } });
   }
   function prepExt(j) {
     let f;
@@ -153,8 +186,8 @@
   }
   // The series the chart draws for the current range: null while its candles load
   function source() {
-    if (!EXT[range]) return { s: data.series, daily: true };
-    const e = extCache[opts.symbol + ':' + range];
+    if (ivFor(range) === '1d') return { s: data.series, daily: true, iv: '1d' };
+    const e = extCache[extKey(range)];
     return !e || e.loading ? null : e.error ? { error: true } : { s: e, daily: false, iv: e.interval, P: e.P };
   }
   // Labels for a candle on the intraday / weekly / monthly charts
@@ -172,11 +205,13 @@
   window.KeynTech = { mount, unmount, setRange, redraw, intro: codeRain };
 
   // ── Ambient digit rain in the empty side margins ─────────────────────────
-  // Starts a few seconds after Technicals opens, then keeps a steady, slow feed
-  // going: each margin column is a lane that sends a new strand down after the
-  // previous one, every strand at the same constant speed, digits flickering,
-  // leaving through the bottom edge. Stops when Technicals is switched off.
-  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000 };
+  // Starts a few seconds after Technicals opens: each margin column is a lane that
+  // sends a new strand down after the previous one, every strand at the same
+  // constant speed, digits flickering, leaving through the bottom edge. Every lane
+  // runs for the first `full` ms, then each stops at its own random moment over the
+  // next `fade` ms, so fewer and fewer columns fall until none do; the canvas goes
+  // once the last strand has left.
+  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000, full: 10000, fade: 20000 };
   let rain = null;
   function stopRain() {
     if (!rain) return;
@@ -199,7 +234,7 @@
       R.W = W; R.H = H; R.lanes = [];
       for (let x = 4; x + RAIN.cw <= W; x += RAIN.cw) {
         if ((x + RAIN.cw > gl && x < gr) || Math.random() > 0.6) continue;
-        R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp });
+        R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp, stop: RAIN.full + Math.random() * RAIN.fade });
       }
       if (R.lanes.length && !R.started) { R.started = true; R.lanes[(Math.random() * R.lanes.length) | 0].next = t; }
       if (!R.lanes.length) {                       // no empty margin at this width
@@ -225,9 +260,10 @@
       ctx.clearRect(0, 0, W, H);
       ctx.font = '500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      if (R.lanes.every(L => t >= L.stop && !L.drops.length)) { stopRain(); return; }   // wound down
       R.lanes.forEach(L => {
         if (L.next < t - 1000) L.next = t;          // tab was hidden: don't spawn a backlog
-        if (t >= L.next) {
+        if (t >= L.next && L.next < L.stop) {
           const len = 4 + ((Math.random() * 11) | 0), gap = 60 + Math.random() * 520;
           L.drops.push({ born: L.next, len, ch: Array.from({ length: len }, digit), a: 0.4 + Math.random() * 0.45, flip: t });
           L.next += (len * LH + gap) / RAIN.v;      // next strand follows this one's tail
@@ -257,11 +293,14 @@
     if (root && !e.target.closest('.tx-ind')) menu(false);
   }
   function onKey(e) { if (e.key === 'Escape') menu(false); }
-  function menu(open) {
-    const m = root && root.querySelector('.tx-menu'), b = root && root.querySelector('.tx-ind-btn');
-    if (!m) return;
-    m.hidden = !open;
-    b.setAttribute('aria-expanded', String(open));
+  // open one dropdown (wrap = its .tx-ind), closing the others; menu(false) closes all
+  function menu(open, wrap) {
+    if (!root) return;
+    root.querySelectorAll('.tx-ind').forEach(w => {
+      const o = !!open && w === wrap;
+      w.querySelector('.tx-menu').hidden = !o;
+      w.querySelector('.tx-ind-btn').setAttribute('aria-expanded', String(o));
+    });
   }
 
   function skeleton() {
@@ -276,7 +315,7 @@
     root.innerHTML = `${crossAlert(d)}
       <div class="tx-chart">
         <div class="tx-bar">
-          <div class="tx-tools">${studyMenu()}<div class="tx-leg-top" id="tx-leg"></div></div>
+          <div class="tx-tools"><div class="tx-menus">${ivMenu()}${studyMenu()}</div><div class="tx-leg-top" id="tx-leg"></div></div>
           <div class="tx-read" id="tx-read"></div>
         </div>
         <div class="tx-cv"><canvas aria-label="Price chart with studies"></canvas><div class="tx-tip tx-cv-tip" hidden></div></div>
@@ -294,6 +333,7 @@
     bindChart();
     drawChart();
     readout();
+    syncIv();
     drawSparks();
   }
 
@@ -361,7 +401,9 @@
     }
     if (t.closest('[data-xa-go]')) { showCross(); return; }
     const ib = t.closest('.tx-ind-btn');
-    if (ib) { menu(root.querySelector('.tx-menu').hidden); return; }
+    if (ib) { const w = ib.closest('.tx-ind'); menu(w.querySelector('.tx-menu').hidden, w); return; }
+    const iv = t.closest('[data-iv]');
+    if (iv) { setIv(iv.dataset.iv); return; }
     const st = t.closest('[data-study]');
     if (st) {
       const k = st.dataset.study;
@@ -411,6 +453,31 @@
       card.querySelector('#tx-ladder').innerHTML = ladder(data, open);
     }
     if (!quiet) drawSparks();
+  }
+
+  // ── Candle size menu ─────────────────────────────────────────────────────
+  function ivMenu() {
+    const chip = ([k, l]) => `<button type="button" class="tx-iv" data-iv="${k}">${l}</button>`;
+    return `<div class="tx-ind">
+      <button type="button" class="tx-ind-btn tx-iv-btn" aria-expanded="false" aria-haspopup="true" aria-label="Candle size" title="Candle size"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.5v3M5 11.5v3M11 3v3M11 12v1.5"/><rect x="3.25" y="4.5" width="3.5" height="7" rx=".8"/><rect x="9.25" y="6" width="3.5" height="6" rx=".8"/></svg><span>${IV_NAME[ivFor(range)]}</span>${CHEV}</button>
+      <div class="tx-menu tx-iv-menu" hidden>
+        <div class="tx-menu-g"><span class="tx-cap">Intraday</span><div class="tx-iv-grid">${IVS.slice(0, 6).map(chip).join('')}</div></div>
+        <div class="tx-menu-g"><span class="tx-cap">Daily and up</span><div class="tx-iv-grid">${IVS.slice(6).map(chip).join('')}</div></div>
+      </div>
+    </div>`;
+  }
+  // Button shows the size on the chart; sizes the range can't show are dimmed and say where they go
+  function syncIv() {
+    if (!root || !data) return;
+    const src = source(), cur = src && !src.error ? src.iv : ivFor(range);
+    const lb = root.querySelector('.tx-iv-btn span');
+    if (lb) lb.textContent = IV_NAME[cur] || '';
+    root.querySelectorAll('[data-iv]').forEach(x => {
+      const k = x.dataset.iv, fits = FIT[k].includes(range);
+      x.classList.toggle('on', k === cur);
+      x.classList.toggle('far', !fits);
+      x.title = fits ? '' : `Switches to ${nearest(k)}`;
+    });
   }
 
   // ── Chart study menu ─────────────────────────────────────────────────────
@@ -698,23 +765,13 @@
   // ── Main chart (canvas): price pane, then one pane per study chosen ──────
   function windowFor(r, src) {
     const s = src.s, n = s.c.length;
-    if (!src.daily) return { bars: s.c.map((c, i) => ({ a: i, b: i, o: s.o[i], h: s.h[i], l: s.l[i], c, v: s.v[i] || 0 })), weekly: false };
+    if (!src.daily) return { bars: s.c.map((c, i) => ({ a: i, b: i, o: s.o[i], h: s.h[i], l: s.l[i], c, v: s.v[i] || 0 })) };
     let k = BARS[r];
     if (r === 'YTD') { const y = s.d[n - 1].slice(0, 4); k = s.d.filter(x => x.startsWith(y)).length; }
     k = Math.max(10, k || 126);
-    const i0 = Math.max(0, n - k), groups = [];
-    if (n - i0 > 300) {     // long ranges: weekly candles
-      for (let i = i0; i < n; i++) {
-        const wk = Math.floor((Date.parse(s.d[i] + 'T00:00:00Z') / 864e5 + 3) / 7), g = groups[groups.length - 1];
-        if (g && g.wk === wk) g.b = i; else groups.push({ wk, a: i, b: i });
-      }
-    } else for (let i = i0; i < n; i++) groups.push({ a: i, b: i });
-    const bars = groups.map(({ a, b }) => {
-      let h = -Infinity, l = Infinity, v = 0;
-      for (let i = a; i <= b; i++) { h = Math.max(h, s.h[i]); l = Math.min(l, s.l[i]); v += s.v[i] || 0; }
-      return { a, b, o: s.o[a], h, l, c: s.c[b], v };
-    });
-    return { bars, weekly: groups.length < n - i0 };
+    const bars = [];
+    for (let i = Math.max(0, n - k); i < n; i++) bars.push({ a: i, b: i, o: s.o[i], h: s.h[i], l: s.l[i], c: s.c[i], v: s.v[i] || 0 });
+    return { bars };
   }
   function niceTicks(lo, hi, count) {
     const step0 = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
@@ -831,26 +888,28 @@
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(pw, y); ctx.stroke();
       if (!tagYs.some(t => Math.abs(t - y) < 16)) ctx.fillText(logY ? String(+v.toPrecision(3)) : axisFmt(v), pw + 8, y);
     });
-    // time axis: months / quarters / years on daily charts; hours, days or years on the others
+    // time axis: months / quarters / years for daily candles and up; hours, days or months for intraday ones
     let lastX = -1e9;
     let markAt;
-    if (src.daily) {
-      const spanMs = Date.parse(s.d[B[n - 1].b]) - Date.parse(s.d[B[0].a]);
+    if (!intra(src.iv)) {
+      const dateAt = src.daily ? j => s.d[B[j].a] : j => s.D[j];
+      const spanMs = Date.parse(dateAt(n - 1)) - Date.parse(dateAt(0));
       const byYear = spanMs > 2.5 * 365 * 864e5, byQuarter = !byYear && spanMs > 400 * 864e5;
       markAt = j => {
-        const d = s.d[B[j].a], p = s.d[B[j - 1].a];
+        const d = dateAt(j), p = dateAt(j - 1);
         const newYear = d.slice(0, 4) !== p.slice(0, 4), newMonth = d.slice(5, 7) !== p.slice(5, 7);
         const mark = byYear ? newYear : byQuarter ? newMonth && (+d.slice(5, 7) - 1) % 3 === 0 : newMonth;
         return mark && (newYear || byYear ? d.slice(0, 4) : day(d, { month: 'short' }));
       };
     } else {
-      const P = src.P, iv = src.iv;
+      const P = src.P, days = new Set(s.D).size;
       markAt = j => {
         const p = P[j], q = P[j - 1];
-        if (iv === '5m') return p.hour !== q.hour && `${p.hour} ${p.dayPeriod}`;
-        if (iv === '15m') return p.day !== q.day && `${p.weekday} ${p.day}`;
-        if (iv === '60m') return p.day !== q.day && `${p.month} ${p.day}`;
-        return p.year !== q.year && p.year;
+        if (days <= 1) return p.hour !== q.hour && `${p.hour} ${p.dayPeriod}`;
+        if (p.day === q.day) return false;
+        if (days <= 7) return `${p.weekday} ${p.day}`;
+        if (days <= 70) return `${p.month} ${p.day}`;
+        return p.month !== q.month && (p.year !== q.year ? p.year : p.month);
       };
     }
     for (let j = 1; j < n; j++) {
@@ -911,7 +970,7 @@
       const date = DS.d[cr.i], v = DS.sma50[cr.i], golden = cr.kind === 'golden';
       let j = -1;
       if (src.daily) j = B.findIndex(b => cr.i >= b.a && cr.i <= b.b);
-      else if (src.iv.endsWith('m')) j = s.D.lastIndexOf(date);
+      else if (intra(src.iv)) j = s.D.lastIndexOf(date);
       else if (date >= s.D[0]) for (let k = n - 1; k >= 0; k--) if (s.D[k] <= date) { j = k; break; }
       if (j < 0) return;
       if (src.daily && !(fin(v) && v >= lo && v <= hi)) return;
@@ -972,8 +1031,6 @@
     });
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.beginPath(); ctx.moveTo(0, avail + 0.5); ctx.lineTo(W, avail + 0.5); ctx.stroke();
-    const candle = win.weekly ? 'Weekly candles' : src.daily ? '' : CANDLE[src.iv] || '';
-    if (candle) label(8, [[candle, COL.faint]]);
 
     geo = { pw, step, n, marks };
 
@@ -992,7 +1049,7 @@
         if (val != null) axisTag(ctx, pw, hoverY, val, COL.bg, '#d0d5dd', AX);
       }
       const b = B[hoverI];
-      const txt = !src.daily ? extWhen(src, hoverI) : win.weekly ? `Week of ${day(s.d[b.a], { month: 'short', day: 'numeric', year: '2-digit' })}` : day(s.d[b.b], { weekday: 'short', month: 'short', day: 'numeric', year: '2-digit' });
+      const txt = !src.daily ? extWhen(src, hoverI) : day(s.d[b.b], { weekday: 'short', month: 'short', day: 'numeric', year: '2-digit' });
       font(600);
       const tw = ctx.measureText(txt).width + 14, tx = clamp(x - tw / 2, 0, pw - tw);
       ctx.fillStyle = '#d0d5dd'; rr(ctx, tx, avail + 3, tw, 19, 5); ctx.fill();
@@ -1071,7 +1128,7 @@
     if (!opts.onHover) return;
     if (hoverI == null) { opts.onHover(null); return; }
     const base = !src.daily && fin(s.base) ? s.base : B[0].c;
-    const lbl = !src.daily ? extWhen(src, j, true) : win.weekly ? `Week of ${day(s.d[b.a])}` : day(s.d[b.b]);
+    const lbl = !src.daily ? extWhen(src, j, true) : day(s.d[b.b]);
     opts.onHover({ price: b.c, chg: b.c - base, pct: (b.c / base - 1) * 100, label: `${lbl}, Vol ${bigNum(b.v)}` });
   }
 })();
