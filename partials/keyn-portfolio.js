@@ -106,7 +106,7 @@ const statCashEl   = document.getElementById('stat-cash');
 
 // ── Cash balance ───────────────────────────────────────────────────────────
 function getCash() { try { return parseFloat(localStorage.getItem('keyn_cash') || '0') || 0; } catch { return 0; } }
-function setCash(v) { try { localStorage.setItem('keyn_cash', String(Math.max(0, v))); } catch {} }
+function setCash(v) { try { localStorage.setItem('keyn_cash', String(Math.max(0, v))); } catch {} holdingsChanged(); }
 // Cash held in linked brokerage accounts (keyn-brokers.js) is shown with the manual balance but never saved into it
 function linkedCash() { return (window.KEYNBrokers && window.KEYNBrokers.linkedCash) || 0; }
 function refreshCashStat() { if (statCashEl) statCashEl.textContent = fmt$(getCash() + linkedCash()); }
@@ -355,7 +355,11 @@ submitBtn.addEventListener('click', async () => {
 // ── Persistence ────────────────────────────────────────────────────────────
 function save() {
   try { localStorage.setItem('keyn_portfolio', JSON.stringify(positions)); } catch (e) {}
+  holdingsChanged();
 }
+
+// Holdings or cash edited on this page: other scripts here (portfolio analytics) listen for this
+function holdingsChanged() { window.dispatchEvent(new Event('keyn:portfolio')); }
 
 // Positions synced from a linked brokerage ("source": "broker") are read-only here
 function isLinked(p) { return !!p && p.source === 'broker'; }

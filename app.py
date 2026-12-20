@@ -3084,7 +3084,7 @@ def api_trending_ipos():
 import features  # noqa: E402
 
 app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
-features.register(app, quote=_quote)
+features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

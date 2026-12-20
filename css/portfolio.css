@@ -2,7 +2,7 @@
    All styles specific to portfolio.html. Requires keyn-dashboard.css.
    ─────────────────────────────────────────────────────────────────────────── */
 
-html, body { overflow: hidden; height: 100%; }
+/* The holdings fill the first screen; the page scrolls to the analytics below (css/portfolio-analytics.css) */
 
 /* ── Page layout ─────────────────────────────────────────────────────────── */
 .pp-content {
