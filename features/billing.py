@@ -166,7 +166,8 @@ def _me_extras(user):
 
 
 def _config_extras():
-    return {"billing": {"live": live(), "paywall": plans.paywall_on(), "trialDays": TRIAL_DAYS},
+    return {"billing": {"live": live(), "paywall": plans.paywall_on(), "trialDays": TRIAL_DAYS,
+                        "paid": plans.paid_features(), "planName": plans.PLAN_NAMES["pro"]},
             "plans": {"features": plans.FEATURES, "names": plans.PLAN_NAMES}}
 
 

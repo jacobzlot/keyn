@@ -14,16 +14,21 @@ import os
 from features.common import ApiError, one
 
 PLANS = ["free", "pro"]                     # ordered: a plan includes everything below it
-PLAN_NAMES = {"free": "Free", "pro": "KEYN Pro"}
+PLAN_NAMES = {"free": "Free", "pro": "Keyn Unlocked"}   # "pro" is the stored plan id; this is its name
 
 FEATURES = {
-    "no_ads":        "pro",   # ad-free pages
-    "lab":           "pro",   # Laboratory raw data tables
-    "lab_export":    "pro",   # CSV downloads from the Laboratory and screener
-    "broker_link":   "pro",   # link Robinhood, Schwab, ... (each linked user costs us per month)
-    "time_machine":  "pro",
-    "alerts":        "pro",
+    "no_ads":              "pro",   # ad-free pages
+    "lab":                 "pro",   # Laboratory raw data tables (on screen only; no bulk downloads)
+    "broker_link":         "pro",   # link Robinhood, Schwab, ... (each linked user costs us per month)
+    "technicals":          "pro",   # the stock page's Technicals view and its chart data
+    "full_history":        "pro",   # financials, earnings and metrics older than FREE_HISTORY_YEARS
+    "ownership_full":      "pro",   # insider and 13F tables, changes over time, filters
+    "advanced_screener":   "pro",   # saved screens, extra filters, new-match alerts
+    "portfolio_analytics": "pro",   # sector exposure, return vs the S&P 500, dividends, risk
+    "time_machine":        "pro",
 }
+
+FREE_HISTORY_YEARS = 5
 
 
 def paywall_on():
@@ -55,6 +60,11 @@ def has(plan, feature):
 
 def entitlements(plan):
     return {f: has(plan, f) for f in FEATURES}
+
+
+def paid_features():
+    """Feature keys that need a paid plan right now (empty while the paywall is off)."""
+    return sorted(f for f, need in FEATURES.items() if need != "free") if paywall_on() else []
 
 
 def user_has(user, feature):

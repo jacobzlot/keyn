@@ -242,6 +242,22 @@
     emit('SIGNED_OUT');
   }
 
+  // Same-origin /api/ calls made with plain fetch (stock page, technicals, screener) carry the
+  // user's token too, so the server can apply their plan. Calls that set Authorization are left alone.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const u = new URL(url, location.href);
+      const h = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+      if (u.origin === location.origin && u.pathname.startsWith('/api/') && u.pathname !== '/api/config' && !h.has('Authorization') && hasSession()) {
+        const t = await token().catch(() => null);
+        if (t) { h.set('Authorization', 'Bearer ' + t); init = Object.assign({}, init, { headers: h }); }
+      }
+    } catch (e) { /* fall through to a plain request */ }
+    return nativeFetch(input, init);
+  };
+
   window.KEYNAccount = {
     live, config, client, token, api, me, hasSession, afterSignIn, signOut,
     keepSignedIn(on) { if (on) ls.del(SESSION_ONLY); else ls.set(SESSION_ONLY, '1'); },
