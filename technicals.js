@@ -205,11 +205,13 @@
   window.KeynTech = { mount, unmount, setRange, redraw, intro: codeRain };
 
   // ── Ambient digit rain in the empty side margins ─────────────────────────
-  // Starts a few seconds after Technicals opens, then keeps a steady, slow feed
-  // going: each margin column is a lane that sends a new strand down after the
-  // previous one, every strand at the same constant speed, digits flickering,
-  // leaving through the bottom edge. Stops when Technicals is switched off.
-  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000 };
+  // Starts a few seconds after Technicals opens: each margin column is a lane that
+  // sends a new strand down after the previous one, every strand at the same
+  // constant speed, digits flickering, leaving through the bottom edge. Every lane
+  // runs for the first `full` ms, then each stops at its own random moment over the
+  // next `fade` ms, so fewer and fewer columns fall until none do; the canvas goes
+  // once the last strand has left.
+  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000, full: 10000, fade: 20000 };
   let rain = null;
   function stopRain() {
     if (!rain) return;
@@ -232,7 +234,7 @@
       R.W = W; R.H = H; R.lanes = [];
       for (let x = 4; x + RAIN.cw <= W; x += RAIN.cw) {
         if ((x + RAIN.cw > gl && x < gr) || Math.random() > 0.6) continue;
-        R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp });
+        R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp, stop: RAIN.full + Math.random() * RAIN.fade });
       }
       if (R.lanes.length && !R.started) { R.started = true; R.lanes[(Math.random() * R.lanes.length) | 0].next = t; }
       if (!R.lanes.length) {                       // no empty margin at this width
@@ -258,9 +260,10 @@
       ctx.clearRect(0, 0, W, H);
       ctx.font = '500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      if (R.lanes.every(L => t >= L.stop && !L.drops.length)) { stopRain(); return; }   // wound down
       R.lanes.forEach(L => {
         if (L.next < t - 1000) L.next = t;          // tab was hidden: don't spawn a backlog
-        if (t >= L.next) {
+        if (t >= L.next && L.next < L.stop) {
           const len = 4 + ((Math.random() * 11) | 0), gap = 60 + Math.random() * 520;
           L.drops.push({ born: L.next, len, ch: Array.from({ length: len }, digit), a: 0.4 + Math.random() * 0.45, flip: t });
           L.next += (len * LH + gap) / RAIN.v;      // next strand follows this one's tail
