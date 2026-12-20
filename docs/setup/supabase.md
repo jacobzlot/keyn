@@ -30,7 +30,7 @@ If it says the **legacy JWT secret** is in use, copy it to `SUPABASE_JWT_SECRET`
 ## 4. Email + password
 **Authentication → Sign In / Providers → Email**
 - Enable Email provider, **Confirm email: on**, **Secure email change: on**
-- Minimum password length **10**, require letters and digits
+- Minimum password length **8**, require letters and digits
 - **Leaked password protection: on** (Pro plan)
 
 ## 5. Email sending (required before real users)

@@ -77,7 +77,7 @@
 
     function ready() {
       $('rs-mfa').hidden = true;
-      sub.textContent = 'Use at least 10 characters, and not a password you use anywhere else.';
+      sub.textContent = 'Use at least 8 characters, and not a password you use anywhere else.';
       $('rs-form').hidden = false; $('rs-pass').focus();
     }
     $('rs-mfa').addEventListener('submit', async e => {
@@ -91,13 +91,13 @@
     $('rs-form').addEventListener('submit', async e => {
       e.preventDefault();
       const p = $('rs-pass'), btn = $('rs-submit');
-      if (p.value.length < 10) { setError(p, 'Use at least 10 characters.'); p.focus(); return; }
+      if (p.value.length < 8) { setError(p, 'Use at least 8 characters.'); p.focus(); return; }
       btn.disabled = true;
       const { error } = await sb.auth.updateUser({ password: p.value });
       btn.disabled = false;
       if (error) {
         setError(p, error.code === 'same_password' ? 'Choose a password you haven\u2019t used here before.'
-          : error.code === 'weak_password' ? 'Choose a stronger password: letters and numbers, 10+ characters.'
+          : error.code === 'weak_password' ? 'Choose a stronger password: letters and numbers, 8+ characters.'
           : 'We couldn\u2019t save it. Try again.');
         return;
       }

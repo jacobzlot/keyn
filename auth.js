@@ -70,7 +70,7 @@
     over_request_rate_limit: 'Too many tries. Wait a minute and try again.',
     over_email_send_rate_limit: 'We just sent you an email. Wait a minute before asking for another.',
     captcha_failed: 'The security check didn\u2019t pass. Try again.',
-    weak_password: 'Choose a stronger password: at least 10 characters with letters and numbers.',
+    weak_password: 'Choose a stronger password: at least 8 characters with letters and numbers.',
     user_already_exists: 'There\u2019s already an account with this email. Log in instead.',
     email_exists: 'There\u2019s already an account with this email. Log in instead.',
     email_address_invalid: 'Enter a valid email address.',
@@ -562,9 +562,9 @@
     $('su-skip').addEventListener('click', e => { e.preventDefault(); state.skipped = true; show(cur + 1); });
     pass.addEventListener('input', () => {
       const v = pass.value;
-      const s = !v ? 0 : v.length < 10 ? 1 : 1 + [/[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v) || v.length >= 16].filter(Boolean).length;
+      const s = !v ? 0 : v.length < 8 ? 1 : 1 + [/[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v) || v.length >= 16].filter(Boolean).length;
       meter.dataset.s = String(Math.min(4, s));
-      meterT.textContent = ['At least 10 characters.', 'Too short – use at least 10 characters.', 'Okay. Mix in numbers or symbols.', 'Good.', 'Strong.'][Math.min(4, s)];
+      meterT.textContent = ['At least 8 characters.', 'Too short – use at least 8 characters.', 'Okay. Mix in numbers or symbols.', 'Good.', 'Strong.'][Math.min(4, s)];
       if (pass.closest('.is-bad')) setError(pass, '');
     });
     email.addEventListener('input', () => { if (email.closest('.is-bad')) setError(email, ''); });
@@ -574,7 +574,7 @@
       const v = email.value.trim();
       let bad = null;
       if (!EMAIL_RE.test(v)) { setError(email, 'Enter a valid email address.'); bad = email; }
-      if (pass.value.length < 10) { setError(pass, 'Use at least 10 characters.'); bad = bad || pass; }
+      if (pass.value.length < 8) { setError(pass, 'Use at least 8 characters.'); bad = bad || pass; }
       if (bad) { bad.focus(); return false; }
       next.classList.add('is-busy');
       try { await submitSignup(v, pass.value); return true; }
