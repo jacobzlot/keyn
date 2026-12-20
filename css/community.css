@@ -253,3 +253,57 @@
 
 .cm-skel { display: block; height: 14px; border-radius: 6px; background: #f2f4f7; animation: cm-pulse .9s ease-in-out infinite alternate; }
 @keyframes cm-pulse { to { opacity: .45; } }
+
+/* ── Settings ── */
+.cm-set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; align-items: start; margin-top: 28px; }
+.cm-set-nav { position: sticky; top: calc(var(--kh-h, 64px) + 20px); display: grid; gap: 2px; }
+.cm-set-nav a { font-size: 14.5px; font-weight: 500; color: #475467; text-decoration: none; padding: 8px 12px; border-radius: 8px; }
+.cm-set-nav a:hover { background: #f3f4f6; color: var(--cm-ink); }
+.cm-set-nav a.on { background: #f3f4f6; color: var(--cm-ink); font-weight: 600; }
+.cm-set-nav a.danger { color: #b42318; }
+.cm-set-body { display: grid; gap: 20px; min-width: 0; }
+.cm-set-sec { border: 1px solid var(--cm-line); border-radius: 14px; background: #fff; padding: 22px 24px 24px; scroll-margin-top: calc(var(--kh-h, 64px) + 20px); }
+.cm-set-sec > h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+.cm-set-sec > p.cm-lede { font-size: 14.5px; margin-top: 4px; }
+.cm-set-sec.danger { border-color: #fecdca; }
+.cm-rows { margin-top: 14px; display: grid; }
+.cm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 16px 0; border-top: 1px solid var(--cm-line-2); }
+.cm-row:first-child { border-top: 0; }
+.cm-row-t { font-size: 15px; font-weight: 600; color: var(--cm-ink); }
+.cm-row-d { font-size: 13.5px; color: var(--cm-sub); margin-top: 3px; line-height: 1.45; }
+.cm-row-r { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.cm-row.stack { grid-template-columns: minmax(0, 1fr); }
+.cm-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.cm-form-grid .full { grid-column: 1 / -1; }
+.cm-at { position: relative; }
+.cm-at::before { content: "@"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--cm-faint); font-size: 15px; pointer-events: none; }
+.cm-at .cm-input { padding-left: 28px; }
+.cm-save { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.cm-ok { font-size: 13.5px; color: #0a8f45; }
+.cm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.cm-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d0d5dd; }
+.cm-status.on { color: #0a8f45; } .cm-status.on::before { background: #12b76a; }
+.cm-plan { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: 12px; background: #f8f9fb; border: 1px solid var(--cm-line-2); margin-top: 16px; flex-wrap: wrap; }
+.cm-plan-nm { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+.cm-plan-d { font-size: 13.5px; color: var(--cm-sub); margin-top: 3px; }
+.cm-redeem { display: flex; gap: 8px; margin-top: 14px; max-width: 420px; }
+.cm-redeem .cm-input { text-transform: uppercase; letter-spacing: .04em; }
+.cm-qr { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 14px; }
+.cm-qr img { width: 168px; height: 168px; border: 1px solid var(--cm-line); border-radius: 12px; padding: 8px; background: #fff; }
+.cm-secret { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f4f6; border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
+.cm-code { font: 600 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .3em; text-align: center; max-width: 200px; }
+@media (max-width: 860px) {
+  .cm-set { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .cm-set-nav { position: static; display: flex; overflow-x: auto; gap: 4px; }
+  .cm-set-nav a { white-space: nowrap; }
+  .cm-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .cm-qr { grid-template-columns: minmax(0, 1fr); }
+}
+/* The brokerage card (keyn-brokers.js) inside the settings layout */
+.cm-set #kb-settings { background: #fff; padding: 22px 24px 24px; margin: 0; }
+.cm-set #kb-settings .sp-eyebrow { display: none; }
+.cm-set #kb-settings .sp-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
+.cm-set #kb-settings .sp-text { font-size: 14.5px; color: var(--cm-sub); margin-top: 4px; line-height: 1.5; }
+.cm-set #kb-settings .sp-actions { margin-top: 18px; gap: 8px; }
+.cm-set #kb-settings .sp-btn { font-size: 14.5px; padding: 0 16px; height: 38px; display: inline-flex; align-items: center; border-radius: 8px; }
+.cm-set #kb-settings .sp-btn.primary { background: var(--cm-ink); border-color: var(--cm-ink); }
