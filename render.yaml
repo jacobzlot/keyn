@@ -1,5 +1,5 @@
 # Render Blueprint for KEYN: https://render.com/docs/blueprint-spec
-# One Docker image (Dockerfile), run three ways. Setup, costs and the move from Railway:
+# One Docker image (deploy/Dockerfile), run three ways. Setup, costs and the move from Railway:
 # docs/setup/hosting.md. Check before applying: render blueprints validate (Render CLI 2.7.1+).
 #
 # Secrets use `sync: false`: Render asks for them once, when the Blueprint is first applied
@@ -15,7 +15,7 @@ services:
   - type: web
     name: keyn-web
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     branch: main
     autoDeployTrigger: commit   # every push to main, including the nightly score.json commit
@@ -57,7 +57,7 @@ services:
   - type: worker
     name: keyn-worker
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     dockerCommand: python worker.py
     branch: main
@@ -82,7 +82,7 @@ services:
   - type: cron
     name: keyn-nightly
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     dockerCommand: python -m jobs.run nightly
     schedule: "30 22 * * 1-5"
@@ -106,7 +106,7 @@ services:
   - type: cron
     name: keyn-check
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     dockerCommand: python -m jobs.run check
     schedule: "17 14 * * *"

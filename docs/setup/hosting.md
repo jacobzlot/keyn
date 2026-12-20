@@ -12,7 +12,7 @@ switch DNS. Dashboard menu names can shift slightly over time.
   compute size.
 - **Render** (Docker): web service, background worker, cron jobs and migrations all described in
   `render.yaml` in this repo. Health-checked zero-downtime deploys, autoscaling, deploy on push
-  to `main` (as Railway does today). The image is plain Docker, so the same `Dockerfile` runs
+  to `main` (as Railway does today). The image is plain Docker, so the same `deploy/Dockerfile` (kept out of the repo root so Railway's build is unchanged until you move) runs
   on AWS ECS, Fly.io or Cloud Run later without changes.
 - **Cloudflare** (free plan): DNS, CDN for images and fonts, TLS, WAF and DDoS protection, and
   Turnstile, which sign-up already uses.
@@ -277,5 +277,5 @@ would create empty tables (and the one-time backfill would record itself as done
   `KEYN_ROLE=web` behind a load balancer checking `/healthz`; worker: `python worker.py` as a
   single task; jobs: scheduled tasks running `python -m jobs.run nightly`; migrations:
   `python db.py` before each rollout.
-- **Local run of the image**: `docker build -t keyn .` then
+- **Local run of the image**: `docker build -f deploy/Dockerfile -t keyn .` then
   `docker run -p 5000:5000 -e DATABASE_URL=... keyn` (role `all`).

@@ -3,6 +3,8 @@
 #   worker  python worker.py
 #   jobs    python -m jobs.run nightly
 # Settings come from the environment (docs/setup/hosting.md); nothing secret is baked in.
+# It lives in deploy/ (not the repo root) so Railway keeps its current build until the move.
+# Build from the repo root: docker build -f deploy/Dockerfile .  (ignore list: Dockerfile.dockerignore)
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

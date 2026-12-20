@@ -48,7 +48,6 @@ node_modules
 *.log
 
 # Container files themselves
-Dockerfile
-.dockerignore
+deploy
 render.yaml
 .gitignore
