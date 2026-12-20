@@ -10,7 +10,8 @@ a row in `profiles`.
 Env:
   SUPABASE_URL               https://<project>.supabase.co
   SUPABASE_ANON_KEY          public (anon or publishable) key, sent to the browser
-  SUPABASE_JWT_SECRET        only for projects still on the legacy HS256 JWT secret
+  SUPABASE_JWT_SECRET        optional, legacy HS256 projects: verifies tokens locally (without it
+                             each new token is checked once with Supabase)
   SUPABASE_SERVICE_ROLE_KEY  server only: deleting a closed account's login
 Accounts are off (the site keeps its per-device mode) until URL and anon key are set.
 """
@@ -71,7 +72,7 @@ def verify(token):
         alg = jwt.get_unverified_header(token).get("alg")
         if alg == "HS256":
             if not JWT_SECRET:
-                raise ApiError("Sign-in token can't be checked", 401)
+                return _remote_claims(token)
             key = JWT_SECRET
         elif alg in ("ES256", "RS256", "EdDSA"):
             key = _jwks_client().get_signing_key_from_jwt(token).key
@@ -88,6 +89,42 @@ def verify(token):
         raise ApiError("Sign in to continue.", 401)
     if claims.get("role") != "authenticated" or claims.get("is_anonymous"):
         raise ApiError("Sign in to continue.", 401)
+    return claims
+
+
+# Legacy HS256 project with no SUPABASE_JWT_SECRET here: Supabase checks the signature
+# (GET /auth/v1/user accepts only a valid, unexpired, signed-in token), then the claims are
+# read from that same token. Results are cached per token until it expires.
+_remote = {}
+_remote_lock = threading.Lock()
+
+
+def _remote_claims(token):
+    import hashlib
+    k = hashlib.sha256(token.encode()).hexdigest()
+    now = time.time()
+    hit = _remote.get(k)
+    if hit and hit["exp"] > now:
+        return hit
+    claims = jwt.decode(token, options={"verify_signature": False})
+    if claims.get("exp", 0) + 30 < now:
+        raise jwt.ExpiredSignatureError()
+    try:
+        r = requests.get(f"{SUPABASE_URL}/auth/v1/user", timeout=8,
+                         headers={"apikey": ANON_KEY, "Authorization": f"Bearer {token}"})
+    except requests.RequestException:
+        raise ApiError("Sign-in check is unavailable. Try again shortly.", 503)
+    if r.status_code != 200 or str((r.json() or {}).get("id")) != str(claims.get("sub")):
+        raise ApiError("Sign in to continue.", 401)
+    if claims.get("aud") != "authenticated" or claims.get("iss") != f"{SUPABASE_URL}/auth/v1":
+        raise ApiError("Sign in to continue.", 401)
+    if claims.get("role") != "authenticated" or claims.get("is_anonymous"):
+        raise ApiError("Sign in to continue.", 401)
+    with _remote_lock:
+        if len(_remote) > 5000:
+            for x in [x for x, v in _remote.items() if v["exp"] <= now] or list(_remote)[:1000]:
+                _remote.pop(x, None)
+        _remote[k] = claims
     return claims
 
 
@@ -362,7 +399,8 @@ def api_me_delete():
     if SERVICE_KEY:
         try:
             requests.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{uid}", timeout=10,
-                            headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"})
+                            headers={"apikey": SERVICE_KEY} if SERVICE_KEY.startswith("sb_")
+                            else {"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"})
         except requests.RequestException:
             pass   # profile is closed either way; the login can be removed by hand
     with _known_lock:
