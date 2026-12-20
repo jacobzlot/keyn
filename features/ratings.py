@@ -320,7 +320,7 @@ def validate_rating(user, d):
     if horizon not in HORIZONS:
         raise ApiError("Horizon must be 3, 6 or 12 months")
     if not one("SELECT 1 FROM tickers WHERE symbol = %s AND active", (sym,)):
-        raise ApiError(f"{sym} isn't a stock KEYN covers")
+        raise ApiError(f"{sym} isn't a stock Keyn covers")
     q = QUOTE(sym) if QUOTE else {}
     price = q.get("price") if isinstance(q, dict) else None
     if not price or price <= 0:

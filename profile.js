@@ -1,4 +1,4 @@
-/* KEYN – profile.js: member profile (profile.html?u=handle) */
+/* Keyn – profile.js: member profile (profile.html?u=handle) */
 (function () {
   'use strict';
   const A = window.KEYNAccount, $ = id => document.getElementById(id);
@@ -16,7 +16,7 @@
 
   // ── Header ────────────────────────────────────────────────────────────────
   function renderHeader() {
-    document.title = `KEYN – ${user.displayName} (@${user.handle})`;
+    document.title = `Keyn – ${user.displayName} (@${user.handle})`;
     $('pf-av').outerHTML = avatar(user, { link: false });
     $('pf-name').textContent = user.displayName;
     $('pf-handle').textContent = '@' + user.handle;
@@ -88,7 +88,7 @@
       return;
     }
     const rank = a.ranked ? `#${a.rank}<small>overall</small>` : '–';
-    const rankD = a.ranked ? (a.userRank ? `#${a.userRank} among KEYN members` : 'Among members and Wall Street') : `${a.scored || 0} of ${a.minRanked} scored ratings to be ranked`;
+    const rankD = a.ranked ? (a.userRank ? `#${a.userRank} among Keyn members` : 'Among members and Wall Street') : `${a.scored || 0} of ${a.minRanked} scored ratings to be ranked`;
     $('pf-score').innerHTML =
       tile('Rank', rank, rankD) +
       tile('Success rate', a.successRate != null ? pct(a.successRate, false, 0) : '–', `${a.scored || 0} scored of ${a.ratings} ratings`) +
@@ -220,7 +220,7 @@
       if (!handle) {
         if (A.live()) message('Your profile', 'Log in to see your analyst record, ratings and posts, and to follow other investors.',
           `<a class="cm-btn ink" href="${KC.loginUrl()}">Log in</a><a class="cm-btn" href="signup.html">Create an account</a>`);
-        else message('Using KEYN on this device', 'Profiles arrive with accounts. For now your data stays in this browser.',
+        else message('Using Keyn on this device', 'Profiles arrive with accounts. For now your data stays in this browser.',
           '<a class="cm-btn ink" href="portfolio.html">Open portfolio</a>');
         return;
       }

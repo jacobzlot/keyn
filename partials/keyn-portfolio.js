@@ -1,5 +1,5 @@
 /**
- * KEYN Portfolio Page Logic – keyn-portfolio.js
+ * Keyn Portfolio Page Logic – keyn-portfolio.js
  * Requires: keyn-partials.js, keyn-dashboard.css, portfolio.css
  */
 
@@ -654,8 +654,8 @@ async function fetch1D() {
         p.changePct = Math.round((lastBarPrice - pc) / pc * 100 * 1e4) / 1e4;
       }
       anyUpdated = true;
-      console.log(`[KEYN] ${p.ticker} 1D fetched: ${pairs.length} bars, last=$${p.prices[p.prices.length-1]?.toFixed(2)}`);
-    } catch(e) { console.warn('[KEYN] 1D fetch failed:', p.ticker, e.message); }
+      console.log(`[Keyn] ${p.ticker} 1D fetched: ${pairs.length} bars, last=$${p.prices[p.prices.length-1]?.toFixed(2)}`);
+    } catch(e) { console.warn('[Keyn] 1D fetch failed:', p.ticker, e.message); }
   }));
 
   if (anyUpdated) {
@@ -698,7 +698,7 @@ async function fetchAndDraw(range) {
           prices: pairs.map(pt => pt.price),
           times:  pairs.map(pt => formatTimeLabel(pt.ts, range, tz)),
         };
-      } catch(e) { console.warn(`[KEYN] fetchChart ${range} failed for ${p.ticker}:`, e.message); }
+      } catch(e) { console.warn(`[Keyn] fetchChart ${range} failed for ${p.ticker}:`, e.message); }
     }));
   }
 

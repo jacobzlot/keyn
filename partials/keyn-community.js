@@ -1,5 +1,5 @@
 /**
- * KEYN community UI – keyn-community.js (after keyn-account.js and keyn-partials.js; with css/community.css)
+ * Keyn community UI – keyn-community.js (after keyn-account.js and keyn-partials.js; with css/community.css)
  *
  *   KC.feed(el, { query, composer, empty })   posts list with paging, likes, replies, edit/delete/report
  *   KC.rate(symbol, { onDone })               the permanent Buy / Hold / Sell dialog
@@ -106,7 +106,7 @@
     const live = A() && A().live();
     const m = modal(`<div class="cm-dialog-hd"><div><div class="cm-h3">${esc(what || 'Join the conversation')}</div>
       <p class="cm-sub" style="margin-top:6px;font-size:14.5px;line-height:1.5">${live
-        ? 'Create a free KEYN account to post, rate stocks and follow other investors.'
+        ? 'Create a free Keyn account to post, rate stocks and follow other investors.'
         : 'Accounts open soon. Posting, ratings and following arrive with them.'}</p></div>${X}</div>
       ${live ? `<div style="display:flex;gap:8px;justify-content:flex-end"><a class="cm-btn" href="${loginUrl()}">Log in</a>
       <a class="cm-btn ink" href="signup.html?next=${encodeURIComponent(location.pathname + location.search)}">Sign up</a></div>` : ''}`);
@@ -505,11 +505,11 @@
       const today = d.mine && (Date.now() - new Date(d.mine.createdAt)) < 86400e3;
       el.innerHTML = `<div class="cm-cr">
         <div>
-          <div class="cm-label">KEYN members say</div>
+          <div class="cm-label">Keyn members say</div>
           <div class="cm-cr-top">${verdict}${n ? `<span class="cm-sub" style="font-size:14px">from ${n} member${n === 1 ? '' : 's'}</span>` : ''}</div>
           ${n ? `<div class="cm-dist" role="img" aria-label="${c.buy} buy, ${c.hold} hold, ${c.sell} sell"><i class="b" style="width:${w('buy')}"></i><i class="h" style="width:${w('hold')}"></i><i class="s" style="width:${w('sell')}"></i></div>
           <div class="cm-dist-k"><span class="b">${c.buy} Buy</span><span class="h">${c.hold} Hold</span><span class="s">${c.sell} Sell</span></div>` :
-          '<p class="cm-sub" style="margin-top:10px;font-size:14.5px;line-height:1.5">Be the first KEYN member to put a call on the record. Every rating is public, permanent and scored against the S&amp;P 500.</p>'}
+          '<p class="cm-sub" style="margin-top:10px;font-size:14.5px;line-height:1.5">Be the first Keyn member to put a call on the record. Every rating is public, permanent and scored against the S&amp;P 500.</p>'}
           <div class="cm-cr-stats">
             <div><span class="cm-label">Avg target</span><b>${d.avgTarget ? money(d.avgTarget) : '–'}</b></div>
             <div><span class="cm-label">Targets set</span><b>${d.targets || 0}</b></div>
