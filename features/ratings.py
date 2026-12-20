@@ -446,3 +446,78 @@ def api_leaderboard():
 
 def analyst_card(user_id):
     return scorecard(one("SELECT * FROM analyst_scores WHERE kind = 'user' AND entity = %s", (str(user_id),)))
+
+
+# ── Track record chart ──────────────────────────────────────────────────────
+_TRACK_CACHE = {}
+TRACK_TTL = 600
+
+
+def track(user_id, include_anonymous=False, today=None):
+    """Following a member's calls vs the S&P 500. An equal-weight book, rebalanced daily, of their
+    open calls: Buy = long, Sell = short, Hold = sits out. Each call is held from the close of the day
+    it was posted until its horizon ends or a newer call on the same stock replaces it.
+    Returns {"points": [{"d", "v", "b"}], "calls", "open", "ret", "benchRet"} with returns in percent."""
+    today = today or datetime.date.today()
+    rs = rows("""SELECT symbol, rating, created_at, horizon_days FROM ratings WHERE user_id = %s"""
+              + ("" if include_anonymous else " AND NOT anonymous") + " ORDER BY created_at", (user_id,))
+    empty = {"points": [], "calls": len(rs), "open": 0, "ret": None, "benchRet": None}
+    calls, last = [], {}
+    for r in reversed(rs):                       # newest first, so each call knows its replacement
+        d0 = r["created_at"].date()
+        end = min(d0 + datetime.timedelta(days=r["horizon_days"]), today)
+        nxt = last.get(r["symbol"])
+        if nxt is not None and nxt < end:
+            end = nxt
+        last[r["symbol"]] = d0
+        if r["rating"] != "hold" and end > d0:
+            calls.append((r["symbol"], -1 if r["rating"] == "sell" else 1, d0, end))
+    if not calls:
+        return empty
+    start = min(c[2] for c in calls)
+    with db.pool().connection() as conn:
+        series = load_series(conn, [c[0] for c in calls] + [BENCH], start - datetime.timedelta(days=7))
+    bench = series.get(BENCH)
+    if not bench:
+        return empty
+    k0 = bench.idx_on_or_before(start)
+    if k0 is None:
+        k0 = bench.idx_on_or_after(start)
+    if k0 is None:
+        return empty
+    pts, idx = [(bench.days[k0], 0.0, 0.0)], 1.0
+    for k in range(k0 + 1, len(bench.days)):
+        prev, day = bench.days[k - 1], bench.days[k]
+        rets = []
+        for sym, sign, d0, end in calls:
+            if d0 <= prev and day <= end:
+                s = series.get(sym)
+                i, j = (s.idx_on_or_before(prev), s.idx_on_or_before(day)) if s else (None, None)
+                rets.append(sign * (s.adj[j] / s.adj[i] - 1) if i is not None and j is not None and j > i else 0.0)
+        if rets:
+            idx *= 1 + sum(rets) / len(rets)
+        pts.append((day, (idx - 1) * 100, (bench.adj[k] / bench.adj[k0] - 1) * 100))
+    step = max(1, len(pts) // 400)
+    keep = pts[::step] + ([pts[-1]] if (len(pts) - 1) % step else [])
+    return {"points": [{"d": d.isoformat(), "v": round(v, 2), "b": round(b, 2)} for d, v, b in keep],
+            "calls": len(rs), "open": sum(1 for c in calls if c[3] >= today),
+            "ret": round(pts[-1][1], 2), "benchRet": round(pts[-1][2], 2)}
+
+
+@bp.route("/api/users/<handle>/track")
+def api_track(handle):
+    require_db()
+    p = one("SELECT id FROM profiles WHERE lower(handle) = %s AND deleted_at IS NULL", (handle.lower().lstrip("@"),))
+    if not p:
+        raise ApiError("No such member", 404)
+    own = str(_viewer() or "") == str(p["id"])
+    import time
+    key = (str(p["id"]), own)
+    hit = _TRACK_CACHE.get(key)
+    if hit and time.time() - hit[0] < TRACK_TTL:
+        return ok(hit[1])
+    out = track(p["id"], include_anonymous=own)
+    if len(_TRACK_CACHE) > 2000:
+        _TRACK_CACHE.clear()
+    _TRACK_CACHE[key] = (time.time(), out)
+    return ok(out)

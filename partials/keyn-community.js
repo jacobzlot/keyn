@@ -592,9 +592,113 @@
     el.querySelectorAll('[data-follow]').forEach(b => follow(b, b.dataset.follow));
   }
 
+  // ── Line chart (same look as the stock page chart) ────────────────────────
+  function smoothPath(ctx, xs, ys) {
+    const n = xs.length;
+    ctx.moveTo(xs[0], ys[0]);
+    if (n < 3) { for (let i = 1; i < n; i++) ctx.lineTo(xs[i], ys[i]); return; }
+    const d = [], m = new Array(n);
+    for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-6));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / d[i], b = m[i + 1] / d[i], q = a * a + b * b;
+      if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const h = (xs[i + 1] - xs[i]) / 3;
+      ctx.bezierCurveTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1]);
+    }
+  }
+  /**
+   * Percent-change line chart. points: [{d: 'YYYY-MM-DD', v: %, b: % (comparison, optional)}].
+   * onHover(i | null) lets the page update its headline. Returns {set(points), destroy()}.
+   */
+  function lineChart(host, { points = [], onHover, label: lab } = {}) {
+    host.innerHTML = '<canvas></canvas><div class="cm-chart-tip" hidden></div>';
+    const cv = host.querySelector('canvas'), tip = host.querySelector('.cm-chart-tip'), ctx = cv.getContext('2d');
+    cv.style.width = '100%'; cv.style.height = '100%'; cv.style.display = 'block';
+    let pts = points, hover = null, geom = null;
+    const BG = '#ffffff', PADT = 28, PADB = 8, PADX = 2;
+    function draw() {
+      const dpr = window.devicePixelRatio || 1, W = host.clientWidth, H = host.clientHeight;
+      if (!W || !H) return;
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const n = pts.length;
+      if (n < 2) { geom = null; return; }
+      const hasB = pts.some(p => p.b != null);
+      const vals = pts.map(p => p.v).concat(hasB ? pts.map(p => p.b) : [], [0]);
+      let lo = Math.min(...vals), hi = Math.max(...vals);
+      if (hi - lo < 1) { hi += 0.5; lo -= 0.5; }
+      const plotW = W - PADX * 2;
+      const xs = pts.map((p, i) => PADX + i / (n - 1) * plotW);
+      const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
+      const ys = pts.map(p => y(p.v));
+      const up = pts[n - 1].v >= 0, color = up ? '#0a9f3c' : '#d92d20';
+      // zero line, dotted
+      ctx.strokeStyle = 'rgba(134,134,139,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([1, 3]);
+      ctx.beginPath(); ctx.moveTo(0, Math.round(y(0)) + 0.5); ctx.lineTo(W, Math.round(y(0)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+      const hv = hover != null && hover < n ? hover : null;
+      const top = Math.min(...ys), grad = ctx.createLinearGradient(0, top, 0, H);
+      grad.addColorStop(0, up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)'); grad.addColorStop(1, 'rgba(16,24,40,0)');
+      ctx.save();
+      if (hv != null && hv < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hv], H); ctx.clip(); }
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.lineTo(xs[n - 1], H); ctx.lineTo(xs[0], H); ctx.closePath();
+      ctx.fillStyle = grad; ctx.fill(); ctx.restore();
+      if (hasB) {
+        const by = pts.map(p => y(p.b == null ? 0 : p.b));
+        ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(134,134,139,0.75)';
+        ctx.beginPath(); smoothPath(ctx, xs, by); ctx.stroke();
+        if (hv != null) { ctx.fillStyle = 'rgba(134,134,139,0.95)'; ctx.beginPath(); ctx.arc(xs[hv], by[hv], 4, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = color;
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      if (hv != null && hv < n - 1) {
+        ctx.save(); ctx.beginPath(); ctx.rect(xs[hv], 0, W - xs[hv], H); ctx.clip();
+        ctx.strokeStyle = BG; ctx.lineWidth = 4; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+        ctx.strokeStyle = 'rgba(134,134,139,0.55)'; ctx.lineWidth = 3; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+        ctx.restore();
+      }
+      const fade = Math.min(48, W * 0.06);
+      let g = ctx.createLinearGradient(0, 0, fade, 0); g.addColorStop(0, BG); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, fade, H);
+      g = ctx.createLinearGradient(W - fade, 0, W, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, BG);
+      ctx.fillStyle = g; ctx.fillRect(W - fade, 0, fade, H);
+      if (hv != null) {
+        ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(Math.round(xs[hv]) + 0.5, PADT - 6); ctx.lineTo(Math.round(xs[hv]) + 0.5, H); ctx.stroke();
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[hv], ys[hv], 5, 0, Math.PI * 2); ctx.fill();
+        tip.textContent = (lab || (p => new Date(p.d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })))(pts[hv]);
+        tip.hidden = false;
+        const w = tip.offsetWidth;
+        tip.style.left = Math.min(Math.max(xs[hv], w / 2), W - w / 2) + 'px';
+      } else tip.hidden = true;
+      geom = { xs };
+    }
+    const pick = x => {
+      if (!geom) return null;
+      let best = 0, bd = Infinity;
+      geom.xs.forEach((gx, i) => { const dd = Math.abs(gx - x); if (dd < bd) { bd = dd; best = i; } });
+      return best;
+    };
+    const move = e => {
+      const r = cv.getBoundingClientRect(), t = e.touches ? e.touches[0] : e, i = pick(t.clientX - r.left);
+      if (i !== hover) { hover = i; draw(); onHover && onHover(i); }
+    };
+    const leave = () => { hover = null; draw(); onHover && onHover(null); };
+    cv.addEventListener('mousemove', move); cv.addEventListener('mouseleave', leave);
+    cv.addEventListener('touchstart', move, { passive: true }); cv.addEventListener('touchmove', move, { passive: true }); cv.addEventListener('touchend', leave);
+    const ro = new ResizeObserver(draw); ro.observe(host);
+    draw();
+    return { set(p) { pts = p || []; hover = null; draw(); }, destroy() { ro.disconnect(); } };
+  }
+
   window.KC = {
     esc, money, pct, tone, date, ago, horizon, label, avatar, stars, pill, linkify, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
-    feed, rate, stockRatings, leaderboard, people, follow, callRow, postHTML, quote,
+    feed, rate, stockRatings, leaderboard, people, follow, callRow, postHTML, quote, lineChart,
   };
 })();
