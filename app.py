@@ -1863,8 +1863,28 @@ def _screen_table():
         except Exception:
             log.exception("screener: moat scores unavailable")
             moat = {}
-        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat)
+        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
+                                   inst_periods=_report_periods())
     return cached("screen_table", 600, load)
+
+
+def _screener_locked(want):
+    """The paid columns (advanced screener) among want that this request's user can't have."""
+    from features import plans
+    from features.accounts import current_user
+    from features.common import ApiError
+    paid = [k for k in want if k in screener_data.PAID_KEYS]
+    if not paid or not plans.paywall_on():
+        return []
+    try:
+        user = current_user(required=False)
+    except ApiError:   # an expired or bad token: the free screener still works
+        user = None
+    try:
+        return [] if plans.user_has(user, "advanced_screener") else paid
+    except Exception:
+        log.exception("screener: plan check failed")
+        return paid
 
 
 @app.route("/api/screener/data")
@@ -1878,10 +1898,19 @@ def api_screener_data():
         return error_response(e)
     want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
+    # The advanced screener's extra columns go only to users whose plan has them; the rest are named
+    # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
+    # private, so a shared cache never hands one user's columns to another.
+    from features import plans
+    locked = _screener_locked(want)
+    per_user = plans.paywall_on() and any(k in screener_data.PAID_KEYS for k in want)
+    want = [k for k in want if k not in locked]
+    counts = {k: v for k, v in t["counts"].items() if k not in locked} if locked else t["counts"]
     import gzip
     import json
     # not cached per column set: the combinations are unbounded, and gzip of a few columns is fast
-    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "counts": t["counts"], "cols": {k: t["cols"][k] for k in want}},
+    body = gzip.compress(json.dumps({"as_of": t["as_of"], "n": t["n"], "counts": counts, "locked": locked,
+                                     "cols": {k: t["cols"][k] for k in want}},
                                     separators=(",", ":"), default=str).encode(), 5)
     if "gzip" in request.headers.get("Accept-Encoding", ""):
         resp = app.response_class(body, mimetype="application/json")
@@ -1889,7 +1918,11 @@ def api_screener_data():
         resp.headers["Vary"] = "Accept-Encoding"
     else:
         resp = app.response_class(gzip.decompress(body), mimetype="application/json")
-    resp.headers["Cache-Control"] = "public, max-age=600"
+    if per_user:   # withheld columns: not kept at all, so they appear right after an upgrade
+        resp.headers["Cache-Control"] = "private, no-store" if locked else "private, max-age=600"
+        resp.headers["Vary"] = ", ".join(filter(None, [resp.headers.get("Vary"), "Authorization"]))
+    else:
+        resp.headers["Cache-Control"] = "public, max-age=600"
     return resp
 
 
@@ -3084,7 +3117,7 @@ def api_trending_ipos():
 import features  # noqa: E402
 
 app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
-features.register(app, quote=_quote)
+features.register(app, quote=_quote, screen_table=_screen_table)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

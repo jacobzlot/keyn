@@ -7,6 +7,7 @@ Account-backed features, each a Flask blueprint in its own module so they stay o
   social    posts, replies, likes, follows, feeds
   brokers   brokerage account linking (SnapTrade)
   lab       raw data tables
+  screens   saved screens and new-match alerts (advanced screener)
 
 app.py calls features.register(app) once.
 """
@@ -19,11 +20,12 @@ from features.common import ApiError
 log = logging.getLogger("keyn.features")
 
 
-def register(app, quote=None):
-    """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings."""
+def register(app, quote=None, screen_table=None):
+    """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings.
+    screen_table: app._screen_table() -> the screener table, for saved screens' alerts."""
     from features import accounts
     modules = [accounts]
-    for name in ("billing", "ratings", "social", "brokers", "lab", "ads"):
+    for name in ("billing", "ratings", "social", "brokers", "lab", "ads", "screens"):
         try:
             modules.append(__import__(f"features.{name}", fromlist=["bp"]))
         except ModuleNotFoundError as e:
@@ -33,6 +35,8 @@ def register(app, quote=None):
         app.register_blueprint(m.bp)
         if hasattr(m, "QUOTE") and quote is not None:
             m.QUOTE = quote
+        if hasattr(m, "TABLE") and screen_table is not None:
+            m.TABLE = screen_table
 
     @app.errorhandler(ApiError)
     def _api_error(e):

@@ -101,6 +101,12 @@ services:
         sync: false
       - key: OPENFIGI_API_KEY   # optional: faster CUSIP mapping for 13F holdings
         sync: false
+      - key: RESEND_API_KEY     # optional: screen alert emails (with ALERTS_FROM); unset, alerts stay in the app
+        sync: false
+      - key: ALERTS_FROM        # optional: "Keyn <alerts@your.domain>", a sender Resend has verified
+        sync: false
+      - key: SITE_URL           # optional: https://... for links in alert emails
+        sync: false
 
   # Independent staleness alarm: also catches a nightly run that never started.
   - type: cron
