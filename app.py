@@ -1,5 +1,5 @@
 """
-KEYN Dashboard – Flask backend
+Keyn Dashboard – Flask backend
 Run locally: python app.py
 Run on Railway: see Procfile (gunicorn, threaded)
 
@@ -574,7 +574,7 @@ def api_quotes():
     return json_response(results, QUOTE_TTL)
 
 
-# ── API: stock cards (name, price, % change, KEYN score) ───────────────────────
+# ── API: stock cards (name, price, % change, Keyn score) ───────────────────────
 
 def _sparks(symbols):
     """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
@@ -1262,7 +1262,7 @@ def api_stock_live(sym):
         return error_response(e)
 
 
-# ── KEYN Score (research/score → data/score.json) ───────────────────────────
+# ── Keyn Score (research/score → data/score.json) ───────────────────────────
 _score = {"mtime": 0, "data": None}
 _score_lock = threading.Lock()
 
@@ -1293,7 +1293,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── KEYN Top Rated index: every stock rated Buy or Strong Buy, by market value ─
+# ── Keyn Top Rated index: every stock rated Buy or Strong Buy, by market value ─
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1384,7 +1384,7 @@ def _index_live_in_step(bt):
                 with db.pool().connection() as conn:
                     keyn_index.run(conn)
             except Exception:
-                log.exception("KEYN index: live recompute failed")
+                log.exception("Keyn index: live recompute failed")
         return ok()
 
 
@@ -1581,7 +1581,7 @@ def api_index_keyn_intraday():
 # ── The index as a symbol: ^KEYN on the stock page, search and quotes ─────────
 # Served from our own data in the shapes Yahoo uses, so stock.html shows it like any index.
 
-KEYN_SYM, KEYN_NAME = "^KEYN", "KEYN Top Rated"
+KEYN_SYM, KEYN_NAME = "^KEYN", "Keyn Top Rated"
 
 
 def _close_ts(day):
@@ -1698,7 +1698,7 @@ def _keyn_chart(interval, rng):
                          "close": [round(x, 3) for _, _, x in pts]}]}]}}
 
 
-# ── Ratings: KEYN Score, technical rating, Wall Street, factor grades ─────────
+# ── Ratings: Keyn Score, technical rating, Wall Street, factor grades ─────────
 
 GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
 GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
@@ -1815,7 +1815,7 @@ def _keyn_backtest():
 
 
 def _sector_rank(sym, sector):
-    """(rank, count) of the stock's KEYN percentile among scored stocks in its sector; 1 = best."""
+    """(rank, count) of the stock's Keyn percentile among scored stocks in its sector; 1 = best."""
     stocks = ((_score_data() or {}).get("stocks")) or {}
     me = (stocks.get(sym) or {}).get("p")
     if me is None or not sector:
@@ -2005,7 +2005,7 @@ def api_stock_technicals(sym):
     return per_viewer(json_response({**out, "symbol": sym, "rating": rating}, 300), 300)
 
 
-# ── Screener: every rated stock with its KEYN, Technical, Wall Street ratings and grades ──
+# ── Screener: every rated stock with its Keyn, Technical, Wall Street ratings and grades ──
 def _screen_table():
     def load():
         try:
@@ -3286,5 +3286,5 @@ features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    print(f"\n  KEYN Dashboard running at http://localhost:{PORT}\n")
+    print(f"\n  Keyn Dashboard running at http://localhost:{PORT}\n")
     app.run(host="0.0.0.0", port=PORT, debug=DEBUG, threaded=True)

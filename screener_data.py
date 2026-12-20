@@ -283,7 +283,7 @@ def _label(v, cuts):
 
 
 def verdicts(r, m, b, f, read10k, fin):  # noqa: ARG001 (b, f kept for future inputs)
-    """Plain-language verdicts and KEYN composites, from the row's own numbers (see docs/KEYN-Metrics.pdf)."""
+    """Plain-language verdicts and Keyn composites, from the row's own numbers (see docs/KEYN-Metrics.pdf)."""
     r["val_view"] = _label(r["valuation"], [(0.8, "Cheap"), (0.6, "Slightly cheap"), (0.4, "In line"),
                                             (0.2, "Slightly expensive"), (-1, "Expensive")])
     g = [x for x in (r["rev_growth"], r["rev_3y"]) if x is not None]

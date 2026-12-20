@@ -1,6 +1,6 @@
 // Screener: every stock as one open table. Screens on the left set filters and columns; the filter
 // builder works on any of ~110 measures, with live counts; the URL always holds the full state.
-//   screener.html?id=<screen>            a KEYN or saved screen
+//   screener.html?id=<screen>            a Keyn or saved screen
 //   &s=<state>                           edits on top of it (filters, columns, sort), so links share exactly
 //   &sort=<column>&sector=<name>         older links from the stock page
 // Saved screens, the extra (paid) filters and new-match alerts are the advanced screener, part of
@@ -11,7 +11,7 @@
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
   const PAGE = 50;
-  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Price & Momentum': 'Momentum', 'Ownership & Risk': 'Ownership', 'KEYN Formulas': 'Formulas' };
+  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Price & Momentum': 'Momentum', 'Ownership & Risk': 'Ownership', 'Keyn Formulas': 'Formulas' };
   const TABS = [...CATEGORIES.map(c => [c, SHORT[c] || c]), ['all', 'All']];   // short tab labels, so every tab fits in one row
   const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
   const LOCK = '<svg class="sx-lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
@@ -142,8 +142,8 @@
   const others = k => { const fs = cur.filters.filter(f => f.k !== k && applies(f)); return rows.filter(r => fs.every(f => SCR.test(f, r[f.k]))); };
   const passing = () => rows.filter(r => cur.filters.every(x => !applies(x) || SCR.test(x, r[x.k]))).length;
 
-  // ── Rail: KEYN index, my screens, KEYN screens ──
-  let idx = null, idxPending = true;   // the KEYN Top Rated card: null until /api/index/keyn answers
+  // ── Rail: Keyn index, my screens, Keyn screens ──
+  let idx = null, idxPending = true;   // the Keyn Top Rated card: null until /api/index/keyn answers
   function railItem(s, locked) {
     const n = !locked && rows && SCR.needs(s).every(SCR.ready) ? SCR.run(usable(s), rows).length : null;
     const end = locked ? LOCK : s.new ? `<b class="sx-ri-new" title="Stocks that started matching since you last looked">${s.new.toLocaleString()} new</b>`
@@ -161,11 +161,11 @@
       const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 200, H = 34;
       const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
       const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%', last = k[k.length - 1];
-      ix = `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>KEYN Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
+      ix = `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>Keyn Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
         <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
     }
-    if (!ix && idxPending) ix = `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>KEYN Top Rated</span>${bar(44)}</div>
+    if (!ix && idxPending) ix = `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>Keyn Top Rated</span>${bar(44)}</div>
       <i class="ksk ksk-b" style="height:34px;margin:8px 0 6px;width:100%"></i><div class="sx-ix-f">Past year${bar(84)}</div></div>`;
     const locked = SCR.acct.mode === 'locked', mine = SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
     const empty = SCR.acct.mode === 'pending' ? `<div class="sx-ri sx-skel" aria-hidden="true">${bar(130)}</div>`
@@ -179,9 +179,9 @@
 
   // ── Header ──
   function renderHead() {
-    document.title = `KEYN – ${cur.name}`;
+    document.title = `Keyn – ${cur.name}`;
     $('sx-icon').innerHTML = icon(cur.icon, 'sx-ic g-' + (cur.group || 'mine').toLowerCase().replace(/\s+/g, '-'));
-    $('sx-kicker').textContent = isMine || pendingMine ? 'My screen' : cur.id ? 'KEYN screen' : 'New screen';
+    $('sx-kicker').textContent = isMine || pendingMine ? 'My screen' : cur.id ? 'Keyn screen' : 'New screen';
     if (pendingMine) $('sx-name').innerHTML = bar(220);   // the account's screens are still on their way
     else $('sx-name').textContent = cur.name;
     $('sx-desc').textContent = pendingMine ? '' : cur.desc || '';

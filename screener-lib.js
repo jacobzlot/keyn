@@ -1,5 +1,5 @@
 // Shared by screener.html (screen gallery) and screen.html (one screen):
-// the column catalog, KEYN's ready-made screens, filtering, formatting and saved screens.
+// the column catalog, Keyn's ready-made screens, filtering, formatting and saved screens.
 (function () {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,25 +26,25 @@
     profitable:    ['Profitable', 'At a Glance', 'tag', 'Yes when net income over the last 12 months is above zero.', 'desc'],
     health:        ['Financial Health', 'At a Glance', 'tag', 'Strong to Distressed, from debt against earnings, interest cover, liquidity, cash flow and profit record.', 'desc'],
     risk:          ['Risk', 'At a Glance', 'tag', 'Low to Very high, from price swings, financial health, losses, steadiness of sales, customer reliance and short interest.', 'asc'],
-    fail_risk:     ['Failure Risk', 'At a Glance', 'tag', 'Low to Very high: the KEYN model’s chance the company is delisted for bankruptcy or failing exchange rules within a year, learned from every US stock delisted since 2010.', 'asc'],
+    fail_risk:     ['Failure Risk', 'At a Glance', 'tag', 'Low to Very high: the Keyn model’s chance the company is delisted for bankruptcy or failing exchange rules within a year, learned from every US stock delisted since 2010.', 'asc'],
     mgmt:          ['Capital Allocation', 'At a Glance', 'tag', 'How well management uses shareholders’ money: returns on capital and their trend, share count, cash behind profit, insider buying, debt.', 'desc'],
     resilience:    ['Demand Resilience', 'At a Glance', 'tag', 'Resilient, Cyclical or Highly cyclical, from sales in the 2008–09 and 2020 recessions.', 'desc'],
     concentration: ['Customer Concentration', 'At a Glance', 'tag', 'Diversified when no customer is 10%+ of sales, Concentrated when one is 25%+, from the annual report.', 'desc'],
     div_status:    ['Dividend Status', 'At a Glance', 'tag', 'Grower (10+ years, rising), Established (5+ years), Starter, Cut, or None.', 'desc'],
 
-    health_score:  ['Health Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Financial Health. Higher is safer.', 'desc'],
-    risk_score:    ['Risk Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Risk. Higher is riskier.', 'asc'],
-    mgmt_score:    ['Capital Allocation Score', 'KEYN Formulas', 'n', 'The 0–100 score behind Capital Allocation.', 'desc'],
-    quality_value: ['Quality + Value Score', 'KEYN Formulas', 'n', '0–100: average percentile on earnings yield (EBIT / EV) and return on invested capital. Good businesses at cheap prices.', 'desc'],
-    rps_3y:        ['Revenue per Share Growth 3Y', 'KEYN Formulas', 'chg', 'Yearly sales growth per share over 3 years: growth after dilution or buybacks.', 'desc'],
-    gevs:          ['Growth-Adjusted EV/Sales', 'KEYN Formulas', 'ratio', 'EV / Sales divided by revenue growth (in %). Like PEG, for sales. Lower is cheaper for the growth.', 'asc'],
-    ret_risk:      ['Return per Unit of Risk', 'KEYN Formulas', 'ratio', '1-year price return divided by 1-year volatility.', 'desc'],
-    net_cash_pct:  ['Net Cash % of Market Cap', 'KEYN Formulas', 'pct', 'Cash minus debt as a share of market cap. Negative means net debt.', 'desc'],
-    adj_fcf_yield: ['Dilution-Adjusted FCF Yield', 'KEYN Formulas', 'pct', 'FCF yield minus last year’s growth in share count. Stock paid to staff is a real cost that free cash flow leaves out.', 'desc'],
-    ins_cap:       ['Insider Buying % of Cap', 'KEYN Formulas', 'pct', 'Insider net buying over 90 days as a share of market cap, so a $1M buy at a small company counts more than at a giant.', 'desc'],
-    net_rev:       ['Net Estimate Revisions', 'KEYN Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
+    health_score:  ['Health Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Financial Health. Higher is safer.', 'desc'],
+    risk_score:    ['Risk Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Risk. Higher is riskier.', 'asc'],
+    mgmt_score:    ['Capital Allocation Score', 'Keyn Formulas', 'n', 'The 0–100 score behind Capital Allocation.', 'desc'],
+    quality_value: ['Quality + Value Score', 'Keyn Formulas', 'n', '0–100: average percentile on earnings yield (EBIT / EV) and return on invested capital. Good businesses at cheap prices.', 'desc'],
+    rps_3y:        ['Revenue per Share Growth 3Y', 'Keyn Formulas', 'chg', 'Yearly sales growth per share over 3 years: growth after dilution or buybacks.', 'desc'],
+    gevs:          ['Growth-Adjusted EV/Sales', 'Keyn Formulas', 'ratio', 'EV / Sales divided by revenue growth (in %). Like PEG, for sales. Lower is cheaper for the growth.', 'asc'],
+    ret_risk:      ['Return per Unit of Risk', 'Keyn Formulas', 'ratio', '1-year price return divided by 1-year volatility.', 'desc'],
+    net_cash_pct:  ['Net Cash % of Market Cap', 'Keyn Formulas', 'pct', 'Cash minus debt as a share of market cap. Negative means net debt.', 'desc'],
+    adj_fcf_yield: ['Dilution-Adjusted FCF Yield', 'Keyn Formulas', 'pct', 'FCF yield minus last year’s growth in share count. Stock paid to staff is a real cost that free cash flow leaves out.', 'desc'],
+    ins_cap:       ['Insider Buying % of Cap', 'Keyn Formulas', 'pct', 'Insider net buying over 90 days as a share of market cap, so a $1M buy at a small company counts more than at a giant.', 'desc'],
+    net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
-    keyn:          ['KEYN Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
+    keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
     technical:     ['Technical Rating', 'Ratings', 'five', 'Price trend, nearness to the 52-week high and steadiness, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Ratings', 'n', 'Number of analysts covering the stock.', 'desc'],
@@ -175,7 +175,7 @@
     vol_1y:        ['Volatility (1Y)', 'Ownership & Risk', 'pct', 'Yearly volatility of daily returns.', 'asc'],
   };
   const CATEGORIES = ['At a Glance', 'Ratings', 'Company', 'Profitability', 'Balance Sheet', 'Growth', 'Valuation',
-                      'Dividends & Buybacks', 'Moat & Business', 'Price & Momentum', 'Ownership & Risk', 'KEYN Formulas'];
+                      'Dividends & Buybacks', 'Moat & Business', 'Price & Momentum', 'Ownership & Risk', 'Keyn Formulas'];
   const METRICS = Object.fromEntries(Object.entries(M).map(([k, [l, c, f, d, dir]]) => [k, { key: k, label: l, cat: c, fmt: f, desc: d, dir }]));
   // The advanced screener's extra filters, part of Keyn Unlocked. The server leaves them out of the
   // data for users without it (screener_data.PAID_KEYS): keep the two lists the same.
@@ -210,7 +210,7 @@
   for (const [k, list] of Object.entries(TAGS)) TONE[k] = Object.fromEntries(list);
 
   // Short column headers for the table
-  const SHORT = { keyn: 'KEYN', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
+  const SHORT = { keyn: 'Keyn', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
                   profitability: 'Profit', momentum: 'Momentum', revisions: 'Revisions', change_pct: 'Today',
                   moat_level: 'Moat', moat: 'Moat Score', market_cap: 'Mkt Cap', avg_volume: 'Avg Vol', rel_volume: 'Rel Vol',
                   inst_pct: 'Inst. Own', ins_net: 'Insider Net', ins_buyers: 'Insider Buys', earnings_at: 'Earnings',
@@ -486,16 +486,16 @@
     return out;
   }
 
-  // ── KEYN's screens ──
+  // ── Keyn's screens ──
   const R_BUY = ['Strong Buy', 'Buy'];
   const BASE = ['price', 'change_pct', 'market_cap'];
   const S = (id, group, icon, name, desc, filters, cols, sort, dir = 'desc') => ({ id, group, icon, name, desc, filters, cols, sort, dir });
   const SCREENS = [
     S('all', 'Start here', 'grid', 'All stocks', 'Every US-listed stock we cover, biggest first. Add filters and columns to make it yours.',
       [], ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk'], 'market_cap'),
-    S('top-keyn', 'Ratings', 'star', 'Top KEYN rated', 'Stocks with a KEYN rating of 9 or 10, our strongest call to beat the S&P 500.',
+    S('top-keyn', 'Ratings', 'star', 'Top Keyn rated', 'Stocks with a Keyn rating of 9 or 10, our strongest call to beat the S&P 500.',
       [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
-    S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from KEYN, the technicals and Wall Street at once.',
+    S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from Keyn, the technicals and Wall Street at once.',
       [{ k: 'keyn', in: R_BUY }, { k: 'technical', in: R_BUY }, { k: 'wall_street', in: R_BUY }, { k: 'analysts', min: 3 }],
       [...BASE, 'keyn', 'technical', 'wall_street', 'analysts', 'upside'], 'keyn'),
     S('street-favorites', 'Ratings', 'users', 'Wall Street favorites', 'Strong Buy from brokerage analysts, with at least 10 covering the stock.',
@@ -549,7 +549,7 @@
       [...BASE, 'mom_12m', 'vs_ma200', 'off_high', 'momentum', 'technical'], 'mom_12m'),
     S('near-highs', 'Growth', 'peak', 'Near 52-week highs', 'Within 3% of the 52-week high. $2B and up.',
       [{ k: 'off_high', min: -0.03 }, { k: 'market_cap', min: 2e9 }], [...BASE, 'off_high', 'range_52w', 'vs_ma50', 'technical', 'keyn'], 'off_high'),
-    S('small-caps-rising', 'Growth', 'seed', 'Small caps on the rise', 'Small companies in an uptrend with a KEYN rating of Buy or better.',
+    S('small-caps-rising', 'Growth', 'seed', 'Small caps on the rise', 'Small companies in an uptrend with a Keyn rating of Buy or better.',
       [{ k: 'cap', in: ['small'] }, { k: 'trend', in: ['1'] }, { k: 'keyn', in: R_BUY }], [...BASE, 'keyn', 'rev_growth', 'mom_12m', 'technical'], 'keyn'),
 
     S('reliable-dividends', 'Income', 'calendar', 'Reliable dividends', 'Yields of 2.5%+ paid 10 years running, with no more than 75% of profit paid out.',

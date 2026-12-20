@@ -1,6 +1,6 @@
 # Hosting: Supabase + Render + Cloudflare
 
-How KEYN runs in production after the move off Railway, what it costs, and the exact steps to
+How Keyn runs in production after the move off Railway, what it costs, and the exact steps to
 move. Railway keeps working unchanged until the cutover: nothing here affects it until you
 switch DNS. Dashboard menu names can shift slightly over time.
 
@@ -23,10 +23,10 @@ switch DNS. Dashboard menu names can shift slightly over time.
 |---|---|---|---|
 | Site + API | Render web `keyn-web` | Dockerfile CMD (gunicorn) | `KEYN_ROLE=web`; 1 to 3 instances; health check `/healthz` |
 | Migrations | Render pre-deploy of `keyn-web` | `python db.py` | before traffic moves to a new deploy |
-| Background loops | Render worker `keyn-worker` | `python worker.py` | KEYN index minute sampler, one-time top-company backfill, housekeeping. Always 1 instance |
+| Background loops | Render worker `keyn-worker` | `python worker.py` | Keyn index minute sampler, one-time top-company backfill, housekeeping. Always 1 instance |
 | Data jobs | Render cron `keyn-nightly` | `python -m jobs.run nightly` | weekdays 22:30 UTC (copy Railway's schedule) |
 | Staleness alarm | Render cron `keyn-check` | `python -m jobs.run check` | daily; alerts if any job has not succeeded recently |
-| KEYN Score refresh | GitHub Actions (unchanged) | `research.score.refresh` | commits `data/score.json`; Render redeploys on that push |
+| Keyn Score refresh | GitHub Actions (unchanged) | `research.score.refresh` | commits `data/score.json`; Render redeploys on that push |
 | Database + Auth | Supabase | | one project |
 
 `KEYN_ROLE` decides which background threads a process starts:
@@ -84,7 +84,7 @@ Supabase gives three connection strings (project page, **Connect** button). Use:
   `DATABASE_DIRECT_URL`.
 - Append `?sslmode=require` to both strings, and URL-encode the password if it has symbols.
 - Limits on Micro: 60 direct connections and 200 pooler clients. The pooler's own server
-  connections ("Pool Size", Database settings) are shared by all clients. KEYN uses
+  connections ("Pool Size", Database settings) are shared by all clients. Keyn uses
   `DB_POOL_MAX` (10) pooler clients per web instance and 4 for the worker, so 3 web
   instances use 34 of 200; session connections stay around 5 (worker lock, cron jobs,
   pre-deploy, admin CLI). Raise the compute size before raising these.
@@ -111,9 +111,9 @@ the Blueprint is first applied). W = web, K = worker, C = cron jobs.
 | `TURNSTILE_SITE_KEY` | W | with CAPTCHA | see `supabase.md` |
 | `RSS2JSON_KEY` | W | yes | news feeds |
 | `FRED_API_KEY` | W | yes | macro charts |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Soon" |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W (`STRIPE_SECRET_KEY` and `PAYWALL` on C too) | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Soon". Name the Stripe product "Keyn Unlocked" so checkout and receipt emails match |
 | `PAYWALL`, `STRIPE_TRIAL_DAYS`, `SITE_URL` | W | no | `PAYWALL=0` turns gating off with Stripe live; trial length; public URL that Stripe and broker portals return to (default: request host) |
-| `RESEND_API_KEY`, `ALERTS_FROM` | C | no | screen alert emails (Resend, at most one a day per user); blank keeps alerts in the app. On the nightly cron, `SITE_URL` adds links and `PAYWALL=off` sends alerts to free plans too (otherwise a paid plan is needed) |
+| `RESEND_API_KEY`, `ALERTS_FROM` | C | no | screen alert emails (Resend, at most one a day per user); blank keeps alerts in the app. On the nightly cron, `SITE_URL` adds links |
 | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | W C | for brokers | brokerage linking; blank hides the Connect card |
 | `BROKER_SECRET_KEY` | W C | for brokers | Fernet key that encrypts broker secrets; generate once and never change it |
 | `ADSENSE_CLIENT` | W | for ads | `ca-pub-...`; blank means no ads and an empty `/ads.txt` |
@@ -123,7 +123,7 @@ the Blueprint is first applied). W = web, K = worker, C = cron jobs.
 | `WEB_CONCURRENCY`, `WEB_THREADS`, `WEB_TIMEOUT` | W | no | gunicorn processes (1), threads (32), timeout (30 s) |
 | `GUNICORN_CMD_ARGS` | W | no | e.g. `--access-logfile -` for request logs |
 | `PORT` | W | set by Render | |
-| `SEC_USER_AGENT` | K C | yes | `KEYN Dashboard you@yourdomain` (SEC requires a contact) |
+| `SEC_USER_AGENT` | K C | yes | `Keyn Dashboard you@yourdomain` (SEC requires a contact) |
 | `ALERT_WEBHOOK_URL` | C | recommended | Slack or Discord webhook for failed or stale jobs |
 | `OPENFIGI_API_KEY` | C | no | faster CUSIP mapping for 13F holdings |
 | `SEC_RATE`, `INSIDER_BACKFILL_DAYS`, `INST_BACKFILL_DAYS`, `OPENFIGI_MAX_PER_RUN`, `ANALYST_MIN_MCAP`, `ANALYST_MAX_MINUTES` | C | no | job tuning, defaults are fine |
@@ -154,9 +154,9 @@ step 6.
 1. Use the project created for sign-in (`supabase.md`). It must be in **US East**.
 2. **Upgrade to Pro before restoring**: the free plan caps the database at 500 MB.
 3. **Database → Settings**: SSL enforcement on. Note the Pool Size.
-4. **Data API**: KEYN reads its data only through the app, never through Supabase's REST or
+4. **Data API**: Keyn reads its data only through the app, never through Supabase's REST or
    GraphQL API. Remove `public` from **Exposed schemas** (or turn the Data API off; sign-in does
-   not use it). `python db.py` also revokes the API roles' access to KEYN's tables on every run,
+   not use it). `python db.py` also revokes the API roles' access to Keyn's tables on every run,
    because Supabase grants them full access to new tables by default.
 5. **Connect**: copy the Transaction pooler and Session pooler strings.
 
@@ -170,14 +170,14 @@ export SB_SESSION='postgresql://postgres.<ref>:<password>@aws-0-us-east-1.pooler
 # Tools must be at least the newer of the two server versions
 psql "$RAILWAY_URL" -Atc "show server_version"; psql "$SB_SESSION" -Atc "show server_version"; pg_dump --version
 
-# Size (Pro includes 8 GB of disk) and extensions (KEYN uses none: expect only plpgsql)
+# Size (Pro includes 8 GB of disk) and extensions (Keyn uses none: expect only plpgsql)
 psql "$RAILWAY_URL" -Atc "select pg_size_pretty(pg_database_size(current_database()))"
 psql "$RAILWAY_URL" -Atc "select extname from pg_extension"
 
 # Dump: custom format; owners and grants left out because Supabase's roles differ
 pg_dump "$RAILWAY_URL" --format=custom --no-owner --no-privileges --file=keyn.dump
 
-# Restore. --clean --if-exists makes it safe to repeat (it replaces KEYN's tables only)
+# Restore. --clean --if-exists makes it safe to repeat (it replaces Keyn's tables only)
 pg_restore --no-owner --no-privileges --clean --if-exists --jobs=4 --dbname="$SB_SESSION" keyn.dump
 psql "$SB_SESSION" -c "ANALYZE"
 
@@ -185,7 +185,7 @@ psql "$SB_SESSION" -c "ANALYZE"
 COUNT_SQL="select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1"
 diff <(psql "$RAILWAY_URL" -Atc "$COUNT_SQL") <(psql "$SB_SESSION" -Atc "$COUNT_SQL") && echo "row counts match"
 
-# Pending migrations + lock the Data API out of KEYN's tables
+# Pending migrations + lock the Data API out of Keyn's tables
 DATABASE_URL="$SB_SESSION" python db.py
 ```
 
@@ -196,7 +196,7 @@ Extension other than plpgsql listed? Enable it under **Database → Extensions**
 Restore first: every service migrates on start, so a service pointed at an empty database
 would create empty tables (and the one-time backfill would record itself as done).
 
-1. render.com → sign up with GitHub, allow access to the KEYN repo. Workspace plan **Pro** for
+1. render.com → sign up with GitHub, allow access to the Keyn repo. Workspace plan **Pro** for
    autoscaling; on Hobby, replace the `scaling:` block in `render.yaml` with `numInstances: 1`.
 2. Optional check: install the Render CLI and run `render blueprints validate`.
 3. **New → Blueprint** → the repo, branch `main` → Render lists `keyn-web`, `keyn-worker`,
@@ -208,7 +208,7 @@ would create empty tables (and the one-time backfill would record itself as done
 ### 5. Smoke test on `https://keyn-web.onrender.com`
 - `/healthz?db=1` returns `{"db": true, "ok": true, "role": "web"}`.
 - `/api/status`: the same jobs and last-success times as on Railway.
-- Home, markets, a stock page (`/stock.html?s=AAPL`) with every tab, the screener, the KEYN
+- Home, markets, a stock page (`/stock.html?s=AAPL`) with every tab, the screener, the Keyn
   index page. In market hours, the index's 1D chart gains a point every minute (the worker).
 - Sign-in: add `https://keyn-web.onrender.com/*` to Supabase **Authentication → URL
   Configuration → Redirect URLs** for the test, then sign in and check the profile and a

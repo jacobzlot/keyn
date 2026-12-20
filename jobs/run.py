@@ -11,7 +11,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
   python -m jobs.run technicals    # technical rating per ticker from stored daily prices
-  python -m jobs.run keyn_index    # KEYN Top Rated index level, rebuilt daily
+  python -m jobs.run keyn_index    # Keyn Top Rated index level, rebuilt daily
   python -m jobs.run analyst_scores # member + Wall Street rating track records and leaderboard
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
@@ -50,7 +50,7 @@ def alert(text):
     if not url:
         return
     try:  # "text" for Slack, "content" for Discord
-        http.post(url, json={"text": f"KEYN: {text}", "content": f"KEYN: {text}"}, timeout=10)
+        http.post(url, json={"text": f"Keyn: {text}", "content": f"Keyn: {text}"}, timeout=10)
     except Exception as e:
         log(f"alert webhook failed: {e}")
 
@@ -122,7 +122,7 @@ def nightly():
     ok = run_job("news") and ok
     ok = run_job("history") and ok   # the longest Yahoo job, and nothing above needs it
     ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
-    ok = run_job("keyn_index") and ok   # KEYN Top Rated index, from stored prices and scores
+    ok = run_job("keyn_index") and ok   # Keyn Top Rated index, from stored prices and scores
     ok = run_job("analyst_scores") and ok   # rating track records, from stored prices + analyst actions
     if brokers.enabled():
         ok = run_job("brokers") and ok  # linked brokerage holdings (SnapTrade)

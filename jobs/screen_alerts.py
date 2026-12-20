@@ -33,13 +33,11 @@ FEATURE = "advanced_screener"
 
 
 def _entitled(uid):
-    """Whether the user's plan includes alerts now. Fails closed: unlike plans.has, it doesn't take
-    a missing Stripe key in this process to mean the site is free."""
+    """Whether the user's plan includes alerts now, by the same rule as the site (features/plans.py):
+    the paywall is on when STRIPE_SECRET_KEY is set or PAYWALL=on, so the nightly job needs the same
+    STRIPE_SECRET_KEY / PAYWALL as the web service (render.yaml) or it treats everyone as entitled."""
     from features import plans
-    if os.environ.get("PAYWALL", "").lower() in ("off", "0", "false"):
-        return True
-    plan = plans.plan_of(str(uid))
-    return plans.PLANS.index(plan if plan in plans.PLANS else "free") >= plans.PLANS.index(plans.FEATURES[FEATURE])
+    return plans.has(plans.plan_of(str(uid)), FEATURE)
 
 
 def _table():

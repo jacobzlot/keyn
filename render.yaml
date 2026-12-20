@@ -107,6 +107,10 @@ services:
         sync: false
       - key: SITE_URL           # optional: https://... for links in alert emails
         sync: false
+      - key: STRIPE_SECRET_KEY  # same value as keyn-web once billing is live: jobs apply the site's plan rules
+        sync: false
+      - key: PAYWALL            # same as keyn-web (usually unset)
+        sync: false
 
   # Independent staleness alarm: also catches a nightly run that never started.
   - type: cron
