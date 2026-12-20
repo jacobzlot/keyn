@@ -4,6 +4,7 @@ Account-backed features, each a Flask blueprint in its own module so they stay o
   accounts  sign-in (Supabase Auth), profiles, synced portfolio/shortlist
   billing   plans, Stripe checkout, discount and comp codes, feature gating
   ratings   public Buy/Hold/Sell calls with price targets, analyst scores, leaderboard
+  theses    the full case behind a rating: sections, valuation scenarios, tracking, updates, drafts
   social    posts, replies, likes, follows, feeds
   brokers   brokerage account linking (SnapTrade)
   lab       raw data tables
@@ -23,7 +24,7 @@ def register(app, quote=None):
     """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings."""
     from features import accounts
     modules = [accounts]
-    for name in ("billing", "ratings", "social", "brokers", "lab", "ads"):
+    for name in ("billing", "ratings", "social", "theses", "brokers", "lab", "ads"):
         try:
             modules.append(__import__(f"features.{name}", fromlist=["bp"]))
         except ModuleNotFoundError as e:

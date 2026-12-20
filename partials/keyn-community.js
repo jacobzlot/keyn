@@ -3,7 +3,7 @@
  *
  *   KC.feed(el, { query, composer, empty })   posts list with paging, likes, replies, edit/delete/report
  *   KC.rate(symbol, { onDone })               the permanent Buy / Hold / Sell dialog
- *   KC.stockRatings(el, symbol)               consensus card for the stock page's Ratings tab
+ *   KC.stockRatings(el, symbol)               consensus card for the stock page's Ratings tab, with member theses
  *   KC.leaderboard(el, { kind, mini })        analyst rankings
  *   KC.people(el)                             members to follow
  *   KC.follow(btn, handle)                    wires a follow button
@@ -135,7 +135,7 @@
     const r = p.rating;
     const rated = r ? `<div class="cm-rated">${pill(r.rating)} <span>on <a class="cm-chip" href="${stockUrl(r.symbol)}">$${esc(r.symbol)}</a></span>
         <span>at <b>${money(r.priceAt)}</b></span>${r.priceTarget ? `<span>target <b>${money(r.priceTarget)}</b></span>` : ''}
-        <span>${horizon(r.horizonDays)}</span></div>` : '';
+        <span>${horizon(r.horizonDays)}</span>${r.thesisId ? `<a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read thesis</a>` : ''}</div>` : '';
     const sent = p.sentiment ? `<span class="cm-pill ${p.sentiment}">${p.sentiment === 'bullish' ? 'Bullish' : 'Bearish'}</span>` : '';
     const sym = p.symbol && opts.showSymbol !== false && !r ? `<span class="dot">·</span><a class="cm-chip" href="${stockUrl(p.symbol)}">$${esc(p.symbol)}</a>` : '';
     const body = p.body ? `<div class="cm-post-body">${linkify(p.body)}</div>` : '';
@@ -477,6 +477,17 @@
       <div class="cm-call-r">${pill(r.rating)}<span class="cm-muted">${r.priceTarget ? 'PT ' + money(r.priceTarget) : 'No target'}</span></div></div>`;
   }
 
+  /** A posted thesis in a list: author, call, target and the start of the case. */
+  function thesisRow(t) {
+    const by = t.by || {};
+    const nm = by.handle ? `<a class="cm-call-nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-call-nm">${esc(by.displayName)}</span>`;
+    const meta = [ago(t.createdAt) + ' ago', t.updates ? `${t.updates} update${t.updates === 1 ? '' : 's'}` : ''].filter(Boolean).join(' <span class="cm-muted">·</span> ');
+    return `<div class="cm-call cm-th-row">${avatar(by, { size: 32 })}<div style="min-width:0">${nm}<div class="cm-call-meta">${meta}</div>
+      <div class="cm-th-x">${esc(t.excerpt)}</div></div>
+      <div class="cm-call-r">${pill(t.rating)}<span class="cm-muted">${t.priceTarget ? 'PT ' + money(t.priceTarget) : 'No target'}</span>
+        <a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(t.id)}">Read thesis</a></div></div>`;
+  }
+
   function stockRatings(el, symbol) {
     el.classList.add('cm');
     symbol = String(symbol).toUpperCase();
@@ -515,9 +526,17 @@
           ${(d.top || []).length ? `<div class="cm-calls">${d.top.slice(0, 6).map(callRow).join('')}</div>
             <a class="cm-btn ghost sm" style="margin:8px 0 0 -10px" href="community.html#leaderboard">See the leaderboard</a>` :
             '<p class="cm-sub" style="font-size:14px;padding-top:6px">Calls from ranked members show here.</p>'}
-        </div></div>`;
+        </div></div>
+        <div class="cm-th-list" data-theses hidden></div>`;
       const b = el.querySelector('[data-rate]');
       if (b) b.addEventListener('click', () => rate(symbol, { onDone: load }));
+      const tl = el.querySelector('[data-theses]');
+      api('/api/theses?limit=5&symbol=' + encodeURIComponent(symbol), { auth: signedIn() }).then(t => {
+        const items = (t && t.theses) || [];
+        if (!items.length) return;
+        tl.innerHTML = `<div class="cm-label" style="margin-bottom:6px">Member theses</div><div class="cm-calls">${items.map(thesisRow).join('')}</div>`;
+        tl.hidden = false;
+      }).catch(() => { /* the ratings card stands on its own */ });
     }
     load();
     return { reload: load };
@@ -701,6 +720,6 @@
   window.KC = {
     esc, money, pct, tone, date, ago, horizon, label, avatar, stars, pill, linkify, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
-    feed, rate, stockRatings, leaderboard, people, follow, callRow, postHTML, quote, lineChart,
+    feed, rate, stockRatings, leaderboard, people, follow, callRow, thesisRow, postHTML, quote, lineChart,
   };
 })();

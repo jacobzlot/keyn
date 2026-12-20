@@ -133,7 +133,8 @@
     const o = r.outcome || {};
     const anon = r.by && r.by.anonymous ? ' <span class="cm-pill firm" title="Only you can see this is yours">Anonymous</span>' : '';
     const note = r.note ? `<div class="cm-hint" style="white-space:normal;max-width:280px;margin-top:3px">${esc(r.note.length > 140 ? r.note.slice(0, 140) + '…' : r.note)}</div>` : '';
-    return `<tr><td><a class="sym" href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>${anon}${note}</td>
+    const th = r.thesisId ? `<div style="margin-top:3px"><a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read thesis</a></div>` : '';
+    return `<tr><td><a class="sym" href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>${anon}${note}${th}</td>
       <td>${pill(r.rating)}<div class="cm-hint">${horizon(r.horizonDays)}</div></td>
       <td title="${esc(new Date(r.createdAt).toLocaleString())}">${date(r.createdAt)}</td>
       <td>${money(r.priceAt)}</td><td>${r.priceTarget ? money(r.priceTarget) : '<span class="cm-muted">–</span>'}</td>

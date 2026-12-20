@@ -276,7 +276,8 @@ RATING_SQL = """
     SELECT r.id, r.user_id, r.symbol, r.rating, r.price_target, r.horizon_days, r.price_at, r.anonymous, r.note,
            r.created_at, o.end_day, o.end_price, o.ret, o.bench_ret, o.excess, o.success, o.target_hit, o.closed,
            o.closed_by, p.handle, p.display_name, p.avatar_url, p.deleted_at,
-           s.stars, s.success_rate AS user_success, s.rank AS user_rank_all, s.scored AS user_scored
+           s.stars, s.success_rate AS user_success, s.rank AS user_rank_all, s.scored AS user_scored,
+           (SELECT th.id FROM theses th WHERE th.rating_id = r.id) AS thesis_id
     FROM ratings r JOIN profiles p ON p.id = r.user_id
     LEFT JOIN rating_outcomes o ON o.rating_id = r.id
     LEFT JOIN analyst_scores s ON s.kind = 'user' AND s.entity = r.user_id::text"""
@@ -290,7 +291,7 @@ def rating_json(r, viewer_id=None):
     return {"id": r["id"], "symbol": r["symbol"], "rating": r["rating"], "priceTarget": r["price_target"],
             "horizonDays": r["horizon_days"], "priceAt": r["price_at"], "note": r["note"] or "",
             "createdAt": r["created_at"].isoformat(), "by": who,
-            "mine": bool(viewer_id and str(r["user_id"]) == str(viewer_id)),
+            "mine": bool(viewer_id and str(r["user_id"]) == str(viewer_id)), "thesisId": r.get("thesis_id"),
             "outcome": None if r.get("end_day") is None else {
                 "endDay": r["end_day"].isoformat(), "endPrice": r["end_price"], "return": pct(r["ret"]),
                 "benchReturn": pct(r["bench_ret"]), "excess": pct(r["excess"]), "success": r["success"],
@@ -306,10 +307,9 @@ def _viewer():
     return u["id"] if u else None
 
 
-@bp.route("/api/ratings", methods=["POST"])
-@login_required
-def api_rate():
-    user, d = current_user(), body()
+def validate_rating(user, d):
+    """Check a new rating request (symbol, rating, priceTarget, horizonDays, note, anonymous, confirm)
+    and stamp today's price. Returns the values insert_rating() needs; raises ApiError otherwise."""
     sym = str(d.get("symbol") or "").upper().strip()
     if not SYMBOL_RE.match(sym):
         raise ApiError("Unknown symbol")
@@ -343,24 +343,44 @@ def api_rate():
     note = text(d.get("note"), 1000, "Note", multiline=True) or None
     if d.get("confirm") is not True:
         raise ApiError("Ratings are permanent. Confirm to post.", 400, "confirm_required")
-    with db.pool().connection() as conn:
-        with conn.transaction():
-            # one rating per stock per day, and a daily cap
-            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"rate:{user['id']}",))
-            if conn.execute("""SELECT 1 FROM ratings WHERE user_id = %s AND symbol = %s
-                               AND created_at > now() - interval '1 day'""", (user["id"], sym)).fetchone():
-                raise ApiError("You already rated this stock today. You can post a new rating tomorrow.", 429)
-            rate_limit(f"rate:{user['id']}", RATINGS_PER_DAY, 86400, conn)
-            rid = conn.execute("""INSERT INTO ratings (user_id, symbol, rating, price_target, horizon_days, price_at,
-                                                       anonymous, note) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                                  RETURNING id""",
-                               (user["id"], sym, rating, target, horizon, price, anonymous, note)).fetchone()[0]
-            for fn in ON_RATED:
-                fn(conn, user, rid, sym, rating, target, anonymous, note)
+    return {"symbol": sym, "rating": rating, "target": target, "horizon": horizon, "price": price,
+            "anonymous": anonymous, "note": note}
+
+
+def insert_rating(conn, user, v):
+    """Insert a validated rating inside the caller's transaction (so other rows, like a thesis, can
+    post with it atomically). Enforces one rating per stock per day and the daily cap."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"rate:{user['id']}",))
+    if conn.execute("""SELECT 1 FROM ratings WHERE user_id = %s AND symbol = %s
+                       AND created_at > now() - interval '1 day'""", (user["id"], v["symbol"])).fetchone():
+        raise ApiError("You already rated this stock today. You can post a new rating tomorrow.", 429)
+    rate_limit(f"rate:{user['id']}", RATINGS_PER_DAY, 86400, conn)
+    rid = conn.execute("""INSERT INTO ratings (user_id, symbol, rating, price_target, horizon_days, price_at,
+                                               anonymous, note) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                          RETURNING id""",
+                       (user["id"], v["symbol"], v["rating"], v["target"], v["horizon"], v["price"],
+                        v["anonymous"], v["note"])).fetchone()[0]
+    for fn in ON_RATED:
+        fn(conn, user, rid, v["symbol"], v["rating"], v["target"], v["anonymous"], v["note"])
+    return rid
+
+
+def after_rating(user):
     try:
         rescore_user(user["id"])
     except Exception:
         pass      # nightly job catches up
+
+
+@bp.route("/api/ratings", methods=["POST"])
+@login_required
+def api_rate():
+    user = current_user()
+    v = validate_rating(user, body())
+    with db.pool().connection() as conn:
+        with conn.transaction():
+            rid = insert_rating(conn, user, v)
+    after_rating(user)
     r = one(RATING_SQL + " WHERE r.id = %s", (rid,))
     return ok(rating_json(r, user["id"]), 201)
 
