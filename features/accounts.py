@@ -13,6 +13,8 @@ Env:
   SUPABASE_JWT_SECRET        optional, legacy HS256 projects: verifies tokens locally (without it
                              each new token is checked once with Supabase)
   SUPABASE_SERVICE_ROLE_KEY  server only: deleting a closed account's login
+  AUTH_PROVIDERS             sign-in buttons to offer (default google,apple); each shows only once
+                             it is switched on in Supabase
 Accounts are off (the site keeps its per-device mode) until URL and anon key are set.
 """
 import functools
@@ -49,6 +51,36 @@ RECENT_LOGIN_S = 15 * 60
 
 def live():
     return bool(SUPABASE_URL and ANON_KEY)
+
+
+_auth_settings = {"at": 0.0, "data": None}
+
+
+def auth_settings():
+    """Supabase's public auth settings (which sign-in providers are switched on), cached 10 minutes.
+    A failed read is retried after a minute and keeps the last good answer meanwhile."""
+    if not live():
+        return None
+    now = time.time()
+    if now - _auth_settings["at"] < 600:
+        return _auth_settings["data"]
+    try:
+        r = requests.get(f"{SUPABASE_URL}/auth/v1/settings", headers={"apikey": ANON_KEY}, timeout=4)
+        data = r.json() if r.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        data = None
+    ok_ = isinstance(data, dict)
+    _auth_settings.update(at=now if ok_ else now - 540, data=data if ok_ else _auth_settings["data"])
+    return _auth_settings["data"]
+
+
+def providers():
+    """AUTH_PROVIDERS, minus any Supabase hasn't switched on, so the site never offers a sign-in
+    button that fails. If Supabase can't be asked, AUTH_PROVIDERS as set."""
+    ext = (auth_settings() or {}).get("external")
+    if not isinstance(ext, dict):
+        return PROVIDERS
+    return [p for p in PROVIDERS if ext.get(p)]
 
 
 # ── Token verification ──────────────────────────────────────────────────────
@@ -273,7 +305,7 @@ def me_payload(user):
 @bp.route("/api/config")
 def api_config():
     cfg = {"accounts": {"live": live() and db.enabled(), "supabaseUrl": SUPABASE_URL or None,
-                        "anonKey": ANON_KEY or None, "providers": PROVIDERS,
+                        "anonKey": ANON_KEY or None, "providers": providers(),
                         "captchaSiteKey": CAPTCHA_SITE_KEY or None}}
     for fn in CONFIG_EXTRAS:
         cfg.update(fn() or {})
