@@ -3035,6 +3035,13 @@ def api_trending_ipos():
         return error_response(e)
 
 
+# ── Accounts, billing, ratings, social ... (features/: one blueprint per feature) ──
+import features  # noqa: E402
+
+app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
+features.register(app)
+
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":

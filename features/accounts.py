@@ -1,0 +1,359 @@
+"""
+Accounts on Supabase Auth.
+
+Supabase handles sign-up, sign-in (password, Google, Apple), email verification, password
+reset, 2FA and sessions. The browser keeps the Supabase session and sends its access token
+as "Authorization: Bearer ..." on API calls; this module verifies the token (JWKS for
+asymmetric signing keys, or SUPABASE_JWT_SECRET for legacy HS256 projects) and maps it to
+a row in `profiles`.
+
+Env:
+  SUPABASE_URL               https://<project>.supabase.co
+  SUPABASE_ANON_KEY          public (anon or publishable) key, sent to the browser
+  SUPABASE_JWT_SECRET        only for projects still on the legacy HS256 JWT secret
+  SUPABASE_SERVICE_ROLE_KEY  server only: deleting a closed account's login
+Accounts are off (the site keeps its per-device mode) until URL and anon key are set.
+"""
+import functools
+import os
+import re
+import secrets
+import threading
+import time
+
+import jwt
+import requests
+from flask import Blueprint, g, request
+
+import db
+from features.common import ApiError, body, execute, ok, one, rate_limit, require_db, rows, text
+
+bp = Blueprint("accounts", __name__)
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "") or os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "")
+SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "") or os.environ.get("SUPABASE_SECRET_KEY", "")
+PROVIDERS = [p.strip() for p in os.environ.get("AUTH_PROVIDERS", "google,apple").split(",") if p.strip()]
+CAPTCHA_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "")   # set when CAPTCHA is on in Supabase Auth
+
+HANDLE_RE = re.compile(r"^[a-z][a-z0-9_]{2,19}$")
+RESERVED = {"admin", "administrator", "keyn", "support", "help", "api", "root", "staff", "team", "mod",
+            "moderator", "official", "security", "billing", "settings", "profile", "login", "signup",
+            "me", "null", "undefined", "anonymous", "deleted", "system", "wallstreet", "everyone"}
+SYNC_KEYS = {"keyn_portfolio", "keyn_cash", "keyn_shortlist", "keyn_goals"}
+MAX_STATE_BYTES = 512 * 1024
+RECENT_LOGIN_S = 15 * 60
+
+
+def live():
+    return bool(SUPABASE_URL and ANON_KEY)
+
+
+# ── Token verification ──────────────────────────────────────────────────────
+_jwks = None
+_jwks_lock = threading.Lock()
+
+
+def _jwks_client():
+    global _jwks
+    if _jwks is None:
+        with _jwks_lock:
+            if _jwks is None:
+                _jwks = jwt.PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json", cache_keys=True,
+                                        lifespan=3600, timeout=5, headers={"apikey": ANON_KEY})
+    return _jwks
+
+
+def verify(token):
+    """Claims of a valid Supabase access token, or ApiError(401)."""
+    try:
+        alg = jwt.get_unverified_header(token).get("alg")
+        if alg == "HS256":
+            if not JWT_SECRET:
+                raise ApiError("Sign-in token can't be checked", 401)
+            key = JWT_SECRET
+        elif alg in ("ES256", "RS256", "EdDSA"):
+            key = _jwks_client().get_signing_key_from_jwt(token).key
+        else:
+            raise ApiError("Unsupported sign-in token", 401)
+        claims = jwt.decode(token, key, algorithms=[alg], audience="authenticated",
+                            issuer=f"{SUPABASE_URL}/auth/v1", leeway=30,
+                            options={"require": ["exp", "sub", "aud", "iat"]})
+    except ApiError:
+        raise
+    except jwt.ExpiredSignatureError:
+        raise ApiError("Your session expired. Sign in again.", 401, "session_expired")
+    except Exception:
+        raise ApiError("Sign in to continue.", 401)
+    if claims.get("role") != "authenticated" or claims.get("is_anonymous"):
+        raise ApiError("Sign in to continue.", 401)
+    return claims
+
+
+# ── Profiles ────────────────────────────────────────────────────────────────
+_known = {}          # user id -> last time we touched last_seen_at (per process)
+_known_lock = threading.Lock()
+PROFILE_COLS = ("id, email, handle, display_name, bio, avatar_url, is_admin, ratings_anonymous, "
+                "portfolio_public, mfa_enabled, goals, created_at, deleted_at")
+
+
+def _suggest_handle(email, conn):
+    base = re.sub(r"[^a-z0-9_]", "", (email or "").split("@")[0].lower())
+    if not base or not base[0].isalpha():
+        base = "investor" + base
+    base = base[:15]
+    if len(base) < 3:
+        base = (base + "investor")[:15]
+    for i in range(20):
+        h = base if i == 0 and base not in RESERVED else f"{base}{secrets.randbelow(9000) + 1000}"
+        if not conn.execute("SELECT 1 FROM profiles WHERE lower(handle) = %s", (h,)).fetchone():
+            return h
+    return "investor" + secrets.token_hex(5)
+
+
+def _ensure_profile(claims):
+    uid, email = claims["sub"], claims.get("email")
+    now = time.time()
+    with _known_lock:
+        fresh = now - _known.get(uid, 0) < 600
+        if not fresh:
+            _known[uid] = now
+    with db.pool().connection() as conn:
+        if not fresh:
+            exists = conn.execute("UPDATE profiles SET last_seen_at = now(), email = COALESCE(%s, email) "
+                                  "WHERE id = %s RETURNING 1", (email, uid)).fetchone()
+            if not exists:
+                meta = claims.get("user_metadata") or {}
+                name = str(meta.get("full_name") or meta.get("name") or "").strip()[:60]
+                for _ in range(3):
+                    try:
+                        with conn.transaction():
+                            conn.execute(
+                                "INSERT INTO profiles (id, email, handle, display_name, avatar_url, last_seen_at) "
+                                "VALUES (%s, %s, %s, %s, %s, now()) ON CONFLICT (id) DO NOTHING",
+                                (uid, email, _suggest_handle(email, conn), name or None,
+                                 meta.get("avatar_url") if str(meta.get("avatar_url", "")).startswith("https://") else None))
+                        break
+                    except Exception as e:   # handle taken between check and insert: pick another
+                        if "profiles_handle_idx" not in str(e):
+                            raise
+        p = one(f"SELECT {PROFILE_COLS} FROM profiles WHERE id = %s", (uid,), conn)
+    if p is None or p["deleted_at"] is not None:
+        raise ApiError("This account was closed.", 403, "account_closed")
+    return p
+
+
+def current_user(required=True):
+    """The signed-in user ({"id", "email", "aal", "claims", "profile"}) or None / 401."""
+    if "user" in g:
+        if g.user is None and required:
+            raise ApiError("Sign in to continue.", 401)
+        return g.user
+    g.user = None
+    h = request.headers.get("Authorization", "")
+    if live() and h.startswith("Bearer ") and db.enabled():
+        claims = verify(h[7:].strip())
+        profile = _ensure_profile(claims)
+        if profile["mfa_enabled"] and claims.get("aal") != "aal2":
+            raise ApiError("Enter your two-factor code to continue.", 401, "mfa_required")
+        g.user = {"id": str(claims["sub"]), "email": claims.get("email"), "aal": claims.get("aal"),
+                  "claims": claims, "profile": profile}
+    if g.user is None and required:
+        raise ApiError("Sign in to continue.", 401)
+    return g.user
+
+
+def login_required(fn):
+    @functools.wraps(fn)
+    def wrap(*a, **kw):
+        require_db()
+        current_user()
+        return fn(*a, **kw)
+    return wrap
+
+
+def admin_required(fn):
+    @functools.wraps(fn)
+    def wrap(*a, **kw):
+        require_db()
+        if not current_user()["profile"]["is_admin"]:
+            raise ApiError("Admins only", 403)
+        return fn(*a, **kw)
+    return wrap
+
+
+def require_recent_login():
+    iat = current_user()["claims"].get("iat") or 0
+    if time.time() - iat > RECENT_LOGIN_S:
+        raise ApiError("For your security, sign in again before doing this.", 401, "reauth_required")
+
+
+def supabase_user(token):
+    """The live Supabase user for this token (also proves the session wasn't signed out)."""
+    r = requests.get(f"{SUPABASE_URL}/auth/v1/user", timeout=8,
+                     headers={"apikey": ANON_KEY, "Authorization": f"Bearer {token}"})
+    if r.status_code != 200:
+        raise ApiError("Sign in again to continue.", 401, "reauth_required")
+    return r.json()
+
+
+def public_profile(p):
+    return {"handle": p["handle"], "displayName": p["display_name"] or p["handle"], "bio": p["bio"] or "",
+            "avatarUrl": p["avatar_url"], "joined": p["created_at"].isoformat() if p.get("created_at") else None}
+
+
+# Other feature modules add fields to /api/me (plan, entitlements, ...) through this list.
+ME_EXTRAS = []
+CONFIG_EXTRAS = []
+
+
+def me_payload(user):
+    p = user["profile"]
+    out = {"id": user["id"], "email": user["email"], **public_profile(p),
+           "isAdmin": p["is_admin"], "mfa": p["mfa_enabled"],
+           "settings": {"ratingsAnonymous": p["ratings_anonymous"], "portfolioPublic": p["portfolio_public"]},
+           "goals": p["goals"] or []}
+    for fn in ME_EXTRAS:
+        out.update(fn(user) or {})
+    return out
+
+
+# ── Endpoints ───────────────────────────────────────────────────────────────
+@bp.route("/api/config")
+def api_config():
+    cfg = {"accounts": {"live": live() and db.enabled(), "supabaseUrl": SUPABASE_URL or None,
+                        "anonKey": ANON_KEY or None, "providers": PROVIDERS,
+                        "captchaSiteKey": CAPTCHA_SITE_KEY or None}}
+    for fn in CONFIG_EXTRAS:
+        cfg.update(fn() or {})
+    resp = ok(cfg)
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    return resp
+
+
+@bp.route("/api/me")
+@login_required
+def api_me():
+    return ok(me_payload(current_user()))
+
+
+@bp.route("/api/me", methods=["PATCH"])
+@login_required
+def api_me_update():
+    user, d = current_user(), body()
+    sets, vals = [], []
+    if "handle" in d:
+        h = text(d["handle"], 20, "Username").lower().lstrip("@")
+        if not HANDLE_RE.match(h):
+            raise ApiError("Usernames are 3-20 letters, numbers or _ and start with a letter.")
+        if h in RESERVED:
+            raise ApiError("That username isn't available.", 409)
+        if h != user["profile"]["handle"].lower():
+            rate_limit(f"handle:{user['id']}", 3, 86400)
+            if one("SELECT 1 FROM profiles WHERE lower(handle) = %s AND id <> %s", (h, user["id"])):
+                raise ApiError("That username is taken.", 409)
+            sets.append("handle = %s"); vals.append(h)
+    if "displayName" in d:
+        sets.append("display_name = %s"); vals.append(text(d["displayName"], 60, "Name") or None)
+    if "bio" in d:
+        sets.append("bio = %s"); vals.append(text(d["bio"], 280, "Bio", multiline=True) or None)
+    if "goals" in d and isinstance(d["goals"], list):
+        sets.append("goals = %s"); vals.append([text(x, 30, "Goal") for x in d["goals"][:10] if isinstance(x, str)])
+    for key, col in (("ratingsAnonymous", "ratings_anonymous"), ("portfolioPublic", "portfolio_public")):
+        if key in (d.get("settings") or {}):
+            sets.append(f"{col} = %s"); vals.append(bool(d["settings"][key]))
+    if sets:
+        try:
+            execute(f"UPDATE profiles SET {', '.join(sets)}, updated_at = now() WHERE id = %s", (*vals, user["id"]))
+        except Exception as e:
+            if "profiles_handle_idx" in str(e):
+                raise ApiError("That username is taken.", 409)
+            raise
+        user["profile"] = one(f"SELECT {PROFILE_COLS} FROM profiles WHERE id = %s", (user["id"],))
+    return ok(me_payload(user))
+
+
+@bp.route("/api/me/security/refresh", methods=["POST"])
+@login_required
+def api_me_security():
+    """Re-read 2FA status from Supabase after the user adds or removes a factor."""
+    token = request.headers["Authorization"][7:].strip()
+    u = supabase_user(token)
+    mfa = any(f.get("status") == "verified" for f in (u.get("factors") or []))
+    execute("UPDATE profiles SET mfa_enabled = %s, updated_at = now() WHERE id = %s", (mfa, current_user()["id"]))
+    return ok({"mfa": mfa})
+
+
+@bp.route("/api/me/state")
+@login_required
+def api_state_get():
+    st = rows("SELECT key, value, updated_at FROM user_state WHERE user_id = %s", (current_user()["id"],))
+    return ok({"state": {r["key"]: {"value": r["value"], "updatedAt": r["updated_at"].isoformat()} for r in st}})
+
+
+@bp.route("/api/me/state", methods=["PUT"])
+@login_required
+def api_state_put():
+    """Body: {"key": {"value": <json>}, ...} for the synced keys only."""
+    import json
+    from psycopg.types.json import Jsonb
+    d, uid = body(), current_user()["id"]
+    bad = [k for k in d if k not in SYNC_KEYS]
+    if bad:
+        raise ApiError(f"Unknown key: {bad[0]}")
+    with db.pool().connection() as conn:
+        for k, v in d.items():
+            val = v.get("value") if isinstance(v, dict) else None
+            if len(json.dumps(val)) > MAX_STATE_BYTES:
+                raise ApiError(f"{k} is too large to save")
+            if val is None:
+                conn.execute("DELETE FROM user_state WHERE user_id = %s AND key = %s", (uid, k))
+            else:
+                conn.execute("""INSERT INTO user_state (user_id, key, value) VALUES (%s, %s, %s)
+                                ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""",
+                             (uid, k, Jsonb(val)))
+    return ok()
+
+
+@bp.route("/api/handles/<h>")
+def api_handle_free(h):
+    require_db()
+    h = h.lower().lstrip("@")
+    if not HANDLE_RE.match(h) or h in RESERVED:
+        return ok({"available": False, "reason": "invalid"})
+    taken = one("SELECT 1 FROM profiles WHERE lower(handle) = %s", (h,))
+    return ok({"available": not taken})
+
+
+@bp.route("/api/me", methods=["DELETE"])
+@login_required
+def api_me_delete():
+    """Close the account. Ratings are permanent, so they stay public as "Former member";
+    everything else personal is removed, and the Supabase login is deleted."""
+    user = current_user()
+    require_recent_login()
+    if (body().get("confirm") or "") != "DELETE":
+        raise ApiError('Type DELETE to confirm.')
+    uid = user["id"]
+    with db.pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("DELETE FROM user_state WHERE user_id = %s", (uid,))
+            conn.execute("""UPDATE profiles SET deleted_at = now(), email = NULL, bio = NULL, display_name = NULL,
+                            avatar_url = NULL, goals = NULL, handle = %s, portfolio_public = false
+                            WHERE id = %s""", ("former_" + secrets.token_hex(6), uid))
+            for fn in ACCOUNT_CLOSERS:
+                fn(uid, conn)
+    if SERVICE_KEY:
+        try:
+            requests.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{uid}", timeout=10,
+                            headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"})
+        except requests.RequestException:
+            pass   # profile is closed either way; the login can be removed by hand
+    with _known_lock:
+        _known.pop(uid, None)
+    return ok()
+
+
+# Other modules clean up their own rows when an account closes: fn(user_id, conn).
+ACCOUNT_CLOSERS = []
