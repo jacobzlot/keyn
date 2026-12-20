@@ -2,6 +2,9 @@
 
 build() returns {"as_of", "keys", "cols": {key: [values in row order]}}. The column catalog
 (labels, categories, formats) lives in screener-lib.js; keys here must match it.
+
+matches() runs a screen's filters on the server (new-match alerts), with the same rules as
+screener-lib.js.
 """
 import bisect
 import datetime as dt
@@ -11,6 +14,10 @@ import business_score
 import phase_score
 
 CAPS = [(200e9, "mega"), (10e9, "large"), (2e9, "mid"), (300e6, "small"), (50e6, "micro"), (0, "nano")]
+
+# The advanced screener's extra filters (plan feature "advanced_screener"). /api/screener/data leaves
+# these columns out for users without it; screener-lib.js marks the same keys as paid.
+PAID_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades")
 
 
 def _cap(v):
@@ -339,8 +346,88 @@ def quality_value(cols):
         cols["quality_value"][i] = round((a + b) / 2 * 100)
 
 
-def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=None):
-    """q(sql, params) -> list of dict rows. score: data/score.json. moat: {cik: {score, level}}."""
+def _closes(q, day):
+    """Each symbol's last stored close on or before day (within a week)."""
+    return {r["symbol"]: r["close"] for r in q(
+        """SELECT DISTINCT ON (symbol) symbol, close FROM price_daily
+           WHERE day <= %s AND day >= %s ORDER BY symbol, day DESC""", (day, day - dt.timedelta(days=7)))}
+
+
+def _split(p0, c0, p1, c1):
+    """True when the stock likely split between two dates: prices as quoted then (p0, p1) against
+    stored closes, which history refreshes restate in today's shares (c0, c1)."""
+    if not (p0 and c0 and p1 and c1):
+        return False
+    s = (p0 / c0) / (p1 / c1)
+    return not 0.8 <= s <= 1.25
+
+
+def _extras(q, inst_periods, target_days):
+    """Inputs of the advanced screener's extra filters (PAID_KEYS), from the nightly tables:
+    open-market insider purchases (Form 4 code P), 13F totals of the last two reported quarters,
+    analyst price targets 90 days ago, and rating upgrades and downgrades. target_days: the days
+    of the current price targets, for the split check."""
+    x = {"ins": {}, "inst": {}, "tgt_then": {}, "moves": {}, "periods": inst_periods}
+    for r in q("""SELECT issuer_cik, COALESCE(owner_cik::text, lower(owner_name)) AS who,
+                         COALESCE(value, shares * price) AS v
+                  FROM insider_trades
+                  WHERE code = 'P' AND trade_date > CURRENT_DATE - 90 AND trade_date <= CURRENT_DATE"""):
+        if r["v"] and r["v"] > 0:
+            x["ins"].setdefault(r["issuer_cik"], []).append((r["who"], r["v"]))
+    # companies that file Form 4s at all (foreign filers don't): no purchase there means 0, not unknown
+    x["ins_cov"] = {r["issuer_cik"] for r in q(
+        "SELECT DISTINCT issuer_cik FROM insider_trades WHERE trade_date > CURRENT_DATE - 730")}
+    if inst_periods:
+        for r in q("SELECT symbol, period, holders, shares, value FROM inst_summary WHERE period IN (%s, %s)",
+                   tuple(inst_periods)):
+            x["inst"].setdefault(r["symbol"], {})[r["period"]] = r
+    for r in q("""SELECT DISTINCT ON (symbol) symbol, day, target_mean, price FROM analyst_consensus
+                  WHERE day BETWEEN CURRENT_DATE - 100 AND CURRENT_DATE - 90 AND target_mean > 0
+                  ORDER BY symbol, day DESC"""):
+        x["tgt_then"][r["symbol"]] = r
+    for r in q("""SELECT symbol, count(*) FILTER (WHERE action = 'up') - count(*) FILTER (WHERE action = 'down') AS n
+                  FROM analyst_actions WHERE graded_at > now() - interval '90 days' GROUP BY symbol"""):
+        x["moves"][r["symbol"]] = r["n"]
+    days = {*target_days, *(r["day"] for r in x["tgt_then"].values()), *(inst_periods or ())}
+    x["closes"] = {d: _closes(q, d) for d in days}
+    return x
+
+
+def _extra_cols(row, x, sym, cik, cap, tgt_now, covered):
+    """PAID_KEYS values for one stock (see _extras). tgt_now: its current consensus row with a price
+    target; covered: analysts cover it. A split between the two dates compared leaves the share and
+    price target changes empty rather than wrong."""
+    def close(day):
+        return (x["closes"].get(day) or {}).get(sym)
+
+    if cik in x["ins_cov"]:
+        buys = [(w, v) for w, v in x["ins"].get(cik, ()) if not cap or v <= 0.5 * cap]   # half the company: a typo
+        row["ins_buyers_90"] = len({w for w, _ in buys})
+        row["ins_buy_90"] = sum(v for _, v in buys)
+    if x["periods"]:
+        p1, p0 = x["periods"]
+        iq = x["inst"].get(sym) or {}
+        a, z = iq.get(p0), iq.get(p1)
+        if a and z and a["shares"] > 0 and a["holders"] >= 5:
+            hc = z["holders"] / a["holders"] - 1
+            row["inst_holders_chg"] = hc if -0.9 <= hc <= 10 else None
+            pa = a["value"] / a["shares"] if a["value"] else None
+            pz = z["value"] / z["shares"] if z["value"] and z["shares"] else None
+            ch = z["shares"] / a["shares"] - 1
+            if not _split(pa, close(p0), pz, close(p1)) and -0.9 <= ch <= 10:
+                row["inst_chg"] = ch
+    then = x["tgt_then"].get(sym)
+    if then and tgt_now:
+        ch = tgt_now["target_mean"] / then["target_mean"] - 1
+        if (not _split(then["price"], close(then["day"]), tgt_now["price"], close(tgt_now["day"]))
+                and -0.9 <= ch <= 5):
+            row["target_chg"] = ch
+    row["net_upgrades"] = x["moves"].get(sym, 0 if covered else None)
+
+
+def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=None, inst_periods=None):
+    """q(sql, params) -> list of dict rows. score: data/score.json. moat: {cik: {score, level}}.
+    inst_periods: (latest 13F quarter whose filing deadline has passed, the quarter before)."""
     score = score or {}
     stocks = score.get("stocks") or {}
     base = q("""SELECT t.symbol, t.name, t.sector, t.industry, t.exchange, t.cik,
@@ -361,9 +448,11 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     cons = {r["symbol"]: r for r in q(
         """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 ORDER BY symbol, day DESC""")}
-    targets = {r["symbol"]: r["target_mean"] for r in q(   # a day's run can store ratings without targets
-        """SELECT DISTINCT ON (symbol) symbol, target_mean FROM analyst_consensus
+    tgt_rows = {r["symbol"]: r for r in q(   # a day's run can store ratings without targets
+        """SELECT DISTINCT ON (symbol) symbol, day, target_mean, price FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 AND target_mean > 0 ORDER BY symbol, day DESC""")}
+    targets = {s: r["target_mean"] for s, r in tgt_rows.items()}
+    extra = _extras(q, inst_periods, {r["day"] for r in tgt_rows.values()})
     est = {}
     for r in q("""SELECT DISTINCT ON (symbol, period) symbol, period, eps_growth, rev_growth, up_30d, down_30d
                   FROM analyst_estimates WHERE period IN ('0y', '+1y') AND day >= CURRENT_DATE - 14
@@ -394,7 +483,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "roe", "roa", "roic", "profit_years", "fcf_conv", "rnd_pct", "sga_pct",
             "earnings_at", "eps_up", "eps_down", "eps_rev",
             "short_pct", "vol_1y",
-            "inst_pct", "inst_holders", "ins_net", "ins_buyers",
+            "inst_pct", "inst_holders", "ins_net", "ins_buyers", *PAID_KEYS,
             "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover", "cash_runway",
             "val_view", "growth_view", "profitable", "health", "health_score", "risk", "risk_score", "mgmt", "mgmt_score",
             "resilience", "concentration", "div_status",
@@ -517,6 +606,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             row["buyback_yield"] = row["sh_yield"] = None
         for (name, _), g in zip(grade_keys, grades):
             row[name.lower()] = g
+        _extra_cols(row, extra, sym, cik, cap, tgt_rows.get(sym), c is not None)
         for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y"):
             row[k] = p / pf[k] - 1 if pf.get(k) else None
         verdicts(row, m, b, f, cik in read10k, fin=b["sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or "")))
@@ -525,3 +615,95 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     quality_value(cols)
     counts = {k: sum(v is not None for v in cols[k]) for k in keys}   # stocks with a value, per column
     return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts}
+
+
+# ── Screens on the server ───────────────────────────────────────────────────
+# The filter rules of screener-lib.js (kindOf, test, active, upgrade), for screens run without a
+# browser (new-match alerts). Change both together.
+RATING_COLS = {"keyn": "keyn", "technical": "five", "wall_street": "five"}   # filtered by label
+GRADE_COLS = {"valuation", "growth", "profitability", "momentum", "revisions"}  # by letter
+DATE_COLS = {"earnings_at"}                                                    # next N days
+LETTERS = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
+RENAMED = {"val_view": {"Undervalued": "Cheap", "Slightly undervalued": "Slightly cheap", "Fairly valued": "In line",
+                        "Slightly overvalued": "Slightly expensive", "Overvalued": "Expensive"}}
+
+
+def kind_of(k, col, f=None):
+    """set | rating | grade | date | num, like kindOf(): text, size and label columns (their values
+    are text) and the trend (1, 0, -1) are picked from a list of values. A column with no values
+    yet goes by the filter's own shape."""
+    if k in RATING_COLS:
+        return "rating"
+    if k in GRADE_COLS:
+        return "grade"
+    if k in DATE_COLS:
+        return "date"
+    if k == "trend":
+        return "set"
+    v = next((v for v in col if v is not None), None)
+    if v is None:
+        return "set" if f and "in" in f else "num"
+    return "set" if isinstance(v, str) else "num"
+
+
+def keyn_label(s):
+    return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
+
+
+def five_label(r):
+    return ("Strong Sell" if r < 1.5 else "Sell" if r < 2.5 else "Hold" if r < 3.5
+            else "Buy" if r < 4.5 else "Strong Buy")
+
+
+def _js_str(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def active(f, kind):
+    if kind == "num":
+        return f.get("min") is not None or f.get("max") is not None
+    if kind == "date":
+        return isinstance(f.get("days"), (int, float)) and f["days"] > 0
+    return isinstance(f.get("in"), list) and len(f["in"]) > 0
+
+
+def test(f, kind, v, now=None):
+    """One filter against one value (test() in screener-lib.js)."""
+    if v is None or v == "":
+        return False
+    if kind == "rating":
+        return (keyn_label(v) if RATING_COLS[f["k"]] == "keyn" else five_label(v)) in f["in"]
+    if kind == "grade":
+        return 0 <= v and LETTERS[min(12, math.floor(v * 13))][0] in f["in"]
+    if kind == "set":
+        return _js_str(v) in f["in"]
+    if kind == "date":
+        try:
+            d = dt.datetime.combine(dt.date.fromisoformat(str(v)[:10]), dt.time(12))
+        except ValueError:
+            return False
+        days = (d - (now or dt.datetime.now())).total_seconds() / 86400
+        return -1 <= days <= f["days"]
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    return (f.get("min") is None or v >= f["min"]) and (f.get("max") is None or v <= f["max"])
+
+
+def matches(filters, table, now=None):
+    """Symbols of the table's rows that pass every active filter, in table order (biggest first).
+    Filters on columns the table doesn't have are left out, as the screener does."""
+    cols, fs = table["cols"], []
+    for f in filters or []:
+        if not isinstance(f, dict) or f.get("k") not in cols or f["k"] in ("symbol", "name"):
+            continue
+        if f["k"] in RENAMED and isinstance(f.get("in"), list):
+            f = {**f, "in": [RENAMED[f["k"]].get(v, v) for v in f["in"]]}
+        kind = kind_of(f["k"], cols[f["k"]], f)
+        if active(f, kind):
+            fs.append((f, kind, cols[f["k"]]))
+    now = now or dt.datetime.now()
+    return [s for i, s in enumerate(cols["symbol"]) if all(test(f, kind, col[i], now) for f, kind, col in fs)]

@@ -29,12 +29,15 @@
       </div>
       <div class="sx-actions">
         <span class="sx-dirty" id="sx-dirty" hidden>Edited</span>
+        <button class="sc-btn sx-alert" type="button" id="sx-alert" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5v-5a5.5 5.5 0 0111 0v5l1.5 2h-14z"/><path d="M10 20.5a2.1 2.1 0 004 0"/></svg>Alerts off</button>
         <button class="sc-btn" type="button" id="sx-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>Share</button>
         <button class="sc-btn primary" type="button" id="sx-save">Save</button>
         <div class="sx-more"><button class="sc-btn icon" type="button" id="sx-more" aria-label="More" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
           <div class="sx-menu" id="sx-menu" hidden></div></div>
       </div>
     </header>
+
+    <div class="sx-newm" id="sx-newm" hidden aria-live="polite"></div>
 
     <section class="sx-build" aria-label="Filters">
       <div class="sx-btop">
@@ -50,6 +53,7 @@
     </section>
 
     <div class="sx-active" id="sx-active"></div>
+    <div class="sx-locknote" id="sx-locknote" hidden></div>
 
     <section class="sx-results">
       <div class="sx-tbar">
@@ -63,7 +67,6 @@
           <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
             <input id="sx-q" type="search" placeholder="Find in results" autocomplete="off" spellcheck="false" /></label>
           <button class="sc-btn" type="button" id="sx-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
-          <button class="sc-btn icon" type="button" id="sx-csv" aria-label="Download CSV" title="Download CSV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></button>
         </div>
       </div>
       <div class="sx-tbox" id="sx-tbox">
@@ -101,7 +104,14 @@
     </footer>
   </div>
 </div>
+<div class="ss-modal" id="sx-lock" hidden>
+  <div class="ss-dlg sx-lockdlg" role="dialog" aria-modal="true" aria-label="Keyn Unlocked">
+    <button class="ss-x" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="sx-lock-b"></div>
+  </div>
+</div>
 <script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-lock.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script src="partials/keyn-ads.js"></script>
 <script>KEYN.initPage('screener');</script>

@@ -9,6 +9,7 @@ Account-backed features, each a Flask blueprint in its own module so they stay o
   brokers   brokerage account linking (SnapTrade)
   lab       raw data tables
   portfolio portfolio analytics (sectors, return vs the S&P 500, dividends, risk)
+  screens   saved screens and new-match alerts (advanced screener)
 
 app.py calls features.register(app) once.
 """
@@ -23,11 +24,11 @@ log = logging.getLogger("keyn.features")
 
 def register(app, quote=None, **helpers):
     """quote: app._quote(symbol) -> {"price": ...}, used to stamp the price on new ratings.
-    helpers: other app.py functions (yahoo_get, cached, ...). A module gets one by declaring
-    its name in upper case (QUOTE = None, YAHOO_GET = None)."""
+    helpers: other app.py functions (yahoo_get, cached, table, ...). A module gets one by declaring
+    its name in upper case (QUOTE = None, YAHOO_GET = None, TABLE = None: app._screen_table)."""
     from features import accounts
     modules = [accounts]
-    for name in ("billing", "ratings", "social", "theses", "brokers", "lab", "ads", "portfolio"):
+    for name in ("billing", "ratings", "social", "theses", "brokers", "lab", "ads", "portfolio", "screens"):
         try:
             modules.append(__import__(f"features.{name}", fromlist=["bp"]))
         except ModuleNotFoundError as e:
