@@ -310,6 +310,37 @@ def api_user(handle):
 PROFILE_EXTRAS = []
 
 
+def _public_portfolio(p, viewer):
+    """Holdings as weights and returns only (never share counts or dollar amounts).
+    Shown when the member made it public, and always to the member."""
+    own = bool(viewer and str(viewer["id"]) == str(p["id"]))
+    if not (p["portfolio_public"] or own):
+        return {}
+    r = one("SELECT value FROM user_state WHERE user_id = %s AND key = 'keyn_portfolio'", (p["id"],))
+    items = []
+    for x in (r["value"] if r and isinstance(r["value"], list) else []):
+        if not isinstance(x, dict):
+            continue
+        sym = str(x.get("ticker") or "").upper().strip()[:12]
+        try:
+            shares = float(x.get("shares") or 0)
+            cost = float(x.get("avgPrice") or 0)
+            px = float(x.get("currentPrice") or cost or 0)
+        except (TypeError, ValueError):
+            continue
+        if sym and shares > 0 and px > 0:
+            items.append((sym, shares * px, (px / cost - 1) * 100 if cost > 0 else None))
+    total = sum(v for _, v, _ in items) or 1
+    items.sort(key=lambda t: -t[1])
+    return {"portfolio": {"public": bool(p["portfolio_public"]), "count": len(items),
+                          "holdings": [{"symbol": s, "weight": round(v / total * 100, 1),
+                                        "returnPct": round(ret, 1) if ret is not None else None}
+                                       for s, v, ret in items[:30]]}}
+
+
+PROFILE_EXTRAS.append(_public_portfolio)
+
+
 @bp.route("/api/users/<handle>/follow", methods=["POST", "DELETE"])
 @login_required
 def api_follow(handle):

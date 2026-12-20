@@ -184,8 +184,11 @@ def admin_required(fn):
 
 
 def require_recent_login():
-    iat = current_user()["claims"].get("iat") or 0
-    if time.time() - iat > RECENT_LOGIN_S:
+    # amr holds when each sign-in method was used; iat alone moves on every token refresh
+    claims = current_user()["claims"]
+    amr = [a.get("timestamp") or 0 for a in (claims.get("amr") or []) if isinstance(a, dict)]
+    at = max(amr) if amr else (claims.get("iat") or 0)
+    if time.time() - at > RECENT_LOGIN_S:
         raise ApiError("For your security, sign in again before doing this.", 401, "reauth_required")
 
 
