@@ -1,0 +1,54 @@
+# Kept out of the image: VCS and tooling, secrets, research code and data, local leftovers.
+# Anything not listed here ships, so new pages and modules need no change.
+
+# VCS, CI, editors, agents
+.git
+.github
+.claude
+.vscode
+.idea
+**/.DS_Store
+
+# Secrets and local config (also git-ignored)
+.env
+.env.*
+*.env
+config.py
+*.pem
+*.key
+
+# Python leftovers and virtualenvs
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+env
+*.egg-info
+.pytest_cache
+
+# Research: code, caches and data never needed to serve the site. Raw licensed data
+# (Sharadar, SEC bulk files) lives outside the repo; this keeps any stray copy out too.
+research
+.score-data
+**/*.parquet
+**/*.csv.gz
+
+# Research outputs in data/ that the site never reads (the app reads score.json,
+# keyn_index.json, keyn_backtest.json, technical_ref.json and world.json)
+data/*lab*.json
+data/*.pkl
+data/large_cap_index_test.json
+data/verdicts_backtest.json
+
+# Docs, tests and scratch
+docs
+test-html
+tests
+node_modules
+*.log
+
+# Container files themselves
+Dockerfile
+.dockerignore
+render.yaml
+.gitignore

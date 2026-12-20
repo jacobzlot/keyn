@@ -1,0 +1,123 @@
+# Render Blueprint for KEYN: https://render.com/docs/blueprint-spec
+# One Docker image (Dockerfile), run three ways. Setup, costs and the move from Railway:
+# docs/setup/hosting.md. Check before applying: render blueprints validate (Render CLI 2.7.1+).
+#
+# Secrets use `sync: false`: Render asks for them once, when the Blueprint is first applied
+# (leave optional ones empty), and never stores them in git. A key added later to this file is
+# not asked for: set it on the service in the dashboard.
+#
+# Database: DATABASE_URL is Supabase's transaction pooler (port 6543) for the request pool;
+# DATABASE_DIRECT_URL is its session pooler (port 5432) for jobs, migrations and the worker lock.
+# Render has no outbound IPv6, so use the pooler strings, not the direct db.<ref> host.
+
+services:
+  # The site. Stateless apart from per-instance caches, so it scales out freely.
+  - type: web
+    name: keyn-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeployTrigger: commit   # every push to main, including the nightly score.json commit
+    region: virginia            # next to Supabase us-east-1
+    plan: standard              # 2 GB: one process holds the score, moat and screener caches
+    healthCheckPath: /healthz
+    preDeployCommand: python db.py   # migrations, once per deploy, before traffic moves
+    scaling:                    # autoscaling needs a Pro workspace; otherwise use numInstances: 1
+      minInstances: 1
+      maxInstances: 3
+      targetCPUPercent: 70
+      targetMemoryPercent: 80
+    envVars:
+      - key: KEYN_ROLE
+        value: web
+      - key: DB_POOL_MAX        # per instance, against Supabase's pooler client limit
+        value: "10"
+      - key: AUTH_PROVIDERS
+        value: google
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RSS2JSON_KEY
+        sync: false
+      - key: FRED_API_KEY
+        sync: false
+      - key: TURNSTILE_SITE_KEY  # optional: only with CAPTCHA on in Supabase Auth
+        sync: false
+
+  # Background loops that must run once for the whole site (worker.py holds a Postgres lock,
+  # so a second copy waits). Keep it at one instance.
+  - type: worker
+    name: keyn-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python worker.py
+    branch: main
+    autoDeployTrigger: commit   # it reads data/score.json and data/keyn_index.json too
+    region: virginia
+    plan: starter
+    numInstances: 1
+    envVars:
+      - key: KEYN_ROLE
+        value: worker
+      - key: DB_POOL_MAX
+        value: "4"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: SEC_USER_AGENT     # "KEYN Dashboard you@yourdomain": SEC wants a contact
+        sync: false
+
+  # Data jobs (jobs/run.py). Times are UTC. Copy the schedule from Railway's cron service;
+  # this one runs weekdays after the US close (17:30 New York in winter, 18:30 in summer).
+  - type: cron
+    name: keyn-nightly
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m jobs.run nightly
+    schedule: "30 22 * * 1-5"
+    branch: main
+    autoDeployTrigger: commit
+    region: virginia
+    plan: standard              # billed per second of run time; the SEC jobs parse large filings
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: SEC_USER_AGENT
+        sync: false
+      - key: ALERT_WEBHOOK_URL  # optional: Slack or Discord webhook for failures and stale data
+        sync: false
+      - key: OPENFIGI_API_KEY   # optional: faster CUSIP mapping for 13F holdings
+        sync: false
+
+  # Independent staleness alarm: also catches a nightly run that never started.
+  - type: cron
+    name: keyn-check
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m jobs.run check
+    schedule: "17 14 * * *"
+    branch: main
+    autoDeployTrigger: commit
+    region: virginia
+    plan: starter
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: ALERT_WEBHOOK_URL
+        sync: false

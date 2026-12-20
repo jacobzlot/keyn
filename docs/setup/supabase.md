@@ -1,7 +1,7 @@
 # Supabase setup (accounts)
 
 KEYN uses Supabase only for sign-in for now. The site's data stays in the current Postgres
-until the hosting move. Nothing changes on the live site until the accounts code is merged
+until the hosting move (`hosting.md`). Nothing changes on the live site until the accounts code is merged
 and the variables below are set. Dashboard menu names can shift slightly over time.
 
 ## 1. Project
