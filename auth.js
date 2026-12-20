@@ -614,7 +614,7 @@
       if (next.disabled) return;
       const id = STEPS[cur].id;
       if (id === 'account' && !(await accountStep())) return;
-      if (id === 'done') { location.href = '/'; return; }
+      if (id === 'done') { location.href = nextUrl(); return; }
       show(cur + 1);
     });
     // Back walks our own history entries; on a deep link with none, it steps back in place

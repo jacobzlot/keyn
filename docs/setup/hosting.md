@@ -111,7 +111,13 @@ the Blueprint is first applied). W = web, K = worker, C = cron jobs.
 | `TURNSTILE_SITE_KEY` | W | with CAPTCHA | see `supabase.md` |
 | `RSS2JSON_KEY` | W | yes | news feeds |
 | `FRED_API_KEY` | W | yes | macro charts |
-| `PAYWALL`, `STRIPE_SECRET_KEY` | W | later | billing; add the billing feature's other Stripe keys when it ships |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Soon" |
+| `PAYWALL`, `STRIPE_TRIAL_DAYS`, `SITE_URL` | W | no | `PAYWALL=0` turns gating off with Stripe live; trial length; public URL that Stripe and broker portals return to (default: request host) |
+| `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | W C | for brokers | brokerage linking; blank hides the Connect card |
+| `BROKER_SECRET_KEY` | W C | for brokers | Fernet key that encrypts broker secrets; generate once and never change it |
+| `ADSENSE_CLIENT` | W | for ads | `ca-pub-...`; blank means no ads and an empty `/ads.txt` |
+| `ADSENSE_SLOTS` | W | for ads | `home=123,stock=456,screener=789,community=012` (display ad unit IDs) |
+| `ADSENSE_AUTO` | W | no | `1` fills a placement that has no unit ID with a responsive ad; off, that placement stays hidden |
 | `YAHOO_BASE`, `QUOTE_CACHE_SECONDS` | W | no | defaults are fine |
 | `WEB_CONCURRENCY`, `WEB_THREADS`, `WEB_TIMEOUT` | W | no | gunicorn processes (1), threads (32), timeout (30 s) |
 | `GUNICORN_CMD_ARGS` | W | no | e.g. `--access-logfile -` for request logs |

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>KEYN – Admin</title>
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/community.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="cm cm-page" style="max-width:1080px">
+  <h1 class="cm-h1">Admin</h1>
+  <section class="cm-set-sec" id="ad-msg" hidden style="margin-top:24px"><h2 id="ad-msg-h"></h2><p class="cm-lede" id="ad-msg-p"></p></section>
+
+  <div id="ad" hidden>
+    <section class="cm-set-sec" style="margin-top:24px">
+      <h2>Make codes</h2>
+      <p class="cm-lede">Free-access codes give KEYN Pro right away with no card, for friends and family. Discount codes take a percentage off at checkout and need Stripe.</p>
+      <form id="ad-form" novalidate>
+        <div class="cm-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="cm-field"><label for="ad-kind">Type</label><select id="ad-kind" class="cm-select"><option value="comp">Free access (100% off)</option><option value="discount">Discount at checkout</option></select></div>
+          <div class="cm-field" id="ad-pct-f" hidden><label for="ad-pct">Percent off</label><input id="ad-pct" class="cm-input" inputmode="numeric" placeholder="20"></div>
+          <div class="cm-field"><label for="ad-months">Months</label><input id="ad-months" class="cm-input" inputmode="numeric" placeholder="Blank = forever"></div>
+          <div class="cm-field"><label for="ad-count">How many codes</label><input id="ad-count" class="cm-input" inputmode="numeric" value="1"></div>
+          <div class="cm-field"><label for="ad-max">Uses per code</label><input id="ad-max" class="cm-input" inputmode="numeric" value="1" placeholder="Blank = unlimited"></div>
+          <div class="cm-field"><label for="ad-exp">Expires</label><input id="ad-exp" class="cm-input" type="date"></div>
+          <div class="cm-field"><label for="ad-prefix">Prefix</label><input id="ad-prefix" class="cm-input" maxlength="12" placeholder="FRIENDS" style="text-transform:uppercase"></div>
+          <div class="cm-field"><label for="ad-custom">Or one exact code</label><input id="ad-custom" class="cm-input" maxlength="32" placeholder="LAUNCH50" style="text-transform:uppercase"></div>
+          <div class="cm-field"><label for="ad-note">Note</label><input id="ad-note" class="cm-input" maxlength="200" placeholder="Who it's for"></div>
+        </div>
+        <div class="cm-save"><button class="cm-btn ink">Make codes</button><span class="cm-err" id="ad-err"></span></div>
+      </form>
+      <div id="ad-made" hidden style="margin-top:16px">
+        <div class="cm-label">New codes</div>
+        <textarea class="cm-textarea cm-secret" id="ad-made-list" readonly rows="4" style="margin-top:6px"></textarea>
+        <button class="cm-btn sm" type="button" id="ad-copy" style="margin-top:8px">Copy all</button>
+      </div>
+    </section>
+
+    <section class="cm-set-sec" style="margin-top:20px">
+      <h2>Codes</h2>
+      <div class="cm-lb-wrap" style="margin-top:12px"><table class="cm-rt" id="ad-codes"><thead><tr><th>Code</th><th>What it gives</th><th>Used</th><th>Expires</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="cm-set-sec" style="margin-top:20px">
+      <h2>Reported posts</h2>
+      <div id="ad-reports" style="margin-top:12px"></div>
+    </section>
+  </div>
+</main>
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('');</script>
+<script src="partials/keyn-community.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), A = KEYNAccount, { esc, date, toast, errMsg } = KC;
+  const msg = (h, p) => { $('ad-msg').hidden = false; $('ad-msg-h').textContent = h; $('ad-msg-p').textContent = p; };
+
+  $('ad-kind').addEventListener('change', () => { $('ad-pct-f').hidden = $('ad-kind').value !== 'discount'; });
+
+  async function codes() {
+    const d = await A.api('/api/admin/codes');
+    $('ad-codes').querySelector('tbody').innerHTML = d.codes.map(c => `<tr>
+      <td><span class="cm-secret" style="display:inline-block;margin:0">${esc(c.code)}</span></td>
+      <td style="text-align:left">${esc(c.label)}${c.disabled_at ? ' <span class="cm-pill firm">Disabled</span>' : ''}</td>
+      <td>${c.redemptions || 0}${c.max_redemptions ? ' / ' + c.max_redemptions : ''}</td>
+      <td>${c.expires_at ? date(c.expires_at) : '<span class="cm-muted">Never</span>'}</td>
+      <td class="note">${esc(c.note || '')}</td>
+      <td>${c.disabled_at ? '' : `<button class="cm-btn sm ghost" data-disable="${esc(c.code)}">Disable</button>`}</td></tr>`).join('') ||
+      '<tr><td colspan="6" class="cm-muted">No codes yet.</td></tr>';
+  }
+  $('ad-codes').addEventListener('click', async e => {
+    const b = e.target.closest('[data-disable]');
+    if (!b || !confirm('Disable ' + b.dataset.disable + '? People who already used it keep their access.')) return;
+    try { await A.api(`/api/admin/codes/${encodeURIComponent(b.dataset.disable)}/disable`, { method: 'POST' }); codes(); } catch (x) { toast(errMsg(x)); }
+  });
+
+  $('ad-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('ad-err').textContent = '';
+    const body = { kind: $('ad-kind').value, percentOff: $('ad-pct').value, months: $('ad-months').value.trim(), count: $('ad-count').value,
+      maxRedemptions: $('ad-max').value.trim(), expiresAt: $('ad-exp').value || undefined, prefix: $('ad-prefix').value,
+      code: $('ad-custom').value.trim() || undefined, note: $('ad-note').value };
+    try {
+      const r = await A.api('/api/admin/codes', { method: 'POST', body });
+      $('ad-made').hidden = false; $('ad-made-list').value = r.codes.join('\n');
+      $('ad-custom').value = '';
+      codes();
+    } catch (x) { $('ad-err').textContent = errMsg(x); }
+  });
+  $('ad-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('ad-made-list').value); toast('Copied'); } catch (e) { $('ad-made-list').select(); }
+  });
+
+  async function reports() {
+    const d = await A.api('/api/admin/reports');
+    $('ad-reports').innerHTML = d.reports.length ? `<div class="cm-calls">${d.reports.map(r => `<div class="cm-row" data-post="${r.postId}">
+      <div><div class="cm-row-t">@${esc(r.handle)} · ${r.reports} report${r.reports === 1 ? '' : 's'}${r.hidden ? ' <span class="cm-pill firm">Hidden</span>' : ''}</div>
+        <div class="cm-row-d" style="white-space:pre-wrap">${esc((r.body || '').slice(0, 400))}</div>
+        <div class="cm-hint" style="margin-top:4px">${r.reasons.map(esc).join(' · ')} · <a href="community.html?post=${r.postId}" target="_blank" rel="noopener">Open</a></div></div>
+      <div class="cm-row-r">${r.hidden ? '<button class="cm-btn sm" data-act="unhide">Unhide</button>' : '<button class="cm-btn sm ink" data-act="hide">Hide</button>'}
+        <button class="cm-btn sm ghost" data-act="dismiss">Dismiss</button></div></div>`).join('')}</div>` : '<p class="cm-sub" style="font-size:14.5px">Nothing to review.</p>';
+  }
+  $('ad-reports').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('[data-post]').dataset.post;
+    try { await A.api(`/api/admin/posts/${id}/${b.dataset.act}`, { method: 'POST' }); reports(); } catch (x) { toast(errMsg(x)); }
+  });
+
+  (async () => {
+    await A.config();
+    const m = await KC.me();
+    if (!m) { msg('Log in first', 'This page is for KEYN admins.'); return; }
+    if (!m.isAdmin) { msg('Admins only', 'Your account does not have admin access.'); return; }
+    $('ad').hidden = false;
+    codes().catch(x => toast(errMsg(x)));
+    reports().catch(x => toast(errMsg(x)));
+  })();
+})();
+</script>
+</body>
+</html>

@@ -199,7 +199,7 @@ def _customer(user):
 
 
 def _base_url():
-    return (os.environ.get("APP_URL") or request.host_url).rstrip("/")
+    return (os.environ.get("SITE_URL") or os.environ.get("APP_URL") or request.host_url).rstrip("/")
 
 
 def _code_row(code):
@@ -216,9 +216,9 @@ def _describe(r):
     months = r["months"]
     span = "forever" if not months else f"{months} month{'s' if months != 1 else ''}"
     if r["kind"] == "comp":
-        return {"code": r["code"], "kind": "comp", "months": months, "label": f"Free KEYN Pro for {span}"}
+        return {"code": r["code"], "kind": "comp", "months": months, "label": f"Free KEYN Pro for {span}" if months else "Free KEYN Pro, no end date"}
     return {"code": r["code"], "kind": "discount", "percentOff": r["percent_off"], "months": months,
-            "label": f"{r['percent_off']}% off KEYN Pro for {span}"}
+            "label": f"{r['percent_off']}% off KEYN Pro " + (f"for {span}" if months else "for as long as you subscribe")}
 
 
 @bp.route("/api/billing/plans")

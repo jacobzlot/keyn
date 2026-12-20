@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>KEYN – Thesis</title>
+<title>KEYN – Make a Thesis</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -11,27 +11,159 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/community.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="sp-main">
-  <section class="sp-card">
-    <div class="sp-eyebrow">Coming soon</div>
-    <h1 class="sp-title">Make a Thesis<span id="th-sym"></span></h1>
-    <p class="sp-text">Write down why you would buy or sell a stock, the price you expect and what would prove you wrong. Then track how it plays out.</p>
-    <div class="sp-actions"><a class="sp-btn" href="/">Back to dashboard</a></div>
-  </section>
+<main class="cm cm-page" style="max-width:1080px">
+  <a class="cm-btn ghost sm" id="th-back" href="/" style="margin-left:-10px">Back</a>
+  <h1 class="cm-h1" style="margin-top:12px">Make a Thesis<span id="th-sym"></span></h1>
+  <p class="cm-lede">Put your call on the record: Buy, Hold or Sell, an optional price target, and why. It's scored against the S&amp;P 500 from today's price and builds your analyst rank.</p>
+
+  <!-- No symbol yet -->
+  <form class="cm-set-sec" id="th-pick" hidden style="margin-top:28px;max-width:560px" novalidate>
+    <div class="cm-field"><label for="th-pick-in">Which stock?</label>
+      <div style="display:flex;gap:8px"><input id="th-pick-in" class="cm-input" placeholder="Ticker, e.g. AAPL" autocomplete="off" spellcheck="false" style="text-transform:uppercase"><button class="cm-btn ink">Continue</button></div></div>
+  </form>
+
+  <div class="cm-grid" id="th-main" hidden style="margin-top:28px;grid-template-columns:minmax(0,1fr) 340px">
+    <form class="cm-set-sec cm-form" id="th-form" novalidate>
+      <div class="cm-field"><span class="cm-label" style="text-transform:none;letter-spacing:0;font-size:13px;color:#344054">Your call</span>
+        <div class="cm-seg rate" role="group" aria-label="Your call" style="width:100%">
+          <button type="button" data-v="buy" aria-pressed="false">Buy</button><button type="button" data-v="hold" aria-pressed="false">Hold</button><button type="button" data-v="sell" aria-pressed="false">Sell</button></div></div>
+      <div class="cm-form-grid" style="margin-top:0">
+        <div class="cm-field"><label for="th-tg">Price target <span class="cm-muted" style="font-weight:500">(optional)</span></label>
+          <input id="th-tg" class="cm-input" inputmode="decimal" placeholder="$0.00" autocomplete="off"><span class="cm-hint" id="th-up"></span></div>
+        <div class="cm-field"><label for="th-hz">Time frame</label>
+          <select id="th-hz" class="cm-select"><option value="90">3 months</option><option value="180">6 months</option><option value="365" selected>12 months</option></select>
+          <span class="cm-hint">Scored over this window, or until your next call on this stock.</span></div>
+      </div>
+      <div class="cm-field"><label for="th-why">Why?</label>
+        <textarea id="th-why" class="cm-textarea" rows="6" placeholder="The business, the numbers and the price. What does the market have wrong?"></textarea></div>
+      <div class="cm-field"><label for="th-wrong">What would prove you wrong?</label>
+        <textarea id="th-wrong" class="cm-textarea" rows="3" placeholder="The signs you would watch for, e.g. two quarters of slowing revenue growth."></textarea>
+        <span class="cm-hint" id="th-n">0 / 1000</span></div>
+      <label class="cm-check"><input type="checkbox" id="th-anon"> <span>Post anonymously<br><span class="cm-hint">Your name is hidden. It still counts toward your score and still can't be changed.</span></span></label>
+      <div class="cm-warn"><svg viewBox="0 0 18 18"><path d="M9 2.2l7.2 12.6H1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 7v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="12.9" r=".9" fill="currentColor"/></svg>
+        <div><b>Ratings are permanent.</b> Once posted, this thesis and rating can't be edited or deleted. Public ratings also appear in the community feed.</div></div>
+      <label class="cm-check"><input type="checkbox" id="th-ok"> <span>I understand this rating is permanent</span></label>
+      <p class="cm-err" id="th-err" aria-live="polite"></p>
+      <div class="cm-save" style="margin-top:0"><button class="cm-btn ink" id="th-go" disabled>Post thesis</button><span class="cm-hint" id="th-why-off"></span></div>
+    </form>
+
+    <aside class="cm-side">
+      <div class="cm-card">
+        <div class="cm-label" id="th-q-name">&nbsp;</div>
+        <div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="cm-stat-v" id="th-q-px">–</span><span id="th-q-ch"></span></div>
+        <a class="cm-btn sm" id="th-q-link" style="margin-top:14px">Open stock page</a>
+      </div>
+      <div class="cm-card">
+        <div class="cm-card-hd" style="margin-bottom:4px"><span class="cm-label">KEYN members say</span></div>
+        <div id="th-cons" class="cm-sub" style="font-size:14px">–</div>
+      </div>
+      <div class="cm-card" id="th-mine-card" hidden>
+        <div class="cm-card-hd" style="margin-bottom:4px"><span class="cm-label">Your last call</span></div>
+        <div id="th-mine" style="font-size:14px"></div>
+      </div>
+    </aside>
+  </div>
 </main>
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
-<script>KEYN.initPage('');
-  (function () {
-    var s = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9.^-]/g, '');
-    if (s) {
-      document.getElementById('th-sym').textContent = ' for $' + s;
-      var a = document.querySelector('.sp-btn'); a.href = 'stock.html?s=' + encodeURIComponent(s); a.textContent = 'Back to ' + s;
+<script>KEYN.initPage('');</script>
+<script src="partials/keyn-community.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const { esc, money, pct, tone, date, pill, label } = KC;
+  const sym = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 10);
+  const LIMIT = 1000, SEP = '\n\nWhat would prove me wrong: ';
+
+  if (!sym) {
+    $('th-pick').hidden = false;
+    $('th-pick').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = $('th-pick-in').value.trim().toUpperCase().replace(/^\$/, '');
+      if (v) location.href = 'thesis.html?s=' + encodeURIComponent(v);
+    });
+    $('th-pick-in').focus();
+    return;
+  }
+  document.title = 'KEYN – Thesis for ' + sym;
+  $('th-sym').textContent = ' for $' + sym;
+  $('th-back').href = KC.stockUrl(sym); $('th-back').textContent = 'Back to ' + sym;
+  $('th-q-link').href = KC.stockUrl(sym);
+  $('th-main').hidden = false;
+
+  let call = null, price = null, today = false;
+  const target = () => { const v = parseFloat(String($('th-tg').value).replace(/[$,\s]/g, '')); return isNaN(v) ? null : v; };
+  const note = () => {
+    const why = $('th-why').value.trim(), wrong = $('th-wrong').value.trim();
+    return why + (wrong ? (why ? SEP : 'What would prove me wrong: ') + wrong : '');
+  };
+  function check() {
+    const t = target(), n = note().length;
+    $('th-up').textContent = t && price ? pct((t / price - 1) * 100) + ' from today' : '';
+    $('th-up').className = 'cm-hint ' + (t && price ? tone(t - price) : '');
+    $('th-n').textContent = n + ' / ' + LIMIT; $('th-n').className = n > LIMIT ? 'cm-err' : 'cm-hint';
+    $('th-go').disabled = !(call && $('th-ok').checked && price && n <= LIMIT && !today);
+  }
+  document.querySelectorAll('#th-form .cm-seg button').forEach(b => b.addEventListener('click', () => {
+    call = b.dataset.v;
+    document.querySelectorAll('#th-form .cm-seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    check();
+  }));
+  ['th-tg', 'th-why', 'th-wrong'].forEach(id => $(id).addEventListener('input', check));
+  $('th-ok').addEventListener('change', check);
+
+  KC.quote(sym).then(q => {
+    if (!q) { $('th-q-px').textContent = '–'; $('th-err').textContent = 'No live price right now. Try again in a minute.'; return; }
+    price = q.price;
+    $('th-q-name').textContent = q.name || sym;
+    $('th-q-px').textContent = money(price);
+    $('th-q-ch').innerHTML = `<b class="${tone(q.changePct)}">${pct(q.changePct, true, 2)}</b> <span class="cm-muted">today</span>`;
+    check();
+  }).catch(() => {});
+
+  KC.api('/api/ratings?symbol=' + encodeURIComponent(sym), { auth: KC.signedIn() }).then(d => {
+    const c = d.counts || {};
+    $('th-cons').innerHTML = d.members
+      ? `<span class="cm-cr-verdict ${d.consensus}" style="font-size:22px">${label(d.consensus)}</span>
+         <div style="margin-top:6px">${c.buy} Buy · ${c.hold} Hold · ${c.sell} Sell${d.avgTarget ? ` · avg target <b style="color:var(--text)">${money(d.avgTarget)}</b>` : ''}</div>`
+      : 'No member ratings yet. Yours would be the first.';
+    if (d.mine) {
+      $('th-mine-card').hidden = false;
+      const o = d.mine.outcome;
+      $('th-mine').innerHTML = `${pill(d.mine.rating)} <span class="cm-muted">${date(d.mine.createdAt)}</span>${d.mine.priceTarget ? ` · target <b>${money(d.mine.priceTarget)}</b>` : ''}` +
+        (o ? `<div style="margin-top:6px" class="cm-sub">Since then <b class="${tone(o.return)}">${pct(o.return)}</b> vs S&amp;P 500 <b class="${tone(o.benchReturn)}">${pct(o.benchReturn)}</b></div>` : '');
+      if (Date.now() - new Date(d.mine.createdAt) < 864e5) {
+        today = true;
+        $('th-why-off').textContent = 'You rated ' + sym + ' today. You can post a new call tomorrow.';
+        check();
+      }
     }
-  })();
+  }).catch(() => { $('th-cons').textContent = 'Member ratings are unavailable right now.'; });
+
+  KC.me().then(m => { if (m) $('th-anon').checked = !!(m.settings && m.settings.ratingsAnonymous); });
+
+  $('th-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('th-go').disabled || KC.needAccount('Log in to post your thesis')) return;
+    const t = target(), err = $('th-err');
+    err.textContent = '';
+    if ($('th-tg').value.trim() && t == null) { err.textContent = 'Price target must be a number.'; return; }
+    if (t != null && call === 'buy' && t <= price) { err.textContent = 'A Buy needs a target above today\'s price, or leave it blank.'; return; }
+    if (t != null && call === 'sell' && t >= price) { err.textContent = 'A Sell needs a target below today\'s price, or leave it blank.'; return; }
+    $('th-go').disabled = true;
+    try {
+      await KC.api('/api/ratings', { method: 'POST', body: { symbol: sym, rating: call, priceTarget: t, horizonDays: +$('th-hz').value,
+        note: note(), anonymous: $('th-anon').checked, confirm: true } });
+      const m = await KC.me();
+      location.href = m ? KC.profileUrl(m.handle) : KC.stockUrl(sym);
+    } catch (x) { err.textContent = KC.errMsg(x); check(); }
+  });
+})();
 </script>
 </body>
 </html>

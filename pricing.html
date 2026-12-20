@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KEYN – Pricing</title>
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/community.css" />
+<style>
+  .pr-hero { text-align: center; max-width: 640px; margin: 24px auto 0; }
+  .pr-hero .cm-lede { margin: 10px auto 0; }
+  .pr-toggle { display: flex; justify-content: center; margin-top: 24px; }
+  .pr-save { font-size: 12px; font-weight: 700; color: var(--accent); margin-left: 6px; }
+  .pr-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 860px; margin: 28px auto 0; }
+  .pr-plan { border: 1px solid #e6e8ec; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; background: #fff; }
+  .pr-plan.pro { border: 2px solid var(--cm-ink); }
+  .pr-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .pr-price { font-size: 44px; font-weight: 700; letter-spacing: -0.04em; margin-top: 14px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pr-price small { font-size: 15px; font-weight: 500; color: var(--cm-sub); letter-spacing: 0; margin-left: 4px; }
+  .pr-sub { font-size: 13.5px; color: var(--cm-sub); margin-top: 8px; min-height: 19px; }
+  .pr-list { list-style: none; margin: 22px 0 26px; display: grid; gap: 12px; font-size: 15px; color: #344054; flex: 1; }
+  .pr-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; line-height: 1.4; }
+  .pr-list svg { width: 18px; height: 18px; margin-top: 1px; color: var(--accent); }
+  .pr-code { max-width: 860px; margin: 20px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .pr-banner { max-width: 860px; margin: 24px auto 0; }
+  @media (max-width: 760px) { .pr-plans { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="cm cm-page">
+  <div class="pr-banner" id="pr-banner" hidden></div>
+  <div class="pr-hero">
+    <h1 class="cm-h1">Research like a pro</h1>
+    <p class="cm-lede">KEYN is free to use. Pro adds raw data, your real brokerage holdings and an ad-free site.</p>
+  </div>
+  <div class="pr-toggle" id="pr-toggle" hidden>
+    <div class="cm-seg" role="group" aria-label="Billing period">
+      <button type="button" data-i="month" aria-pressed="false">Monthly</button>
+      <button type="button" data-i="year" aria-pressed="true">Yearly<span class="pr-save" id="pr-save"></span></button>
+    </div>
+  </div>
+
+  <div class="pr-plans">
+    <section class="pr-plan">
+      <div class="pr-name">Free</div>
+      <div class="pr-price">$0</div>
+      <div class="pr-sub">Forever</div>
+      <ul class="pr-list" id="pr-free"></ul>
+      <a class="cm-btn block" id="pr-free-cta" href="signup.html">Create a free account</a>
+    </section>
+    <section class="pr-plan pro">
+      <div class="pr-name">KEYN Pro <span class="cm-pill pro">PRO</span></div>
+      <div class="pr-price" id="pr-price">–</div>
+      <div class="pr-sub" id="pr-price-sub"></div>
+      <ul class="pr-list" id="pr-pro"></ul>
+      <button class="cm-btn ink block" type="button" id="pr-cta">Get KEYN Pro</button>
+      <p class="cm-err" id="pr-err" style="margin-top:10px"></p>
+    </section>
+  </div>
+
+  <form class="pr-code" id="pr-code" novalidate>
+    <span class="cm-sub" style="font-size:14.5px">Have a code? Free-access codes apply right away. Discount codes apply at checkout.</span>
+    <div style="display:flex;gap:8px"><input class="cm-input" id="pr-code-in" placeholder="CODE" autocomplete="off" spellcheck="false" style="text-transform:uppercase;width:200px"><button class="cm-btn">Apply</button></div>
+  </form>
+  <p class="cm-sub" id="pr-code-msg" style="max-width:860px;margin:10px auto 0;font-size:14px;text-align:right"></p>
+</main>
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('');</script>
+<script src="partials/keyn-community.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), A = KEYNAccount;
+  const q = new URLSearchParams(location.search);
+  const TICK = '<svg viewBox="0 0 18 18"><path d="M4 9.5l3.2 3L14 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const FREE = ['Stock pages with KEYN Score, moat and phase', 'Screener and shortlist', 'Portfolio tracking you enter yourself',
+    'Rate stocks and climb the analyst leaderboard', 'Community posts and following'];
+  const PRO = ['Everything in Free', 'Laboratory: raw data tables, filters and CSV export', 'Link Robinhood, Schwab, Fidelity and more, read-only',
+    'No ads anywhere on KEYN', 'Early access to new tools'];
+  $('pr-free').innerHTML = FREE.map(t => `<li>${TICK}<span>${t}</span></li>`).join('');
+  $('pr-pro').innerHTML = PRO.map(t => `<li>${TICK}<span>${t}</span></li>`).join('');
+
+  let interval = 'year', prices = {}, live = false, code = null, me = null, trial = 0;
+  const fmt = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2));
+  function banner(html, tone) {
+    $('pr-banner').hidden = false;
+    $('pr-banner').innerHTML = `<div class="${tone === 'ok' ? 'cm-mine' : 'cm-warn'}" style="font-size:14.5px">${html}</div>`;
+  }
+  function paint() {
+    const p = prices[interval];
+    document.querySelectorAll('#pr-toggle button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.i === interval)));
+    if (!live || !p) {
+      $('pr-price').innerHTML = 'Soon';
+      $('pr-price-sub').textContent = 'Everything is free while KEYN is in beta.';
+      $('pr-cta').textContent = 'Pro opens soon'; $('pr-cta').disabled = true;
+      return;
+    }
+    const per = interval === 'year' ? p.amount / 12 : p.amount;
+    $('pr-price').innerHTML = `${fmt(Math.round(per * 100) / 100)}<small>/ month</small>`;
+    let sub = interval === 'year' ? `${fmt(p.amount)} billed yearly` : 'Billed monthly';
+    if (code && code.kind === 'discount') sub += ` · ${code.label}`;
+    $('pr-price-sub').textContent = sub;
+    const pro = me && me.plan !== 'free';
+    $('pr-cta').disabled = !!pro;
+    $('pr-cta').textContent = pro ? 'You have KEYN Pro' : trial ? `Start ${trial}-day free trial` : 'Get KEYN Pro';
+  }
+
+  async function start() {
+    await A.config();
+    me = await KC.me();
+    if (me) { $('pr-free-cta').textContent = me.plan === 'free' ? 'Your current plan' : 'Included'; $('pr-free-cta').removeAttribute('href'); $('pr-free-cta').classList.add('ghost'); }
+    try {
+      const d = await A.api('/api/billing/plans', { auth: false });
+      live = d.live; trial = d.trialDays || 0;
+      (d.prices || []).forEach(p => { prices[p.interval] = p; });
+      if (prices.month && prices.year) {
+        $('pr-toggle').hidden = false;
+        const save = Math.round((1 - prices.year.amount / (prices.month.amount * 12)) * 100);
+        if (save > 0) $('pr-save').textContent = `Save ${save}%`;
+      } else if (prices.month) interval = 'month';
+    } catch (e) { live = false; }
+    paint();
+    if (q.get('checkout') === 'success') {
+      banner('<b>Welcome to KEYN Pro.</b>&nbsp;Your plan is active. It can take a few seconds to show everywhere.', 'ok');
+      setTimeout(async () => { me = await A.me(true).catch(() => me); paint(); }, 2500);
+    } else if (q.get('checkout') === 'canceled') banner('Checkout was canceled. You have not been charged.');
+    if (q.get('code')) { $('pr-code-in').value = q.get('code'); checkCode(); }
+    history.replaceState(null, '', location.pathname);
+  }
+
+  document.querySelectorAll('#pr-toggle button').forEach(b => b.addEventListener('click', () => { interval = b.dataset.i; paint(); }));
+
+  async function checkCode() {
+    const v = $('pr-code-in').value.trim().toUpperCase(), msg = $('pr-code-msg');
+    msg.className = 'cm-sub'; msg.textContent = '';
+    if (!v) return;
+    if (KC.needAccount('Log in to use a code')) return;
+    try {
+      const c = await A.api('/api/billing/code/' + encodeURIComponent(v));
+      if (c.kind === 'comp') {
+        const r = await A.api('/api/billing/redeem', { method: 'POST', body: { code: v } });
+        msg.className = 'cm-ok'; msg.textContent = r.label + ' is now active.';
+        me = await A.me(true); paint();
+      } else {
+        code = c;
+        msg.className = 'cm-ok'; msg.textContent = c.label + '. Applied at checkout.';
+        paint();
+      }
+    } catch (x) { msg.className = 'cm-err'; msg.textContent = KC.errMsg(x); }
+  }
+  $('pr-code').addEventListener('submit', e => { e.preventDefault(); checkCode(); });
+
+  $('pr-cta').addEventListener('click', async () => {
+    if (!KC.signedIn()) { location.href = 'signup.html?next=' + encodeURIComponent('/pricing.html'); return; }
+    $('pr-cta').disabled = true; $('pr-err').textContent = '';
+    try {
+      const r = await A.api('/api/billing/checkout', { method: 'POST', body: { interval, code: code ? code.code : undefined } });
+      location.href = r.url;
+    } catch (x) { $('pr-err').textContent = KC.errMsg(x); $('pr-cta').disabled = false; }
+  });
+  start();
+})();
+</script>
+</body>
+</html>
