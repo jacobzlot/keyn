@@ -102,14 +102,19 @@
     document.addEventListener('keydown', onKey);
     const id = ++req, sym = opts.symbol;
     (cache[sym] ? Promise.resolve(cache[sym]) : fetch(`/api/stock/${encodeURIComponent(sym)}/technicals`).then(r => {
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
       return r.json();
     })).then(d => {
       if (id !== req) return;
       cache[sym] = d; data = d;
       render();
-    }).catch(() => {
+    }).catch(e => {
       if (id !== req) return;
+      if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
+        stopRain();
+        root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`;
+        return;
+      }
       root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(sym)}.</div>`;
     });
   }

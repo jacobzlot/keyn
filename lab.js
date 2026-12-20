@@ -143,7 +143,7 @@
     return (ps.find(p => p[1] === want) || ps.find(p => !p[1]) || ps[ps.length - 1])[0];
   }
 
-  // Request parameters for the table (and the CSV, which takes the same ones)
+  // Request parameters for the table
   function params() {
     const p = new URLSearchParams();
     p.set('dataset', S.d);
@@ -721,16 +721,11 @@
   function gateHtml(kind) {
     if (kind === 'signin') {
       return `<div class="lb-gate">${LOCK}<h2>Sign in to use the Laboratory</h2>
-        <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and CSV downloads.</p>
+        <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and sorting.</p>
         <div class="lb-gate-a"><a class="lb-btn primary" href="login.html">Log in</a><a class="lb-btn" href="signup.html">Create an account</a></div></div>`;
     }
-    if (kind === 'export') {
-      return `<div class="lb-gate">${LOCK}<h2>CSV downloads are part of KEYN Pro</h2>
-        <p>Take any table into Excel, Sheets or your own models. Pro also removes ads and adds broker linking and alerts.</p>
-        <div class="lb-gate-a"><a class="lb-btn primary" href="pricing.html">See plans</a><button type="button" class="lb-btn" data-close>Not now</button></div></div>`;
-    }
     return `<div class="lb-gate">${LOCK}<h2>The Laboratory is part of KEYN Pro</h2>
-      <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and CSV downloads.</p>
+      <p>Raw tables for every company we cover: statements back 20 years, daily prices, analyst, insider and fund data, with filters and sorting.</p>
       <div class="lb-gate-a"><a class="lb-btn primary" href="pricing.html">See plans</a><a class="lb-btn" href="screener.html">Open the screener</a></div></div>`;
   }
   function openGate(kind) {
@@ -740,37 +735,6 @@
   }
   function closeGate() { $('lb-up').hidden = true; document.body.classList.remove('lb-lock'); }
   $('lb-up').addEventListener('click', e => { if (e.target === $('lb-up') || e.target.closest('[data-close]')) closeGate(); });
-
-  // ── CSV download (server-side, so the plan check applies) ──
-  $('lb-csv').addEventListener('click', async () => {
-    if (!DS || !canLoad()) { toast(S.mode === 'group' ? 'Pick a group first' : 'Add a company first'); return; }
-    const btn = $('lb-csv'), p = params();
-    if (layout() === 'statement') p.set('layout', 'statement');
-    btn.disabled = true;
-    try {
-      const headers = { Accept: 'text/csv' };
-      const tok = ACC ? await ACC.token().catch(() => null) : null;
-      if (tok) headers.Authorization = 'Bearer ' + tok;
-      const r = await fetch('/api/lab/export.csv?' + p, { headers, credentials: 'same-origin' });
-      if (!r.ok) {
-        let d = null;
-        try { d = await r.json(); } catch (e) { /* not JSON */ }
-        const err = new Error((d && d.error) || 'The download failed. Try again.');
-        err.status = r.status;
-        throw err;
-      }
-      const blob = await r.blob();
-      const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'keyn-laboratory.csv';
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    } catch (e) {
-      if (e.status === 402) openGate('export');
-      else if (e.status === 401) openGate('signin');
-      else toast(e.message || 'The download failed. Try again.');
-    } finally { btn.disabled = false; }
-  });
 
   $('lb-share').addEventListener('click', async () => {
     saveState();

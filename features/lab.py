@@ -7,9 +7,8 @@ key and values only ever reach SQL as parameters.
 
   GET /api/lab/datasets       catalog (datasets, columns) and the choices for groups
   GET /api/lab/table          rows of one dataset            (plan feature "lab")
-  GET /api/lab/export.csv     the same rows as a CSV file    (plan feature "lab_export")
 
-Table / export parameters:
+Table parameters:
   dataset    key from the catalog
   symbols    AAPL,MSFT,...  (up to MAX_SYMBOLS)
              or a group instead: sector=, industry=, size=mega,large,... (largest companies first)
@@ -20,23 +19,20 @@ Table / export parameters:
              ops: gt gte lt lte eq ne (numbers, dates), eq ne contains starts (text), empty notempty
   sort       col or -col (descending), comma-separated, up to 3
   limit      rows, up to MAX_ROWS
-  layout     statement  (export only: one company, periods as columns, like a 10-K table)
 
 Percent columns are fractions everywhere (0.25 = 25%), whatever unit the source table uses.
 """
-import csv
 import datetime
 import decimal
-import io
 import json
 import math
 import re
 import threading
 import time
 
-from flask import Response, Blueprint, request
+from flask import Blueprint, request
 
-from features.common import ApiError, ok, rate_limit, require_db, rows
+from features.common import ApiError, ok, require_db, rows
 from features.plans import require_feature
 
 bp = Blueprint("lab", __name__)
@@ -768,45 +764,6 @@ def run(req):
     return cached("t:" + key, 120, load, keep=lambda t: t["count"] <= 2000)
 
 
-# ── CSV ─────────────────────────────────────────────────────────────────────
-UNIT_SUFFIX = {"usd": " ($)", "usd_ps": " ($)", "pct": " (%)", "x": " (x)"}
-
-
-def _csv_value(col, v):
-    if v is None:
-        return ""
-    if col["unit"] == "pct":
-        v = round(v * 100, 4)
-    if isinstance(v, float) and v.is_integer():
-        return int(v)                       # 391035000000, not 391035000000.0
-    if col["type"] == "bool":
-        return "Yes" if v else "No"
-    if col["type"] == "text":
-        v = str(v)
-        return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v   # never a spreadsheet formula
-    return v
-
-
-def to_csv(table, layout=None):
-    cols = table["columns"]
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\r\n")
-    if layout == "statement":
-        # periods across, one line per measure, oldest period first (like a 10-K table)
-        keys = [c["key"] for c in cols]
-        data = sorted(table["rows"], key=lambda r: r[keys.index("period_end")] or "")
-        w.writerow(["Measure"] + [f"{r[keys.index('period')]} ({r[keys.index('period_end')]})" for r in data])
-        for i, c in enumerate(cols):
-            if c["key"] in ("symbol", "period", "period_end") or c["type"] in ("text", "date"):
-                continue            # same measures as the on-screen statement
-            w.writerow([c["label"] + UNIT_SUFFIX.get(c["unit"], "")] + [_csv_value(c, r[i]) for r in data])
-    else:
-        w.writerow([c["label"] + UNIT_SUFFIX.get(c["unit"], "") for c in cols])
-        for r in table["rows"]:
-            w.writerow([_csv_value(c, v) for c, v in zip(cols, r)])
-    return "\ufeff" + buf.getvalue()   # BOM: Excel reads the file as UTF-8
-
-
 # ── Endpoints ───────────────────────────────────────────────────────────────
 def _groups():
     def load():
@@ -840,30 +797,3 @@ def api_datasets():
 def api_table():
     require_db()
     return ok(run(parse()))
-
-
-@bp.route("/api/lab/export.csv")
-@require_feature("lab")
-@require_feature("lab_export")
-def api_export():
-    require_db()
-    from features.accounts import current_user
-    user = current_user(required=False)
-    if user:
-        rate_limit(f"lab_export:{user['id']}", 30, 600)
-    req = parse()
-    layout = _arg("layout", 20) or None
-    if layout not in (None, "table", "statement"):
-        raise ApiError("layout is table or statement")
-    if layout == "statement" and not (req["ds"].get("statement") and len(req["symbols"]) == 1):
-        raise ApiError("The statement layout needs one company and a statement dataset")
-    if layout == "statement":   # the pivot needs the period columns
-        have = {c["key"] for c in req["cols"]}
-        req["cols"] += [req["ds"]["cols"][k] for k in ("period", "period_end") if k not in have]
-    table = run(req)
-    who = req["symbols"][0] if len(req["symbols"]) == 1 else (
-        "group" if req["group"] else f"{len(req['symbols'])}-companies")
-    name = re.sub(r"[^A-Za-z0-9\-]+", "-", f"keyn-{req['ds']['id']}-{who}-{datetime.date.today().isoformat()}")
-    return Response(to_csv(table, layout), mimetype="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="{name}.csv"',
-                             "Cache-Control": "private, no-store"})

@@ -1262,3 +1262,4 @@ a.sk-q-tag:hover { text-decoration: underline; }
   background: rgba(16,24,40,0.09); animation: ksk-pulse 0.9s ease-in-out infinite alternate;
 }
 @media (prefers-reduced-motion: reduce) { .sk-chart-skel svg, .sk-nav.sk-loading .sk-nav-tab[hidden]::after { animation: none; } }
+.sk-fin-more { padding: 12px 0 0; }

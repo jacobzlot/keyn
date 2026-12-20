@@ -71,7 +71,7 @@
       return `<div class="kl kl-compact" role="note">${LOCK}<div class="kl-t"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</div>
         <a class="kl-btn kl-pri" href="${go}">See ${PLAN}</a></div>`;
     }
-    return `<div class="kl${o.preview ? ' kl-over' : ''}" role="note">${LOCK}<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
+    return `<div class="kl${o.preview ? ' kl-over' : ''}${o.dark ? ' kl-dark' : ''}" role="note">${LOCK}<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
       <div class="kl-a"><a class="kl-btn kl-pri" href="${go}">See ${PLAN}</a>${signedIn ? '' : `<a class="kl-btn" href="${login}">Log in</a>`}</div></div>`;
   }
 
@@ -98,6 +98,14 @@
 .kl-compact .kl-t b{display:block;color:#101828;font-size:14px}
 .kl-compact .kl-btn{height:34px;font-size:13px}
 .kl-over{margin:0 auto}
+.kl-dark{background:#111418;border-color:rgba(255,255,255,.12);color:#f2f4f7}
+.kl-dark>svg{background:rgba(61,187,106,.14);stroke:#3dbb6a}
+.kl-dark p{color:#98a2b3}
+.kl-dark .kl-btn{background:transparent;border-color:rgba(255,255,255,.22);color:#f2f4f7}
+.kl-dark .kl-btn:hover{background:rgba(255,255,255,.06)}
+.kl-dark .kl-btn.kl-pri{background:#f2f4f7;border-color:#f2f4f7;color:#101828}
+.kl-dark .kl-btn.kl-pri:hover{background:#fff}
+.tx-locked{padding:72px 16px}
 @media (max-width:600px){.kl{padding:26px 18px}.kl-compact{flex-wrap:wrap}.kl-compact .kl-btn{width:100%}}`;
   document.head.appendChild(css);
 

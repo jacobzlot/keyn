@@ -63,6 +63,15 @@
   let chartData = null;
   let lastShape = null, morph = null;   // range change: slide the old line into the new one
   let finPeriod = 'Q';
+  let finAll = false;   // Keyn Unlocked: every period we have, not just the recent ones
+  // A paid-feature note inside a card (partials/keyn-lock.js); removed again when not needed
+  function lockNote(after, id, feature, opts) {
+    let el = document.getElementById(id);
+    if (!opts) { if (el) el.remove(); return; }
+    if (!window.KeynLock || !after) return;
+    if (!el) { el = document.createElement('div'); el.id = id; after.insertAdjacentElement('afterend', el); }
+    el.innerHTML = KeynLock.html(Object.assign({ feature, compact: true }, opts));
+  }
   let tab = 'overview';
   let biz = null;             // /api/stock/<sym>/business (revenue mix, customers, scorecard)
   let bizAxis = null;
@@ -829,7 +838,8 @@
     if (!stock || stock.is_etf) return;
     const all = stock.financials || [];
     if (!all.length) return;
-    const rows = all.filter(r => r.period_type === finPeriod).slice(0, finPeriod === 'A' ? 6 : 8).reverse();
+    const ofType = all.filter(r => r.period_type === finPeriod), recent = finPeriod === 'A' ? 6 : 8;
+    const rows = ofType.slice(0, finAll ? ofType.length : recent).reverse();
     const head = rows.map(r => finPeriod === 'A'
       ? `FY ${r.fiscal_year || r.period_end.slice(0, 4)}`
       : `${r.fiscal_period || 'Q'} ${r.fiscal_year || ''}`.trim());
@@ -849,6 +859,16 @@
     }
     $('sk-fin-table').innerHTML = html + '</tbody>';
     $('sk-fin-card').hidden = false;
+    const wrap = $('sk-fin-table').parentNode, h = stock.history || {};
+    let more = document.getElementById('sk-fin-more');
+    if (h.full && ofType.length > recent) {
+      if (!more) { more = document.createElement('div'); more.id = 'sk-fin-more'; more.className = 'sk-fin-more'; wrap.insertAdjacentElement('afterend', more); }
+      const n = finPeriod === 'A' ? `${ofType.length} years` : `${ofType.length} quarters`;
+      more.innerHTML = `<button type="button" class="sk-link-btn">${finAll ? 'Show recent periods' : 'Show all ' + n}</button>`;
+      more.firstChild.onclick = () => { finAll = !finAll; renderFinancials(); };
+    } else if (more) more.remove();
+    lockNote(wrap, 'sk-fin-lock', 'full_history', !h.full && h.hidden > 0
+      ? { title: `Showing the last ${h.years} years`, body: 'Every year we have, for statements, earnings and metrics, is part of Keyn Unlocked.' } : null);
     finRows = rows.map((r, i) => Object.assign({}, r, { _lbl: head[i] }));
     if (tab === 'financials') drawFinChart();
   }
@@ -1452,6 +1472,8 @@
     }
     renderProofList($('sk-ph-grid'), out, rows);
     $('sk-ph-proof').hidden = !out.length;
+    lockNote($('sk-ph-grid'), 'sk-ph-lock', 'full_history', d.history && d.history.hidden > 0
+      ? { title: `Based on the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
   }
 
   function renderPhase() {
@@ -1837,6 +1859,8 @@
       : `Profit earned each year on the money put into the business, against the typical company in ${d.compare || 'its industry'}`;
     $('sk-moat-ret-card').hidden = !(d.series || []).some(r => r.ret != null);
     renderMoatChart(d);
+    lockNote($('sk-moat-chart'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0
+      ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
 
     const peers = d.peers || [];
     $('sk-moat-peer-note').textContent = d.industry ? `Closest in size, ${d.industry}` : '';
@@ -2137,6 +2161,17 @@
       `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
     $('sk-inst-note').textContent = `As of ${qLabel(d.period)}` + (d.prev_period ? `, changes vs ${qLabel(d.prev_period)}` : '');
 
+    const iwrap = $('sk-inst-table').parentNode;
+    if (!d.top) {   // free plan: the summary only; the holder table stays on the server
+      $('sk-inst-table').innerHTML = '';
+      iwrap.hidden = true;
+      lockNote(iwrap, 'sk-inst-lock', 'ownership_full', { title: 'See every holder and how they changed',
+        body: 'The full 13F holder table, holdings quarter by quarter and filters are part of Keyn Unlocked.' });
+      $('sk-inst-card').hidden = false;
+      return;
+    }
+    iwrap.hidden = false;
+    lockNote(iwrap, 'sk-inst-lock', 'ownership_full', null);
     let html = `<thead><tr><th>Holder</th><th>Shares</th><th>Value</th><th>% of Shares Out</th><th>Change (shares)</th><th>Change</th></tr></thead><tbody>`;
     html += d.top.map(h => {
       const prevShares = h.change != null ? h.shares - h.change : null;
@@ -2337,9 +2372,28 @@
   function renderInsiders() {
     if (!stock || stock.is_etf) return;
     const list = stock.insiders || [];
-    const card = $('sk-ins-card');
-    if (!stock.fundamentals && !list.length) return;  // not an SEC filer we track
+    const card = $('sk-ins-card'), sm = stock.insider_summary;
+    if (!stock.fundamentals && !list.length && !(sm && sm.trades)) return;  // not an SEC filer we track
     card.hidden = false;
+    const iwrap = $('sk-ins-table').parentNode;
+    if (stock.ownership_locked) {   // free plan: totals from the server; the trade list stays there
+      const net = (b, s2) => b - s2;
+      $('sk-ins-summary').innerHTML = sm && sm.trades ? [
+        ['Open-market buys (90d)', big(sm.buys_90), sm.buys_90 ? 'sk-up' : ''],
+        ['Open-market sales (90d)', big(sm.sells_90), sm.sells_90 ? 'sk-dn' : ''],
+        ['Net (90d)', big(net(sm.buys_90, sm.sells_90)), dirCls(net(sm.buys_90, sm.sells_90))],
+        ['Net (12 months)', big(net(sm.buys_365, sm.sells_365)), dirCls(net(sm.buys_365, sm.sells_365))],
+        ['Buyers / sellers (12 months)', `<span class="sk-up">${num(sm.buyers_365, 0)}</span> / <span class="sk-dn">${num(sm.sellers_365, 0)}</span>`, ''],
+      ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${String(v).replace(/\$0\.00$/, '$0')}</div></div>`).join('') : '';
+      $('sk-ins-note').textContent = sm && sm.trades ? `${num(sm.trades, 0)} transaction${sm.trades === 1 ? '' : 's'} since ${date(sm.first_trade)}` : '';
+      $('sk-ins-table').innerHTML = '';
+      iwrap.hidden = true;
+      lockNote(iwrap, 'sk-ins-lock', 'ownership_full', { title: 'See every insider trade',
+        body: 'The full Form 4 table, monthly buying and selling, and filters by role and trade type are part of Keyn Unlocked.' });
+      return;
+    }
+    iwrap.hidden = false;
+    lockNote(iwrap, 'sk-ins-lock', 'ownership_full', null);
     if (!list.length) {
       $('sk-ins-summary').innerHTML = '';
       $('sk-ins-table').innerHTML = `<tbody><tr><td class="sk-empty">No insider transactions filed in the period we have collected.</td></tr></tbody>`;
@@ -2348,7 +2402,7 @@
     const cutoff = Date.now() - 90 * 86400000;
     const recent = list.filter(t => t.trade_date && new Date(t.trade_date + 'T12:00:00') >= cutoff);
     const sum = code => recent.filter(t => t.code === code).reduce((a, t) => a + (t.value || 0), 0);
-    const buys = sum('P'), sells = sum('S');
+    const buys = sm ? sm.buys_90 : sum('P'), sells = sm ? sm.sells_90 : sum('S');   // the server's totals when it sent them
     $('sk-ins-summary').innerHTML = [
       ['Open-market buys (90d)', big(buys), buys ? 'sk-up' : ''],
       ['Open-market sales (90d)', big(sells), sells ? 'sk-dn' : ''],
