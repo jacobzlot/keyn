@@ -1727,22 +1727,34 @@ def _technicals(sym):
     return out
 
 
-# Candles for the Technicals chart on ranges daily bars can't serve well: range -> (interval, range fetched, what's shown).
-# More history is fetched than shown so the 200-bar average is warmed up at the first candle.
-TX_BARS = {"1D": ("5m", "5d", ("sessions", 1)), "5D": ("15m", "1mo", ("sessions", 5)),
-           "1M": ("60m", "6mo", ("days", 30)), "ALL": ("1mo", "max", None)}
+# Candle sizes the Technicals chart offers -> (Yahoo interval, history fetched; None = all of it).
+# More is fetched than shown so the 200-bar average is warmed up at the first candle. Hourly bars are
+# merged into 4-hour candles; daily candles come from the /technicals series itself.
+TX_IV = {"1m": ("1m", "7d"), "5m": ("5m", "1mo"), "15m": ("15m", "60d"), "30m": ("30m", "60d"),
+         "1h": ("60m", "1y"), "4h": ("60m", "730d"), "1wk": ("1wk", None), "1mo": ("1mo", None)}
+# Ranges each size can show: Yahoo keeps 1-min bars ~30 days, 5 to 30-min bars ~60 days, hourly ~2 years
+TX_FIT = {"1m": ("1D", "5D"), "5m": ("1D", "5D"), "15m": ("1D", "5D", "1M"), "30m": ("1D", "5D", "1M"),
+          "1h": ("5D", "1M", "3M", "6M"), "4h": ("1M", "3M", "6M", "YTD", "1Y"),
+          "1wk": ("6M", "YTD", "1Y", "5Y", "ALL"), "1mo": ("1Y", "5Y", "ALL")}
+# Each range's own candle size when none is picked (3M to 1Y default to the daily series)
+TX_AUTO = {"1D": "5m", "5D": "15m", "1M": "1h", "5Y": "1wk", "ALL": "1mo"}
+# What each range shows, counted back from the latest candle
+TX_SHOW = {"1D": ("sessions", 1), "5D": ("sessions", 5), "1M": ("days", 30), "3M": ("days", 91),
+           "6M": ("days", 182), "YTD": ("ytd", 0), "1Y": ("days", 365), "5Y": ("days", 1826), "ALL": None}
 
 
-def _tech_bars(sym, rng):
-    interval, fetch, show = TX_BARS[rng]
+def _tech_bars(sym, rng, iv, picked):
+    interval, fetch = TX_IV[iv]
 
-    def get(iv):
-        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": iv, "range": fetch, "includePrePost": "false"}, timeout=10)
+    def get(yiv):
+        # range=max quietly returns quarterly bars, so the full history is asked for by date
+        span = {"range": fetch} if fetch else {"period1": "0", "period2": str(int(time.time()))}
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": yiv, "includePrePost": "false", **span}, timeout=10)
         return (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
 
     r = get(interval)
-    if rng == "ALL" and len(r.get("timestamp") or []) < 120:   # under ten years listed: weekly candles
-        interval, r = "1wk", get("1wk")
+    if rng == "ALL" and not picked and iv == "1mo" and len(r.get("timestamp") or []) < 120:
+        iv, interval, r = "1wk", "1wk", get("1wk")    # under ten years listed: weekly candles
     ts = r.get("timestamp") or []
     q = ((r.get("indicators") or {}).get("quote") or [{}])[0] or {}
     if len(ts) < 2:
@@ -1750,43 +1762,75 @@ def _tech_bars(sym, rng):
     meta = r.get("meta") or {}
     off = meta.get("gmtoffset") or 0
     session = lambda x: (x + off) // 86400   # exchange-local day number
+    intraday = interval.endswith("m")
     # Drop Yahoo's filler candles: the empty closing tick on intraday charts, and the live
     # "today" candle that repeats the current week or month on weekly and monthly charts
     keep = list(range(len(ts)))
     vol, hi, lo = q.get("volume") or [], q.get("high") or [], q.get("low") or []
-    if interval.endswith("m") and any(vol):
+    if intraday and any(vol):
         keep = [i for i in keep if vol[i] or hi[i] is None or hi[i] != lo[i]]
-    elif len(ts) > 2:
+    elif not intraday and len(ts) > 2:
         period = (lambda x: time.gmtime(x + off)[:2]) if interval == "1mo" else (lambda x: (session(x) + 3) // 7)
         if period(ts[-1]) == period(ts[-2]):
             keep = keep[:-1]
-    ts = [ts[i] for i in keep]
-    k = 0
+    col = lambda key: [x[i] for i in keep] if (x := q.get(key)) else [None] * len(keep)
+    ts, O, H, L, C, V = [ts[i] for i in keep], col("open"), col("high"), col("low"), col("close"), col("volume")
+    if iv == "4h":
+        ts, O, H, L, C, V = _merge_4h(ts, O, H, L, C, V, session)
+    if len(ts) < 2:
+        raise UpstreamError("no price history", 404)
+    show, k = TX_SHOW[rng], 0
     if show and show[0] == "sessions":
         days = sorted({session(x) for x in ts})
         first = days[-show[1]] if len(days) >= show[1] else days[0]
         k = next(i for i, x in enumerate(ts) if session(x) >= first)
+    elif show and show[0] == "ytd":
+        year = time.gmtime(ts[-1] + off).tm_year
+        k = next(i for i, x in enumerate(ts) if time.gmtime(x + off).tm_year == year)
     elif show:
         k = next(i for i, x in enumerate(ts) if x >= ts[-1] - show[1] * 86400)
-    col = lambda key: [x[i] for i in keep] if (x := q.get(key)) else [None] * len(ts)
-    out = tech_analysis.chart_series(ts, col("open"), col("high"), col("low"), col("close"), col("volume"), k,
-                                     session if interval.endswith("m") else None)
+    # session VWAP only where it reads cleanly: several candles a session, a month or less shown
+    vwap = intraday and iv != "4h" and rng in ("1D", "5D", "1M")
+    out = tech_analysis.chart_series(ts, O, H, L, C, V, k, session if vwap else None)
     if not out:
         raise UpstreamError("no price history", 404)
-    out.update(interval=interval, tz=meta.get("exchangeTimezoneName") or "America/New_York", range=rng)
+    out.update(interval=iv, tz=meta.get("exchangeTimezoneName") or "America/New_York", range=rng)
+    return out
+
+
+def _merge_4h(ts, O, H, L, C, V, session):
+    """Hourly bars merged into 4-hour candles counted from each session's first bar."""
+    out, start, key = ([], [], [], [], [], []), {}, None
+    for x, o, h, l, c, v in zip(ts, O, H, L, C, V):
+        if c is None or h is None or l is None:
+            continue
+        day = session(x)
+        b = (day, (x - start.setdefault(day, x)) // 14400)
+        if b != key:
+            key = b
+            for arr, val in zip(out, (x, o if o is not None else c, h, l, c, v or 0)):
+                arr.append(val)
+        else:
+            out[2][-1] = max(out[2][-1], h)
+            out[3][-1] = min(out[3][-1], l)
+            out[4][-1] = c
+            out[5][-1] += v or 0
     return out
 
 
 @app.route("/api/stock/<sym>/technicals/bars")
 def api_stock_technicals_bars(sym):
-    """Intraday, weekly or monthly candles with the chart's studies, for the Technicals chart."""
+    """Candles of a chosen size, with the chart's studies, for the Technicals chart.
+    ?range= picks the window; ?interval= the candle size (default: the range's own)."""
     sym = valid_symbol(sym).upper()
-    rng = request.args.get("range", "")
-    if sym == KEYN_SYM or rng not in TX_BARS:
+    rng, picked = request.args.get("range", ""), request.args.get("interval", "")
+    iv = picked or TX_AUTO.get(rng)
+    if sym == KEYN_SYM or iv not in TX_FIT or rng not in TX_FIT[iv]:
         return jsonify({"error": "not available"}), 404
-    ttl = 3600 if rng == "ALL" else 60
+    ttl = 3600 if iv in ("1wk", "1mo") else 60
     try:
-        return json_response(cached(f"txbars:{sym}:{rng}", ttl, lambda: _tech_bars(sym, rng)), ttl)
+        return json_response(cached(f"txbars:{sym}:{rng}:{iv}:{int(bool(picked))}", ttl,
+                                    lambda: _tech_bars(sym, rng, iv, bool(picked))), ttl)
     except Exception as e:
         return error_response(e)
 
