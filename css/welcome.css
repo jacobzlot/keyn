@@ -467,7 +467,7 @@ button { font: inherit; color: inherit; }
 .wl-foot-top { display: flex; justify-content: space-between; gap: 48px; flex-wrap: wrap; }
 .wl-foot-brand img { height: 30px; width: auto; }
 .wl-foot-brand p { margin: 14px 0 0; color: var(--muted); font-size: 14.5px; }
-.wl-foot-cols { display: flex; gap: 72px; }
+.wl-foot-cols { display: flex; flex-wrap: wrap; gap: 32px 72px; }
 .wl-foot-cols h4 { margin: 0 0 14px; font: 600 12px/1 var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .wl-foot-cols a { display: block; padding: 6px 0; font-size: 15px; color: var(--ink-2); transition: color .2s; }
 .wl-foot-cols a:hover { color: var(--accent); }
