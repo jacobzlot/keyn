@@ -86,24 +86,26 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'ratings', 'business', 'moat', 'phase', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  const TABS = ['overview', 'trades', 'ratings', 'business', 'moat', 'phase', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
   function updateTabs() {
     document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = isKeyn || !paneHasContent(b.dataset.tab);
+      if (b.dataset.tab === 'trades') b.hidden = !isKeyn;   // the index's own trades
+      else if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = isKeyn || !paneHasContent(b.dataset.tab);
     });
     const want = location.hash.slice(1);
-    if (want && want !== tab && TABS.includes(want) && paneHasContent(want)) showTab(want, false);
+    if (want && want !== tab && TABS.includes(want) && (want === 'trades' ? isKeyn : paneHasContent(want))) showTab(want, false);
   }
 
   // height of the sticky site header (set by keyn-partials.js)
   const headerH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh-h')) || 0;
 
   function showTab(name, scroll = true) {
-    if (!TABS.includes(name)) return;
+    if (!TABS.includes(name) || (name === 'trades' && !isKeyn)) return;
     tab = name;
+    if (name === 'trades') loadTrades();
     document.querySelectorAll('.sk-nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = p.dataset.tab !== name; });
     history.replaceState(null, '', location.pathname + location.search + (name === 'overview' ? '' : '#' + name));
@@ -949,7 +951,7 @@
     const h = keyn.holdings || [];
     if (!h.length) return;
     const rows = keynAll ? h : h.slice(0, 25), maxW = h[0].w;
-    $('sk-hold-meta').textContent = `${h.length} stocks, rebuilt ${date(keyn.formed, { month: 'short', day: 'numeric' })}`;
+    $('sk-hold-meta').innerHTML = `${h.length} stocks, rebuilt ${date(keyn.formed, { month: 'short', day: 'numeric' })} · <a href="#trades" data-goto="trades">See trades</a>`;
     $('sk-hold-table').innerHTML = `<thead><tr><th class="n">#</th><th>Stock</th><th>Score</th><th class="w">Weight</th><th class="r p">Price</th><th class="r">Today</th></tr></thead><tbody>` +
       rows.map((r, i) => {
         const q = keynQuotes[r.symbol] || {}, price = q.price ?? r.price, chg = q.chg ?? r.chg;
@@ -966,6 +968,78 @@
     more.textContent = keynAll ? 'Show top 25' : `Show all ${h.length}`;
     $('sk-hold').hidden = false;
   }
+  // ── Keyn Top Rated index: trades, as a model portfolio (Trades tab) ──────
+  let trades = null, tradesReq = null;
+  const tradesAll = { sold: false, bought: false };
+  function loadTrades() {
+    if (!tradesReq) tradesReq = getJSON('/api/index/keyn/trades').then(d => { trades = d; renderTrades(); }, () => {
+      tradesReq = null;
+      $('sk-trd-intro').textContent = 'Trades could not be loaded. Try again in a minute.';
+    });
+    return tradesReq;
+  }
+  const usd = v => v == null || !isFinite(v) ? NA : '$' + num(v, 2);
+  const shares = v => v == null || !isFinite(v) ? NA : num(v, v >= 100 ? 0 : v >= 1 ? 2 : 3);
+  const gainUsd = v => v == null || !isFinite(v) ? NA : (v > 0 ? '+' : '') + big(v);
+  const pctRet = v => signed(v == null ? null : v * 100, x => x.toFixed(2) + '%');
+  const TRADE = { new: ['New', 'buy'], add: ['Added', 'buy'], exit: ['Sold all', 'sell'], trim: ['Trimmed', 'sell'] };
+  const tradeTag = k => `<span class="sk-code ${TRADE[k][1]}">${TRADE[k][0]}</span>`;
+  const tradeStk = r => `<a class="sk-hold-stk" href="stock.html?s=${encodeURIComponent(r.symbol)}"><span><b>${esc(r.symbol)}</b><em>${esc(r.name || '')}</em></span></a>`;
+  const dayShort = d => date(d, { month: 'short', day: 'numeric' });
+
+  function renderTrades() {
+    const t = trades;
+    if (!t) return;
+    const start = date(t.live_from), sold = t.sold || [], bought = t.bought || [];
+    const exits = sold.filter(r => r.kind === 'exit'), wins = exits.filter(r => r.ret > 0).length;
+    const realized = exits.reduce((a, r) => a + (r.gain || 0), 0);
+    const gain = t.value != null ? t.value / t.notional - 1 : null;
+    $('sk-trd-note').textContent = t.positions ? `${num(t.positions, 0)} holdings now` : '';
+    $('sk-trd-summary').innerHTML = [
+      ['Model portfolio', t.value != null ? '$' + num(t.value, 0) : NA, ''],
+      [`Since ${dayShort(t.live_from)}`, pctRet(gain), dirCls(gain)],
+      ['Stocks sold', num(exits.length, 0) + (exits.length ? ` <small>${wins} at a gain</small>` : ''), ''],
+      ['Gain/loss on stocks sold', exits.length ? gainUsd(realized) : NA, exits.length ? dirCls(realized) : ''],
+      ['Stocks bought', num(bought.filter(r => r.kind === 'new').length, 0), ''],
+    ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
+    $('sk-trd-intro').textContent = `What the index has bought and sold since it went live on ${start}, as a ${usd(t.notional).replace('.00', '')} portfolio that follows it. `
+      + `A stock is bought when its Keyn rating reaches Buy and sold when it falls to Hold or lower, at that day's close.`;
+
+    const list = (key, rows, head, row, empty) => {
+      const all = tradesAll[key], shown = all ? rows : rows.slice(0, 25);
+      $(`sk-${key}-note`).textContent = rows.length ? `${rows.length} trade${rows.length === 1 ? '' : 's'}, latest ${dayShort(rows[0].day)}` : '';
+      $(`sk-${key}-table`).innerHTML = rows.length
+        ? `<thead><tr>${head}</tr></thead><tbody>${shown.map(row).join('')}</tbody>`
+        : `<tbody><tr><td class="sk-empty">${empty}</td></tr></tbody>`;
+      const more = $(`sk-${key}-more`);
+      more.hidden = rows.length <= 25;
+      more.textContent = all ? 'Show latest 25' : `Show all ${rows.length}`;
+    };
+    list('sold', sold,
+      '<th>Date</th><th>Stock</th><th class="p">Trade</th><th class="r p">Shares</th><th class="r p">Avg cost</th><th class="r">Sold at</th><th class="r">Return</th><th class="r">Gain/Loss</th><th class="r p">Held</th>',
+      r => `<tr data-sym="${esc(r.symbol)}">
+        <td>${dayShort(r.day)}</td><td>${tradeStk(r)}</td><td class="p">${tradeTag(r.kind)}</td>
+        <td class="r p">${shares(r.shares)}</td><td class="r p">${usd(r.avg_cost)}</td><td class="r">${usd(r.price)}</td>
+        <td class="r ${dirCls(r.ret)}">${pctRet(r.ret)}</td><td class="r ${dirCls(r.gain)}">${gainUsd(r.gain)}</td>
+        <td class="r p" title="Held since ${esc(date(r.since))}${r.since === t.live_from ? ' (the live start)' : ''}">${num(r.days, 0)} day${r.days === 1 ? '' : 's'}</td></tr>`,
+      `No stocks sold since the index went live on ${start}.`);
+    list('bought', bought,
+      '<th>Date</th><th>Stock</th><th class="p">Trade</th><th class="r p">Shares</th><th class="r p">Price</th><th class="r">Total shares</th><th class="r">Avg cost</th><th class="r p">Price now</th><th class="r">Return</th>',
+      r => {
+        const held = r.held != null;
+        return `<tr data-sym="${esc(r.symbol)}">
+        <td>${dayShort(r.day)}</td><td>${tradeStk(r)}</td><td class="p">${tradeTag(r.kind)}</td>
+        <td class="r p">${shares(r.shares)}</td><td class="r p">${usd(r.price)}</td>
+        <td class="r">${held ? shares(r.held) : `<span class="sk-trd-gone" title="Sold since. ${shares(r.shares_after)} shares after this buy">Sold</span>`}</td>
+        <td class="r">${usd(r.avg_cost)}</td><td class="r p">${held ? usd(r.now) : NA}</td>
+        <td class="r ${held ? dirCls(r.ret) : ''}">${held ? pctRet(r.ret) : NA}</td></tr>`;
+      },
+      `No stocks bought since the index went live on ${start}.`);
+    $('sk-trd-foot').textContent = `Shares and dollars are for ${usd(t.notional).replace('.00', '')} invested on ${start}, growing with the index; fractional shares. `
+      + `Stocks held at the live start count as bought at its close. Costs are averaged; returns are on that average and exclude dividends. `
+      + `Adds and trims are listed when they change a holding by ${Math.round(t.move_min * 100)}% or more; the small daily trades that keep weights on target are not.`;
+  }
+
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
@@ -2946,9 +3020,13 @@
       $('sk-nav').classList.remove('sk-loading');   // the index page has no other tabs to hold a place for
       first.push(loadKeyn());
       $('sk-hold-more').addEventListener('click', () => { keynAll = !keynAll; renderKeynHoldings(); });
-      $('sk-hold-table').addEventListener('click', e => {
+      ['sk-hold-table', 'sk-sold-table', 'sk-bought-table'].forEach(id => $(id).addEventListener('click', e => {
         const tr = e.target.closest('tr[data-sym]');
         if (tr && !e.target.closest('a')) location.href = 'stock.html?s=' + encodeURIComponent(tr.dataset.sym);
+      }));
+      ['sold', 'bought'].forEach(k => $(`sk-${k}-more`).addEventListener('click', () => { tradesAll[k] = !tradesAll[k]; renderTrades(); }));
+      $('sk-hold-meta').addEventListener('click', e => {
+        if (e.target.closest('[data-goto="trades"]')) { e.preventDefault(); showTab('trades'); }
       });
     } else {
       first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore());
