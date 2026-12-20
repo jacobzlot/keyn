@@ -27,6 +27,8 @@
   .pr-list { list-style: none; margin: 22px 0 26px; display: grid; gap: 12px; font-size: 15px; color: #344054; flex: 1; }
   .pr-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; line-height: 1.4; }
   .pr-list svg { width: 18px; height: 18px; margin-top: 1px; color: var(--accent); }
+  .pr-fine { font-size: 12.5px; color: var(--cm-sub); line-height: 1.5; margin-top: 4px; }
+  .pr-fine a { color: inherit; text-decoration: underline; }
   .pr-code { max-width: 860px; margin: 20px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .pr-banner { max-width: 860px; margin: 24px auto 0; }
   @media (max-width: 760px) { .pr-plans { grid-template-columns: minmax(0, 1fr); } }
@@ -62,6 +64,7 @@
       <ul class="pr-list" id="pr-pro"></ul>
       <button class="cm-btn ink block" type="button" id="pr-cta">Get Keyn Unlocked</button>
       <p class="cm-err" id="pr-err" style="margin-top:10px"></p>
+      <p class="pr-fine" id="pr-fine" hidden></p>
     </section>
   </div>
 
@@ -113,8 +116,14 @@
     if (code && code.kind === 'discount') sub += ` · ${code.label}`;
     $('pr-price-sub').textContent = sub;
     const pro = me && me.plan !== 'free';
+    const t = trial && !(me && me.billing && me.billing.trialEligible === false) ? trial : 0;
     $('pr-cta').disabled = !!pro;
-    $('pr-cta').textContent = pro ? 'You have Keyn Unlocked' : trial ? `Start ${trial}-day free trial` : 'Get Keyn Unlocked';
+    $('pr-cta').textContent = pro ? 'You have Keyn Unlocked' : t ? `Start ${t}-day free trial` : 'Get Keyn Unlocked';
+    const each = interval === 'year' ? `${fmt(p.amount)} a year` : `${fmt(p.amount)} a month`;
+    $('pr-fine').hidden = !!pro;
+    $('pr-fine').innerHTML = (t ? `Free for ${t} days, then ${each}. Cancel before the trial ends and you won't be charged. ` : '')
+      + `Renews automatically at ${each} plus any tax until you cancel. Cancel anytime in Settings, Billing; you keep access until the end of the period you paid for. `
+      + `By subscribing you agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.`;
   }
 
   async function start() {

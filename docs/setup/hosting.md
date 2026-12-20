@@ -111,8 +111,8 @@ the Blueprint is first applied). W = web, K = worker, C = cron jobs.
 | `TURNSTILE_SITE_KEY` | W | with CAPTCHA | see `supabase.md` |
 | `RSS2JSON_KEY` | W | yes | news feeds |
 | `FRED_API_KEY` | W | yes | macro charts |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W (`STRIPE_SECRET_KEY` and `PAYWALL` on C too) | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Soon". Name the Stripe product "Keyn Unlocked" so checkout and receipt emails match |
-| `PAYWALL`, `STRIPE_TRIAL_DAYS`, `SITE_URL` | W | no | `PAYWALL=0` turns gating off with Stripe live; trial length; public URL that Stripe and broker portals return to (default: request host) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W (`STRIPE_SECRET_KEY` and `PAYWALL` on C too) | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Opening soon". A live key (`sk_live_`/`rk_live_`) turns the paywall on; a sandbox key doesn't, and only admins can check out with it. Webhook endpoint: `https://<site>/api/stripe/webhook`. Name the Stripe product "Keyn Unlocked" so checkout and receipt emails match |
+| `PAYWALL`, `STRIPE_TRIAL_DAYS`, `SITE_URL` | W | no | `PAYWALL=off` keeps gating off with a live key, `PAYWALL=on` turns it on with a sandbox key; trial days for an account's first subscription; public URL that Stripe and broker portals return to (default: request host) |
 | `RESEND_API_KEY`, `ALERTS_FROM` | C | no | screen alert emails (Resend, at most one a day per user); blank keeps alerts in the app. On the nightly cron, `SITE_URL` adds links |
 | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | W C | for brokers | brokerage linking; blank hides the Connect card |
 | `BROKER_SECRET_KEY` | W C | for brokers | Fernet key that encrypts broker secrets; generate once and never change it |

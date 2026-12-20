@@ -6,7 +6,16 @@ Stripe is called over its REST API with `requests` (no SDK). Env:
   STRIPE_WEBHOOK_SECRET        whsec_... from the webhook endpoint for /api/stripe/webhook
   STRIPE_PRICE_PRO_MONTHLY     price_... for Keyn Unlocked billed monthly
   STRIPE_PRICE_PRO_YEARLY      price_... for Keyn Unlocked billed yearly (optional)
-  STRIPE_TRIAL_DAYS            optional free trial length for new subscribers
+  STRIPE_TRIAL_DAYS            optional free trial, in days, for an account's first subscription
+                               (a card is collected up front; no card at the end cancels it)
+
+With a test key (sk_test_/rk_test_) only admins can start checkout, and the paywall stays off
+unless PAYWALL=on, so a sandbox can be tried on the live site. Before switching to live keys,
+clear the sandbox records: python -m features.admin reset-test-billing
+
+Webhook events: checkout.session.completed, customer.subscription.created / .updated / .deleted,
+invoice.paid, invoice.payment_failed. Subscription events are re-read from Stripe, so events that
+arrive out of order can't leave a stale state.
 
 Codes (admin page or API):
   comp      free Keyn Unlocked for N months (or forever) with no card: friends and family, press, testers
@@ -40,6 +49,7 @@ TRIAL_DAYS = int(os.environ.get("STRIPE_TRIAL_DAYS", "0") or 0)
 API = "https://api.stripe.com/v1"
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"     # no 0/O/1/I
 LIVE_STATUSES = ("active", "trialing", "past_due")
+TEST_MODE = STRIPE_KEY.startswith(("sk_test_", "rk_test_"))
 
 
 def live():
@@ -151,7 +161,7 @@ def billing_state(user_id):
                         ends_at DESC NULLS FIRST LIMIT 1""", (user_id, plans.PLANS))
     has_customer = bool(one("SELECT 1 FROM billing_customers WHERE user_id = %s", (user_id,)))
     if not r:
-        return {"plan": "free", "source": None, "hasCustomer": has_customer}
+        return {"plan": "free", "source": None, "hasCustomer": has_customer, "trialEligible": trial_eligible(user_id)}
     return {"plan": r["plan"], "source": r["source"], "status": r["status"],
             "endsAt": r["ends_at"].isoformat() if r["ends_at"] else None,
             "cancelAtPeriodEnd": r["cancel_at_period_end"], "hasCustomer": has_customer,
@@ -197,6 +207,12 @@ def _customer(user):
     execute("INSERT INTO billing_customers (user_id, stripe_customer_id) VALUES (%s, %s) ON CONFLICT (user_id) DO NOTHING",
             (user["id"], c["id"]))
     return one("SELECT stripe_customer_id FROM billing_customers WHERE user_id = %s", (user["id"],))["stripe_customer_id"]
+
+
+def trial_eligible(user_id):
+    """One free trial per account: only if it never had a Stripe subscription."""
+    return bool(TRIAL_DAYS) and not one(
+        "SELECT 1 FROM entitlements WHERE user_id = %s AND source = 'stripe' LIMIT 1", (user_id,))
 
 
 def _base_url():
@@ -272,6 +288,8 @@ def api_checkout():
     user, d = current_user(), body()
     rate_limit(f"checkout:{user['id']}", 10, 3600)
     interval = d.get("interval") if d.get("interval") in PRICES else next(iter(PRICES))
+    if TEST_MODE and not user["profile"]["is_admin"]:
+        raise ApiError("Payments open soon.", 503, "billing_test_mode")
     st = billing_state(user["id"])
     if st["source"] == "stripe":
         raise ApiError(f"You already have {plans.PLAN_NAMES['pro']}. Manage it from Billing.", 409, "already_subscribed")
@@ -285,8 +303,12 @@ def api_checkout():
         "billing_address_collection": "auto",
         "payment_method_collection": "if_required",
     }
-    if TRIAL_DAYS:
+    if trial_eligible(user["id"]):
+        # Checkout skips the card when nothing is due today, so ask for it; a trial that still
+        # ends with no card is cancelled rather than left past due (which keeps access).
         data["subscription_data"]["trial_period_days"] = TRIAL_DAYS
+        data["subscription_data"]["trial_settings"] = {"end_behavior": {"missing_payment_method": "cancel"}}
+        data["payment_method_collection"] = "always"
     code = (d.get("code") or "").strip()
     if code:
         r = _code_row(code)
@@ -366,7 +388,9 @@ def _handle(event):
                                 (code, uid)).fetchone():
                     conn.execute("UPDATE promo_codes SET redemptions = redemptions + 1 WHERE code = %s", (code,))
     elif t.startswith("customer.subscription."):
-        sync_subscription(obj)
+        # Stripe doesn't promise event order: mirror the subscription as it is now, not as the
+        # event saw it (a canceled subscription can still be read)
+        sync_subscription(stripe("GET", f"/subscriptions/{obj['id']}"))
     elif t in ("invoice.paid", "invoice.payment_failed"):
         sub = obj.get("subscription") or ((obj.get("parent") or {}).get("subscription_details") or {}).get("subscription")
         if sub:
