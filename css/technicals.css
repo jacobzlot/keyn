@@ -47,7 +47,6 @@ html.tx-dark {
 /* Only the hero, price row and technicals view show in this mode */
 html.tx-dark .sk-chart-wrap, html.tx-dark .sk-nav, html.tx-dark .sk-tab,
 html.tx-dark .sk-tags, html.tx-dark #sk-notice { display: none !important; }
-html.tx-dark .sk-range[data-range="1D"], html.tx-dark .sk-range[data-range="5D"], html.tx-dark .sk-range[data-range="ALL"] { display: none; }
 .tx { display: none; }
 html.tx-dark .tx { display: block; margin-top: 12px; }
 
@@ -103,6 +102,25 @@ html.tx-dark .sk-rx-n { color: var(--tx-faint); }
 .tx-cv { position: relative; height: clamp(420px, 60vh, 700px); }
 .tx-cv canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
 .tx-cv-skel .sk-chart-skel { position: absolute; inset: 0; }
+.tx-cv.loading::after { content: ''; position: absolute; inset: 18px 60px 24px 0; border-radius: 12px; background: rgba(255,255,255,0.04); animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
+.tx-cv-tip { top: 0; transform: translateY(-100%); }
+
+/* Recent golden / death cross, above the chart */
+.tx-xa { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 10px 10px 10px 12px; border-radius: 14px; border: 1px solid; }
+.tx .tx-xa.dn { color: var(--text); border-color: rgba(240,112,95,0.32); background: linear-gradient(90deg, rgba(240,112,95,0.13), rgba(240,112,95,0.02) 70%); }
+.tx .tx-xa.up { color: var(--text); border-color: rgba(61,187,106,0.32); background: linear-gradient(90deg, rgba(61,187,106,0.13), rgba(61,187,106,0.02) 70%); }
+.tx-xa-g { width: 44px; height: 28px; flex-shrink: 0; border-radius: 8px; background: var(--bg); fill: none; stroke-width: 2; stroke-linecap: round; }
+.tx-xa-g circle { fill: var(--bg); }
+.tx-xa p { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.tx-xa p b { font-size: 14px; font-weight: 700; text-underline-offset: 4px; }
+.tx-xa.dn p b { color: #f8a397; }
+.tx-xa.up p b { color: #7fd69c; }
+.tx-xa p span { font-size: 13px; color: var(--muted); }
+.tx-xa-go { flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.16); background: rgba(11,13,17,0.5); cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.tx-xa-go:hover { border-color: rgba(255,255,255,0.34); }
+.tx-xa-x { flex-shrink: 0; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; color: var(--muted); }
+.tx-xa-x:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+.tx-xa-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .tx-empty { padding: 120px 0; text-align: center; font-size: 15px; color: var(--muted); }
 
 /* Studies menu */
@@ -311,6 +329,10 @@ button.tx-sc:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,2
   .tx-switch { position: absolute; top: 0; right: 0; height: 32px; padding: 0 6px 0 10px; font-size: 12px; }
   .sk-price-block { padding-right: 132px; }
   .tx-read, .tx-leg-top { gap: 2px 10px; font-size: 11.5px; }
+  .tx-xa { gap: 10px; align-items: flex-start; }
+  .tx-xa-g { margin-top: 2px; }
+  .tx-xa p { flex-direction: column; }
+  .tx-xa-go { height: 28px; padding: 0 10px; font-size: 12px; }
   .tx-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 20px; }
   .tx-sc { padding: 12px; }
   .tx-sc-v { font-size: 17px; }

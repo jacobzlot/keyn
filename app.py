@@ -1719,6 +1719,70 @@ def _technicals(sym):
     return out
 
 
+# Candles for the Technicals chart on ranges daily bars can't serve well: range -> (interval, range fetched, what's shown).
+# More history is fetched than shown so the 200-bar average is warmed up at the first candle.
+TX_BARS = {"1D": ("5m", "5d", ("sessions", 1)), "5D": ("15m", "1mo", ("sessions", 5)),
+           "1M": ("60m", "6mo", ("days", 30)), "ALL": ("1mo", "max", None)}
+
+
+def _tech_bars(sym, rng):
+    interval, fetch, show = TX_BARS[rng]
+
+    def get(iv):
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": iv, "range": fetch, "includePrePost": "false"}, timeout=10)
+        return (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+
+    r = get(interval)
+    if rng == "ALL" and len(r.get("timestamp") or []) < 120:   # under ten years listed: weekly candles
+        interval, r = "1wk", get("1wk")
+    ts = r.get("timestamp") or []
+    q = ((r.get("indicators") or {}).get("quote") or [{}])[0] or {}
+    if len(ts) < 2:
+        raise UpstreamError("no price history", 404)
+    meta = r.get("meta") or {}
+    off = meta.get("gmtoffset") or 0
+    session = lambda x: (x + off) // 86400   # exchange-local day number
+    # Drop Yahoo's filler candles: the empty closing tick on intraday charts, and the live
+    # "today" candle that repeats the current week or month on weekly and monthly charts
+    keep = list(range(len(ts)))
+    vol, hi, lo = q.get("volume") or [], q.get("high") or [], q.get("low") or []
+    if interval.endswith("m") and any(vol):
+        keep = [i for i in keep if vol[i] or hi[i] is None or hi[i] != lo[i]]
+    elif len(ts) > 2:
+        period = (lambda x: time.gmtime(x + off)[:2]) if interval == "1mo" else (lambda x: (session(x) + 3) // 7)
+        if period(ts[-1]) == period(ts[-2]):
+            keep = keep[:-1]
+    ts = [ts[i] for i in keep]
+    k = 0
+    if show and show[0] == "sessions":
+        days = sorted({session(x) for x in ts})
+        first = days[-show[1]] if len(days) >= show[1] else days[0]
+        k = next(i for i, x in enumerate(ts) if session(x) >= first)
+    elif show:
+        k = next(i for i, x in enumerate(ts) if x >= ts[-1] - show[1] * 86400)
+    col = lambda key: [x[i] for i in keep] if (x := q.get(key)) else [None] * len(ts)
+    out = tech_analysis.chart_series(ts, col("open"), col("high"), col("low"), col("close"), col("volume"), k,
+                                     session if interval.endswith("m") else None)
+    if not out:
+        raise UpstreamError("no price history", 404)
+    out.update(interval=interval, tz=meta.get("exchangeTimezoneName") or "America/New_York", range=rng)
+    return out
+
+
+@app.route("/api/stock/<sym>/technicals/bars")
+def api_stock_technicals_bars(sym):
+    """Intraday, weekly or monthly candles with the chart's studies, for the Technicals chart."""
+    sym = valid_symbol(sym).upper()
+    rng = request.args.get("range", "")
+    if sym == KEYN_SYM or rng not in TX_BARS:
+        return jsonify({"error": "not available"}), 404
+    ttl = 3600 if rng == "ALL" else 60
+    try:
+        return json_response(cached(f"txbars:{sym}:{rng}", ttl, lambda: _tech_bars(sym, rng)), ttl)
+    except Exception as e:
+        return error_response(e)
+
+
 @app.route("/api/stock/<sym>/technicals")
 def api_stock_technicals(sym):
     """Everything the stock page's Technicals view shows, plus the backtested technical rating."""
