@@ -94,7 +94,7 @@
   function mount(el, o) {
     root = el; opts = o || {}; range = opts.range || '6M';
     hoverI = null; sparks = [];
-    if (opts.intro) codeRain();
+    codeRain();
     root.innerHTML = skeleton();
     loadExt(range);
     root.addEventListener('click', onClick);
@@ -166,73 +166,86 @@
   }
   window.KeynTech = { mount, unmount, setRange, redraw, intro: codeRain };
 
-  // ── Intro: strands of green digits fall once down the side margins ─────
-  // Every strand falls at the same constant speed, its digits flicker as it
-  // goes, and it leaves through the bottom of the screen; strands enter over
-  // the first ~1.2 s, so the whole thing lasts about 3-4 s.
+  // ── Ambient digit rain in the empty side margins ─────────────────────────
+  // Starts a few seconds after Technicals opens, then keeps a steady, slow feed
+  // going: each margin column is a lane that sends a new strand down after the
+  // previous one, every strand at the same constant speed, digits flickering,
+  // leaving through the bottom edge. Stops when Technicals is switched off.
+  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000 };
   let rain = null;
   function stopRain() {
     if (!rain) return;
+    clearTimeout(rain.timer);
     cancelAnimationFrame(rain.raf);
-    rain.cv.remove();
+    removeEventListener('resize', rain.onResize);
+    if (rain.cv) rain.cv.remove();
     rain = null;
   }
   function codeRain() {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     stopRain();
-    const cv = document.createElement('canvas');
-    cv.className = 'tx-rain';
-    cv.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(cv);
-    const W = innerWidth, H = innerHeight, DPR = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = W * DPR; cv.height = H * DPR;
-    const ctx = cv.getContext('2d');
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    // only in the empty margins either side of the page content
-    const box = root ? root.getBoundingClientRect() : { left: 0, right: W }, gl = box.left - 16, gr = box.right + 16;
-    if (gl < 36 && W - gr < 36) { cv.remove(); return; }
-    const CW = 16, LH = 17, V = Math.max(0.35, H / 2000), STAGGER = 1200, FLIP = 90;
-    const g = () => (Math.random() * 10) | 0;
-    const drops = [];
-    for (let x = 4; x + CW <= W; x += CW) {
-      if ((x + CW > gl && x < gr) || Math.random() > 0.55) continue;
-      const len = 4 + ((Math.random() * 11) | 0);
-      drops.push({
-        x: x + CW / 2, len, ch: Array.from({ length: len }, g),
-        y0: -Math.random() * STAGGER * V,      // head position at t = 0 (above the top)
-        a: 0.45 + Math.random() * 0.45,        // each strand has its own brightness
-        flip: Math.random() * FLIP,
-      });
+    const R = rain = { cv: null, ctx: null, lanes: [], raf: 0, timer: 0, t0: 0, W: 0, H: 0, onResize: null };
+    const digit = () => (Math.random() * 10) | 0;
+    const now = () => performance.now() - R.t0;
+    function layout() {
+      if (rain !== R) return;
+      const W = innerWidth, H = innerHeight, t = now();
+      const box = root ? root.getBoundingClientRect() : { left: 0, right: W }, gl = box.left - 16, gr = box.right + 16;
+      R.W = W; R.H = H; R.lanes = [];
+      for (let x = 4; x + RAIN.cw <= W; x += RAIN.cw) {
+        if ((x + RAIN.cw > gl && x < gr) || Math.random() > 0.6) continue;
+        R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp });
+      }
+      if (R.lanes.length && !R.started) { R.started = true; R.lanes[(Math.random() * R.lanes.length) | 0].next = t; }
+      if (!R.lanes.length) {                       // no empty margin at this width
+        cancelAnimationFrame(R.raf); R.raf = 0;
+        if (R.cv) { R.cv.remove(); R.cv = null; }
+        return;
+      }
+      if (!R.cv) {
+        R.cv = document.createElement('canvas');
+        R.cv.className = 'tx-rain';
+        R.cv.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(R.cv);
+        R.ctx = R.cv.getContext('2d');
+      }
+      const DPR = Math.min(2, window.devicePixelRatio || 1);
+      R.cv.width = W * DPR; R.cv.height = H * DPR;
+      R.ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      if (!R.raf) R.raf = requestAnimationFrame(frame);
     }
-    if (!drops.length) { cv.remove(); return; }
-    // last strand's tail clears the bottom edge
-    const end = Math.max(...drops.map(d => (H + d.len * LH - d.y0) / V));
-    rain = { cv, raf: 0 };
-    let t0 = 0;
-    const frame = now => {
-      if (!rain || rain.cv !== cv) return;
-      if (!t0) t0 = now;
-      const t = now - t0;
-      if (t >= end) { stopRain(); return; }
+    function frame() {
+      if (rain !== R || !R.cv) return;
+      const t = now(), { W, H, ctx } = R, LH = RAIN.lh;
       ctx.clearRect(0, 0, W, H);
       ctx.font = '500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      drops.forEach(d => {
-        const head = d.y0 + V * t;                // constant speed: position from elapsed time
-        if (head < 0 || head - d.len * LH > H) return;
-        if (t - d.flip >= FLIP) {                 // digits keep changing as the strand falls
-          d.flip = t;
-          for (let k = 0; k < d.len; k++) if (Math.random() < 0.35) d.ch[k] = g();
+      R.lanes.forEach(L => {
+        if (L.next < t - 1000) L.next = t;          // tab was hidden: don't spawn a backlog
+        if (t >= L.next) {
+          const len = 4 + ((Math.random() * 11) | 0), gap = 60 + Math.random() * 520;
+          L.drops.push({ born: L.next, len, ch: Array.from({ length: len }, digit), a: 0.4 + Math.random() * 0.45, flip: t });
+          L.next += (len * LH + gap) / RAIN.v;      // next strand follows this one's tail
         }
-        ctx.fillStyle = `rgba(52,184,131,${d.a})`;
-        for (let k = 0; k < d.len; k++) {
-          const y = head - (k + 1) * LH;
-          if (y > -LH && y < H) ctx.fillText(d.ch[k], d.x, y);
-        }
+        L.drops = L.drops.filter(d => d.born + (H + d.len * LH) / RAIN.v > t);
+        L.drops.forEach(d => {
+          const head = RAIN.v * (t - d.born);       // constant speed from elapsed time
+          if (t - d.flip >= RAIN.flip) {
+            d.flip = t;
+            for (let k = 0; k < d.len; k++) if (Math.random() < 0.3) d.ch[k] = digit();
+          }
+          ctx.fillStyle = `rgba(52,184,131,${d.a})`;
+          for (let k = 0; k < d.len; k++) {
+            const y = head - (k + 1) * LH;
+            if (y > -LH && y < H) ctx.fillText(d.ch[k], L.x, y);
+          }
+        });
       });
-      rain.raf = requestAnimationFrame(frame);
-    };
-    rain.raf = requestAnimationFrame(frame);
+      R.raf = requestAnimationFrame(frame);
+    }
+    R.onResize = () => { if (R.t0) layout(); };
+    addEventListener('resize', R.onResize);
+    R.timer = setTimeout(() => { R.t0 = performance.now(); layout(); }, RAIN.delay);
   }
 
   function onDocClick(e) {
