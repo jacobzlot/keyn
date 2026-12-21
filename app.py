@@ -2013,13 +2013,14 @@ def _load_ratings(sym):
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
             pf = bt["portfolios"]
             # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
-            keys = [grp, "S&P 500"] + ([pf["peers"]] if pf.get("peers") in pf["growth"] else [])
+            keys = [grp, "S&P 500"] + [pf[k] for k in ("peers", "ew") if pf.get(k) in pf["growth"]]
             out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
-                                       "peers": pf.get("peers"), "universe": pf.get("universe"),
+                                       "peers": pf.get("peers"), "ew": pf.get("ew"), "universe": pf.get("universe"),
                                        "growth": {k: pf["growth"][k] for k in keys},
                                        "stats": {k: pf["stats"][k] for k in keys},
                                        "large_capw": (bt.get("large_capw") or {}).get(grp),
-                                       "hold": (pf.get("hold") or {}).get(grp)}
+                                       "hold": (pf.get("hold") or {}).get(grp),
+                                       "large_ew": (bt.get("large_ew") or {}).get(grp)}
             # how stocks of this score and size did over the next 12 months
             cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
             if cell:

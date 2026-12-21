@@ -9,8 +9,9 @@ Each month-end every stock of $10M+ and $0.50+ gets its section scores from data
 and the shipped 1–10 score (v3_lab.SHIP, GATES). The portfolios hold what a buyer would: stocks of
 $300M+ and $3+ with the label, equally weighted, rebalanced monthly after 0.3% trading costs each
 way; a stock bought as a Buy or Strong Buy is held until its score drops a notch below the label
-(HOLD). They are compared with the S&P 500 (SPY, dividends in) and, the fair yardstick for an
-equal-weight pick, with owning every stock of that size equally. The data is survivorship-free:
+(HOLD). They are compared with the equal-weight S&P 500 (RSP, dividends in), the index for an
+equal-weight pick, with owning every stock of that size equally, and with the S&P 500 (SPY).
+Also: the buy labels among the 500 largest stocks, equal weight, vs RSP (large_ew). The data is survivorship-free:
 stocks that later went bust or were taken over are in it (research/score/sharadar.py).
 Also: how stocks of each score and size did over the next 12 months.
 """
@@ -33,6 +34,7 @@ GROUPS = {"Strong Buy": (9, 10), "Buy or better": (8, 10), "Hold": (4, 7), "Sell
 # +12.6%/yr held while 8+ vs +10.8% sold at once, ahead in 7 of 11 years)
 HOLD = {"Strong Buy": 8, "Buy or better": 7}
 PEERS = "All stocks $300M+"
+EW = "S&P 500 Equal Weight"   # RSP: the index for an equal-weight pick, as the S&P 500 is for a cap-weighted one
 
 
 def tier(mcap):
@@ -87,17 +89,23 @@ def outcomes(v):
     return out
 
 
-def summary(ret, spy, peers):
-    """Total, yearly return, yearly gap vs the S&P 500 and vs peers, years ahead, worst drop."""
+def summary(ret, spy, peers, ew=None):
+    """Total, yearly return, yearly gap vs the S&P 500, peers and the equal-weight S&P 500, years
+    ahead, worst drop, and the last five years' total."""
     yrs = len(ret) / 12
     cagr = lambda r: float((1 + r).prod() ** (1 / yrs) - 1)
     year = lambda r: (1 + r).groupby(r.index.year).prod()
     cum = (1 + ret).cumprod()
-    return {"total": round(float(cum.iloc[-1] - 1), 3), "cagr": round(cagr(ret), 4),
-            "vs_spy_yr": round(cagr(ret) - cagr(spy), 4), "vs_peers_yr": round(cagr(ret) - cagr(peers), 4),
-            "years_ahead": round(float((year(ret) > year(spy)).mean()), 2),
-            "years_ahead_peers": round(float((year(ret) > year(peers)).mean()), 2),
-            "max_dd": round(float((cum / cum.cummax() - 1).min()), 3)}
+    last5 = ret.index > ret.index[-1] - pd.DateOffset(years=5)
+    out = {"total": round(float(cum.iloc[-1] - 1), 3), "cagr": round(cagr(ret), 4),
+           "vs_spy_yr": round(cagr(ret) - cagr(spy), 4), "vs_peers_yr": round(cagr(ret) - cagr(peers), 4),
+           "years_ahead": round(float((year(ret) > year(spy)).mean()), 2),
+           "years_ahead_peers": round(float((year(ret) > year(peers)).mean()), 2),
+           "max_dd": round(float((cum / cum.cummax() - 1).min()), 3),
+           "total_5y": round(float((1 + ret[last5]).prod() - 1), 3)}
+    if ew is not None:
+        out.update(vs_ew_yr=round(cagr(ret) - cagr(ew), 4), years_ahead_ew=round(float((year(ret) > year(ew)).mean()), 2))
+    return out
 
 
 def held(o, sel, enter, stay):
@@ -124,8 +132,14 @@ def main():
     series[PEERS] = port(o, inv)
     ret = pd.DataFrame(series).dropna(how="all")
     ret["S&P 500"] = bench("SPY", o["date"]).reindex(ret.index)
-    ret = ret[ret["S&P 500"].notna()].fillna(0)
-    stats = {k: summary(ret[k], ret["S&P 500"], ret[PEERS]) for k in ret.columns}
+    ret[EW] = bench("RSP", o["date"]).reindex(ret.index)
+    ret = ret[ret["S&P 500"].notna() & ret[EW].notna()].fillna(0)
+    stats = {k: summary(ret[k], ret["S&P 500"], ret[PEERS], ret[EW]) for k in ret.columns}
+    # the buy labels among the 500 largest stocks (the equal-weight index's own universe), equally
+    # weighted with the same hold rule, vs the equal-weight S&P 500
+    top = (o.groupby("date")["mcap"].rank(ascending=False) <= 500) & inv
+    large_ew = {k: summary(port(o, held(o, top, GROUPS[k][0], HOLD[k])).reindex(ret.index).fillna(0),
+                           ret["S&P 500"], ret[PEERS], ret[EW]) for k in HOLD}
     # the same labels among large caps ($10B+), weighted by market cap, vs the S&P 500
     b10 = (o["mcap"] >= 10e9).fillna(False)
     capw = {k: summary(port(o, b10 & o["sc"].between(lo, hi), capw=True).reindex(ret.index).fillna(0),
@@ -142,9 +156,10 @@ def main():
         "outcomes": outcomes(o[inv]),
         "large": {"n": LARGE, **beat(big, by="dec")},
         "large_capw": capw,
+        "large_ew": large_ew,
         "by_score_tier": by_score_tier(o),
         "portfolios": {
-            "cost": 0.003, "universe": "$300M+ and $3+", "peers": PEERS, "hold": HOLD,
+            "cost": 0.003, "universe": "$300M+ and $3+", "peers": PEERS, "hold": HOLD, "ew": EW,
             "dates": [str(start.date())] + [str((d + pd.offsets.MonthEnd(0) + pd.offsets.MonthEnd(1)).date()) for d in ret.index],
             "growth": {k: [1.0] + [round(float(v), 4) for v in cum[k]] for k in cum.columns},
             "stats": stats,
@@ -154,6 +169,7 @@ def main():
         json.dump(out, f, separators=(",", ":"))
     print(pd.DataFrame(stats).T.to_string())
     print("large caps, cap-weighted:", {k: (v["cagr"], v["vs_spy_yr"], v["years_ahead"]) for k, v in capw.items()})
+    print("500 largest, equal weight vs RSP:", {k: (v["cagr"], v["vs_ew_yr"], v["years_ahead_ew"], v["total_5y"]) for k, v in large_ew.items()})
     print({k: out[k] for k in ("period", "ic", "ic_pos", "base_beat_rate", "beat_rate", "outcomes")})
 
 

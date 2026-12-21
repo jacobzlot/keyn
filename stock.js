@@ -1924,16 +1924,27 @@
     $('sk-kb-t').textContent = `How ${g} stocks have done`;
     const yr = v => `<b class="${v >= 0 ? 'sk-up' : 'sk-dn'}">${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%</b>`;
     const st = $('sk-kb-stats'), from = b.period.split('–')[0], cost = (b.cost * 100).toFixed(1);
-    if (pe) {
-      // v3: equal-weight picks of $300M+ stocks, judged against every stock of that size and the S&P 500
+    const ew = b.ew && b.stats[b.ew];
+    if (pe && ew) {
+      // equal-weight picks of $300M+ stocks, judged like any equal-weight fund: against the
+      // equal-weight S&P 500 (RSP) and every stock of that size
+      st.classList.add('n4');
+      st.innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
+        <div><span>S&amp;P 500 Equal Weight</span><b>${pctTxt(ew.total)}</b></div>
+        <div><span>All stocks $300M+</span><b>${pctTxt(pe.total)}</b></div>
+        <div><span>Per year vs. S&amp;P 500 Equal Weight</span>${yr(me.vs_ew_yr)}</div>`;
+      const sg = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, le = b.large_ew;
+      const how = b.hold ? `bought when rated ${esc(g)} and held until its score drops below ${b.hold}` : `rated ${esc(g)} each month`;
+      $('sk-kb-note').innerHTML = `Every stock worth $300M+ ${how}, from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against the S&amp;P 500 Equal Weight index (RSP, dividends in), the yardstick for an equal-weight pick, and owning every stock that size equally. Per year: ${sg(me.vs_ew_yr)} vs. the S&amp;P 500 Equal Weight, ${sg(me.vs_peers_yr)} vs. all stocks $300M+.${me.total_5y != null ? ` Last 5 years: ${pctTxt(me.total_5y)} vs. ${pctTxt(ew.total_5y)}.` : ''}${le ? ` Among the 500 largest US stocks, the index’s own universe, ${esc(g)} picks returned ${(le.cagr * 100).toFixed(1)}% a year vs. ${((le.cagr - le.vs_ew_yr) * 100).toFixed(1)}%.` : ''} Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
+    } else if (pe) {
+      // v3 files before the equal-weight benchmark
       st.classList.add('n4');
       st.innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
         <div><span>All stocks $300M+</span><b>${pctTxt(pe.total)}</b></div>
         <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
         <div><span>Per year vs. all stocks $300M+</span>${yr(me.vs_peers_yr)}</div>`;
-      const lc = b.large_capw;
       const how = b.hold ? `bought when rated ${esc(g)} and held until its score drops below ${b.hold}` : `rated ${esc(g)} each month`;
-      $('sk-kb-note').innerHTML = `Every stock worth $300M+ ${how}, from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against owning every stock that size equally and against the S&amp;P 500 with dividends. Per year: ${me.vs_peers_yr >= 0 ? '+' : '−'}${Math.abs(me.vs_peers_yr * 100).toFixed(1)}% vs. all stocks $300M+, ${me.vs_spy_yr >= 0 ? '+' : '−'}${Math.abs(me.vs_spy_yr * 100).toFixed(1)}% vs. the S&amp;P 500. The S&amp;P 500 is weighted by size, and its largest companies beat the average stock by ${Math.abs(pe.vs_spy_yr * 100).toFixed(1)}% a year over this period, a gap an equal-weight pick has to make up first.${lc ? ` Large caps ($10B+) rated ${esc(g)}, weighted by size like the index, returned ${(lc.cagr * 100).toFixed(1)}% a year vs. ${((lc.cagr - lc.vs_spy_yr) * 100).toFixed(1)}% for the S&amp;P 500, ahead in ${Math.round(lc.years_ahead * 100)}% of years.` : ''} Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
+      $('sk-kb-note').innerHTML = `Every stock worth $300M+ ${how}, from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against owning every stock that size equally and against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
     } else {
       st.classList.remove('n4');
       const gap = me.vs_spy_yr;
@@ -1948,7 +1959,8 @@
 
   function renderKeynChart(b) {
     const box = $('sk-kb-chart'), g = b.group, dates = b.dates;
-    const A = b.growth[g].map(v => v - 1), S = b.growth['S&P 500'].map(v => v - 1), n = dates.length;
+    const BK = b.ew && b.growth[b.ew] ? b.ew : 'S&P 500', BN = BK === 'S&P 500' ? 'S&amp;P 500' : 'S&amp;P 500 EW';
+    const A = b.growth[g].map(v => v - 1), S = b.growth[BK].map(v => v - 1), n = dates.length;
     const E = b.peers && b.growth[b.peers] ? b.growth[b.peers].map(v => v - 1) : null, EN = 'All $300M+';
     const small = innerWidth < 760;
     const W = small ? 1000 : Math.max(700, Math.round(box.clientWidth || 1000)), H = small ? 560 : 300, R = small ? 300 : 170, T = 14, B = H - (small ? 60 : 30), fs = small ? 28 : 12;
@@ -1972,14 +1984,14 @@
     for (let i = lab.length - 2; i >= 0; i--) lab[i].y = Math.min(lab[i].y, lab[i + 1].y - gap);
     const ly = Object.fromEntries(lab.map(l => [l.k, l.y]));
     const ya = ly.a, ys = ly.s;
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g)} stocks vs the S&P 500">
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g)} stocks vs the ${BN}">
       ${grid.join('')}
       <path d="${path(S)}" class="sk-kb-spy"/>
       ${E ? `<path d="${path(E)}" class="sk-kb-peer"/>` : ''}
       <path d="${path(A)}" class="sk-tc-line"/>
       <circle cx="${X(n - 1)}" cy="${Y(A[n - 1])}" r="${small ? 9 : 4.5}" class="sk-tc-pt"/>
       <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ya + fs * 0.35}" class="sk-moat-el me" style="font-size:${fs}px">${esc(g)} ${pctTxt(A[n - 1])}</text>
-      <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ys + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">S&amp;P 500 ${pctTxt(S[n - 1])}</text>
+      <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ys + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">${BN} ${pctTxt(S[n - 1])}</text>
       ${E ? `<text x="${X(n - 1) + (small ? 22 : 12)}" y="${ly.e + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">${EN} ${pctTxt(E[n - 1])}</text>` : ''}
       <line class="sk-tc-x" y1="${T}" y2="${B}" x1="0" x2="0" visibility="hidden"/>
       ${xl}
@@ -1992,7 +2004,7 @@
       const i = Math.max(0, Math.min(n - 1, Math.round(x / (W - R) * (n - 1))));
       cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
       tip.hidden = false;
-      tip.textContent = `${date(dates[i], { month: 'short', year: 'numeric' })}: ${g} ${pctTxt(A[i])}${E ? `, ${EN} ${pctTxt(E[i])}` : ''}, S&P 500 ${pctTxt(S[i])}`;
+      tip.textContent = `${date(dates[i], { month: 'short', year: 'numeric' })}: ${g} ${pctTxt(A[i])}${E ? `, ${EN} ${pctTxt(E[i])}` : ''}, ${BN.replace('&amp;', '&')} ${pctTxt(S[i])}`;
       const br = box.getBoundingClientRect();
       tip.style.left = `${X(i) / W * r.width + r.left - br.left}px`;
       tip.style.top = `${Y(Math.max(A[i], S[i])) / H * r.height + r.top - br.top - 14}px`;
