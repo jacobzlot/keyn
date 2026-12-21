@@ -280,6 +280,7 @@
     primary:       ['Is Primary Listing', 'Company', 'tag', 'For companies with several share classes listed, the class with the most dollar volume.', 'desc'],
     options:       ['Options', 'Company', 'tag', 'Has listed options.', 'desc'],
     in_index:      ['In Index', 'Company', 'multi', 'Major US indexes it belongs to: S&P 500, Nasdaq-100, Dow Jones, Russell 2000.', 'asc'],
+    themes:        ['Tags', 'Company', 'multi', 'Investment themes the business is part of, such as AI, Semiconductors, Cloud Software, Electric Vehicles or Nuclear & Uranium (34 in all), from its business description and industry. Up to 4, strongest first; blank when none apply.', 'asc'],
     w_sp500:       ['S&P 500 Weight', 'Company', 'pct2', 'Share of the S&P 500 (from the holdings of the SPDR S&P 500 ETF, SPY).', 'desc'],
     w_ndx:         ['Nasdaq-100 Weight', 'Company', 'pct2', 'Share of the Nasdaq-100 (from the holdings of the iShares Nasdaq 100 ETF).', 'desc'],
     w_dji:         ['Dow Jones Weight', 'Company', 'pct2', 'Share of the Dow Jones Industrial Average (from the holdings of the SPDR Dow ETF).', 'desc'],
@@ -577,7 +578,7 @@
                   mdd_5y: 'Max DD 5Y', mdd_all: 'Max DD All', calmar_1y: 'Calmar 1Y', calmar_3y: 'Calmar 3Y',
                   calmar_5y: 'Calmar 5Y', vol_1y: 'Vol 1Y', vol_3y: 'Vol 3Y', vol_5y: 'Vol 5Y', vol_10y: 'Vol 10Y',
                   emp_chg: 'Emp. Chg', emp_growth: 'Emp. Growth', ipo_date: 'IPO Date', ipo_price: 'IPO Price', report_date: 'Report Date',
-                  last_10k: 'Last 10-K', fy_end: 'FY End', is_spac: 'SPAC', primary: 'Primary', in_index: 'Index',
+                  last_10k: 'Last 10-K', fy_end: 'FY End', is_spac: 'SPAC', primary: 'Primary', in_index: 'Index', themes: 'Tags',
                   w_sp500: 'S&P Wt.', w_ndx: 'NDX Wt.', w_dji: 'Dow Wt.', w_rut: 'R2K Wt.', price_cur: 'Currency',
                   fin_cur: 'Fin. Currency', split_type: 'Last Split', split_date: 'Split Date',
                   last_earnings: 'Last Earnings', earnings_time: 'Time', est_eps_q: 'Next EPS Est.', est_rev_q: 'Next Rev Est.',
@@ -645,7 +646,7 @@
     ['earnings', 'Earnings', ['price', 'earnings_at', 'earnings_time', 'est_eps_q', 'eps_g_q', 'rev_g_q', 'last_earnings', 'eps_surprise', 'beat_streak', 'eps_rev']],
     ['fairvalue', 'Fair Value', ['price', 'target', 'upside', 'lynch_fv', 'lynch_up', 'graham_num', 'graham_up', 'graham_fv', 'pe_avg_5y', 'pe_ttm']],
     ['shorts', 'Short Interest', ['price', 'market_cap', 'float_shares', 'short_float', 'short_pct', 'short_ratio', 'short_chg', 'insider_pct', 'inst_pct']],
-    ['company', 'Company', ['market_cap', 'sector', 'industry', 'country', 'employees', 'founded', 'ipo_date', 'in_index', 'w_sp500', 'fy_end']],
+    ['company', 'Company', ['market_cap', 'sector', 'industry', 'themes', 'country', 'employees', 'founded', 'ipo_date', 'in_index', 'w_sp500', 'fy_end']],
   ];
   // "Alphabet Inc. - Class C Capital Stock" -> "Alphabet Inc. Class C"; "Coca-Cola Company (The)" -> "Coca-Cola Company"
   const shortName = n => String(n || '').replace(/\s*\(The\)$/i, '').replace(/\s+-\s+(Class [A-Z]).*$/i, ' $1')

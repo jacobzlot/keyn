@@ -40,7 +40,7 @@ OWN = [  # computed in row()
     "post_price", "post_chg", "low_52w", "high_52w", "gap", "chg_open", "day_pos", "avg_volume_10d", "chg_52w_low",
     "ath_chg", "atl_chg", "ret_first", "ipo_price", "ipo_ret", "vs_ma20", "vs_ma150", "ma50_200", "yield_ttm",
     "country", "state", "employees", "emp_chg", "emp_growth", "founded", "ipo_date", "fy_end", "is_spac", "primary",
-    "options", "in_index", "w_sp500", "w_ndx", "w_dji", "w_rut", "price_cur", "fin_cur", "split_type", "split_date",
+    "options", "in_index", "themes", "w_sp500", "w_ndx", "w_dji", "w_rut", "price_cur", "fin_cur", "split_type", "split_date",
     "last_earnings", "earnings_time", "est_eps_q", "est_rev_q", "eps_surprise", "beat_streak", "eps_adj_ttm", "pe_adj",
     "target", "target_median", "target_low", "target_high", "upside_low", "upside_high",
     "eps_g_q", "eps_g_nq", "eps_g_ny", "eps_g_2y", "rev_g_q", "rev_g_nq", "rev_g_ny", "rev_g_2y",
@@ -63,6 +63,7 @@ def load(q):
            "rates": {r["key"]: r["value"] for r in _try(q, "SELECT key, value FROM market_rates")},
            "sec": {r["cik"]: r for r in _try(q, "SELECT * FROM sec_events")},
            "splits": {r["symbol"]: r["splits"] for r in _try(q, "SELECT symbol, splits FROM price_long WHERE splits <> '[]'")},
+           "themes": {r["symbol"]: r["themes"] for r in _try(q, "SELECT symbol, themes FROM company_text WHERE themes <> '{}'")},
            "idx": {}}
     for r in _try(q, "SELECT index_code, symbol, weight FROM index_members"):
         out["idx"].setdefault(r["symbol"], {})[r["index_code"]] = r["weight"]
@@ -250,6 +251,7 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
              is_spac="Yes" if (b["industry"] == "Blank Checks" or b["sic"] == 6770) else "No",
              options=None if b["has_options"] is None else "Yes" if b["has_options"] else "No",
              in_index=", ".join(INDEXES[c] for c in INDEXES if c in w) or "None",
+             themes=", ".join(more["themes"].get(sym) or []) or None,
              w_sp500=w.get("sp500"), w_ndx=w.get("ndx"), w_dji=w.get("dji"), w_rut=w.get("rut"),
              price_cur=b["currency"], fin_cur=b["fin_currency"],
              split_type=_split_text(pr.get("split_factor")), split_date=_date(pr.get("split_date")))
