@@ -31,8 +31,8 @@ SCORES = os.path.join(ROOT, "data", "score.json")
 MIN_MEMBERS = 20
 BUY = 9               # a stock joins at Strong Buy (9–10)...
 HOLD = 7              # ...and stays while rated 7 or more: ratings near the line flip back and forth,
-                      # and selling at 7 (bought at 8) traded 5× a year for no gain. Buy at 9, hold to 7:
-                      # 1.4× a year, +1.5%/yr after costs (research/score/index_backtest.py --turnover)
+                      # and selling at 7 (bought at 8) traded 3–5× a year for no gain. Buy at 9, hold to 7:
+                      # under 1× a year, +2.4%/yr after costs vs. that rule (index_backtest.py --turnover)
 MAX_WEIGHT = 0.09     # no stock above 9%: the best cap in the backtest (8–10% all within 0.1%/yr of it)
 NOTIONAL = 1_000_000  # model portfolio: dollars following the index from its live start
 MOVE_MIN = 0.25       # an add or trim is listed when it changes the holding by 25% or more

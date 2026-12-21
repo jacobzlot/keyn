@@ -14,9 +14,9 @@ Steps (each skips work that is already current):
   shortint    new FINRA settlement dates
   estimates   today's analyst EPS estimate snapshot
   news        GDELT daily news files since the last run
-then build the panel and export the scores with the saved model (data/keyn_model.pkl, trained
-offline by research/score/model.py); the backtest numbers on the card come from the last full
-backtest and do not change here.
+then build the panel and export the Keyn Score (research/score/export.py: section scores and the
+fixed weights in research/score/v3_lab.py); the backtest numbers on the card come from the last
+full backtest (rating_backtest.py) and do not change here.
 """
 import os
 import time

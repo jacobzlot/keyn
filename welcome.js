@@ -18,7 +18,7 @@
 
   // Same wording as the stock page
   const scoreLabel = s => s >= 9 ? 'Strong Buy' : s >= 8 ? 'Buy' : s >= 4 ? 'Hold' : s >= 3 ? 'Sell' : 'Strong Sell';
-  const scoreVerdict = s => s >= 8 ? 'Likely to beat the S&P 500' : s <= 3 ? 'Likely to trail the S&P 500' : 'Likely to match the S&P 500';
+  const scoreVerdict = s => s >= 8 ? 'Top 17% of US stocks' : s <= 3 ? 'Bottom 17% of US stocks' : 'Middle of the pack';
   const scoreTier = s => s >= 8 ? 'hi' : s <= 3 ? 'lo' : 'mid';
   const scoreColor = s => s >= 9 ? '#0d9263' : s >= 8 ? '#12d18e' : s >= 4 ? '#98a2b3' : s >= 3 ? '#f04438' : '#d92d20';
 
@@ -349,19 +349,27 @@
       bars.style.borderBottom = '0';
       return;
     }
-    const br = b.beat_rate, keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    // v3 files: how often each score beat the typical stock its size ($300M+); older: the S&P 500
+    const bs = b.outcomes && b.outcomes.by_score, peers = !!bs;
+    const br = peers ? Object.fromEntries(Object.entries(bs).map(([k, v]) => [k, v.beat_peers])) : b.beat_rate;
+    const base = peers ? 0.5 : b.base_beat_rate, vs = peers ? 'the typical stock their size' : 'the S&P 500';
+    if (peers) {
+      $('wl-beat-lbl').textContent = 'Share of stocks that beat the typical stock their size';
+      $('wl-beat-title').textContent = 'Over the next 12 months, by Keyn Score (stocks $300M+)';
+    }
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     const top = Math.max(0.5, ...keys.map(k => br[k] || 0)) * 1.08;
     const ramp = s => s <= 3 ? ['#fda29b', '#f04438'] : s <= 7 ? ['#d0d5dd', '#98a2b3'] : s === 8 ? ['#76e4bd', '#12d18e'] : ['#12d18e', '#0d9263'];
     bars.insertAdjacentHTML('beforeend', keys.map((k, i) => {
       const v = br[k], [c1, c2] = ramp(+k);
       return `<div class="wl-bar" data-s="${k}" style="--h:${((v || 0) / top * 100).toFixed(1)}%;--d:${(i * 0.06).toFixed(2)}s;--c1:${c1};--c2:${c2}"
-        title="Score ${k}: ${v != null ? Math.round(v * 100) + '%' : 'n/a'} beat the S&P 500"><b>${v != null ? Math.round(v * 100) + '%' : ''}</b><i></i></div>`;
+        title="Score ${k}: ${v != null ? Math.round(v * 100) + '%' : 'n/a'} beat ${vs}"><b>${v != null ? Math.round(v * 100) + '%' : ''}</b><i></i></div>`;
     }).join(''));
     axis.innerHTML = keys.map(k => `<span>${k}</span>`).join('');
-    $('wl-base').style.setProperty('--b', (b.base_beat_rate / top * 100).toFixed(1) + '%');
-    $('wl-base-lbl').textContent = `All stocks: ${Math.round(b.base_beat_rate * 100)}%`;
-    bars.setAttribute('aria-label', 'Share of stocks that beat the S&P 500 over the next 12 months, by Keyn Score: ' +
-      keys.map(k => `score ${k} ${Math.round((br[k] || 0) * 100)}%`).join(', ') + `; all stocks ${Math.round(b.base_beat_rate * 100)}%.`);
+    $('wl-base').style.setProperty('--b', (base / top * 100).toFixed(1) + '%');
+    $('wl-base-lbl').textContent = peers ? 'Typical stock: 50%' : `All stocks: ${Math.round(base * 100)}%`;
+    bars.setAttribute('aria-label', `Share of stocks that beat ${vs} over the next 12 months, by Keyn Score: ` +
+      keys.map(k => `score ${k} ${Math.round((br[k] || 0) * 100)}%`).join(', ') + `; ${peers ? 'typical stock 50%' : `all stocks ${Math.round(base * 100)}%`}.`);
     $('wl-beat-note').textContent = `${b.period ? b.period + ' ' : ''}backtest, not live results. Tests include companies that later went bust. Past results do not guarantee future returns.`;
     onView(bars, () => bars.classList.add('is-in'));
     bars.addEventListener('pointerover', e => { const bar = e.target.closest('.wl-bar'); if (bar && dial.set) dial.set(+bar.dataset.s, true); });

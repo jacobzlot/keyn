@@ -3,12 +3,12 @@ KEYN Top Rated index, backtested daily: US stocks rated Strong Buy (9–10), hel
 falls below 7, weighted by market cap with no stock above jobs/keyn_index.MAX_WEIGHT
 (jobs/keyn_index.pick, BUY and HOLD).
 
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.lab10           (out-of-sample ratings, 2016 →)
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.v3_lab --ship   (the Keyn Score each month, 2013 →)
   SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
   SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest
 
-At each month-end the walk-forward rating (trained only on earlier data) scores every stock, any
-size. A stock is bought when it is rated 9 or more and sold at the first month-end it is rated 6 or
+At each month-end the Keyn Score (research/score/v3_lab.py: section scores from data available
+then, fixed weights) scores every stock, any size, from 2016. A stock is bought when it is rated 9 or more and sold at the first month-end it is rated 6 or
 less; between rebuilds weights drift with daily dividend-adjusted prices. A company with several
 share classes counts once: the best-rated class, then the larger. The data is survivorship-free
 (research/score/sharadar.py): a stock delisted mid-month takes its delisting penalty (−30% for
@@ -23,15 +23,12 @@ SF_MCAP: a month-end Sharadar market-cap file (ticker, ym, marketcap; from the D
 instead of SEC share count × price, which some filings misstate (then MIN_TURNOVER is not needed).
 The published files are built with it.
 
-Result (Dec 2026, Sharadar market caps, 2016–2026, S&P 500 14.6%/yr): the old rule (buy at 8, sell
-at 7 or lower) made 15.9%/yr but traded 5.4× a year, 14.1%/yr after 0.3% costs. Holding a stock
-until it falls below 7 cut trading to 1.7× (15.6% after costs); buying at 9 and holding to 7 did
-best: 16.6% before costs, 16.1% after, 1.4× a year, ahead of the S&P 500 both before and after
-2022. Every "hold to 7" variant beat its counterpart; drift bands and quarterly rebuilds added little.
-
-Output data/keyn_index.json: daily levels (100 at the start) for the index and the S&P 500 (SPY,
-dividends in), and the last portfolio's weights on the last day. jobs/keyn_index.py carries the
-index forward live from that day.
+Result (Dec 2026, Keyn Score v3, Sharadar market caps, 2016–2026, S&P 500 14.6%/yr): buying at 9
+and holding to 7 made 17.2%/yr before costs and 17.0% after, trading 0.8× a year, ahead of the S&P
+500 in 82% of years and both before and after 2022 (+1.8% and +3.6%/yr). The old rule (buy at 8,
+sell at 7 or lower) made 15.7% (14.6% after costs) at 3.1× a year; buying at 8 and holding to 7,
+16.3%. Drift bands and quarterly rebuilds added little; a 9% cap is within 0.1%/yr of the best.
+(On the earlier v2 rating the same rule made 16.6%/16.1%.)
 """
 import json
 import os
@@ -48,7 +45,7 @@ DATA = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 OUT = os.path.join(DATA, "keyn_index.json")
 CAPS_OUT = os.path.join(DATA, "keyn_index_caps.json")
 TURN_OUT = os.path.join(DATA, "keyn_index_turnover.json")
-SRC, COL = "lab10.parquet", "v2"
+SRC, COL = "v3", "ship"      # v3_ship.parquet with v3_lab.parquet's size columns
 CAPS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.12, 0.15, 0.20, 0.25, 1.0]
 COST = 0.003          # per dollar bought or sold, for the after-cost figure only
 # Market cap here is SEC share count × price, and some filings misstate the count by 1,000× or more
@@ -93,7 +90,12 @@ def adj_series(sym, folder="prices"):
 def ratings():
     """Month-end rows of every rated stock with a believable market cap: date, ticker, pct, sc,
     mcap, co."""
-    o = pd.read_parquet(path(SRC), columns=["date", "ticker", "mcap", "price", COL]).dropna(subset=[COL])
+    if SRC == "v3":
+        o = pd.read_parquet(path("v3_lab.parquet"), columns=["date", "ticker", "mcap", "price"])
+        o = o.merge(pd.read_parquet(path("v3_ship.parquet"), columns=["date", "ticker", COL]), on=["date", "ticker"])
+        o = o[o["date"].dt.year >= 2016].dropna(subset=[COL])
+    else:
+        o = pd.read_parquet(path(SRC), columns=["date", "ticker", "mcap", "price", COL]).dropna(subset=[COL])
     size = o.groupby("date").size()
     full = [d for d in size[size > 1000].index if (d + pd.offsets.MonthEnd(0) - d).days <= 4]
     o = o[o["date"].isin(full)].copy()   # full month-end cross-sections only

@@ -1866,15 +1866,20 @@ def _keyn_chart(interval, rng):
 # ── Ratings: Keyn Score, technical rating, Wall Street, factor grades ─────────
 
 GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
-GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
-              ("Profitability", "Profitability"), ("Momentum", "Price Momentum"), ("Revisions", None)]
+GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth"),
+              ("Profitability", "Profitability"), ("Momentum", "Momentum"), ("Revisions", None)]
+# score.json before v3 named the groups differently
+_GRADE_OLD = {"Growth": "Growth & Earnings", "Momentum": "Price Momentum"}
 _grades = {"mtime": None, "data": None}
 _sector_of = {}
 _grades_lock = threading.Lock()
 
 
 def _grade_val(st, key):
-    return (st.get("g") or {}).get(key) if key else (st.get("k") or {}).get("est")
+    if not key:
+        return (st.get("k") or {}).get("est")
+    g = st.get("g") or {}
+    return g.get(key, g.get(_GRADE_OLD.get(key)))
 
 
 def _grade_ranks():
@@ -2007,9 +2012,15 @@ def _load_ratings(sym):
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
             pf = bt["portfolios"]
+            # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
+            keys = [grp, "S&P 500"] + [pf[k] for k in ("peers", "ew") if pf.get(k) in pf["growth"]]
             out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
-                                       "growth": {k: pf["growth"][k] for k in (grp, "S&P 500")},
-                                       "stats": {k: pf["stats"][k] for k in (grp, "S&P 500")}}
+                                       "peers": pf.get("peers"), "ew": pf.get("ew"), "universe": pf.get("universe"),
+                                       "growth": {k: pf["growth"][k] for k in keys},
+                                       "stats": {k: pf["stats"][k] for k in keys},
+                                       "large_capw": (bt.get("large_capw") or {}).get(grp),
+                                       "hold": (pf.get("hold") or {}).get(grp),
+                                       "large_ew": (bt.get("large_ew") or {}).get(grp)}
             # how stocks of this score and size did over the next 12 months
             cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
             if cell:
@@ -2326,6 +2337,33 @@ def api_stock_glance(sym):
         return jsonify({"error": "not available"}), 404
     out = {k: t["cols"][k][i] for k in GLANCE_KEYS if k in t["cols"] and t["cols"][k][i] is not None}
     out["as_of"] = t["as_of"]
+    return json_response(out, 600)
+
+
+# Sections: every data point of a stock against its sector's investable peers, summed up per
+# section (factor_sections.py). Rebuilt whenever the screener table is.
+def _sections_obj():
+    import factor_sections
+    return cached_swr("sections", 600, lambda: factor_sections.Sections(_screen_table()))
+
+
+@app.route("/api/stock/<sym>/sections")
+def api_stock_sections(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    if "sections" not in _cache:   # never build the tables on a page load (see api_stock_glance)
+        warm_in_background("sections", lambda: _sections_obj())
+        resp = jsonify({"error": "warming up"})
+        resp.headers["Retry-After"] = "5"
+        return resp, 503
+    try:
+        out = _sections_obj().for_stock(sym)
+    except Exception as e:
+        return error_response(e)
+    if not out:
+        return jsonify({"error": "not available"}), 404
+    out["as_of"] = _screen_table()["as_of"]
     return json_response(out, 600)
 
 
@@ -3017,7 +3055,7 @@ def _load_moat(sym):
 def _moat_warm():
     """Builds the shared tables once the process is up, so no visitor waits for them."""
     time.sleep(45)
-    for name, fn in (("moat", _moat_all), ("screener", _screen_table)):
+    for name, fn in (("moat", _moat_all), ("screener", _screen_table), ("sections", _sections_obj)):
         try:
             fn()
         except Exception as e:

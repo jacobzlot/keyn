@@ -1,0 +1,5579 @@
+{
+ "sections": {
+  "Valuation": [
+   "ey",
+   "sy",
+   "cfy",
+   "bm",
+   "fcf_yield"
+  ],
+  "Growth": [
+   "sales_g",
+   "ni_g",
+   "rev_3y",
+   "sales_accel"
+  ],
+  "Profitability": [
+   "gross_m",
+   "op_m",
+   "gp_assets",
+   "roe",
+   "roic",
+   "fcf_margin",
+   "accruals"
+  ],
+  "Financial Health": [
+   "health_score",
+   "int_cover",
+   "debt_ebitda",
+   "current_ratio",
+   "net_cash_pct",
+   "lev",
+   "profit_years"
+  ],
+  "Momentum": [
+   "ret_12_1",
+   "ret_6m",
+   "ret_3m",
+   "hi52",
+   "sma200",
+   "res_mom"
+  ],
+  "Earnings Momentum": [
+   "sue",
+   "ear",
+   "an_net",
+   "an_pt_net"
+  ],
+  "Capital Allocation": [
+   "share_g",
+   "asset_g",
+   "ins_net",
+   "ins_buyers",
+   "mgmt_score"
+  ],
+  "Risk": [
+   "vol_1y",
+   "beta",
+   "idio_vol",
+   "max_ret",
+   "dd_52w"
+  ]
+ },
+ "variants": {
+  "ew_t12": {
+   "weights": {
+    "2016": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2017": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2018": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2019": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2020": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2021": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2022": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2023": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2024": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2025": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    },
+    "2026": {
+     "Valuation": 0.125,
+     "Growth": 0.125,
+     "Profitability": 0.125,
+     "Financial Health": 0.125,
+     "Momentum": 0.125,
+     "Earnings Momentum": 0.125,
+     "Capital Allocation": 0.125,
+     "Risk": 0.125
+    }
+   },
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1177,
+     "vs_spy": -0.0258,
+     "vs_ew": 0.0298,
+     "total": 2.369,
+     "max_dd": -0.267,
+     "ahead_spy": 0.36,
+     "sharpe": 0.83
+    },
+    "Buy or better": {
+     "cagr": 0.1182,
+     "vs_spy": -0.0252,
+     "vs_ew": 0.0304,
+     "total": 2.386,
+     "max_dd": -0.261,
+     "ahead_spy": 0.36,
+     "sharpe": 0.81
+    },
+    "Hold": {
+     "cagr": 0.0965,
+     "vs_spy": -0.047,
+     "vs_ew": 0.0086,
+     "total": 1.734,
+     "max_dd": -0.349,
+     "ahead_spy": 0.27,
+     "sharpe": 0.56
+    },
+    "Sell or worse": {
+     "cagr": -0.0402,
+     "vs_spy": -0.1837,
+     "vs_ew": -0.1281,
+     "total": -0.361,
+     "max_dd": -0.722,
+     "ahead_spy": 0.27,
+     "sharpe": 0.03
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.1001,
+     "vs_spy": -0.0433,
+     "vs_ew": -0.0081,
+     "total": 1.834,
+     "max_dd": -0.271,
+     "ahead_spy": 0.27,
+     "sharpe": 0.71
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1418,
+     "vs_spy": -0.0017,
+     "vs_ew": 0.0281,
+     "total": 3.251,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.1067,
+     "vs_spy": -0.0367,
+     "vs_ew": -0.0015,
+     "total": 2.025,
+     "max_dd": -0.266,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Buy or better capw": {
+     "cagr": 0.1242,
+     "vs_spy": -0.0192,
+     "vs_ew": 0.0106,
+     "total": 2.591,
+     "max_dd": -0.247,
+     "ahead_spy": 0.45,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": -0.0033,
+     "total": 1.972,
+     "max_dd": -0.332,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Hold capw": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": -0.0045,
+     "total": 2.097,
+     "max_dd": -0.369,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": 0.0279,
+     "vs_spy": -0.1155,
+     "vs_ew": -0.0803,
+     "total": 0.351,
+     "max_dd": -0.611,
+     "ahead_spy": 0.27,
+     "sharpe": 0.24
+    },
+    "Sell or worse capw": {
+     "cagr": 0.0925,
+     "vs_spy": -0.051,
+     "vs_ew": -0.0211,
+     "total": 1.626,
+     "max_dd": -0.579,
+     "ahead_spy": 0.27,
+     "sharpe": 0.43
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": -0.0042,
+     "total": 1.97,
+     "max_dd": -0.231,
+     "ahead_spy": 0.27,
+     "sharpe": 0.75
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1422,
+     "vs_spy": -0.0013,
+     "vs_ew": 0.0129,
+     "total": 3.269,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.103,
+     "vs_spy": -0.0405,
+     "vs_ew": -0.0061,
+     "total": 1.916,
+     "max_dd": -0.242,
+     "ahead_spy": 0.27,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1244,
+     "vs_spy": -0.0191,
+     "vs_ew": -0.0049,
+     "total": 2.596,
+     "max_dd": -0.247,
+     "ahead_spy": 0.45,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1024,
+     "vs_spy": -0.0411,
+     "vs_ew": -0.0067,
+     "total": 1.898,
+     "max_dd": -0.308,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.11,
+     "vs_spy": -0.0335,
+     "vs_ew": -0.0193,
+     "total": 2.123,
+     "max_dd": -0.369,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": 0.0307,
+     "vs_spy": -0.1127,
+     "vs_ew": -0.0784,
+     "total": 0.391,
+     "max_dd": -0.582,
+     "ahead_spy": 0.27,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1239,
+     "vs_spy": -0.0196,
+     "vs_ew": -0.0054,
+     "total": 2.579,
+     "max_dd": -0.58,
+     "ahead_spy": 0.45,
+     "sharpe": 0.49
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1105,
+     "vs_spy": -0.0329,
+     "vs_ew": -0.0082,
+     "total": 2.141,
+     "max_dd": -0.205,
+     "ahead_spy": 0.18,
+     "sharpe": 0.8
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1432,
+     "vs_spy": -0.0003,
+     "vs_ew": 0.0093,
+     "total": 3.308,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0103,
+     "total": 2.076,
+     "max_dd": -0.212,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better capw": {
+     "cagr": 0.1258,
+     "vs_spy": -0.0177,
+     "vs_ew": -0.0081,
+     "total": 2.646,
+     "max_dd": -0.249,
+     "ahead_spy": 0.55,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1092,
+     "vs_spy": -0.0343,
+     "vs_ew": -0.0095,
+     "total": 2.099,
+     "max_dd": -0.253,
+     "ahead_spy": 0.27,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.1161,
+     "vs_spy": -0.0274,
+     "vs_ew": -0.0178,
+     "total": 2.316,
+     "max_dd": -0.368,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Sell or worse": {
+     "cagr": 0.0547,
+     "vs_spy": -0.0888,
+     "vs_ew": -0.064,
+     "total": 0.788,
+     "max_dd": -0.626,
+     "ahead_spy": 0.36,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1202,
+     "vs_spy": -0.0233,
+     "vs_ew": -0.0137,
+     "total": 2.453,
+     "max_dd": -0.635,
+     "ahead_spy": 0.45,
+     "sharpe": 0.48
+    }
+   },
+   "beat_rate": {
+    "1": 0.314,
+    "2": 0.322,
+    "3": 0.342,
+    "4": 0.36,
+    "5": 0.383,
+    "6": 0.396,
+    "7": 0.407,
+    "8": 0.413,
+    "9": 0.42,
+    "10": 0.405
+   },
+   "ic_inv": 0.0727,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "ew_t12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1177,
+     "vs_spy": -0.0258,
+     "vs_ew": 0.0298,
+     "total": 2.369,
+     "max_dd": -0.267,
+     "ahead_spy": 0.36,
+     "sharpe": 0.83
+    },
+    "Buy or better": {
+     "cagr": 0.1182,
+     "vs_spy": -0.0252,
+     "vs_ew": 0.0304,
+     "total": 2.386,
+     "max_dd": -0.261,
+     "ahead_spy": 0.36,
+     "sharpe": 0.81
+    },
+    "Hold": {
+     "cagr": 0.0965,
+     "vs_spy": -0.047,
+     "vs_ew": 0.0086,
+     "total": 1.734,
+     "max_dd": -0.349,
+     "ahead_spy": 0.27,
+     "sharpe": 0.56
+    },
+    "Sell or worse": {
+     "cagr": -0.0402,
+     "vs_spy": -0.1837,
+     "vs_ew": -0.1281,
+     "total": -0.361,
+     "max_dd": -0.722,
+     "ahead_spy": 0.27,
+     "sharpe": 0.03
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.1001,
+     "vs_spy": -0.0433,
+     "vs_ew": -0.0081,
+     "total": 1.834,
+     "max_dd": -0.271,
+     "ahead_spy": 0.27,
+     "sharpe": 0.71
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1418,
+     "vs_spy": -0.0017,
+     "vs_ew": 0.0281,
+     "total": 3.251,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.1067,
+     "vs_spy": -0.0367,
+     "vs_ew": -0.0015,
+     "total": 2.025,
+     "max_dd": -0.266,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Buy or better capw": {
+     "cagr": 0.1242,
+     "vs_spy": -0.0192,
+     "vs_ew": 0.0106,
+     "total": 2.591,
+     "max_dd": -0.247,
+     "ahead_spy": 0.45,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": -0.0033,
+     "total": 1.972,
+     "max_dd": -0.332,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Hold capw": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": -0.0045,
+     "total": 2.097,
+     "max_dd": -0.369,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": 0.0279,
+     "vs_spy": -0.1155,
+     "vs_ew": -0.0803,
+     "total": 0.351,
+     "max_dd": -0.611,
+     "ahead_spy": 0.27,
+     "sharpe": 0.24
+    },
+    "Sell or worse capw": {
+     "cagr": 0.0925,
+     "vs_spy": -0.051,
+     "vs_ew": -0.0211,
+     "total": 1.626,
+     "max_dd": -0.579,
+     "ahead_spy": 0.27,
+     "sharpe": 0.43
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": -0.0042,
+     "total": 1.97,
+     "max_dd": -0.231,
+     "ahead_spy": 0.27,
+     "sharpe": 0.75
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1422,
+     "vs_spy": -0.0013,
+     "vs_ew": 0.0129,
+     "total": 3.269,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.103,
+     "vs_spy": -0.0405,
+     "vs_ew": -0.0061,
+     "total": 1.916,
+     "max_dd": -0.242,
+     "ahead_spy": 0.27,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1244,
+     "vs_spy": -0.0191,
+     "vs_ew": -0.0049,
+     "total": 2.596,
+     "max_dd": -0.247,
+     "ahead_spy": 0.45,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1024,
+     "vs_spy": -0.0411,
+     "vs_ew": -0.0067,
+     "total": 1.898,
+     "max_dd": -0.308,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.11,
+     "vs_spy": -0.0335,
+     "vs_ew": -0.0193,
+     "total": 2.123,
+     "max_dd": -0.369,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": 0.0307,
+     "vs_spy": -0.1127,
+     "vs_ew": -0.0784,
+     "total": 0.391,
+     "max_dd": -0.582,
+     "ahead_spy": 0.27,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1239,
+     "vs_spy": -0.0196,
+     "vs_ew": -0.0054,
+     "total": 2.579,
+     "max_dd": -0.58,
+     "ahead_spy": 0.45,
+     "sharpe": 0.49
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1105,
+     "vs_spy": -0.0329,
+     "vs_ew": -0.0082,
+     "total": 2.141,
+     "max_dd": -0.205,
+     "ahead_spy": 0.18,
+     "sharpe": 0.8
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1432,
+     "vs_spy": -0.0003,
+     "vs_ew": 0.0093,
+     "total": 3.308,
+     "max_dd": -0.241,
+     "ahead_spy": 0.64,
+     "sharpe": 0.92
+    },
+    "Buy or better": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0103,
+     "total": 2.076,
+     "max_dd": -0.212,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better capw": {
+     "cagr": 0.1258,
+     "vs_spy": -0.0177,
+     "vs_ew": -0.0081,
+     "total": 2.646,
+     "max_dd": -0.249,
+     "ahead_spy": 0.55,
+     "sharpe": 0.86
+    },
+    "Hold": {
+     "cagr": 0.1092,
+     "vs_spy": -0.0343,
+     "vs_ew": -0.0095,
+     "total": 2.099,
+     "max_dd": -0.253,
+     "ahead_spy": 0.27,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.1161,
+     "vs_spy": -0.0274,
+     "vs_ew": -0.0178,
+     "total": 2.316,
+     "max_dd": -0.368,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Sell or worse": {
+     "cagr": 0.0547,
+     "vs_spy": -0.0888,
+     "vs_ew": -0.064,
+     "total": 0.788,
+     "max_dd": -0.626,
+     "ahead_spy": 0.36,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1202,
+     "vs_spy": -0.0233,
+     "vs_ew": -0.0137,
+     "total": 2.453,
+     "max_dd": -0.635,
+     "ahead_spy": 0.45,
+     "sharpe": 0.48
+    }
+   },
+   "beat_rate": {
+    "1": 0.314,
+    "2": 0.323,
+    "3": 0.342,
+    "4": 0.36,
+    "5": 0.383,
+    "6": 0.396,
+    "7": 0.407,
+    "8": 0.413,
+    "9": 0.419,
+    "10": 0.407
+   },
+   "ic_inv": 0.0727,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "icw_t12": {
+   "weights": {
+    "2016": {
+     "Valuation": 0.249,
+     "Growth": 0.0,
+     "Profitability": 0.093,
+     "Financial Health": 0.0,
+     "Momentum": 0.109,
+     "Earnings Momentum": 0.11,
+     "Capital Allocation": 0.16,
+     "Risk": 0.279
+    },
+    "2017": {
+     "Valuation": 0.184,
+     "Growth": 0.0,
+     "Profitability": 0.112,
+     "Financial Health": 0.0,
+     "Momentum": 0.098,
+     "Earnings Momentum": 0.077,
+     "Capital Allocation": 0.158,
+     "Risk": 0.372
+    },
+    "2018": {
+     "Valuation": 0.216,
+     "Growth": 0.0,
+     "Profitability": 0.102,
+     "Financial Health": 0.0,
+     "Momentum": 0.059,
+     "Earnings Momentum": 0.061,
+     "Capital Allocation": 0.176,
+     "Risk": 0.386
+    },
+    "2019": {
+     "Valuation": 0.168,
+     "Growth": 0.0,
+     "Profitability": 0.163,
+     "Financial Health": 0.0,
+     "Momentum": 0.088,
+     "Earnings Momentum": 0.064,
+     "Capital Allocation": 0.166,
+     "Risk": 0.351
+    },
+    "2020": {
+     "Valuation": 0.103,
+     "Growth": 0.0,
+     "Profitability": 0.196,
+     "Financial Health": 0.001,
+     "Momentum": 0.071,
+     "Earnings Momentum": 0.062,
+     "Capital Allocation": 0.154,
+     "Risk": 0.413
+    },
+    "2021": {
+     "Valuation": 0.021,
+     "Growth": 0.0,
+     "Profitability": 0.223,
+     "Financial Health": 0.03,
+     "Momentum": 0.154,
+     "Earnings Momentum": 0.075,
+     "Capital Allocation": 0.117,
+     "Risk": 0.38
+    },
+    "2022": {
+     "Valuation": 0.141,
+     "Growth": 0.0,
+     "Profitability": 0.259,
+     "Financial Health": 0.002,
+     "Momentum": 0.064,
+     "Earnings Momentum": 0.066,
+     "Capital Allocation": 0.186,
+     "Risk": 0.282
+    },
+    "2023": {
+     "Valuation": 0.177,
+     "Growth": 0.0,
+     "Profitability": 0.215,
+     "Financial Health": 0.004,
+     "Momentum": 0.066,
+     "Earnings Momentum": 0.064,
+     "Capital Allocation": 0.183,
+     "Risk": 0.291
+    },
+    "2024": {
+     "Valuation": 0.178,
+     "Growth": 0.0,
+     "Profitability": 0.214,
+     "Financial Health": 0.0,
+     "Momentum": 0.081,
+     "Earnings Momentum": 0.06,
+     "Capital Allocation": 0.184,
+     "Risk": 0.282
+    },
+    "2025": {
+     "Valuation": 0.171,
+     "Growth": 0.0,
+     "Profitability": 0.204,
+     "Financial Health": 0.002,
+     "Momentum": 0.104,
+     "Earnings Momentum": 0.074,
+     "Capital Allocation": 0.165,
+     "Risk": 0.28
+    },
+    "2026": {
+     "Valuation": 0.157,
+     "Growth": 0.0,
+     "Profitability": 0.2,
+     "Financial Health": 0.0,
+     "Momentum": 0.124,
+     "Earnings Momentum": 0.083,
+     "Capital Allocation": 0.144,
+     "Risk": 0.292
+    }
+   },
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0983,
+     "vs_spy": -0.0452,
+     "vs_ew": 0.0104,
+     "total": 1.782,
+     "max_dd": -0.258,
+     "ahead_spy": 0.36,
+     "sharpe": 0.75
+    },
+    "Buy or better": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": 0.017,
+     "total": 1.971,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.76
+    },
+    "Hold": {
+     "cagr": 0.1065,
+     "vs_spy": -0.037,
+     "vs_ew": 0.0186,
+     "total": 2.017,
+     "max_dd": -0.351,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0603,
+     "vs_spy": -0.2037,
+     "vs_ew": -0.1481,
+     "total": -0.493,
+     "max_dd": -0.772,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0892,
+     "vs_spy": -0.0542,
+     "vs_ew": -0.019,
+     "total": 1.542,
+     "max_dd": -0.26,
+     "ahead_spy": 0.27,
+     "sharpe": 0.68
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1266,
+     "vs_spy": -0.0169,
+     "vs_ew": 0.013,
+     "total": 2.674,
+     "max_dd": -0.223,
+     "ahead_spy": 0.55,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.0991,
+     "vs_spy": -0.0443,
+     "vs_ew": -0.0091,
+     "total": 1.806,
+     "max_dd": -0.272,
+     "ahead_spy": 0.36,
+     "sharpe": 0.71
+    },
+    "Buy or better capw": {
+     "cagr": 0.1436,
+     "vs_spy": 0.0002,
+     "vs_ew": 0.03,
+     "total": 3.328,
+     "max_dd": -0.233,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1059,
+     "vs_spy": -0.0376,
+     "vs_ew": -0.0024,
+     "total": 2.0,
+     "max_dd": -0.348,
+     "ahead_spy": 0.36,
+     "sharpe": 0.6
+    },
+    "Hold capw": {
+     "cagr": 0.1034,
+     "vs_spy": -0.0401,
+     "vs_ew": -0.0102,
+     "total": 1.927,
+     "max_dd": -0.309,
+     "ahead_spy": 0.36,
+     "sharpe": 0.59
+    },
+    "Sell or worse": {
+     "cagr": 0.044,
+     "vs_spy": -0.0995,
+     "vs_ew": -0.0643,
+     "total": 0.599,
+     "max_dd": -0.672,
+     "ahead_spy": 0.27,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1218,
+     "vs_spy": -0.0217,
+     "vs_ew": 0.0082,
+     "total": 2.507,
+     "max_dd": -0.623,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0925,
+     "vs_spy": -0.051,
+     "vs_ew": -0.0166,
+     "total": 1.626,
+     "max_dd": -0.229,
+     "ahead_spy": 0.27,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1267,
+     "vs_spy": -0.0167,
+     "vs_ew": -0.0026,
+     "total": 2.679,
+     "max_dd": -0.223,
+     "ahead_spy": 0.55,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.0992,
+     "vs_spy": -0.0443,
+     "vs_ew": -0.0099,
+     "total": 1.807,
+     "max_dd": -0.245,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1438,
+     "vs_spy": 0.0004,
+     "vs_ew": 0.0146,
+     "total": 3.337,
+     "max_dd": -0.234,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0385,
+     "vs_ew": -0.0042,
+     "total": 1.972,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.096,
+     "vs_spy": -0.0475,
+     "vs_ew": -0.0333,
+     "total": 1.72,
+     "max_dd": -0.31,
+     "ahead_spy": 0.27,
+     "sharpe": 0.55
+    },
+    "Sell or worse": {
+     "cagr": 0.0424,
+     "vs_spy": -0.1011,
+     "vs_ew": -0.0667,
+     "total": 0.573,
+     "max_dd": -0.646,
+     "ahead_spy": 0.27,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1762,
+     "vs_spy": 0.0327,
+     "vs_ew": 0.0469,
+     "total": 4.88,
+     "max_dd": -0.621,
+     "ahead_spy": 0.45,
+     "sharpe": 0.59
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1027,
+     "vs_spy": -0.0407,
+     "vs_ew": -0.016,
+     "total": 1.908,
+     "max_dd": -0.205,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Strong Buy capw": {
+     "cagr": 0.128,
+     "vs_spy": -0.0155,
+     "vs_ew": -0.0059,
+     "total": 2.723,
+     "max_dd": -0.223,
+     "ahead_spy": 0.45,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.1066,
+     "vs_spy": -0.0369,
+     "vs_ew": -0.0121,
+     "total": 2.022,
+     "max_dd": -0.217,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better capw": {
+     "cagr": 0.1458,
+     "vs_spy": 0.0023,
+     "vs_ew": 0.0119,
+     "total": 3.417,
+     "max_dd": -0.235,
+     "ahead_spy": 0.27,
+     "sharpe": 1.02
+    },
+    "Hold": {
+     "cagr": 0.1152,
+     "vs_spy": -0.0282,
+     "vs_ew": -0.0035,
+     "total": 2.289,
+     "max_dd": -0.255,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.1002,
+     "vs_spy": -0.0433,
+     "vs_ew": -0.0337,
+     "total": 1.836,
+     "max_dd": -0.317,
+     "ahead_spy": 0.45,
+     "sharpe": 0.56
+    },
+    "Sell or worse": {
+     "cagr": 0.0555,
+     "vs_spy": -0.0879,
+     "vs_ew": -0.0632,
+     "total": 0.804,
+     "max_dd": -0.654,
+     "ahead_spy": 0.55,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1636,
+     "vs_spy": 0.0201,
+     "vs_ew": 0.0297,
+     "total": 4.227,
+     "max_dd": -0.612,
+     "ahead_spy": 0.45,
+     "sharpe": 0.56
+    }
+   },
+   "beat_rate": {
+    "1": 0.302,
+    "2": 0.316,
+    "3": 0.337,
+    "4": 0.367,
+    "5": 0.394,
+    "6": 0.398,
+    "7": 0.405,
+    "8": 0.407,
+    "9": 0.404,
+    "10": 0.391
+   },
+   "ic_inv": 0.069,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "icw_t12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0983,
+     "vs_spy": -0.0452,
+     "vs_ew": 0.0104,
+     "total": 1.782,
+     "max_dd": -0.258,
+     "ahead_spy": 0.36,
+     "sharpe": 0.75
+    },
+    "Buy or better": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0386,
+     "vs_ew": 0.017,
+     "total": 1.971,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.76
+    },
+    "Hold": {
+     "cagr": 0.1065,
+     "vs_spy": -0.037,
+     "vs_ew": 0.0186,
+     "total": 2.017,
+     "max_dd": -0.351,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0603,
+     "vs_spy": -0.2037,
+     "vs_ew": -0.1481,
+     "total": -0.493,
+     "max_dd": -0.772,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0892,
+     "vs_spy": -0.0542,
+     "vs_ew": -0.019,
+     "total": 1.542,
+     "max_dd": -0.26,
+     "ahead_spy": 0.27,
+     "sharpe": 0.68
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1266,
+     "vs_spy": -0.0169,
+     "vs_ew": 0.013,
+     "total": 2.674,
+     "max_dd": -0.223,
+     "ahead_spy": 0.55,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.0991,
+     "vs_spy": -0.0443,
+     "vs_ew": -0.0091,
+     "total": 1.806,
+     "max_dd": -0.272,
+     "ahead_spy": 0.36,
+     "sharpe": 0.71
+    },
+    "Buy or better capw": {
+     "cagr": 0.1436,
+     "vs_spy": 0.0002,
+     "vs_ew": 0.03,
+     "total": 3.328,
+     "max_dd": -0.233,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1059,
+     "vs_spy": -0.0376,
+     "vs_ew": -0.0024,
+     "total": 2.0,
+     "max_dd": -0.348,
+     "ahead_spy": 0.36,
+     "sharpe": 0.6
+    },
+    "Hold capw": {
+     "cagr": 0.1034,
+     "vs_spy": -0.0401,
+     "vs_ew": -0.0102,
+     "total": 1.927,
+     "max_dd": -0.309,
+     "ahead_spy": 0.36,
+     "sharpe": 0.59
+    },
+    "Sell or worse": {
+     "cagr": 0.044,
+     "vs_spy": -0.0995,
+     "vs_ew": -0.0643,
+     "total": 0.599,
+     "max_dd": -0.672,
+     "ahead_spy": 0.27,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1218,
+     "vs_spy": -0.0217,
+     "vs_ew": 0.0082,
+     "total": 2.507,
+     "max_dd": -0.623,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0925,
+     "vs_spy": -0.051,
+     "vs_ew": -0.0166,
+     "total": 1.626,
+     "max_dd": -0.229,
+     "ahead_spy": 0.27,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1267,
+     "vs_spy": -0.0167,
+     "vs_ew": -0.0026,
+     "total": 2.679,
+     "max_dd": -0.223,
+     "ahead_spy": 0.55,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.0992,
+     "vs_spy": -0.0443,
+     "vs_ew": -0.0099,
+     "total": 1.807,
+     "max_dd": -0.245,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1438,
+     "vs_spy": 0.0004,
+     "vs_ew": 0.0146,
+     "total": 3.337,
+     "max_dd": -0.234,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0385,
+     "vs_ew": -0.0042,
+     "total": 1.972,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.096,
+     "vs_spy": -0.0475,
+     "vs_ew": -0.0333,
+     "total": 1.72,
+     "max_dd": -0.31,
+     "ahead_spy": 0.27,
+     "sharpe": 0.55
+    },
+    "Sell or worse": {
+     "cagr": 0.0424,
+     "vs_spy": -0.1011,
+     "vs_ew": -0.0667,
+     "total": 0.573,
+     "max_dd": -0.646,
+     "ahead_spy": 0.27,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1762,
+     "vs_spy": 0.0327,
+     "vs_ew": 0.0469,
+     "total": 4.88,
+     "max_dd": -0.621,
+     "ahead_spy": 0.45,
+     "sharpe": 0.59
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1027,
+     "vs_spy": -0.0407,
+     "vs_ew": -0.016,
+     "total": 1.908,
+     "max_dd": -0.205,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Strong Buy capw": {
+     "cagr": 0.128,
+     "vs_spy": -0.0155,
+     "vs_ew": -0.0059,
+     "total": 2.723,
+     "max_dd": -0.223,
+     "ahead_spy": 0.45,
+     "sharpe": 0.94
+    },
+    "Buy or better": {
+     "cagr": 0.1066,
+     "vs_spy": -0.0369,
+     "vs_ew": -0.0121,
+     "total": 2.022,
+     "max_dd": -0.217,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better capw": {
+     "cagr": 0.1458,
+     "vs_spy": 0.0023,
+     "vs_ew": 0.0119,
+     "total": 3.417,
+     "max_dd": -0.235,
+     "ahead_spy": 0.27,
+     "sharpe": 1.02
+    },
+    "Hold": {
+     "cagr": 0.1152,
+     "vs_spy": -0.0282,
+     "vs_ew": -0.0035,
+     "total": 2.289,
+     "max_dd": -0.255,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.1002,
+     "vs_spy": -0.0433,
+     "vs_ew": -0.0337,
+     "total": 1.836,
+     "max_dd": -0.317,
+     "ahead_spy": 0.45,
+     "sharpe": 0.56
+    },
+    "Sell or worse": {
+     "cagr": 0.0555,
+     "vs_spy": -0.0879,
+     "vs_ew": -0.0632,
+     "total": 0.804,
+     "max_dd": -0.654,
+     "ahead_spy": 0.55,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1636,
+     "vs_spy": 0.0201,
+     "vs_ew": 0.0297,
+     "total": 4.227,
+     "max_dd": -0.612,
+     "ahead_spy": 0.45,
+     "sharpe": 0.56
+    }
+   },
+   "beat_rate": {
+    "1": 0.301,
+    "2": 0.316,
+    "3": 0.337,
+    "4": 0.367,
+    "5": 0.394,
+    "6": 0.398,
+    "7": 0.405,
+    "8": 0.407,
+    "9": 0.405,
+    "10": 0.388
+   },
+   "ic_inv": 0.0691,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "lin_t12": {
+   "weights": {
+    "2016": {
+     "Valuation": 0.317,
+     "Growth": 0.0,
+     "Profitability": 0.024,
+     "Financial Health": 0.0,
+     "Momentum": 0.088,
+     "Earnings Momentum": 0.133,
+     "Capital Allocation": 0.105,
+     "Risk": 0.333
+    },
+    "2017": {
+     "Valuation": 0.224,
+     "Growth": 0.0,
+     "Profitability": 0.017,
+     "Financial Health": 0.0,
+     "Momentum": 0.022,
+     "Earnings Momentum": 0.086,
+     "Capital Allocation": 0.106,
+     "Risk": 0.546
+    },
+    "2018": {
+     "Valuation": 0.259,
+     "Growth": 0.0,
+     "Profitability": 0.0,
+     "Financial Health": 0.0,
+     "Momentum": 0.0,
+     "Earnings Momentum": 0.07,
+     "Capital Allocation": 0.119,
+     "Risk": 0.552
+    },
+    "2019": {
+     "Valuation": 0.207,
+     "Growth": 0.0,
+     "Profitability": 0.097,
+     "Financial Health": 0.0,
+     "Momentum": 0.012,
+     "Earnings Momentum": 0.068,
+     "Capital Allocation": 0.118,
+     "Risk": 0.498
+    },
+    "2020": {
+     "Valuation": 0.106,
+     "Growth": 0.0,
+     "Profitability": 0.136,
+     "Financial Health": 0.0,
+     "Momentum": 0.0,
+     "Earnings Momentum": 0.043,
+     "Capital Allocation": 0.105,
+     "Risk": 0.61
+    },
+    "2021": {
+     "Valuation": 0.0,
+     "Growth": 0.0,
+     "Profitability": 0.228,
+     "Financial Health": 0.0,
+     "Momentum": 0.07,
+     "Earnings Momentum": 0.033,
+     "Capital Allocation": 0.085,
+     "Risk": 0.584
+    },
+    "2022": {
+     "Valuation": 0.144,
+     "Growth": 0.0,
+     "Profitability": 0.27,
+     "Financial Health": 0.0,
+     "Momentum": 0.001,
+     "Earnings Momentum": 0.072,
+     "Capital Allocation": 0.144,
+     "Risk": 0.37
+    },
+    "2023": {
+     "Valuation": 0.213,
+     "Growth": 0.0,
+     "Profitability": 0.174,
+     "Financial Health": 0.0,
+     "Momentum": 0.025,
+     "Earnings Momentum": 0.063,
+     "Capital Allocation": 0.14,
+     "Risk": 0.385
+    },
+    "2024": {
+     "Valuation": 0.213,
+     "Growth": 0.0,
+     "Profitability": 0.177,
+     "Financial Health": 0.0,
+     "Momentum": 0.041,
+     "Earnings Momentum": 0.054,
+     "Capital Allocation": 0.147,
+     "Risk": 0.368
+    },
+    "2025": {
+     "Valuation": 0.213,
+     "Growth": 0.0,
+     "Profitability": 0.16,
+     "Financial Health": 0.0,
+     "Momentum": 0.074,
+     "Earnings Momentum": 0.064,
+     "Capital Allocation": 0.127,
+     "Risk": 0.361
+    },
+    "2026": {
+     "Valuation": 0.202,
+     "Growth": 0.0,
+     "Profitability": 0.154,
+     "Financial Health": 0.0,
+     "Momentum": 0.095,
+     "Earnings Momentum": 0.068,
+     "Capital Allocation": 0.101,
+     "Risk": 0.38
+    }
+   },
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0912,
+     "vs_spy": -0.0523,
+     "vs_ew": 0.0033,
+     "total": 1.592,
+     "max_dd": -0.28,
+     "ahead_spy": 0.36,
+     "sharpe": 0.7
+    },
+    "Buy or better": {
+     "cagr": 0.0971,
+     "vs_spy": -0.0464,
+     "vs_ew": 0.0092,
+     "total": 1.75,
+     "max_dd": -0.275,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": 0.0205,
+     "total": 2.075,
+     "max_dd": -0.357,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0617,
+     "vs_spy": -0.2052,
+     "vs_ew": -0.1496,
+     "total": -0.501,
+     "max_dd": -0.793,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0843,
+     "vs_spy": -0.0591,
+     "vs_ew": -0.0239,
+     "total": 1.421,
+     "max_dd": -0.283,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0995,
+     "vs_spy": -0.044,
+     "vs_ew": -0.0141,
+     "total": 1.816,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better": {
+     "cagr": 0.0908,
+     "vs_spy": -0.0526,
+     "vs_ew": -0.0174,
+     "total": 1.584,
+     "max_dd": -0.276,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1252,
+     "vs_spy": -0.0183,
+     "vs_ew": 0.0116,
+     "total": 2.624,
+     "max_dd": -0.234,
+     "ahead_spy": 0.18,
+     "sharpe": 0.94
+    },
+    "Hold": {
+     "cagr": 0.108,
+     "vs_spy": -0.0355,
+     "vs_ew": -0.0003,
+     "total": 2.062,
+     "max_dd": -0.35,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Hold capw": {
+     "cagr": 0.0844,
+     "vs_spy": -0.0591,
+     "vs_ew": -0.0292,
+     "total": 1.422,
+     "max_dd": -0.385,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    },
+    "Sell or worse": {
+     "cagr": 0.0454,
+     "vs_spy": -0.0981,
+     "vs_ew": -0.0629,
+     "total": 0.623,
+     "max_dd": -0.69,
+     "ahead_spy": 0.27,
+     "sharpe": 0.3
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1319,
+     "vs_spy": -0.0116,
+     "vs_ew": 0.0183,
+     "total": 2.866,
+     "max_dd": -0.656,
+     "ahead_spy": 0.45,
+     "sharpe": 0.5
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0872,
+     "vs_spy": -0.0563,
+     "vs_ew": -0.0219,
+     "total": 1.491,
+     "max_dd": -0.244,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0996,
+     "vs_spy": -0.0439,
+     "vs_ew": -0.0297,
+     "total": 1.819,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better": {
+     "cagr": 0.0913,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.0178,
+     "total": 1.595,
+     "max_dd": -0.246,
+     "ahead_spy": 0.36,
+     "sharpe": 0.68
+    },
+    "Buy or better capw": {
+     "cagr": 0.1253,
+     "vs_spy": -0.0182,
+     "vs_ew": -0.004,
+     "total": 2.627,
+     "max_dd": -0.234,
+     "ahead_spy": 0.18,
+     "sharpe": 0.94
+    },
+    "Hold": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0007,
+     "total": 2.075,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0774,
+     "vs_spy": -0.0661,
+     "vs_ew": -0.0519,
+     "total": 1.257,
+     "max_dd": -0.385,
+     "ahead_spy": 0.27,
+     "sharpe": 0.45
+    },
+    "Sell or worse": {
+     "cagr": 0.0434,
+     "vs_spy": -0.1001,
+     "vs_ew": -0.0657,
+     "total": 0.59,
+     "max_dd": -0.673,
+     "ahead_spy": 0.36,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1778,
+     "vs_spy": 0.0344,
+     "vs_ew": 0.0485,
+     "total": 4.97,
+     "max_dd": -0.655,
+     "ahead_spy": 0.55,
+     "sharpe": 0.58
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1006,
+     "vs_spy": -0.0429,
+     "vs_ew": -0.0181,
+     "total": 1.848,
+     "max_dd": -0.207,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1014,
+     "vs_spy": -0.0421,
+     "vs_ew": -0.0325,
+     "total": 1.87,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.8
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0448,
+     "vs_ew": -0.0201,
+     "total": 1.792,
+     "max_dd": -0.214,
+     "ahead_spy": 0.27,
+     "sharpe": 0.75
+    },
+    "Buy or better capw": {
+     "cagr": 0.1267,
+     "vs_spy": -0.0168,
+     "vs_ew": -0.0072,
+     "total": 2.676,
+     "max_dd": -0.236,
+     "ahead_spy": 0.27,
+     "sharpe": 0.95
+    },
+    "Hold": {
+     "cagr": 0.1205,
+     "vs_spy": -0.023,
+     "vs_ew": 0.0018,
+     "total": 2.463,
+     "max_dd": -0.264,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold capw": {
+     "cagr": 0.082,
+     "vs_spy": -0.0614,
+     "vs_ew": -0.0518,
+     "total": 1.365,
+     "max_dd": -0.381,
+     "ahead_spy": 0.18,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": 0.0697,
+     "vs_spy": -0.0738,
+     "vs_ew": -0.049,
+     "total": 1.087,
+     "max_dd": -0.676,
+     "ahead_spy": 0.64,
+     "sharpe": 0.36
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1526,
+     "vs_spy": 0.0091,
+     "vs_ew": 0.0187,
+     "total": 3.713,
+     "max_dd": -0.622,
+     "ahead_spy": 0.45,
+     "sharpe": 0.52
+    }
+   },
+   "beat_rate": {
+    "1": 0.31,
+    "2": 0.316,
+    "3": 0.335,
+    "4": 0.372,
+    "5": 0.397,
+    "6": 0.402,
+    "7": 0.401,
+    "8": 0.399,
+    "9": 0.397,
+    "10": 0.38
+   },
+   "ic_inv": 0.0631,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "lin_t12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0912,
+     "vs_spy": -0.0523,
+     "vs_ew": 0.0033,
+     "total": 1.592,
+     "max_dd": -0.28,
+     "ahead_spy": 0.36,
+     "sharpe": 0.7
+    },
+    "Buy or better": {
+     "cagr": 0.0971,
+     "vs_spy": -0.0464,
+     "vs_ew": 0.0092,
+     "total": 1.75,
+     "max_dd": -0.275,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": 0.0205,
+     "total": 2.075,
+     "max_dd": -0.357,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0617,
+     "vs_spy": -0.2052,
+     "vs_ew": -0.1496,
+     "total": -0.501,
+     "max_dd": -0.793,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0843,
+     "vs_spy": -0.0591,
+     "vs_ew": -0.0239,
+     "total": 1.421,
+     "max_dd": -0.283,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0995,
+     "vs_spy": -0.044,
+     "vs_ew": -0.0141,
+     "total": 1.816,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better": {
+     "cagr": 0.0908,
+     "vs_spy": -0.0526,
+     "vs_ew": -0.0174,
+     "total": 1.584,
+     "max_dd": -0.276,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1252,
+     "vs_spy": -0.0183,
+     "vs_ew": 0.0116,
+     "total": 2.624,
+     "max_dd": -0.234,
+     "ahead_spy": 0.18,
+     "sharpe": 0.94
+    },
+    "Hold": {
+     "cagr": 0.108,
+     "vs_spy": -0.0355,
+     "vs_ew": -0.0003,
+     "total": 2.062,
+     "max_dd": -0.35,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Hold capw": {
+     "cagr": 0.0844,
+     "vs_spy": -0.0591,
+     "vs_ew": -0.0292,
+     "total": 1.422,
+     "max_dd": -0.385,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    },
+    "Sell or worse": {
+     "cagr": 0.0454,
+     "vs_spy": -0.0981,
+     "vs_ew": -0.0629,
+     "total": 0.623,
+     "max_dd": -0.69,
+     "ahead_spy": 0.27,
+     "sharpe": 0.3
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1319,
+     "vs_spy": -0.0116,
+     "vs_ew": 0.0183,
+     "total": 2.866,
+     "max_dd": -0.656,
+     "ahead_spy": 0.45,
+     "sharpe": 0.5
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0872,
+     "vs_spy": -0.0563,
+     "vs_ew": -0.0219,
+     "total": 1.491,
+     "max_dd": -0.244,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0996,
+     "vs_spy": -0.0439,
+     "vs_ew": -0.0297,
+     "total": 1.819,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.79
+    },
+    "Buy or better": {
+     "cagr": 0.0913,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.0178,
+     "total": 1.595,
+     "max_dd": -0.246,
+     "ahead_spy": 0.36,
+     "sharpe": 0.68
+    },
+    "Buy or better capw": {
+     "cagr": 0.1253,
+     "vs_spy": -0.0182,
+     "vs_ew": -0.004,
+     "total": 2.627,
+     "max_dd": -0.234,
+     "ahead_spy": 0.18,
+     "sharpe": 0.94
+    },
+    "Hold": {
+     "cagr": 0.1084,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0007,
+     "total": 2.075,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0774,
+     "vs_spy": -0.0661,
+     "vs_ew": -0.0519,
+     "total": 1.257,
+     "max_dd": -0.385,
+     "ahead_spy": 0.27,
+     "sharpe": 0.45
+    },
+    "Sell or worse": {
+     "cagr": 0.0434,
+     "vs_spy": -0.1001,
+     "vs_ew": -0.0657,
+     "total": 0.59,
+     "max_dd": -0.673,
+     "ahead_spy": 0.36,
+     "sharpe": 0.29
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1778,
+     "vs_spy": 0.0344,
+     "vs_ew": 0.0485,
+     "total": 4.97,
+     "max_dd": -0.655,
+     "ahead_spy": 0.55,
+     "sharpe": 0.58
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1006,
+     "vs_spy": -0.0429,
+     "vs_ew": -0.0181,
+     "total": 1.848,
+     "max_dd": -0.207,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1014,
+     "vs_spy": -0.0421,
+     "vs_ew": -0.0325,
+     "total": 1.87,
+     "max_dd": -0.221,
+     "ahead_spy": 0.18,
+     "sharpe": 0.8
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0448,
+     "vs_ew": -0.0201,
+     "total": 1.792,
+     "max_dd": -0.214,
+     "ahead_spy": 0.27,
+     "sharpe": 0.75
+    },
+    "Buy or better capw": {
+     "cagr": 0.1267,
+     "vs_spy": -0.0168,
+     "vs_ew": -0.0072,
+     "total": 2.676,
+     "max_dd": -0.236,
+     "ahead_spy": 0.27,
+     "sharpe": 0.95
+    },
+    "Hold": {
+     "cagr": 0.1205,
+     "vs_spy": -0.023,
+     "vs_ew": 0.0018,
+     "total": 2.463,
+     "max_dd": -0.264,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold capw": {
+     "cagr": 0.082,
+     "vs_spy": -0.0614,
+     "vs_ew": -0.0518,
+     "total": 1.365,
+     "max_dd": -0.381,
+     "ahead_spy": 0.18,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": 0.0697,
+     "vs_spy": -0.0738,
+     "vs_ew": -0.049,
+     "total": 1.087,
+     "max_dd": -0.676,
+     "ahead_spy": 0.64,
+     "sharpe": 0.36
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1526,
+     "vs_spy": 0.0091,
+     "vs_ew": 0.0187,
+     "total": 3.713,
+     "max_dd": -0.622,
+     "ahead_spy": 0.45,
+     "sharpe": 0.52
+    }
+   },
+   "beat_rate": {
+    "1": 0.304,
+    "2": 0.319,
+    "3": 0.335,
+    "4": 0.372,
+    "5": 0.397,
+    "6": 0.402,
+    "7": 0.401,
+    "8": 0.399,
+    "9": 0.397,
+    "10": 0.38
+   },
+   "ic_inv": 0.0632,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "gbm_t12": {
+   "weights": {},
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1025,
+     "vs_spy": -0.041,
+     "vs_ew": 0.0146,
+     "total": 1.902,
+     "max_dd": -0.274,
+     "ahead_spy": 0.45,
+     "sharpe": 0.72
+    },
+    "Buy or better": {
+     "cagr": 0.1073,
+     "vs_spy": -0.0362,
+     "vs_ew": 0.0194,
+     "total": 2.041,
+     "max_dd": -0.278,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold": {
+     "cagr": 0.1038,
+     "vs_spy": -0.0397,
+     "vs_ew": 0.0159,
+     "total": 1.938,
+     "max_dd": -0.343,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0628,
+     "vs_spy": -0.2063,
+     "vs_ew": -0.1507,
+     "total": -0.508,
+     "max_dd": -0.787,
+     "ahead_spy": 0.27,
+     "sharpe": 0.0
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0912,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.017,
+     "total": 1.593,
+     "max_dd": -0.271,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0053,
+     "total": 2.073,
+     "max_dd": -0.294,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.0972,
+     "vs_spy": -0.0463,
+     "vs_ew": -0.0111,
+     "total": 1.753,
+     "max_dd": -0.28,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1192,
+     "vs_spy": -0.0242,
+     "vs_ew": 0.0056,
+     "total": 2.421,
+     "max_dd": -0.267,
+     "ahead_spy": 0.27,
+     "sharpe": 0.85
+    },
+    "Hold": {
+     "cagr": 0.1057,
+     "vs_spy": -0.0377,
+     "vs_ew": -0.0025,
+     "total": 1.996,
+     "max_dd": -0.331,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0871,
+     "vs_spy": -0.0564,
+     "vs_ew": -0.0265,
+     "total": 1.488,
+     "max_dd": -0.453,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    },
+    "Sell or worse": {
+     "cagr": 0.0251,
+     "vs_spy": -0.1183,
+     "vs_ew": -0.0831,
+     "total": 0.311,
+     "max_dd": -0.717,
+     "ahead_spy": 0.27,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1035,
+     "vs_spy": -0.0399,
+     "vs_ew": -0.0101,
+     "total": 1.932,
+     "max_dd": -0.691,
+     "ahead_spy": 0.36,
+     "sharpe": 0.45
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0912,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.0179,
+     "total": 1.594,
+     "max_dd": -0.255,
+     "ahead_spy": 0.27,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1082,
+     "vs_spy": -0.0353,
+     "vs_ew": -0.0211,
+     "total": 2.069,
+     "max_dd": -0.294,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0105,
+     "total": 1.791,
+     "max_dd": -0.258,
+     "ahead_spy": 0.27,
+     "sharpe": 0.69
+    },
+    "Buy or better capw": {
+     "cagr": 0.1219,
+     "vs_spy": -0.0216,
+     "vs_ew": -0.0074,
+     "total": 2.511,
+     "max_dd": -0.267,
+     "ahead_spy": 0.45,
+     "sharpe": 0.87
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0385,
+     "vs_ew": -0.0042,
+     "total": 1.972,
+     "max_dd": -0.307,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0752,
+     "vs_spy": -0.0682,
+     "vs_ew": -0.0541,
+     "total": 1.207,
+     "max_dd": -0.454,
+     "ahead_spy": 0.27,
+     "sharpe": 0.44
+    },
+    "Sell or worse": {
+     "cagr": 0.0158,
+     "vs_spy": -0.1276,
+     "vs_ew": -0.0933,
+     "total": 0.187,
+     "max_dd": -0.71,
+     "ahead_spy": 0.45,
+     "sharpe": 0.23
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1377,
+     "vs_spy": -0.0058,
+     "vs_ew": 0.0084,
+     "total": 3.089,
+     "max_dd": -0.698,
+     "ahead_spy": 0.45,
+     "sharpe": 0.51
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0963,
+     "vs_spy": -0.0472,
+     "vs_ew": -0.0224,
+     "total": 1.728,
+     "max_dd": -0.236,
+     "ahead_spy": 0.18,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0262,
+     "total": 2.054,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.107,
+     "vs_spy": -0.0365,
+     "vs_ew": -0.0117,
+     "total": 2.033,
+     "max_dd": -0.23,
+     "ahead_spy": 0.18,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1233,
+     "vs_spy": -0.0202,
+     "vs_ew": -0.0106,
+     "total": 2.557,
+     "max_dd": -0.269,
+     "ahead_spy": 0.45,
+     "sharpe": 0.88
+    },
+    "Hold": {
+     "cagr": 0.1139,
+     "vs_spy": -0.0296,
+     "vs_ew": -0.0048,
+     "total": 2.246,
+     "max_dd": -0.256,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold capw": {
+     "cagr": 0.0783,
+     "vs_spy": -0.0652,
+     "vs_ew": -0.0556,
+     "total": 1.277,
+     "max_dd": -0.454,
+     "ahead_spy": 0.27,
+     "sharpe": 0.45
+    },
+    "Sell or worse": {
+     "cagr": 0.0114,
+     "vs_spy": -0.132,
+     "vs_ew": -0.1073,
+     "total": 0.132,
+     "max_dd": -0.755,
+     "ahead_spy": 0.45,
+     "sharpe": 0.22
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1244,
+     "vs_spy": -0.0191,
+     "vs_ew": -0.0095,
+     "total": 2.597,
+     "max_dd": -0.685,
+     "ahead_spy": 0.45,
+     "sharpe": 0.48
+    }
+   },
+   "beat_rate": {
+    "1": 0.295,
+    "2": 0.32,
+    "3": 0.332,
+    "4": 0.371,
+    "5": 0.391,
+    "6": 0.401,
+    "7": 0.402,
+    "8": 0.403,
+    "9": 0.408,
+    "10": 0.402
+   },
+   "ic_inv": 0.0678,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "gbm_t12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1025,
+     "vs_spy": -0.0409,
+     "vs_ew": 0.0147,
+     "total": 1.903,
+     "max_dd": -0.274,
+     "ahead_spy": 0.45,
+     "sharpe": 0.72
+    },
+    "Buy or better": {
+     "cagr": 0.1073,
+     "vs_spy": -0.0362,
+     "vs_ew": 0.0194,
+     "total": 2.041,
+     "max_dd": -0.278,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold": {
+     "cagr": 0.1038,
+     "vs_spy": -0.0397,
+     "vs_ew": 0.0159,
+     "total": 1.938,
+     "max_dd": -0.343,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0628,
+     "vs_spy": -0.2063,
+     "vs_ew": -0.1507,
+     "total": -0.508,
+     "max_dd": -0.787,
+     "ahead_spy": 0.27,
+     "sharpe": 0.0
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0913,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.017,
+     "total": 1.594,
+     "max_dd": -0.271,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0351,
+     "vs_ew": -0.0053,
+     "total": 2.074,
+     "max_dd": -0.294,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.0972,
+     "vs_spy": -0.0463,
+     "vs_ew": -0.0111,
+     "total": 1.753,
+     "max_dd": -0.28,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1192,
+     "vs_spy": -0.0242,
+     "vs_ew": 0.0056,
+     "total": 2.421,
+     "max_dd": -0.267,
+     "ahead_spy": 0.27,
+     "sharpe": 0.85
+    },
+    "Hold": {
+     "cagr": 0.1057,
+     "vs_spy": -0.0377,
+     "vs_ew": -0.0025,
+     "total": 1.996,
+     "max_dd": -0.331,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0871,
+     "vs_spy": -0.0564,
+     "vs_ew": -0.0265,
+     "total": 1.488,
+     "max_dd": -0.453,
+     "ahead_spy": 0.27,
+     "sharpe": 0.49
+    },
+    "Sell or worse": {
+     "cagr": 0.0251,
+     "vs_spy": -0.1183,
+     "vs_ew": -0.0831,
+     "total": 0.311,
+     "max_dd": -0.717,
+     "ahead_spy": 0.27,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1035,
+     "vs_spy": -0.0399,
+     "vs_ew": -0.0101,
+     "total": 1.932,
+     "max_dd": -0.691,
+     "ahead_spy": 0.36,
+     "sharpe": 0.45
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0913,
+     "vs_spy": -0.0522,
+     "vs_ew": -0.0178,
+     "total": 1.595,
+     "max_dd": -0.255,
+     "ahead_spy": 0.27,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1082,
+     "vs_spy": -0.0353,
+     "vs_ew": -0.0211,
+     "total": 2.069,
+     "max_dd": -0.294,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0105,
+     "total": 1.791,
+     "max_dd": -0.258,
+     "ahead_spy": 0.27,
+     "sharpe": 0.69
+    },
+    "Buy or better capw": {
+     "cagr": 0.1219,
+     "vs_spy": -0.0216,
+     "vs_ew": -0.0074,
+     "total": 2.511,
+     "max_dd": -0.267,
+     "ahead_spy": 0.45,
+     "sharpe": 0.87
+    },
+    "Hold": {
+     "cagr": 0.1049,
+     "vs_spy": -0.0385,
+     "vs_ew": -0.0042,
+     "total": 1.972,
+     "max_dd": -0.307,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0752,
+     "vs_spy": -0.0682,
+     "vs_ew": -0.0541,
+     "total": 1.207,
+     "max_dd": -0.454,
+     "ahead_spy": 0.27,
+     "sharpe": 0.44
+    },
+    "Sell or worse": {
+     "cagr": 0.0158,
+     "vs_spy": -0.1276,
+     "vs_ew": -0.0933,
+     "total": 0.187,
+     "max_dd": -0.71,
+     "ahead_spy": 0.45,
+     "sharpe": 0.23
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1377,
+     "vs_spy": -0.0058,
+     "vs_ew": 0.0084,
+     "total": 3.089,
+     "max_dd": -0.698,
+     "ahead_spy": 0.45,
+     "sharpe": 0.51
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0963,
+     "vs_spy": -0.0472,
+     "vs_ew": -0.0224,
+     "total": 1.728,
+     "max_dd": -0.236,
+     "ahead_spy": 0.18,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0262,
+     "total": 2.054,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.107,
+     "vs_spy": -0.0365,
+     "vs_ew": -0.0117,
+     "total": 2.033,
+     "max_dd": -0.23,
+     "ahead_spy": 0.18,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1233,
+     "vs_spy": -0.0202,
+     "vs_ew": -0.0106,
+     "total": 2.557,
+     "max_dd": -0.269,
+     "ahead_spy": 0.45,
+     "sharpe": 0.88
+    },
+    "Hold": {
+     "cagr": 0.1139,
+     "vs_spy": -0.0296,
+     "vs_ew": -0.0048,
+     "total": 2.246,
+     "max_dd": -0.256,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Hold capw": {
+     "cagr": 0.0783,
+     "vs_spy": -0.0652,
+     "vs_ew": -0.0556,
+     "total": 1.277,
+     "max_dd": -0.454,
+     "ahead_spy": 0.27,
+     "sharpe": 0.45
+    },
+    "Sell or worse": {
+     "cagr": 0.0114,
+     "vs_spy": -0.132,
+     "vs_ew": -0.1073,
+     "total": 0.132,
+     "max_dd": -0.755,
+     "ahead_spy": 0.45,
+     "sharpe": 0.22
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1244,
+     "vs_spy": -0.0191,
+     "vs_ew": -0.0095,
+     "total": 2.597,
+     "max_dd": -0.685,
+     "ahead_spy": 0.45,
+     "sharpe": 0.48
+    }
+   },
+   "beat_rate": {
+    "1": 0.297,
+    "2": 0.32,
+    "3": 0.332,
+    "4": 0.371,
+    "5": 0.391,
+    "6": 0.401,
+    "7": 0.402,
+    "8": 0.403,
+    "9": 0.407,
+    "10": 0.405
+   },
+   "ic_inv": 0.068,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "icw_t3_12": {
+   "weights": {
+    "2016": {
+     "Valuation": 0.229,
+     "Growth": 0.0,
+     "Profitability": 0.093,
+     "Financial Health": 0.0,
+     "Momentum": 0.128,
+     "Earnings Momentum": 0.105,
+     "Capital Allocation": 0.153,
+     "Risk": 0.292
+    },
+    "2017": {
+     "Valuation": 0.157,
+     "Growth": 0.0,
+     "Profitability": 0.118,
+     "Financial Health": 0.0,
+     "Momentum": 0.128,
+     "Earnings Momentum": 0.079,
+     "Capital Allocation": 0.14,
+     "Risk": 0.378
+    },
+    "2018": {
+     "Valuation": 0.215,
+     "Growth": 0.0,
+     "Profitability": 0.096,
+     "Financial Health": 0.0,
+     "Momentum": 0.064,
+     "Earnings Momentum": 0.06,
+     "Capital Allocation": 0.171,
+     "Risk": 0.393
+    },
+    "2019": {
+     "Valuation": 0.154,
+     "Growth": 0.0,
+     "Profitability": 0.157,
+     "Financial Health": 0.0,
+     "Momentum": 0.103,
+     "Earnings Momentum": 0.071,
+     "Capital Allocation": 0.159,
+     "Risk": 0.355
+    },
+    "2020": {
+     "Valuation": 0.102,
+     "Growth": 0.0,
+     "Profitability": 0.194,
+     "Financial Health": 0.0,
+     "Momentum": 0.077,
+     "Earnings Momentum": 0.066,
+     "Capital Allocation": 0.157,
+     "Risk": 0.404
+    },
+    "2021": {
+     "Valuation": 0.023,
+     "Growth": 0.0,
+     "Profitability": 0.218,
+     "Financial Health": 0.008,
+     "Momentum": 0.152,
+     "Earnings Momentum": 0.072,
+     "Capital Allocation": 0.123,
+     "Risk": 0.403
+    },
+    "2022": {
+     "Valuation": 0.114,
+     "Growth": 0.0,
+     "Profitability": 0.245,
+     "Financial Health": 0.0,
+     "Momentum": 0.103,
+     "Earnings Momentum": 0.067,
+     "Capital Allocation": 0.177,
+     "Risk": 0.294
+    },
+    "2023": {
+     "Valuation": 0.159,
+     "Growth": 0.0,
+     "Profitability": 0.212,
+     "Financial Health": 0.0,
+     "Momentum": 0.089,
+     "Earnings Momentum": 0.071,
+     "Capital Allocation": 0.173,
+     "Risk": 0.297
+    },
+    "2024": {
+     "Valuation": 0.164,
+     "Growth": 0.0,
+     "Profitability": 0.205,
+     "Financial Health": 0.0,
+     "Momentum": 0.101,
+     "Earnings Momentum": 0.063,
+     "Capital Allocation": 0.176,
+     "Risk": 0.29
+    },
+    "2025": {
+     "Valuation": 0.162,
+     "Growth": 0.0,
+     "Profitability": 0.202,
+     "Financial Health": 0.0,
+     "Momentum": 0.117,
+     "Earnings Momentum": 0.073,
+     "Capital Allocation": 0.161,
+     "Risk": 0.285
+    },
+    "2026": {
+     "Valuation": 0.148,
+     "Growth": 0.0,
+     "Profitability": 0.199,
+     "Financial Health": 0.0,
+     "Momentum": 0.132,
+     "Earnings Momentum": 0.081,
+     "Capital Allocation": 0.139,
+     "Risk": 0.302
+    }
+   },
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0959,
+     "vs_spy": -0.0475,
+     "vs_ew": 0.0081,
+     "total": 1.718,
+     "max_dd": -0.254,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.1043,
+     "vs_spy": -0.0392,
+     "vs_ew": 0.0164,
+     "total": 1.954,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.76
+    },
+    "Hold": {
+     "cagr": 0.1069,
+     "vs_spy": -0.0366,
+     "vs_ew": 0.019,
+     "total": 2.03,
+     "max_dd": -0.352,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0625,
+     "vs_spy": -0.2059,
+     "vs_ew": -0.1503,
+     "total": -0.505,
+     "max_dd": -0.774,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0883,
+     "vs_spy": -0.0552,
+     "vs_ew": -0.02,
+     "total": 1.518,
+     "max_dd": -0.257,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1241,
+     "vs_spy": -0.0194,
+     "vs_ew": 0.0105,
+     "total": 2.585,
+     "max_dd": -0.224,
+     "ahead_spy": 0.45,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0097,
+     "total": 1.79,
+     "max_dd": -0.272,
+     "ahead_spy": 0.36,
+     "sharpe": 0.71
+    },
+    "Buy or better capw": {
+     "cagr": 0.1431,
+     "vs_spy": -0.0004,
+     "vs_ew": 0.0295,
+     "total": 3.306,
+     "max_dd": -0.231,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1062,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.002,
+     "total": 2.011,
+     "max_dd": -0.349,
+     "ahead_spy": 0.36,
+     "sharpe": 0.6
+    },
+    "Hold capw": {
+     "cagr": 0.0739,
+     "vs_spy": -0.0696,
+     "vs_ew": -0.0397,
+     "total": 1.177,
+     "max_dd": -0.438,
+     "ahead_spy": 0.27,
+     "sharpe": 0.44
+    },
+    "Sell or worse": {
+     "cagr": 0.0386,
+     "vs_spy": -0.1049,
+     "vs_ew": -0.0697,
+     "total": 0.512,
+     "max_dd": -0.684,
+     "ahead_spy": 0.27,
+     "sharpe": 0.28
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1252,
+     "vs_spy": -0.0183,
+     "vs_ew": 0.0116,
+     "total": 2.624,
+     "max_dd": -0.641,
+     "ahead_spy": 0.36,
+     "sharpe": 0.5
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0918,
+     "vs_spy": -0.0517,
+     "vs_ew": -0.0173,
+     "total": 1.608,
+     "max_dd": -0.226,
+     "ahead_spy": 0.27,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1242,
+     "vs_spy": -0.0193,
+     "vs_ew": -0.0051,
+     "total": 2.589,
+     "max_dd": -0.224,
+     "ahead_spy": 0.45,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.0974,
+     "vs_spy": -0.046,
+     "vs_ew": -0.0117,
+     "total": 1.759,
+     "max_dd": -0.245,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1433,
+     "vs_spy": -0.0002,
+     "vs_ew": 0.014,
+     "total": 3.312,
+     "max_dd": -0.232,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1054,
+     "vs_spy": -0.038,
+     "vs_ew": -0.0037,
+     "total": 1.987,
+     "max_dd": -0.314,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.0667,
+     "vs_spy": -0.0768,
+     "vs_ew": -0.0626,
+     "total": 1.023,
+     "max_dd": -0.439,
+     "ahead_spy": 0.27,
+     "sharpe": 0.4
+    },
+    "Sell or worse": {
+     "cagr": 0.0365,
+     "vs_spy": -0.1069,
+     "vs_ew": -0.0726,
+     "total": 0.48,
+     "max_dd": -0.661,
+     "ahead_spy": 0.36,
+     "sharpe": 0.27
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1784,
+     "vs_spy": 0.035,
+     "vs_ew": 0.0491,
+     "total": 5.003,
+     "max_dd": -0.639,
+     "ahead_spy": 0.45,
+     "sharpe": 0.6
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1013,
+     "vs_spy": -0.0422,
+     "vs_ew": -0.0174,
+     "total": 1.867,
+     "max_dd": -0.203,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1253,
+     "vs_spy": -0.0182,
+     "vs_ew": -0.0086,
+     "total": 2.627,
+     "max_dd": -0.224,
+     "ahead_spy": 0.36,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.1047,
+     "vs_spy": -0.0388,
+     "vs_ew": -0.014,
+     "total": 1.965,
+     "max_dd": -0.217,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Buy or better capw": {
+     "cagr": 0.1451,
+     "vs_spy": 0.0017,
+     "vs_ew": 0.0113,
+     "total": 3.39,
+     "max_dd": -0.232,
+     "ahead_spy": 0.36,
+     "sharpe": 1.02
+    },
+    "Hold": {
+     "cagr": 0.1153,
+     "vs_spy": -0.0281,
+     "vs_ew": -0.0034,
+     "total": 2.292,
+     "max_dd": -0.26,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.0712,
+     "vs_spy": -0.0723,
+     "vs_ew": -0.0627,
+     "total": 1.118,
+     "max_dd": -0.44,
+     "ahead_spy": 0.36,
+     "sharpe": 0.42
+    },
+    "Sell or worse": {
+     "cagr": 0.0575,
+     "vs_spy": -0.086,
+     "vs_ew": -0.0612,
+     "total": 0.84,
+     "max_dd": -0.667,
+     "ahead_spy": 0.55,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1575,
+     "vs_spy": 0.0141,
+     "vs_ew": 0.0237,
+     "total": 3.938,
+     "max_dd": -0.625,
+     "ahead_spy": 0.45,
+     "sharpe": 0.54
+    }
+   },
+   "beat_rate": {
+    "1": 0.305,
+    "2": 0.314,
+    "3": 0.335,
+    "4": 0.367,
+    "5": 0.394,
+    "6": 0.399,
+    "7": 0.403,
+    "8": 0.406,
+    "9": 0.405,
+    "10": 0.395
+   },
+   "ic_inv": 0.0716,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "icw_t3_12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0959,
+     "vs_spy": -0.0475,
+     "vs_ew": 0.0081,
+     "total": 1.718,
+     "max_dd": -0.254,
+     "ahead_spy": 0.36,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.1043,
+     "vs_spy": -0.0392,
+     "vs_ew": 0.0164,
+     "total": 1.954,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.76
+    },
+    "Hold": {
+     "cagr": 0.1069,
+     "vs_spy": -0.0366,
+     "vs_ew": 0.019,
+     "total": 2.03,
+     "max_dd": -0.352,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0625,
+     "vs_spy": -0.2059,
+     "vs_ew": -0.1503,
+     "total": -0.505,
+     "max_dd": -0.774,
+     "ahead_spy": 0.18,
+     "sharpe": -0.02
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0883,
+     "vs_spy": -0.0552,
+     "vs_ew": -0.02,
+     "total": 1.518,
+     "max_dd": -0.257,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1241,
+     "vs_spy": -0.0194,
+     "vs_ew": 0.0105,
+     "total": 2.585,
+     "max_dd": -0.224,
+     "ahead_spy": 0.45,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0097,
+     "total": 1.79,
+     "max_dd": -0.272,
+     "ahead_spy": 0.36,
+     "sharpe": 0.71
+    },
+    "Buy or better capw": {
+     "cagr": 0.1431,
+     "vs_spy": -0.0004,
+     "vs_ew": 0.0295,
+     "total": 3.306,
+     "max_dd": -0.231,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1062,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.002,
+     "total": 2.011,
+     "max_dd": -0.349,
+     "ahead_spy": 0.36,
+     "sharpe": 0.6
+    },
+    "Hold capw": {
+     "cagr": 0.0739,
+     "vs_spy": -0.0696,
+     "vs_ew": -0.0397,
+     "total": 1.177,
+     "max_dd": -0.438,
+     "ahead_spy": 0.27,
+     "sharpe": 0.44
+    },
+    "Sell or worse": {
+     "cagr": 0.0386,
+     "vs_spy": -0.1049,
+     "vs_ew": -0.0697,
+     "total": 0.512,
+     "max_dd": -0.684,
+     "ahead_spy": 0.27,
+     "sharpe": 0.28
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1252,
+     "vs_spy": -0.0183,
+     "vs_ew": 0.0116,
+     "total": 2.624,
+     "max_dd": -0.641,
+     "ahead_spy": 0.36,
+     "sharpe": 0.5
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0918,
+     "vs_spy": -0.0517,
+     "vs_ew": -0.0173,
+     "total": 1.608,
+     "max_dd": -0.226,
+     "ahead_spy": 0.27,
+     "sharpe": 0.7
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1242,
+     "vs_spy": -0.0193,
+     "vs_ew": -0.0051,
+     "total": 2.589,
+     "max_dd": -0.224,
+     "ahead_spy": 0.45,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.0974,
+     "vs_spy": -0.046,
+     "vs_ew": -0.0117,
+     "total": 1.759,
+     "max_dd": -0.245,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Buy or better capw": {
+     "cagr": 0.1433,
+     "vs_spy": -0.0002,
+     "vs_ew": 0.014,
+     "total": 3.312,
+     "max_dd": -0.232,
+     "ahead_spy": 0.36,
+     "sharpe": 1.01
+    },
+    "Hold": {
+     "cagr": 0.1054,
+     "vs_spy": -0.038,
+     "vs_ew": -0.0037,
+     "total": 1.987,
+     "max_dd": -0.314,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Hold capw": {
+     "cagr": 0.0667,
+     "vs_spy": -0.0768,
+     "vs_ew": -0.0626,
+     "total": 1.023,
+     "max_dd": -0.439,
+     "ahead_spy": 0.27,
+     "sharpe": 0.4
+    },
+    "Sell or worse": {
+     "cagr": 0.0365,
+     "vs_spy": -0.1069,
+     "vs_ew": -0.0726,
+     "total": 0.48,
+     "max_dd": -0.661,
+     "ahead_spy": 0.36,
+     "sharpe": 0.27
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1784,
+     "vs_spy": 0.035,
+     "vs_ew": 0.0491,
+     "total": 5.003,
+     "max_dd": -0.639,
+     "ahead_spy": 0.45,
+     "sharpe": 0.6
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.1013,
+     "vs_spy": -0.0422,
+     "vs_ew": -0.0174,
+     "total": 1.867,
+     "max_dd": -0.203,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1253,
+     "vs_spy": -0.0182,
+     "vs_ew": -0.0086,
+     "total": 2.627,
+     "max_dd": -0.224,
+     "ahead_spy": 0.36,
+     "sharpe": 0.93
+    },
+    "Buy or better": {
+     "cagr": 0.1047,
+     "vs_spy": -0.0388,
+     "vs_ew": -0.014,
+     "total": 1.965,
+     "max_dd": -0.217,
+     "ahead_spy": 0.18,
+     "sharpe": 0.78
+    },
+    "Buy or better capw": {
+     "cagr": 0.1451,
+     "vs_spy": 0.0017,
+     "vs_ew": 0.0113,
+     "total": 3.39,
+     "max_dd": -0.232,
+     "ahead_spy": 0.36,
+     "sharpe": 1.02
+    },
+    "Hold": {
+     "cagr": 0.1153,
+     "vs_spy": -0.0281,
+     "vs_ew": -0.0034,
+     "total": 2.292,
+     "max_dd": -0.26,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold capw": {
+     "cagr": 0.0712,
+     "vs_spy": -0.0723,
+     "vs_ew": -0.0627,
+     "total": 1.118,
+     "max_dd": -0.44,
+     "ahead_spy": 0.36,
+     "sharpe": 0.42
+    },
+    "Sell or worse": {
+     "cagr": 0.0575,
+     "vs_spy": -0.086,
+     "vs_ew": -0.0612,
+     "total": 0.84,
+     "max_dd": -0.667,
+     "ahead_spy": 0.55,
+     "sharpe": 0.33
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1575,
+     "vs_spy": 0.0141,
+     "vs_ew": 0.0237,
+     "total": 3.938,
+     "max_dd": -0.625,
+     "ahead_spy": 0.45,
+     "sharpe": 0.54
+    }
+   },
+   "beat_rate": {
+    "1": 0.3,
+    "2": 0.316,
+    "3": 0.335,
+    "4": 0.367,
+    "5": 0.394,
+    "6": 0.399,
+    "7": 0.403,
+    "8": 0.406,
+    "9": 0.408,
+    "10": 0.389
+   },
+   "ic_inv": 0.0717,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "lin_t3_12": {
+   "weights": {
+    "2016": {
+     "Valuation": 0.294,
+     "Growth": 0.01,
+     "Profitability": 0.017,
+     "Financial Health": 0.0,
+     "Momentum": 0.124,
+     "Earnings Momentum": 0.104,
+     "Capital Allocation": 0.097,
+     "Risk": 0.354
+    },
+    "2017": {
+     "Valuation": 0.197,
+     "Growth": 0.0,
+     "Profitability": 0.031,
+     "Financial Health": 0.0,
+     "Momentum": 0.078,
+     "Earnings Momentum": 0.063,
+     "Capital Allocation": 0.082,
+     "Risk": 0.548
+    },
+    "2018": {
+     "Valuation": 0.257,
+     "Growth": 0.0,
+     "Profitability": 0.0,
+     "Financial Health": 0.0,
+     "Momentum": 0.0,
+     "Earnings Momentum": 0.065,
+     "Capital Allocation": 0.106,
+     "Risk": 0.571
+    },
+    "2019": {
+     "Valuation": 0.191,
+     "Growth": 0.0,
+     "Profitability": 0.085,
+     "Financial Health": 0.0,
+     "Momentum": 0.041,
+     "Earnings Momentum": 0.065,
+     "Capital Allocation": 0.108,
+     "Risk": 0.51
+    },
+    "2020": {
+     "Valuation": 0.103,
+     "Growth": 0.0,
+     "Profitability": 0.132,
+     "Financial Health": 0.0,
+     "Momentum": 0.0,
+     "Earnings Momentum": 0.051,
+     "Capital Allocation": 0.106,
+     "Risk": 0.608
+    },
+    "2021": {
+     "Valuation": 0.0,
+     "Growth": 0.0,
+     "Profitability": 0.196,
+     "Financial Health": 0.0,
+     "Momentum": 0.061,
+     "Earnings Momentum": 0.029,
+     "Capital Allocation": 0.082,
+     "Risk": 0.633
+    },
+    "2022": {
+     "Valuation": 0.124,
+     "Growth": 0.0,
+     "Profitability": 0.233,
+     "Financial Health": 0.0,
+     "Momentum": 0.063,
+     "Earnings Momentum": 0.049,
+     "Capital Allocation": 0.137,
+     "Risk": 0.394
+    },
+    "2023": {
+     "Valuation": 0.204,
+     "Growth": 0.0,
+     "Profitability": 0.163,
+     "Financial Health": 0.0,
+     "Momentum": 0.059,
+     "Earnings Momentum": 0.06,
+     "Capital Allocation": 0.123,
+     "Risk": 0.392
+    },
+    "2024": {
+     "Valuation": 0.209,
+     "Growth": 0.0,
+     "Profitability": 0.155,
+     "Financial Health": 0.0,
+     "Momentum": 0.075,
+     "Earnings Momentum": 0.046,
+     "Capital Allocation": 0.133,
+     "Risk": 0.384
+    },
+    "2025": {
+     "Valuation": 0.211,
+     "Growth": 0.0,
+     "Profitability": 0.152,
+     "Financial Health": 0.0,
+     "Momentum": 0.096,
+     "Earnings Momentum": 0.053,
+     "Capital Allocation": 0.115,
+     "Risk": 0.373
+    },
+    "2026": {
+     "Valuation": 0.2,
+     "Growth": 0.0,
+     "Profitability": 0.149,
+     "Financial Health": 0.0,
+     "Momentum": 0.106,
+     "Earnings Momentum": 0.057,
+     "Capital Allocation": 0.085,
+     "Risk": 0.404
+    }
+   },
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0894,
+     "vs_spy": -0.054,
+     "vs_ew": 0.0016,
+     "total": 1.547,
+     "max_dd": -0.279,
+     "ahead_spy": 0.36,
+     "sharpe": 0.69
+    },
+    "Buy or better": {
+     "cagr": 0.0951,
+     "vs_spy": -0.0483,
+     "vs_ew": 0.0073,
+     "total": 1.696,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold": {
+     "cagr": 0.1099,
+     "vs_spy": -0.0336,
+     "vs_ew": 0.022,
+     "total": 2.122,
+     "max_dd": -0.355,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Sell or worse": {
+     "cagr": -0.0663,
+     "vs_spy": -0.2097,
+     "vs_ew": -0.1541,
+     "total": -0.527,
+     "max_dd": -0.797,
+     "ahead_spy": 0.18,
+     "sharpe": -0.03
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.084,
+     "vs_spy": -0.0595,
+     "vs_ew": -0.0243,
+     "total": 1.412,
+     "max_dd": -0.282,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0977,
+     "vs_spy": -0.0457,
+     "vs_ew": -0.0159,
+     "total": 1.767,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.77
+    },
+    "Buy or better": {
+     "cagr": 0.0891,
+     "vs_spy": -0.0544,
+     "vs_ew": -0.0192,
+     "total": 1.538,
+     "max_dd": -0.275,
+     "ahead_spy": 0.36,
+     "sharpe": 0.66
+    },
+    "Buy or better capw": {
+     "cagr": 0.1419,
+     "vs_spy": -0.0016,
+     "vs_ew": 0.0283,
+     "total": 3.257,
+     "max_dd": -0.217,
+     "ahead_spy": 0.45,
+     "sharpe": 1.03
+    },
+    "Hold": {
+     "cagr": 0.1094,
+     "vs_spy": -0.0341,
+     "vs_ew": 0.0011,
+     "total": 2.105,
+     "max_dd": -0.35,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0634,
+     "vs_spy": -0.0801,
+     "vs_ew": -0.0502,
+     "total": 0.956,
+     "max_dd": -0.436,
+     "ahead_spy": 0.27,
+     "sharpe": 0.39
+    },
+    "Sell or worse": {
+     "cagr": 0.0351,
+     "vs_spy": -0.1084,
+     "vs_ew": -0.0732,
+     "total": 0.457,
+     "max_dd": -0.702,
+     "ahead_spy": 0.27,
+     "sharpe": 0.27
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1506,
+     "vs_spy": 0.0071,
+     "vs_ew": 0.037,
+     "total": 3.623,
+     "max_dd": -0.691,
+     "ahead_spy": 0.55,
+     "sharpe": 0.55
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0866,
+     "vs_spy": -0.0569,
+     "vs_ew": -0.0225,
+     "total": 1.475,
+     "max_dd": -0.241,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0978,
+     "vs_spy": -0.0457,
+     "vs_ew": -0.0315,
+     "total": 1.768,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.77
+    },
+    "Buy or better": {
+     "cagr": 0.0895,
+     "vs_spy": -0.054,
+     "vs_ew": -0.0196,
+     "total": 1.548,
+     "max_dd": -0.246,
+     "ahead_spy": 0.18,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1421,
+     "vs_spy": -0.0014,
+     "vs_ew": 0.0128,
+     "total": 3.265,
+     "max_dd": -0.217,
+     "ahead_spy": 0.45,
+     "sharpe": 1.03
+    },
+    "Hold": {
+     "cagr": 0.1102,
+     "vs_spy": -0.0333,
+     "vs_ew": 0.0011,
+     "total": 2.13,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Hold capw": {
+     "cagr": 0.0596,
+     "vs_spy": -0.0839,
+     "vs_ew": -0.0697,
+     "total": 0.881,
+     "max_dd": -0.437,
+     "ahead_spy": 0.27,
+     "sharpe": 0.38
+    },
+    "Sell or worse": {
+     "cagr": 0.0259,
+     "vs_spy": -0.1175,
+     "vs_ew": -0.0832,
+     "total": 0.323,
+     "max_dd": -0.696,
+     "ahead_spy": 0.36,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1987,
+     "vs_spy": 0.0552,
+     "vs_ew": 0.0694,
+     "total": 6.233,
+     "max_dd": -0.697,
+     "ahead_spy": 0.64,
+     "sharpe": 0.62
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0201,
+     "total": 1.792,
+     "max_dd": -0.209,
+     "ahead_spy": 0.18,
+     "sharpe": 0.77
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0994,
+     "vs_spy": -0.0441,
+     "vs_ew": -0.0345,
+     "total": 1.813,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.78
+    },
+    "Buy or better": {
+     "cagr": 0.0987,
+     "vs_spy": -0.0447,
+     "vs_ew": -0.02,
+     "total": 1.795,
+     "max_dd": -0.213,
+     "ahead_spy": 0.27,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1447,
+     "vs_spy": 0.0012,
+     "vs_ew": 0.0108,
+     "total": 3.371,
+     "max_dd": -0.218,
+     "ahead_spy": 0.55,
+     "sharpe": 1.04
+    },
+    "Hold": {
+     "cagr": 0.1207,
+     "vs_spy": -0.0227,
+     "vs_ew": 0.002,
+     "total": 2.47,
+     "max_dd": -0.271,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Hold capw": {
+     "cagr": 0.0613,
+     "vs_spy": -0.0822,
+     "vs_ew": -0.0726,
+     "total": 0.915,
+     "max_dd": -0.438,
+     "ahead_spy": 0.27,
+     "sharpe": 0.38
+    },
+    "Sell or worse": {
+     "cagr": 0.0537,
+     "vs_spy": -0.0898,
+     "vs_ew": -0.065,
+     "total": 0.77,
+     "max_dd": -0.71,
+     "ahead_spy": 0.64,
+     "sharpe": 0.32
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1661,
+     "vs_spy": 0.0227,
+     "vs_ew": 0.0323,
+     "total": 4.355,
+     "max_dd": -0.686,
+     "ahead_spy": 0.55,
+     "sharpe": 0.55
+    }
+   },
+   "beat_rate": {
+    "1": 0.304,
+    "2": 0.312,
+    "3": 0.336,
+    "4": 0.369,
+    "5": 0.398,
+    "6": 0.406,
+    "7": 0.401,
+    "8": 0.398,
+    "9": 0.397,
+    "10": 0.383
+   },
+   "ic_inv": 0.0662,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "lin_t3_12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.0894,
+     "vs_spy": -0.054,
+     "vs_ew": 0.0016,
+     "total": 1.547,
+     "max_dd": -0.279,
+     "ahead_spy": 0.36,
+     "sharpe": 0.69
+    },
+    "Buy or better": {
+     "cagr": 0.0951,
+     "vs_spy": -0.0483,
+     "vs_ew": 0.0073,
+     "total": 1.696,
+     "max_dd": -0.274,
+     "ahead_spy": 0.36,
+     "sharpe": 0.72
+    },
+    "Hold": {
+     "cagr": 0.1099,
+     "vs_spy": -0.0336,
+     "vs_ew": 0.022,
+     "total": 2.122,
+     "max_dd": -0.355,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Sell or worse": {
+     "cagr": -0.0663,
+     "vs_spy": -0.2097,
+     "vs_ew": -0.1541,
+     "total": -0.527,
+     "max_dd": -0.797,
+     "ahead_spy": 0.18,
+     "sharpe": -0.03
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.084,
+     "vs_spy": -0.0595,
+     "vs_ew": -0.0243,
+     "total": 1.412,
+     "max_dd": -0.282,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0977,
+     "vs_spy": -0.0457,
+     "vs_ew": -0.0159,
+     "total": 1.767,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.77
+    },
+    "Buy or better": {
+     "cagr": 0.0891,
+     "vs_spy": -0.0544,
+     "vs_ew": -0.0192,
+     "total": 1.538,
+     "max_dd": -0.275,
+     "ahead_spy": 0.36,
+     "sharpe": 0.66
+    },
+    "Buy or better capw": {
+     "cagr": 0.1419,
+     "vs_spy": -0.0016,
+     "vs_ew": 0.0283,
+     "total": 3.257,
+     "max_dd": -0.217,
+     "ahead_spy": 0.45,
+     "sharpe": 1.03
+    },
+    "Hold": {
+     "cagr": 0.1094,
+     "vs_spy": -0.0341,
+     "vs_ew": 0.0011,
+     "total": 2.105,
+     "max_dd": -0.35,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0634,
+     "vs_spy": -0.0801,
+     "vs_ew": -0.0502,
+     "total": 0.956,
+     "max_dd": -0.436,
+     "ahead_spy": 0.27,
+     "sharpe": 0.39
+    },
+    "Sell or worse": {
+     "cagr": 0.0351,
+     "vs_spy": -0.1084,
+     "vs_ew": -0.0732,
+     "total": 0.457,
+     "max_dd": -0.702,
+     "ahead_spy": 0.27,
+     "sharpe": 0.27
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1506,
+     "vs_spy": 0.0071,
+     "vs_ew": 0.037,
+     "total": 3.623,
+     "max_dd": -0.691,
+     "ahead_spy": 0.55,
+     "sharpe": 0.55
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.0866,
+     "vs_spy": -0.0569,
+     "vs_ew": -0.0225,
+     "total": 1.475,
+     "max_dd": -0.241,
+     "ahead_spy": 0.27,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0978,
+     "vs_spy": -0.0457,
+     "vs_ew": -0.0315,
+     "total": 1.768,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.77
+    },
+    "Buy or better": {
+     "cagr": 0.0895,
+     "vs_spy": -0.054,
+     "vs_ew": -0.0196,
+     "total": 1.548,
+     "max_dd": -0.246,
+     "ahead_spy": 0.18,
+     "sharpe": 0.67
+    },
+    "Buy or better capw": {
+     "cagr": 0.1421,
+     "vs_spy": -0.0014,
+     "vs_ew": 0.0128,
+     "total": 3.265,
+     "max_dd": -0.217,
+     "ahead_spy": 0.45,
+     "sharpe": 1.03
+    },
+    "Hold": {
+     "cagr": 0.1102,
+     "vs_spy": -0.0333,
+     "vs_ew": 0.0011,
+     "total": 2.13,
+     "max_dd": -0.313,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Hold capw": {
+     "cagr": 0.0596,
+     "vs_spy": -0.0839,
+     "vs_ew": -0.0697,
+     "total": 0.881,
+     "max_dd": -0.437,
+     "ahead_spy": 0.27,
+     "sharpe": 0.38
+    },
+    "Sell or worse": {
+     "cagr": 0.0259,
+     "vs_spy": -0.1175,
+     "vs_ew": -0.0832,
+     "total": 0.323,
+     "max_dd": -0.696,
+     "ahead_spy": 0.36,
+     "sharpe": 0.25
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1987,
+     "vs_spy": 0.0552,
+     "vs_ew": 0.0694,
+     "total": 6.233,
+     "max_dd": -0.697,
+     "ahead_spy": 0.64,
+     "sharpe": 0.62
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0986,
+     "vs_spy": -0.0449,
+     "vs_ew": -0.0201,
+     "total": 1.792,
+     "max_dd": -0.209,
+     "ahead_spy": 0.18,
+     "sharpe": 0.77
+    },
+    "Strong Buy capw": {
+     "cagr": 0.0994,
+     "vs_spy": -0.0441,
+     "vs_ew": -0.0345,
+     "total": 1.813,
+     "max_dd": -0.21,
+     "ahead_spy": 0.36,
+     "sharpe": 0.78
+    },
+    "Buy or better": {
+     "cagr": 0.0987,
+     "vs_spy": -0.0447,
+     "vs_ew": -0.02,
+     "total": 1.795,
+     "max_dd": -0.213,
+     "ahead_spy": 0.27,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1447,
+     "vs_spy": 0.0012,
+     "vs_ew": 0.0108,
+     "total": 3.371,
+     "max_dd": -0.218,
+     "ahead_spy": 0.55,
+     "sharpe": 1.04
+    },
+    "Hold": {
+     "cagr": 0.1207,
+     "vs_spy": -0.0227,
+     "vs_ew": 0.002,
+     "total": 2.47,
+     "max_dd": -0.271,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Hold capw": {
+     "cagr": 0.0613,
+     "vs_spy": -0.0822,
+     "vs_ew": -0.0726,
+     "total": 0.915,
+     "max_dd": -0.438,
+     "ahead_spy": 0.27,
+     "sharpe": 0.38
+    },
+    "Sell or worse": {
+     "cagr": 0.0537,
+     "vs_spy": -0.0898,
+     "vs_ew": -0.065,
+     "total": 0.77,
+     "max_dd": -0.71,
+     "ahead_spy": 0.64,
+     "sharpe": 0.32
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1661,
+     "vs_spy": 0.0227,
+     "vs_ew": 0.0323,
+     "total": 4.355,
+     "max_dd": -0.686,
+     "ahead_spy": 0.55,
+     "sharpe": 0.55
+    }
+   },
+   "beat_rate": {
+    "1": 0.298,
+    "2": 0.314,
+    "3": 0.336,
+    "4": 0.369,
+    "5": 0.398,
+    "6": 0.406,
+    "7": 0.401,
+    "8": 0.398,
+    "9": 0.398,
+    "10": 0.381
+   },
+   "ic_inv": 0.0662,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "gbm_t3_12": {
+   "weights": {},
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1017,
+     "vs_spy": -0.0418,
+     "vs_ew": 0.0138,
+     "total": 1.878,
+     "max_dd": -0.268,
+     "ahead_spy": 0.45,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.1067,
+     "vs_spy": -0.0368,
+     "vs_ew": 0.0188,
+     "total": 2.024,
+     "max_dd": -0.278,
+     "ahead_spy": 0.36,
+     "sharpe": 0.75
+    },
+    "Hold": {
+     "cagr": 0.103,
+     "vs_spy": -0.0404,
+     "vs_ew": 0.0152,
+     "total": 1.917,
+     "max_dd": -0.339,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0616,
+     "vs_spy": -0.2051,
+     "vs_ew": -0.1495,
+     "total": -0.501,
+     "max_dd": -0.785,
+     "ahead_spy": 0.27,
+     "sharpe": 0.01
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0902,
+     "vs_spy": -0.0532,
+     "vs_ew": -0.018,
+     "total": 1.568,
+     "max_dd": -0.268,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1079,
+     "vs_spy": -0.0356,
+     "vs_ew": -0.0057,
+     "total": 2.059,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.0969,
+     "vs_spy": -0.0466,
+     "vs_ew": -0.0114,
+     "total": 1.743,
+     "max_dd": -0.281,
+     "ahead_spy": 0.36,
+     "sharpe": 0.68
+    },
+    "Buy or better capw": {
+     "cagr": 0.1177,
+     "vs_spy": -0.0258,
+     "vs_ew": 0.0041,
+     "total": 2.37,
+     "max_dd": -0.272,
+     "ahead_spy": 0.18,
+     "sharpe": 0.84
+    },
+    "Hold": {
+     "cagr": 0.1063,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.002,
+     "total": 2.012,
+     "max_dd": -0.328,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0903,
+     "vs_spy": -0.0532,
+     "vs_ew": -0.0233,
+     "total": 1.57,
+     "max_dd": -0.428,
+     "ahead_spy": 0.36,
+     "sharpe": 0.51
+    },
+    "Sell or worse": {
+     "cagr": 0.0186,
+     "vs_spy": -0.1248,
+     "vs_ew": -0.0896,
+     "total": 0.224,
+     "max_dd": -0.727,
+     "ahead_spy": 0.27,
+     "sharpe": 0.23
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0059,
+     "total": 2.054,
+     "max_dd": -0.674,
+     "ahead_spy": 0.45,
+     "sharpe": 0.45
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.087,
+     "vs_spy": -0.0565,
+     "vs_ew": -0.0221,
+     "total": 1.486,
+     "max_dd": -0.249,
+     "ahead_spy": 0.27,
+     "sharpe": 0.63
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0357,
+     "vs_ew": -0.0215,
+     "total": 2.056,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.0972,
+     "vs_spy": -0.0462,
+     "vs_ew": -0.0119,
+     "total": 1.754,
+     "max_dd": -0.258,
+     "ahead_spy": 0.27,
+     "sharpe": 0.69
+    },
+    "Buy or better capw": {
+     "cagr": 0.1178,
+     "vs_spy": -0.0257,
+     "vs_ew": -0.0115,
+     "total": 2.372,
+     "max_dd": -0.272,
+     "ahead_spy": 0.18,
+     "sharpe": 0.84
+    },
+    "Hold": {
+     "cagr": 0.1063,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.0028,
+     "total": 2.013,
+     "max_dd": -0.306,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0809,
+     "vs_spy": -0.0626,
+     "vs_ew": -0.0484,
+     "total": 1.337,
+     "max_dd": -0.428,
+     "ahead_spy": 0.27,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": -0.005,
+     "vs_spy": -0.1484,
+     "vs_ew": -0.1141,
+     "total": -0.053,
+     "max_dd": -0.716,
+     "ahead_spy": 0.36,
+     "sharpe": 0.17
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1329,
+     "vs_spy": -0.0106,
+     "vs_ew": 0.0036,
+     "total": 2.905,
+     "max_dd": -0.674,
+     "ahead_spy": 0.45,
+     "sharpe": 0.49
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0918,
+     "vs_spy": -0.0516,
+     "vs_ew": -0.0269,
+     "total": 1.609,
+     "max_dd": -0.228,
+     "ahead_spy": 0.18,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0262,
+     "total": 2.054,
+     "max_dd": -0.298,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.1056,
+     "vs_spy": -0.0378,
+     "vs_ew": -0.0131,
+     "total": 1.993,
+     "max_dd": -0.227,
+     "ahead_spy": 0.18,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1189,
+     "vs_spy": -0.0246,
+     "vs_ew": -0.015,
+     "total": 2.409,
+     "max_dd": -0.274,
+     "ahead_spy": 0.27,
+     "sharpe": 0.85
+    },
+    "Hold": {
+     "cagr": 0.1143,
+     "vs_spy": -0.0292,
+     "vs_ew": -0.0044,
+     "total": 2.259,
+     "max_dd": -0.263,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Hold capw": {
+     "cagr": 0.0835,
+     "vs_spy": -0.0599,
+     "vs_ew": -0.0503,
+     "total": 1.401,
+     "max_dd": -0.428,
+     "ahead_spy": 0.27,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": -0.0061,
+     "vs_spy": -0.1495,
+     "vs_ew": -0.1248,
+     "total": -0.064,
+     "max_dd": -0.729,
+     "ahead_spy": 0.45,
+     "sharpe": 0.18
+    },
+    "Sell or worse capw": {
+     "cagr": 0.0801,
+     "vs_spy": -0.0634,
+     "vs_ew": -0.0538,
+     "total": 1.318,
+     "max_dd": -0.664,
+     "ahead_spy": 0.45,
+     "sharpe": 0.38
+    }
+   },
+   "beat_rate": {
+    "1": 0.307,
+    "2": 0.318,
+    "3": 0.333,
+    "4": 0.368,
+    "5": 0.394,
+    "6": 0.399,
+    "7": 0.403,
+    "8": 0.402,
+    "9": 0.408,
+    "10": 0.405
+   },
+   "ic_inv": 0.0706,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  },
+  "gbm_t3_12_br": {
+   "all $10M+": {
+    "ew_universe": {
+     "cagr": 0.0879,
+     "vs_spy": -0.0556,
+     "vs_ew": 0.0,
+     "total": 1.508,
+     "max_dd": -0.358,
+     "ahead_spy": 0.18,
+     "sharpe": 0.51
+    },
+    "Strong Buy": {
+     "cagr": 0.1017,
+     "vs_spy": -0.0418,
+     "vs_ew": 0.0138,
+     "total": 1.878,
+     "max_dd": -0.268,
+     "ahead_spy": 0.45,
+     "sharpe": 0.73
+    },
+    "Buy or better": {
+     "cagr": 0.1067,
+     "vs_spy": -0.0368,
+     "vs_ew": 0.0188,
+     "total": 2.024,
+     "max_dd": -0.278,
+     "ahead_spy": 0.36,
+     "sharpe": 0.75
+    },
+    "Hold": {
+     "cagr": 0.103,
+     "vs_spy": -0.0404,
+     "vs_ew": 0.0152,
+     "total": 1.917,
+     "max_dd": -0.339,
+     "ahead_spy": 0.36,
+     "sharpe": 0.61
+    },
+    "Sell or worse": {
+     "cagr": -0.0616,
+     "vs_spy": -0.2051,
+     "vs_ew": -0.1495,
+     "total": -0.501,
+     "max_dd": -0.785,
+     "ahead_spy": 0.27,
+     "sharpe": 0.01
+    }
+   },
+   "$300M+": {
+    "ew_universe": {
+     "cagr": 0.1083,
+     "vs_spy": -0.0352,
+     "vs_ew": 0.0,
+     "total": 2.071,
+     "max_dd": -0.322,
+     "ahead_spy": 0.36,
+     "sharpe": 0.63
+    },
+    "Strong Buy": {
+     "cagr": 0.0902,
+     "vs_spy": -0.0532,
+     "vs_ew": -0.018,
+     "total": 1.568,
+     "max_dd": -0.268,
+     "ahead_spy": 0.36,
+     "sharpe": 0.65
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1079,
+     "vs_spy": -0.0356,
+     "vs_ew": -0.0058,
+     "total": 2.059,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.0969,
+     "vs_spy": -0.0466,
+     "vs_ew": -0.0114,
+     "total": 1.743,
+     "max_dd": -0.281,
+     "ahead_spy": 0.36,
+     "sharpe": 0.68
+    },
+    "Buy or better capw": {
+     "cagr": 0.1177,
+     "vs_spy": -0.0258,
+     "vs_ew": 0.0041,
+     "total": 2.37,
+     "max_dd": -0.272,
+     "ahead_spy": 0.18,
+     "sharpe": 0.84
+    },
+    "Hold": {
+     "cagr": 0.1063,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.002,
+     "total": 2.012,
+     "max_dd": -0.328,
+     "ahead_spy": 0.36,
+     "sharpe": 0.62
+    },
+    "Hold capw": {
+     "cagr": 0.0903,
+     "vs_spy": -0.0532,
+     "vs_ew": -0.0233,
+     "total": 1.57,
+     "max_dd": -0.428,
+     "ahead_spy": 0.36,
+     "sharpe": 0.51
+    },
+    "Sell or worse": {
+     "cagr": 0.0186,
+     "vs_spy": -0.1248,
+     "vs_ew": -0.0896,
+     "total": 0.224,
+     "max_dd": -0.727,
+     "ahead_spy": 0.27,
+     "sharpe": 0.23
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0059,
+     "total": 2.054,
+     "max_dd": -0.674,
+     "ahead_spy": 0.45,
+     "sharpe": 0.45
+    }
+   },
+   "$2B+": {
+    "ew_universe": {
+     "cagr": 0.1091,
+     "vs_spy": -0.0344,
+     "vs_ew": 0.0,
+     "total": 2.097,
+     "max_dd": -0.291,
+     "ahead_spy": 0.36,
+     "sharpe": 0.67
+    },
+    "Strong Buy": {
+     "cagr": 0.087,
+     "vs_spy": -0.0564,
+     "vs_ew": -0.022,
+     "total": 1.487,
+     "max_dd": -0.249,
+     "ahead_spy": 0.27,
+     "sharpe": 0.63
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0357,
+     "vs_ew": -0.0215,
+     "total": 2.056,
+     "max_dd": -0.296,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.0972,
+     "vs_spy": -0.0462,
+     "vs_ew": -0.0119,
+     "total": 1.754,
+     "max_dd": -0.258,
+     "ahead_spy": 0.27,
+     "sharpe": 0.69
+    },
+    "Buy or better capw": {
+     "cagr": 0.1178,
+     "vs_spy": -0.0257,
+     "vs_ew": -0.0115,
+     "total": 2.372,
+     "max_dd": -0.272,
+     "ahead_spy": 0.18,
+     "sharpe": 0.84
+    },
+    "Hold": {
+     "cagr": 0.1063,
+     "vs_spy": -0.0372,
+     "vs_ew": -0.0028,
+     "total": 2.013,
+     "max_dd": -0.306,
+     "ahead_spy": 0.36,
+     "sharpe": 0.64
+    },
+    "Hold capw": {
+     "cagr": 0.0809,
+     "vs_spy": -0.0626,
+     "vs_ew": -0.0484,
+     "total": 1.337,
+     "max_dd": -0.428,
+     "ahead_spy": 0.27,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": -0.005,
+     "vs_spy": -0.1484,
+     "vs_ew": -0.1141,
+     "total": -0.053,
+     "max_dd": -0.716,
+     "ahead_spy": 0.36,
+     "sharpe": 0.17
+    },
+    "Sell or worse capw": {
+     "cagr": 0.1329,
+     "vs_spy": -0.0106,
+     "vs_ew": 0.0036,
+     "total": 2.905,
+     "max_dd": -0.674,
+     "ahead_spy": 0.45,
+     "sharpe": 0.49
+    }
+   },
+   "$10B+": {
+    "ew_universe": {
+     "cagr": 0.1187,
+     "vs_spy": -0.0248,
+     "vs_ew": 0.0,
+     "total": 2.402,
+     "max_dd": -0.238,
+     "ahead_spy": 0.27,
+     "sharpe": 0.8
+    },
+    "Strong Buy": {
+     "cagr": 0.0919,
+     "vs_spy": -0.0516,
+     "vs_ew": -0.0268,
+     "total": 1.611,
+     "max_dd": -0.228,
+     "ahead_spy": 0.18,
+     "sharpe": 0.67
+    },
+    "Strong Buy capw": {
+     "cagr": 0.1077,
+     "vs_spy": -0.0358,
+     "vs_ew": -0.0262,
+     "total": 2.054,
+     "max_dd": -0.298,
+     "ahead_spy": 0.27,
+     "sharpe": 0.74
+    },
+    "Buy or better": {
+     "cagr": 0.1056,
+     "vs_spy": -0.0378,
+     "vs_ew": -0.0131,
+     "total": 1.993,
+     "max_dd": -0.227,
+     "ahead_spy": 0.18,
+     "sharpe": 0.76
+    },
+    "Buy or better capw": {
+     "cagr": 0.1189,
+     "vs_spy": -0.0246,
+     "vs_ew": -0.015,
+     "total": 2.409,
+     "max_dd": -0.274,
+     "ahead_spy": 0.27,
+     "sharpe": 0.85
+    },
+    "Hold": {
+     "cagr": 0.1143,
+     "vs_spy": -0.0292,
+     "vs_ew": -0.0044,
+     "total": 2.259,
+     "max_dd": -0.263,
+     "ahead_spy": 0.36,
+     "sharpe": 0.73
+    },
+    "Hold capw": {
+     "cagr": 0.0835,
+     "vs_spy": -0.0599,
+     "vs_ew": -0.0503,
+     "total": 1.401,
+     "max_dd": -0.428,
+     "ahead_spy": 0.27,
+     "sharpe": 0.47
+    },
+    "Sell or worse": {
+     "cagr": -0.0061,
+     "vs_spy": -0.1495,
+     "vs_ew": -0.1248,
+     "total": -0.064,
+     "max_dd": -0.729,
+     "ahead_spy": 0.45,
+     "sharpe": 0.18
+    },
+    "Sell or worse capw": {
+     "cagr": 0.0801,
+     "vs_spy": -0.0634,
+     "vs_ew": -0.0538,
+     "total": 1.318,
+     "max_dd": -0.664,
+     "ahead_spy": 0.45,
+     "sharpe": 0.38
+    }
+   },
+   "beat_rate": {
+    "1": 0.305,
+    "2": 0.319,
+    "3": 0.333,
+    "4": 0.368,
+    "5": 0.394,
+    "6": 0.399,
+    "7": 0.403,
+    "8": 0.402,
+    "9": 0.408,
+    "10": 0.406
+   },
+   "ic_inv": 0.0707,
+   "share": {
+    "1": 0.02,
+    "2": 0.05,
+    "3": 0.1,
+    "4": 0.165,
+    "5": 0.165,
+    "6": 0.165,
+    "7": 0.165,
+    "8": 0.1,
+    "9": 0.05,
+    "10": 0.02
+   }
+  }
+ },
+ "single": {
+  "Valuation": {
+   "ic_inv": 0.0505,
+   "bob_300m": {
+    "cagr": 0.1288,
+    "vs_spy": -0.0146,
+    "vs_ew": 0.0206,
+    "total": 2.754,
+    "max_dd": -0.413,
+    "ahead_spy": 0.55,
+    "sharpe": 0.65
+   }
+  },
+  "Growth": {
+   "ic_inv": 0.0012,
+   "bob_300m": {
+    "cagr": 0.1061,
+    "vs_spy": -0.0374,
+    "vs_ew": -0.0022,
+    "total": 2.006,
+    "max_dd": -0.333,
+    "ahead_spy": 0.45,
+    "sharpe": 0.61
+   }
+  },
+  "Profitability": {
+   "ic_inv": 0.0576,
+   "bob_300m": {
+    "cagr": 0.1209,
+    "vs_spy": -0.0225,
+    "vs_ew": 0.0127,
+    "total": 2.478,
+    "max_dd": -0.278,
+    "ahead_spy": 0.45,
+    "sharpe": 0.76
+   }
+  },
+  "Financial Health": {
+   "ic_inv": 0.0116,
+   "bob_300m": {
+    "cagr": 0.1136,
+    "vs_spy": -0.0299,
+    "vs_ew": 0.0053,
+    "total": 2.236,
+    "max_dd": -0.27,
+    "ahead_spy": 0.45,
+    "sharpe": 0.69
+   }
+  },
+  "Momentum": {
+   "ic_inv": 0.0318,
+   "bob_300m": {
+    "cagr": 0.1104,
+    "vs_spy": -0.0331,
+    "vs_ew": 0.0022,
+    "total": 2.137,
+    "max_dd": -0.291,
+    "ahead_spy": 0.27,
+    "sharpe": 0.67
+   }
+  },
+  "Earnings Momentum": {
+   "ic_inv": 0.021,
+   "bob_300m": {
+    "cagr": 0.0961,
+    "vs_spy": -0.0474,
+    "vs_ew": -0.0122,
+    "total": 1.722,
+    "max_dd": -0.32,
+    "ahead_spy": 0.27,
+    "sharpe": 0.59
+   }
+  },
+  "Capital Allocation": {
+   "ic_inv": 0.041,
+   "bob_300m": {
+    "cagr": 0.1079,
+    "vs_spy": -0.0355,
+    "vs_ew": -0.0003,
+    "total": 2.062,
+    "max_dd": -0.361,
+    "ahead_spy": 0.45,
+    "sharpe": 0.61
+   }
+  },
+  "Risk": {
+   "ic_inv": 0.0609,
+   "bob_300m": {
+    "cagr": 0.077,
+    "vs_spy": -0.0664,
+    "vs_ew": -0.0312,
+    "total": 1.248,
+    "max_dd": -0.268,
+    "ahead_spy": 0.27,
+    "sharpe": 0.62
+   }
+  }
+ },
+ "ship": {
+  "weights": {
+   "Valuation": 0.25,
+   "Profitability": 0.25,
+   "Momentum": 0.2,
+   "Capital Allocation": 0.12,
+   "Financial Health": 0.1,
+   "Growth": 0.08
+  },
+  "gates": [],
+  "all $10M+": {
+   "ew_universe": {
+    "cagr": 0.0879,
+    "vs_spy": -0.0556,
+    "vs_ew": 0.0,
+    "total": 1.508,
+    "max_dd": -0.358,
+    "ahead_spy": 0.18,
+    "sharpe": 0.51
+   },
+   "Strong Buy": {
+    "cagr": 0.1278,
+    "vs_spy": -0.0156,
+    "vs_ew": 0.04,
+    "total": 2.718,
+    "max_dd": -0.301,
+    "ahead_spy": 0.45,
+    "sharpe": 0.8
+   },
+   "Buy or better": {
+    "cagr": 0.1366,
+    "vs_spy": -0.0068,
+    "vs_ew": 0.0488,
+    "total": 3.048,
+    "max_dd": -0.284,
+    "ahead_spy": 0.45,
+    "sharpe": 0.84
+   },
+   "Hold": {
+    "cagr": 0.1017,
+    "vs_spy": -0.0417,
+    "vs_ew": 0.0139,
+    "total": 1.88,
+    "max_dd": -0.347,
+    "ahead_spy": 0.27,
+    "sharpe": 0.59
+   },
+   "Sell or worse": {
+    "cagr": -0.0594,
+    "vs_spy": -0.2029,
+    "vs_ew": -0.1473,
+    "total": -0.488,
+    "max_dd": -0.75,
+    "ahead_spy": 0.18,
+    "sharpe": -0.05
+   }
+  },
+  "$300M+": {
+   "ew_universe": {
+    "cagr": 0.1083,
+    "vs_spy": -0.0352,
+    "vs_ew": 0.0,
+    "total": 2.071,
+    "max_dd": -0.322,
+    "ahead_spy": 0.36,
+    "sharpe": 0.63
+   },
+   "Strong Buy": {
+    "cagr": 0.1075,
+    "vs_spy": -0.036,
+    "vs_ew": -0.0008,
+    "total": 2.048,
+    "max_dd": -0.325,
+    "ahead_spy": 0.27,
+    "sharpe": 0.68
+   },
+   "Strong Buy capw": {
+    "cagr": 0.1327,
+    "vs_spy": -0.0107,
+    "vs_ew": 0.0191,
+    "total": 2.898,
+    "max_dd": -0.282,
+    "ahead_spy": 0.64,
+    "sharpe": 0.85
+   },
+   "Buy or better": {
+    "cagr": 0.121,
+    "vs_spy": -0.0225,
+    "vs_ew": 0.0127,
+    "total": 2.48,
+    "max_dd": -0.295,
+    "ahead_spy": 0.36,
+    "sharpe": 0.76
+   },
+   "Buy or better capw": {
+    "cagr": 0.15,
+    "vs_spy": 0.0065,
+    "vs_ew": 0.0363,
+    "total": 3.597,
+    "max_dd": -0.259,
+    "ahead_spy": 0.73,
+    "sharpe": 0.96
+   },
+   "Hold": {
+    "cagr": 0.1062,
+    "vs_spy": -0.0373,
+    "vs_ew": -0.0021,
+    "total": 2.009,
+    "max_dd": -0.33,
+    "ahead_spy": 0.36,
+    "sharpe": 0.62
+   },
+   "Hold capw": {
+    "cagr": 0.0889,
+    "vs_spy": -0.0545,
+    "vs_ew": -0.0247,
+    "total": 1.535,
+    "max_dd": -0.434,
+    "ahead_spy": 0.36,
+    "sharpe": 0.54
+   },
+   "Sell or worse": {
+    "cagr": 0.0166,
+    "vs_spy": -0.1269,
+    "vs_ew": -0.0917,
+    "total": 0.197,
+    "max_dd": -0.627,
+    "ahead_spy": 0.27,
+    "sharpe": 0.2
+   },
+   "Sell or worse capw": {
+    "cagr": 0.1115,
+    "vs_spy": -0.0319,
+    "vs_ew": -0.0021,
+    "total": 2.172,
+    "max_dd": -0.541,
+    "ahead_spy": 0.36,
+    "sharpe": 0.49
+   }
+  },
+  "$2B+": {
+   "ew_universe": {
+    "cagr": 0.1091,
+    "vs_spy": -0.0344,
+    "vs_ew": 0.0,
+    "total": 2.097,
+    "max_dd": -0.291,
+    "ahead_spy": 0.36,
+    "sharpe": 0.67
+   },
+   "Strong Buy": {
+    "cagr": 0.1074,
+    "vs_spy": -0.0361,
+    "vs_ew": -0.0017,
+    "total": 2.044,
+    "max_dd": -0.282,
+    "ahead_spy": 0.18,
+    "sharpe": 0.7
+   },
+   "Strong Buy capw": {
+    "cagr": 0.1332,
+    "vs_spy": -0.0103,
+    "vs_ew": 0.0039,
+    "total": 2.916,
+    "max_dd": -0.283,
+    "ahead_spy": 0.64,
+    "sharpe": 0.86
+   },
+   "Buy or better": {
+    "cagr": 0.1167,
+    "vs_spy": -0.0267,
+    "vs_ew": 0.0076,
+    "total": 2.338,
+    "max_dd": -0.264,
+    "ahead_spy": 0.18,
+    "sharpe": 0.76
+   },
+   "Buy or better capw": {
+    "cagr": 0.1503,
+    "vs_spy": 0.0068,
+    "vs_ew": 0.021,
+    "total": 3.612,
+    "max_dd": -0.259,
+    "ahead_spy": 0.73,
+    "sharpe": 0.97
+   },
+   "Hold": {
+    "cagr": 0.1028,
+    "vs_spy": -0.0406,
+    "vs_ew": -0.0063,
+    "total": 1.911,
+    "max_dd": -0.302,
+    "ahead_spy": 0.36,
+    "sharpe": 0.64
+   },
+   "Hold capw": {
+    "cagr": 0.0895,
+    "vs_spy": -0.054,
+    "vs_ew": -0.0398,
+    "total": 1.549,
+    "max_dd": -0.432,
+    "ahead_spy": 0.36,
+    "sharpe": 0.55
+   },
+   "Sell or worse": {
+    "cagr": 0.0347,
+    "vs_spy": -0.1087,
+    "vs_ew": -0.0744,
+    "total": 0.452,
+    "max_dd": -0.594,
+    "ahead_spy": 0.27,
+    "sharpe": 0.26
+   },
+   "Sell or worse capw": {
+    "cagr": 0.1538,
+    "vs_spy": 0.0103,
+    "vs_ew": 0.0245,
+    "total": 3.766,
+    "max_dd": -0.532,
+    "ahead_spy": 0.45,
+    "sharpe": 0.57
+   }
+  },
+  "$10B+": {
+   "ew_universe": {
+    "cagr": 0.1187,
+    "vs_spy": -0.0248,
+    "vs_ew": 0.0,
+    "total": 2.402,
+    "max_dd": -0.238,
+    "ahead_spy": 0.27,
+    "sharpe": 0.8
+   },
+   "Strong Buy": {
+    "cagr": 0.1231,
+    "vs_spy": -0.0203,
+    "vs_ew": 0.0044,
+    "total": 2.552,
+    "max_dd": -0.217,
+    "ahead_spy": 0.27,
+    "sharpe": 0.85
+   },
+   "Strong Buy capw": {
+    "cagr": 0.1353,
+    "vs_spy": -0.0081,
+    "vs_ew": 0.0015,
+    "total": 2.998,
+    "max_dd": -0.285,
+    "ahead_spy": 0.64,
+    "sharpe": 0.86
+   },
+   "Buy or better": {
+    "cagr": 0.1266,
+    "vs_spy": -0.0169,
+    "vs_ew": 0.0079,
+    "total": 2.674,
+    "max_dd": -0.217,
+    "ahead_spy": 0.27,
+    "sharpe": 0.87
+   },
+   "Buy or better capw": {
+    "cagr": 0.1531,
+    "vs_spy": 0.0096,
+    "vs_ew": 0.0192,
+    "total": 3.735,
+    "max_dd": -0.261,
+    "ahead_spy": 0.73,
+    "sharpe": 0.98
+   },
+   "Hold": {
+    "cagr": 0.1084,
+    "vs_spy": -0.0351,
+    "vs_ew": -0.0103,
+    "total": 2.075,
+    "max_dd": -0.245,
+    "ahead_spy": 0.27,
+    "sharpe": 0.73
+   },
+   "Hold capw": {
+    "cagr": 0.0944,
+    "vs_spy": -0.049,
+    "vs_ew": -0.0394,
+    "total": 1.678,
+    "max_dd": -0.424,
+    "ahead_spy": 0.45,
+    "sharpe": 0.57
+   },
+   "Sell or worse": {
+    "cagr": 0.0699,
+    "vs_spy": -0.0736,
+    "vs_ew": -0.0488,
+    "total": 1.091,
+    "max_dd": -0.592,
+    "ahead_spy": 0.45,
+    "sharpe": 0.39
+   },
+   "Sell or worse capw": {
+    "cagr": 0.1527,
+    "vs_spy": 0.0092,
+    "vs_ew": 0.0188,
+    "total": 3.717,
+    "max_dd": -0.53,
+    "ahead_spy": 0.36,
+    "sharpe": 0.57
+   }
+  },
+  "beat_rate": {
+   "1": 0.287,
+   "2": 0.301,
+   "3": 0.33,
+   "4": 0.361,
+   "5": 0.384,
+   "6": 0.399,
+   "7": 0.413,
+   "8": 0.424,
+   "9": 0.422,
+   "10": 0.395
+  },
+  "ic_inv": 0.0733,
+  "share": {
+   "1": 0.02,
+   "2": 0.05,
+   "3": 0.1,
+   "4": 0.165,
+   "5": 0.165,
+   "6": 0.165,
+   "7": 0.165,
+   "8": 0.1,
+   "9": 0.05,
+   "10": 0.02
+  }
+ }
+}
