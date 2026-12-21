@@ -900,14 +900,18 @@
     if (!d || !d.s) return;
     scoreData = d;
     $('sk-score-asof').textContent = `Updated ${date(d.as_of)}`;
-    // what moved this stock's score: each group's effect on the model, in score standard deviations
+    // what moved this stock's score: v3, each section's pull (weight × distance from the typical
+    // peer); older files, each group's effect on the model
+    const v3 = d.version === 3 && d.weights && d.sec;
     const g = Object.entries(d.c || d.g || {}).sort((a, b) => b[1] - a[1]);
-    const cut = d.c ? 0.05 : 0.15;   // smaller effects read as "little effect"
+    const cut = v3 ? 0.02 : d.c ? 0.05 : 0.15;   // smaller effects read as "little effect"
     const top = Math.max(cut * 2, ...g.map(([, v]) => Math.abs(v)));
     $('sk-score-factors').innerHTML = g.map(([name, v]) => {
       const w = Math.abs(v) / top * 50, dir = v >= cut ? 'up' : v <= -cut ? 'dn' : 'flat';
       const bar = dir === 'flat' ? '<i class="flat"></i>' : `<i class="${dir}" style="left:${v > 0 ? 50 : 50 - w}%;width:${w}%"></i>`;
-      return `<div class="sk-kd"><span class="sk-kd-n">${esc(name)}</span><span class="sk-kd-t">${bar}</span><span class="sk-kd-v ${dir}">${dir === 'up' ? 'Helps' : dir === 'dn' ? 'Hurts' : 'Little effect'}</span></div>`;
+      const wt = v3 ? Math.round(d.weights[name] * 100) : null, sc = v3 ? d.sec[name] : null;
+      const lbl = v3 ? `<span class="sk-dotted"${tipAttr(`${name}: ${sc}/100 against sector peers (50 = typical). Counts for ${wt}% of the score.`)}>${esc(name)}</span> <em>${sc}</em>` : esc(name);
+      return `<div class="sk-kd"><span class="sk-kd-n">${lbl}</span><span class="sk-kd-t">${bar}</span><span class="sk-kd-v ${dir}">${dir === 'up' ? 'Helps' : dir === 'dn' ? 'Hurts' : 'Little effect'}</span></div>`;
     }).join('');
     const k = d.k || {};
     const pc = (v, plus = true) => v == null ? null : `<span class="${dirCls(v)}">${plus && v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
@@ -926,7 +930,9 @@
     $('sk-score-keys').innerHTML = rows.map(([l, v, tip]) => `<div class="sk-kk"><b${tipAttr(tip)} class="sk-dotted">${l}</b><span>${v}</span></div>`).join('');
     const b = d.backtest, br = b.beat_rate || {};
     renderScoreRanks();
-    $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
+    const oc = b.outcomes, pc0 = v => Math.round(v * 100);
+    if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.`;
+    else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score').hidden = false;
     if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
     updateTabs();
@@ -1587,7 +1593,6 @@
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
     renderRatingsSummary(ratings);
     renderTech(ratings.technical);
-    renderGrades(ratings.grades);
     renderKeynBacktest(ratings.keyn);
     renderSnap();
     updateTabs();
@@ -1617,7 +1622,7 @@
     if (d.keyn) {
       const s = d.keyn.score;
       col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
-        tip: 'How likely the stock is to beat the S&P 500 over the next 12 months, from 1 to 10. Uses value, profitability, growth, momentum, analyst activity, insiders and short interest.',
+        tip: 'Ranks every US stock from 1 to 10 on six sections of data points, each scored against sector peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health and Growth. Only the top and bottom 2% score 10 or 1.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
     }
@@ -1625,7 +1630,7 @@
     if (d.technical) {
       const t = d.technical;
       col({ name: 'Technical', sort: 'technical', num: t.rating.toFixed(2), scale: 5, label: t.label,
-        tip: 'Price trend and risk compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
+        tip: 'Momentum over 3–12 months vs. the S&P 500, trend, distance from the 52-week high and low, and volatility, each compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
         meter: five(t.rating),
         meta: `Updated ${date(t.as_of, { month: 'short', day: 'numeric' })}` });
     }
@@ -1652,8 +1657,8 @@
   }
   const KMARK = '<svg viewBox="0 0 132 204" aria-hidden="true"><path fill-rule="evenodd" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z"/></svg>';
   const ARROW = '<svg class="sk-sc-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>';
-  const keynLine = s => s >= 8 ? 'Likely to beat the S&amp;P 500 over the next 12 months.'
-    : s <= 3 ? 'Likely to trail the S&amp;P 500 over the next 12 months.' : 'Likely to move with the S&amp;P 500 over the next 12 months.';
+  const keynLine = s => s >= 8 ? 'Top 17% of US stocks on value, profitability and momentum vs. its sector.'
+    : s <= 3 ? 'Bottom 17% of US stocks on value, profitability and momentum vs. its sector.' : 'Middle of the pack on value, profitability and momentum vs. its sector.';
   // verdict -> [words shown, steps of 5]
   const STEPS = {
     val_view: { 'Cheap': ['Cheap', 5], 'Slightly cheap': ['Slightly cheap', 4], 'In line': ['Fairly priced', 3], 'Slightly expensive': ['Slightly expensive', 2], 'Expensive': ['Expensive', 1] },
@@ -1672,27 +1677,27 @@
     return nm >= 0.2 ? ['Highly profitable', 5] : nm >= 0.08 ? ['Profitable', 4] : nm > 0 ? ['Thin margins', 3] : nm > -0.1 ? ['Losing money', 2] : ['Deep losses', 1];
   }
   function snapDims() {
-    const g = glance || {}, grade = n => { const r = ratings && ratings.grades && (ratings.grades.rows || []).find(x => x.name === n); return r && r.grade; };
+    const g = glance || {}, grade = k => { const r = sections && (sections.sections || []).find(x => x.key === k); return r && r.score != null ? r.score : null; };
     const m = moatData || {}, dims = [];
     const add = (key, label, step, ev, tabName, gr) => { if (step) dims.push({ key, label, words: step[0], n: step[1], ev, tab: tabName, grade: gr }); };
     add('val', 'Valuation', STEPS.val_view[g.val_view],
       g.pe_ttm > 0 ? `P/E ${mult(g.pe_ttm)}${g.sector_pe ? ` · sector ${mult(g.sector_pe)}` : ''}` : g.pe_fwd > 0 ? `Forward P/E ${mult(g.pe_fwd)}` : g.ev_sales ? `EV/Sales ${mult(g.ev_sales)}` : '',
-      'financials', grade('Valuation'));
+      'financials', grade('valuation'));
     add('growth', 'Growth', STEPS.growth_view[g.growth_view],
       [g.rev_growth != null ? `Sales ${spc(g.rev_growth)} last year` : '', g.rev_3y != null ? `${spc(g.rev_3y)} a year over 3` : ''].filter(Boolean).join(' · '),
-      'financials', grade('Growth'));
+      'financials', grade('growth'));
     add('profit', 'Profitability', profitStep(g),
       [g.net_margin != null ? `Net margin ${pc(g.net_margin)}` : '', g.roic != null && Math.abs(g.roic) < 5 ? `ROIC ${pc(g.roic)}` : ''].filter(Boolean).join(' · '),
-      'financials', grade('Profitability'));
+      'financials', grade('profitability'));
     add('health', 'Financial health', STEPS.health[g.health],
       g.net_debt != null && g.net_debt <= 0 ? `Net cash ${bigShort(g.net_debt)}` : g.debt_ebitda != null ? `Debt ${mult(g.debt_ebitda)} yearly EBITDA` : g.current_ratio != null ? `Current ratio ${g.current_ratio.toFixed(1)}` : '',
-      'financials');
+      'financials', grade('health'));
     const ml = g.moat_level || m.level, ms = g.moat != null ? g.moat : m.score, md = g.moat_dir || m.trend;
     add('moat', 'Moat', STEPS.moat_level[ml],
       [ms != null ? `Score ${(+ms).toFixed(1)}/10` : '', md ? md : ''].filter(Boolean).join(' · '),
       moatData ? 'moat' : 'business');
     add('risk', 'Risk', STEPS.risk[g.risk],
-      g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'ratings');
+      g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'ratings', grade('stability'));
     return dims;
   }
   function renderBadge(k) {
@@ -1721,7 +1726,7 @@
       </button>`;
     }
     const grid = dims.length >= 3 ? `<div class="sk-sc-g n${dims.length}">${dims.map(d => `<button type="button" class="sk-sc-d" data-goto="${d.tab}">
-        <span class="sk-sc-dh"><span>${d.label}</span>${d.grade ? `<em title="Grade against its sector">${esc(d.grade)}<small> vs sector</small></em>` : ''}</span>
+        <span class="sk-sc-dh"><span>${d.label}</span>${d.grade != null ? `<em class="${secCls(d.grade)}" title="Section score against its sector, 0–100 (50 = typical peer)">${d.grade}<small>/100 vs sector</small></em>` : ''}</span>
         <span class="sk-sc-dv t${d.n}">${esc(d.words)}</span>
         <span class="sk-sc-p t${d.n}" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= d.n ? ' class="on"' : ''}></i>`).join('')}</span>
         <span class="sk-sc-de">${esc(d.ev)}${ARROW}</span></button>`).join('')}</div>` : '';
@@ -1743,21 +1748,55 @@
     $('sk-snap').hidden = false;
   }
 
+  // technical.py v2 data points: [group, name, value format, tooltip]
+  const sp = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) >= 1 ? 0 : 1)}%`;
+  const vsMkt = v => `${sp(v)} vs S&amp;P 500`;
+  const TECH_POINTS = {
+    x_3m: ['Momentum', '3 months', vsMkt, 'Return over the last 3 months minus the S&P 500’s.'],
+    x_6m: ['Momentum', '6 months', vsMkt, 'Return over the last 6 months minus the S&P 500’s.'],
+    x_9m: ['Momentum', '9 months', vsMkt, 'Return over the last 9 months minus the S&P 500’s.'],
+    x_12m: ['Momentum', '12 months', vsMkt, 'Return over the last 12 months minus the S&P 500’s.'],
+    x_12_1: ['Momentum', '12 months, skip last', vsMkt, 'Return from 12 months ago to 1 month ago, minus the S&P 500’s: the classic momentum measure, which leaves out the latest month because it tends to reverse.'],
+    sma50: ['Trend', 'vs. 50-day average', sp, 'Price compared with its average over the last 50 trading days.'],
+    sma200: ['Trend', 'vs. 200-day average', sp, 'Price compared with its average over the last 200 trading days.'],
+    sma50_200: ['Trend', '50-day vs. 200-day', sp, '50-day average compared with the 200-day average. Above: the medium-term trend is up.'],
+    sma200_slope: ['Trend', '200-day slope', v => `${sp(v)} in a month`, 'How much the 200-day average itself rose or fell over the last month.'],
+    hi52: ['Position', 'From 52-week high', v => v >= 0.9995 ? 'At the high' : `${sp(v - 1)}`, 'Price compared with its highest close of the past year.'],
+    lo52: ['Position', 'From 52-week low', v => `${sp(v)}`, 'Price compared with its lowest close of the past year.'],
+    x_1m: ['Short term', 'Last month', vsMkt, 'Return over the last month minus the S&P 500’s. Big one-month moves tend to partly reverse, so a smaller move scores higher.'],
+    rsi14: ['Short term', 'RSI (14 days)', v => v.toFixed(0), 'Relative Strength Index: above 70 is overbought, below 30 oversold. Lower scores higher (stretched stocks tend to cool off).'],
+    vol_1y: ['Volatility', 'Yearly swings', v => `${Math.round(v * 100)}% a year`, 'How much the price swings (yearly volatility). Calmer scores higher.'],
+    max_ret: ['Volatility', 'Biggest 1-day jump (1M)', sp, 'Largest one-day gain in the last month. Lottery-like jumps have tended to precede weak returns.'],
+  };
+  const TECH_GROUPS = ['Momentum', 'Trend', 'Position', 'Short term', 'Volatility'];
   function renderTech(t) {
     if (!t) return;
     $('sk-tr-asof').textContent = `Updated ${date(t.as_of)}`;
-    $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
-      const p = t.parts[k], v = t.raw[k];
-      if (p == null || v == null) return '';
-      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span class="sk-tx-v">${fmt(v)}</span>
-        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(p * 100)}%</b> of stocks</span></div>`;
-    }).join('');
+    const p = t.parts || {}, raw = t.raw || {};
+    if (p.x_6m == null && p.high != null) {   // a v1 rating still in the database (re-rated the next night)
+      $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
+        const q = p[k], v = raw[k];
+        if (q == null || v == null) return '';
+        return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span class="sk-tx-v">${fmt(v)}</span>
+          <div class="sk-gx-bar ${q >= 0.6 ? 'up' : q < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, q * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(q * 100)}%</b> of stocks</span></div>`;
+      }).join('');
+    } else {
+      $('sk-tr-parts').innerHTML = TECH_GROUPS.map(g => {
+        const ks = Object.keys(TECH_POINTS).filter(k => TECH_POINTS[k][0] === g && p[k] != null);
+        if (!ks.length) return '';
+        const avg = Math.round(ks.reduce((a, k) => a + p[k], 0) / ks.length * 100);
+        return `<div class="sk-tx-c sk-tx-g"><div class="sk-tx-h"><b>${g}</b><span class="sk-sx-sc ${secCls(avg)}"><b>${avg}</b></span></div>
+          ${ks.map(k => { const [, name, fmt, tip] = TECH_POINTS[k], sc = Math.round(p[k] * 100);
+            return `<div class="sk-tx-r"><span class="sk-dotted"${tipAttr(tip)}>${name}</span><span class="sk-tx-rv">${raw[k] != null ? fmt(raw[k]) : NA}</span>
+              <span class="sk-sx-sc ${secCls(sc)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, sc)}%"></i></span><b>${sc}</b></span></div>`; }).join('')}
+        </div>`;
+      }).join('');
+    }
     const b = t.backtest || {}, br = b.beat_6m || {};
-    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
+    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. Each data point is scored 0–100 against US stocks since 2013 (higher is always better), and returns are measured against the S&amp;P 500. The weights balance what predicted the next 3–6 months in tests (steady prices, closeness to the 52-week high) with momentum over 3 to 12 months, so one bad quarter doesn't erase a strong year; the scale is bell-shaped: about 5% of stocks rate Strong Buy and 5% Strong Sell. In ${esc(b.period || '')} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>.`;
     $('sk-tr-card').hidden = false;
     if (tab === 'ratings') renderTechChart(t);
   }
-
   function renderTechChart(t) {
     const h = t.history || [];
     const box = $('sk-tr-chart');
@@ -1823,13 +1862,27 @@
     }
     const b = k.backtest;
     if (!b) return;
-    const g = b.group, me = b.stats[g], sp = b.stats['S&P 500'];
+    const g = b.group, me = b.stats[g], sp = b.stats['S&P 500'], pe = b.peers && b.stats[b.peers];
     $('sk-kb-t').textContent = `How ${g} stocks have done`;
-    const gap = me.vs_spy_yr;
-    $('sk-kb-stats').innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
-      <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
-      <div><span>Per year vs. S&amp;P 500</span><b class="${gap >= 0 ? 'sk-up' : 'sk-dn'}">${gap >= 0 ? '+' : '−'}${Math.abs(gap * 100).toFixed(1)}%</b></div>`;
-    $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${b.period.split('–')[0]}, equally weighted and rebalanced monthly after ${(b.cost * 100).toFixed(1)}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
+    const yr = v => `<b class="${v >= 0 ? 'sk-up' : 'sk-dn'}">${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%</b>`;
+    const st = $('sk-kb-stats'), from = b.period.split('–')[0], cost = (b.cost * 100).toFixed(1);
+    if (pe) {
+      // v3: equal-weight picks of $300M+ stocks, judged against every stock of that size and the S&P 500
+      st.classList.add('n4');
+      st.innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
+        <div><span>All stocks $300M+</span><b>${pctTxt(pe.total)}</b></div>
+        <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
+        <div><span>Per year vs. all stocks $300M+</span>${yr(me.vs_peers_yr)}</div>`;
+      const lc = b.large_capw;
+      $('sk-kb-note').innerHTML = `Every stock worth $300M+ rated ${esc(g)} each month from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against owning every stock that size equally and against the S&amp;P 500 with dividends. Per year: ${me.vs_peers_yr >= 0 ? '+' : '−'}${Math.abs(me.vs_peers_yr * 100).toFixed(1)}% vs. all stocks $300M+, ${me.vs_spy_yr >= 0 ? '+' : '−'}${Math.abs(me.vs_spy_yr * 100).toFixed(1)}% vs. the S&amp;P 500. The S&amp;P 500 is weighted by size, and its largest companies beat the average stock by ${Math.abs(pe.vs_spy_yr * 100).toFixed(1)}% a year over this period, a gap an equal-weight pick has to make up first.${lc ? ` Large caps ($10B+) rated ${esc(g)}, weighted by size like the index, returned ${(lc.cagr * 100).toFixed(1)}% a year vs. ${((lc.cagr - lc.vs_spy_yr) * 100).toFixed(1)}% for the S&amp;P 500, ahead in ${Math.round(lc.years_ahead * 100)}% of years.` : ''} Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
+    } else {
+      st.classList.remove('n4');
+      const gap = me.vs_spy_yr;
+      st.innerHTML = `<div><span>${esc(g)}</span><b>${pctTxt(me.total)}</b></div>
+        <div><span>S&amp;P 500</span><b>${pctTxt(sp.total)}</b></div>
+        <div><span>Per year vs. S&amp;P 500</span>${yr(gap)}</div>`;
+      $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
+    }
     $('sk-kb').hidden = false;
     if (tab === 'ratings') renderKeynChart(b);
   }
@@ -1837,9 +1890,10 @@
   function renderKeynChart(b) {
     const box = $('sk-kb-chart'), g = b.group, dates = b.dates;
     const A = b.growth[g].map(v => v - 1), S = b.growth['S&P 500'].map(v => v - 1), n = dates.length;
+    const E = b.peers && b.growth[b.peers] ? b.growth[b.peers].map(v => v - 1) : null, EN = 'All $300M+';
     const small = innerWidth < 760;
     const W = small ? 1000 : Math.max(700, Math.round(box.clientWidth || 1000)), H = small ? 560 : 300, R = small ? 300 : 170, T = 14, B = H - (small ? 60 : 30), fs = small ? 28 : 12;
-    const lo = Math.min(0, ...A, ...S), hiV = Math.max(...A, ...S);
+    const lo = Math.min(0, ...A, ...S, ...(E || [])), hiV = Math.max(...A, ...S, ...(E || []));
     const step = [0.25, 0.5, 1, 2, 2.5, 5, 10].find(s => (hiV - lo) / s <= 5) || 10;
     const top = Math.ceil(hiV / step) * step, bot = Math.min(0, lo * 1.05);
     const X = i => i / (n - 1) * (W - R), Y = v => T + (top - v) / (top - bot) * (B - T);
@@ -1850,16 +1904,24 @@
     dates.forEach((d, i) => { if (i && d.slice(0, 4) !== dates[i - 1].slice(0, 4)) yrs.push(i); });
     const every = small ? 3 : 2;
     const xl = yrs.filter((_, k) => k % every === 0).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${dates[i].slice(0, 4)}</text>`).join('');
-    let ya = Y(A[n - 1]), ys = Y(S[n - 1]);
+    // end labels, pushed apart so they never overlap
     const gap = small ? 40 : 18;
-    if (Math.abs(ya - ys) < gap) { const m = (ya + ys) / 2, up = ya <= ys ? -1 : 1; ya = m + up * gap / 2; ys = m - up * gap / 2; }
+    const lab = [{ k: 'a', y: Y(A[n - 1]) }, { k: 's', y: Y(S[n - 1]) }, ...(E ? [{ k: 'e', y: Y(E[n - 1]) }] : [])].sort((p, q) => p.y - q.y);
+    for (let i = 1; i < lab.length; i++) lab[i].y = Math.max(lab[i].y, lab[i - 1].y + gap);
+    const over = lab[lab.length - 1].y - (B - 4);
+    if (over > 0) lab.forEach(l => { l.y -= over; });
+    for (let i = lab.length - 2; i >= 0; i--) lab[i].y = Math.min(lab[i].y, lab[i + 1].y - gap);
+    const ly = Object.fromEntries(lab.map(l => [l.k, l.y]));
+    const ya = ly.a, ys = ly.s;
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g)} stocks vs the S&P 500">
       ${grid.join('')}
       <path d="${path(S)}" class="sk-kb-spy"/>
+      ${E ? `<path d="${path(E)}" class="sk-kb-peer"/>` : ''}
       <path d="${path(A)}" class="sk-tc-line"/>
       <circle cx="${X(n - 1)}" cy="${Y(A[n - 1])}" r="${small ? 9 : 4.5}" class="sk-tc-pt"/>
       <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ya + fs * 0.35}" class="sk-moat-el me" style="font-size:${fs}px">${esc(g)} ${pctTxt(A[n - 1])}</text>
       <text x="${X(n - 1) + (small ? 22 : 12)}" y="${ys + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">S&amp;P 500 ${pctTxt(S[n - 1])}</text>
+      ${E ? `<text x="${X(n - 1) + (small ? 22 : 12)}" y="${ly.e + fs * 0.35}" class="sk-moat-el" style="font-size:${fs}px">${EN} ${pctTxt(E[n - 1])}</text>` : ''}
       <line class="sk-tc-x" y1="${T}" y2="${B}" x1="0" x2="0" visibility="hidden"/>
       ${xl}
     </svg><div class="sk-moat-tip" hidden></div>`;
@@ -1871,7 +1933,7 @@
       const i = Math.max(0, Math.min(n - 1, Math.round(x / (W - R) * (n - 1))));
       cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
       tip.hidden = false;
-      tip.textContent = `${date(dates[i], { month: 'short', year: 'numeric' })}: ${g} ${pctTxt(A[i])}, S&P 500 ${pctTxt(S[i])}`;
+      tip.textContent = `${date(dates[i], { month: 'short', year: 'numeric' })}: ${g} ${pctTxt(A[i])}${E ? `, ${EN} ${pctTxt(E[i])}` : ''}, S&P 500 ${pctTxt(S[i])}`;
       const br = box.getBoundingClientRect();
       tip.style.left = `${X(i) / W * r.width + r.left - br.left}px`;
       tip.style.top = `${Y(Math.max(A[i], S[i])) / H * r.height + r.top - br.top - 14}px`;
@@ -1879,13 +1941,65 @@
     box.onmouseleave = hide;
   }
 
-  function renderGrades(g) {
-    if (!g || !g.rows.length) return;
-    $('sk-gr-title').textContent = `Grades vs. ${g.sector}`;
-    $('sk-gr-rows').innerHTML = g.rows.map(r => `<a class="sk-gx-c" href="screener.html?sort=${r.name.toLowerCase()}&sector=${encodeURIComponent(g.sector)}">
-      <span class="sk-gx-g g${r.grade[0]}">${esc(r.grade)}</span><b class="sk-dotted"${tipAttr(GRADE_TIP[r.name])}>${r.name}</b>
-      <div class="sk-gx-bar g${r.grade[0]}"><i style="width:${Math.max(2, r.pct * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(r.pct * 100)}%</b> of the sector</span></a>`).join('');
-    $('sk-gr-card').hidden = false;
+  // ── Sections: every data point against the sector, summed up per section (/api/stock/<sym>/sections) ──
+  let sections = null, secOpen = null;
+  async function loadSections() {
+    if (isOther) return;
+    try { sections = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/sections`); } catch (e) { return; }
+    if (!sections || !(sections.sections || []).some(x => x.score != null)) { sections = null; return; }
+    renderSections();
+    renderSnap();
+    updateTabs();
+  }
+  const SEC_WORDS = {
+    valuation: ['Very expensive', 'Expensive', 'Fairly priced', 'Cheap', 'Very cheap'],
+    revisions: ['Falling fast', 'Falling', 'Steady', 'Rising', 'Rising fast'],
+    stability: ['Very volatile', 'Volatile', 'Average', 'Steady', 'Very steady'],
+    capital: ['Poor', 'Below average', 'Average', 'Good', 'Excellent'],
+  };
+  const secBand = v => v >= 80 ? 4 : v >= 60 ? 3 : v >= 40 ? 2 : v >= 20 ? 1 : 0;
+  const secWord = (k, v) => (SEC_WORDS[k] || ['Very weak', 'Weak', 'Average', 'Strong', 'Very strong'])[secBand(v)];
+  const secCls = v => v == null ? '' : v >= 60 ? 'up' : v < 40 ? 'dn' : 'mid';
+  function dpVal(v, fmt, nm) {
+    if (nm) return '<span class="sk-sx-nm" data-tip="Not meaningful: the earnings or cash flow behind this multiple are negative, which ranks below every profitable peer." tabindex="0">NM</span>';
+    if (v == null || !isFinite(v)) return NA;
+    if (fmt === 'x') return (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(Math.abs(v) >= 10 ? 1 : 2)) + '×';
+    if (fmt === 'pct' || fmt === 'pp') return (Math.abs(v) >= 10 ? (v * 100).toFixed(0) : (v * 100).toFixed(1)) + '%';
+    if (fmt === 'int') return v.toFixed(0);
+    return v.toFixed(2);
+  }
+  function dpDiff(r) {
+    const d = r.diff;
+    if (d == null || !isFinite(d)) return NA;
+    const good = r.better === 'high' ? d > 0 : d < 0, cls = Math.abs(d) < 1e-9 ? '' : good ? 'sk-up' : 'sk-dn';
+    let txt;
+    if (r.fmt === 'pct' || r.fmt === 'pp') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 100 ? Math.abs(d * 100).toFixed(0) : Math.abs(d * 100).toFixed(1)} pts`;
+    else if (r.fmt === 'int') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(0)}`;
+    else txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 1000 ? num(Math.abs(d * 100), 0) : Math.abs(d * 100).toFixed(0)}%`;
+    return `<span class="${cls}">${txt}</span>`;
+  }
+  function renderSections() {
+    const d = sections, secs = (d.sections || []).filter(x => x.score != null);
+    if (!secs.length) return;
+    if (!secOpen || !secs.some(x => x.key === secOpen)) secOpen = secs[0].key;
+    $('sk-sx-title').textContent = `Data points vs. ${d.sector}`;
+    $('sk-sx-note').textContent = `${num(d.peers, 0)} peers`;
+    $('sk-sx-tiles').innerHTML = secs.map(x => `<button type="button" role="tab" class="sk-sx-t ${secCls(x.score)}${x.key === secOpen ? ' on' : ''}" data-sec="${x.key}" aria-selected="${x.key === secOpen}">
+        <span class="sk-sx-tn">${esc(x.name)}</span>
+        <span class="sk-sx-tv"><b>${x.score}</b><small>/100</small></span>
+        <span class="sk-sx-bar"><i style="width:${Math.max(2, x.score)}%"></i></span>
+        <span class="sk-sx-tw">${secWord(x.key, x.score)}</span></button>`).join('');
+    $('sk-sx-tiles').querySelectorAll('.sk-sx-t').forEach(b => { b.onclick = () => { secOpen = b.dataset.sec; renderSections(); }; });
+    const x = secs.find(y => y.key === secOpen);
+    const rows = x.rows.filter(r => r.score != null || r.value != null);
+    $('sk-sx-detail').innerHTML = `<div class="sk-sx-sum"><b>${esc(x.name)}: ${x.score}/100</b> <span>${secWord(x.key, x.score)} for ${esc(d.sector)}. Better than ${x.score}% of peers, from ${x.have} of ${x.of} data points.</span></div>
+      <div class="sk-sx-wrap"><table class="sk-sx-tbl"><thead><tr><th>Data point</th><th class="sc">Score</th><th class="r">${esc(SYM)}</th><th class="r">Sector median</th><th class="r">vs. sector</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td><span class="sk-dotted"${tipAttr(r.tip + (r.better === 'low' ? ' Lower scores higher.' : ''))}>${esc(r.name)}</span></td>
+        <td class="sc">${r.score == null ? NA : `<span class="sk-sx-sc ${secCls(r.score)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, r.score)}%"></i></span><b>${r.score}</b></span>`}</td>
+        <td class="r">${dpVal(r.value, r.fmt, r.nm)}</td><td class="r sk-flat">${dpVal(r.median, r.fmt)}</td><td class="r">${dpDiff(r)}</td></tr>`).join('') +
+      '</tbody></table></div>';
+    $('sk-sx-foot').innerHTML = `Each data point is scored 0–100 against the ${num(d.peers, 0)} ${esc(d.sector)} stocks worth $300M or more: 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. Multiples are compared as yields, so a loss (NM) ranks below every profitable peer. A section score sums up its data points and is ranked against the same peers; sections with few data points lean toward 50. The Keyn Score is built from the same kind of sections (from SEC filings and price history, so its section scores can differ a little from these) and weighs six of them by what predicted returns in tests: Valuation 25%, Profitability 25%, Momentum 20%, Capital Allocation 12%, Financial Health 10%, Growth 8%.`;
+    $('sk-sx-card').hidden = false;
   }
 
   // ── Moat ──────────────────────────────────────────────────────────────────
@@ -3151,7 +3265,7 @@
         if (e.target.closest('[data-goto="trades"]')) { e.preventDefault(); showTab('trades'); }
       });
     } else {
-      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance());
+      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance(), loadSections());
     }
     Promise.allSettled(first).then(loaded);
     setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good

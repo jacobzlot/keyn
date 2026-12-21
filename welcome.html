@@ -249,15 +249,15 @@
         <div class="wl-sec-head wl-reveal">
           <span class="wl-eyebrow">Plus: the Keyn Score</span>
           <h2 class="wl-h2">All that data. <span class="wl-muted">Summed up in one number.</span></h2>
-          <p class="wl-sub">When you want the short version, every stock also gets a score from 1 to 10. It weighs the factors that have mattered most for beating the S&amp;P 500, and every stock page shows what pushed it up or down.</p>
+          <p class="wl-sub">When you want the short version, every stock also gets a score from 1 to 10. It scores every data point against the stock's sector peers, sums them up by section, and weighs the sections that have mattered most for returns. Every stock page shows what pushed it up or down.</p>
         </div>
 
         <div class="wl-score-grid">
           <div class="wl-panel wl-chart-panel wl-reveal" id="wl-beat">
             <div class="wl-panel-top">
               <div>
-                <div class="wl-label">Share of stocks that beat the S&amp;P 500</div>
-                <div class="wl-panel-title">Over the next 12 months, by Keyn Score</div>
+                <div class="wl-label" id="wl-beat-lbl">Share of stocks that beat the S&amp;P 500</div>
+                <div class="wl-panel-title" id="wl-beat-title">Over the next 12 months, by Keyn Score</div>
               </div>
               <div class="wl-legend"><i class="wl-legend-line"></i><span id="wl-base-lbl">All stocks</span></div>
             </div>
@@ -279,22 +279,20 @@
               </div>
               <div class="wl-dial-copy">
                 <div class="wl-dial-label" id="wl-dial-label">Strong Sell</div>
-                <p id="wl-dial-text">Likely to trail the S&amp;P 500</p>
+                <p id="wl-dial-text">Bottom 17% of US stocks</p>
               </div>
             </div>
             <div class="wl-panel wl-factors wl-reveal">
               <div class="wl-label">What goes into it</div>
               <ul class="wl-factor-list" id="wl-factor-list">
-                <li>Financial Strength</li>
-                <li>Growth &amp; Earnings</li>
                 <li>Valuation</li>
                 <li>Profitability</li>
-                <li>Price Momentum</li>
-                <li>Insider Trading</li>
-                <li>Share Dilution</li>
-                <li>Trading Behavior</li>
+                <li>Momentum</li>
+                <li>Capital Allocation</li>
+                <li>Financial Health</li>
+                <li>Growth</li>
               </ul>
-              <p class="wl-fine">Every stock page shows how much each factor pushed its score up or down.</p>
+              <p class="wl-fine">Every stock page shows how much each section pushed its score up or down.</p>
             </div>
           </div>
         </div>

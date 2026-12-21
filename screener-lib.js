@@ -44,8 +44,8 @@
     ins_cap:       ['Insider Buying % of Cap', 'Keyn Formulas', 'pct', 'Insider net buying over 90 days as a share of market cap, so a $1M buy at a small company counts more than at a giant.', 'desc'],
     net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
-    keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
-    technical:     ['Technical Rating', 'Ratings', 'five', 'Price trend, nearness to the 52-week high and steadiness, on a 1–5 scale.', 'desc'],
+    keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating from six sections of data points scored against sector peers: valuation, profitability, momentum, capital allocation, financial health and growth. Top and bottom 2% score 10 or 1.', 'desc'],
+    technical:     ['Technical Rating', 'Ratings', 'five', 'Momentum over 3–12 months vs. the S&P 500, trend, nearness to the 52-week high and steadiness, on a bell-shaped 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Analysts & Earnings', 'n', 'Number of analysts covering the stock.', 'desc'],
     upside:        ['Price Target Upside', 'Analysts & Earnings', 'chg', 'Average analyst price target against today’s price.', 'desc'],

@@ -269,6 +269,27 @@ def price_behavior(i, a, c, v, ra, rs):
 PRICE_BEHAVIOR = ["beta", "idio_vol", "max_ret", "skew", "corr_spy", "amihud", "vol_chg", "log_price", "dd_52w"]
 
 
+def technicals(i, c, a):
+    """Price-only data points of the technical rating (technical.py), on trading days, at day i:
+    total returns over 1, 3, 6, 9 and 12 months (21-day months), the 50-day trend, the 200-day
+    average's slope, 14-day RSI and the distance from the 52-week low."""
+    out = {}
+    for k, n in (("ret_1m", 21), ("ret_3m", 63), ("ret_6m", 126), ("ret_9m", 189), ("ret_12m", 252)):
+        out[k] = a[i] / a[i - n] - 1 if i >= n and a[i - n] > 0 else np.nan
+    out["ret_12_1"] = a[i - 21] / a[i - 252] - 1 if i >= 252 and a[i - 252] > 0 else np.nan
+    m50 = np.mean(c[max(0, i - 49):i + 1])
+    m200 = np.mean(c[max(0, i - 199):i + 1])
+    out["sma50"] = c[i] / m50 - 1 if i >= 49 else np.nan
+    out["sma50_200"] = m50 / m200 - 1 if i >= 199 else np.nan
+    out["sma200_slope"] = m200 / np.mean(c[i - 220:i - 20]) - 1 if i >= 220 else np.nan
+    d = np.diff(a[max(0, i - 14):i + 1])
+    up, dn = d[d > 0].sum(), -d[d < 0].sum()
+    out["rsi14"] = 100.0 if dn == 0 and up > 0 else 100 - 100 / (1 + up / dn) if dn > 0 else np.nan
+    lo = max(0, i - 252)
+    out["lo52"] = c[i] / np.min(c[lo:i + 1]) - 1
+    return out
+
+
 def earnings_reaction(days, a, v, sa, q_end, filed, t):
     """Abnormal 3-day return (vs SPY) around the latest earnings release: the heaviest-volume day
     between the quarter's end and its 10-Q/10-K filing (the release comes first, by 8-K)."""
@@ -440,6 +461,7 @@ def _build_one(tick, meta):
         r["hi52"] = c[i] / np.max(c[lo:i + 1])
         r["sma200"] = c[i] / np.mean(c[max(0, i - 199):i + 1]) - 1
         r["sma20_200"] = np.mean(c[max(0, i - 19):i + 1]) / np.mean(c[max(0, i - 199):i + 1]) - 1
+        r.update(technicals(i, c, a))
         r["dollar_vol"] = math.log1p(max(0.0, float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1]))))
         r["log_mcap"] = math.log(mcap) if mcap and mcap > 0 else np.nan
         r.update(price_behavior(i, a, c, v, ra, rs))

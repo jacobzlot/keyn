@@ -1820,15 +1820,20 @@ def _keyn_chart(interval, rng):
 # ── Ratings: Keyn Score, technical rating, Wall Street, factor grades ─────────
 
 GRADES = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
-GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth & Earnings"),
-              ("Profitability", "Profitability"), ("Momentum", "Price Momentum"), ("Revisions", None)]
+GRADE_KEYS = [("Valuation", "Valuation"), ("Growth", "Growth"),
+              ("Profitability", "Profitability"), ("Momentum", "Momentum"), ("Revisions", None)]
+# score.json before v3 named the groups differently
+_GRADE_OLD = {"Growth": "Growth & Earnings", "Momentum": "Price Momentum"}
 _grades = {"mtime": None, "data": None}
 _sector_of = {}
 _grades_lock = threading.Lock()
 
 
 def _grade_val(st, key):
-    return (st.get("g") or {}).get(key) if key else (st.get("k") or {}).get("est")
+    if not key:
+        return (st.get("k") or {}).get("est")
+    g = st.get("g") or {}
+    return g.get(key, g.get(_GRADE_OLD.get(key)))
 
 
 def _grade_ranks():
@@ -1896,22 +1901,31 @@ def _technical(sym):
         except Exception as e:
             print(f"[technical db] {sym}: {type(e).__name__}: {e}", flush=True)
 
-    def load():
-        d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "2y", "interval": "1d"}, timeout=10)
+    def bars(s):
+        d = yahoo_get(f"/v8/finance/chart/{s}", {"range": "2y", "interval": "1d"}, timeout=10)
         r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
         ind = r.get("indicators") or {}
         c = ((ind.get("quote") or [{}])[0] or {}).get("close") or []
         a = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose") or c
-        rows = [(t, x, y) for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+        return [(t, x, y) for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+
+    def load():
+        rows = bars(sym)
         if len(rows) < technical.YEAR + 2:
             return None
         ts, c, a = (list(z) for z in zip(*rows))
-        ser = technical.series(c, a)
+        day = lambda j: datetime.datetime.fromtimestamp(ts[j], datetime.timezone.utc).date().isoformat()
+        try:   # the S&P 500 on the same days, so returns are rated against the market
+            spy = {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): y
+                   for t, _, y in cached("tech:SPY:bars", 3 * 3600, lambda: bars("SPY"))}
+            s = [spy.get(day(j)) for j in range(len(ts))]
+        except Exception:
+            s = None
+        ser = technical.series(c, a, s=s)
         if not ser:
             return None
         i, now = ser[-1]
-        raw = technical.raw(c, a, i)
-        day = lambda j: datetime.datetime.fromtimestamp(ts[j], datetime.timezone.utc).date().isoformat()
+        raw = technical.raw(c, a, i, s)
         return {**now, "as_of": day(i), "raw": {k: round(v, 4) for k, v in raw.items() if v is not None},
                 "history": [[day(j), res["rating"]] for j, res in ser],
                 "backtest": technical.ref()["backtest"]}
@@ -1958,9 +1972,13 @@ def _load_ratings(sym):
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
             pf = bt["portfolios"]
+            # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
+            keys = [grp, "S&P 500"] + ([pf["peers"]] if pf.get("peers") in pf["growth"] else [])
             out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
-                                       "growth": {k: pf["growth"][k] for k in (grp, "S&P 500")},
-                                       "stats": {k: pf["stats"][k] for k in (grp, "S&P 500")}}
+                                       "peers": pf.get("peers"), "universe": pf.get("universe"),
+                                       "growth": {k: pf["growth"][k] for k in keys},
+                                       "stats": {k: pf["stats"][k] for k in keys},
+                                       "large_capw": (bt.get("large_capw") or {}).get(grp)}
             # how stocks of this score and size did over the next 12 months
             cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
             if cell:
@@ -2272,6 +2290,36 @@ def api_stock_glance(sym):
         return jsonify({"error": "not available"}), 404
     out = {k: t["cols"][k][i] for k in GLANCE_KEYS if k in t["cols"] and t["cols"][k][i] is not None}
     out["as_of"] = t["as_of"]
+    return json_response(out, 600)
+
+
+# Sections: every data point of a stock against its sector's investable peers, summed up per
+# section (factor_sections.py). Rebuilt whenever the screener table is.
+_sections = {"table": None, "obj": None}
+_sections_lock = threading.Lock()
+
+
+def _sections_obj():
+    t = _screen_table()
+    with _sections_lock:
+        if _sections["table"] is not t:
+            import factor_sections
+            _sections.update(table=t, obj=factor_sections.Sections(t))
+        return _sections["obj"]
+
+
+@app.route("/api/stock/<sym>/sections")
+def api_stock_sections(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = _sections_obj().for_stock(sym)
+    except Exception as e:
+        return error_response(e)
+    if not out:
+        return jsonify({"error": "not available"}), 404
+    out["as_of"] = _screen_table()["as_of"]
     return json_response(out, 600)
 
 

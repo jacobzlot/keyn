@@ -2,12 +2,12 @@
 KEYN Top Rated index, backtested daily: every US stock rated Buy or Strong Buy (8–10), weighted by
 market cap with no stock above jobs/keyn_index.MAX_WEIGHT (jobs/keyn_index.pick).
 
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.lab10           (out-of-sample ratings, 2016 →)
+  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.v3_lab --ship   (the Keyn Score each month, 2013 →)
   SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
   SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest
 
-At each month-end the walk-forward rating (trained only on earlier data) scores every stock, any
-size. A stock is bought when it is rated 8 or more and sold at the first month-end it is rated 7
+At each month-end the Keyn Score (research/score/v3_lab.py: section scores from data available
+then, fixed weights) scores every stock, any size, from 2016. A stock is bought when it is rated 8 or more and sold at the first month-end it is rated 7
 (Hold) or less; between rebuilds weights drift with daily dividend-adjusted prices. A company with
 several share classes counts once: the best-rated class, then the larger. The data is
 survivorship-free (research/score/sharadar.py): a stock delisted mid-month takes its delisting
@@ -34,7 +34,7 @@ from jobs.keyn_index import MAX_WEIGHT, MIN_MEMBERS, pick
 DATA = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 OUT = os.path.join(DATA, "keyn_index.json")
 CAPS_OUT = os.path.join(DATA, "keyn_index_caps.json")
-SRC, COL = "lab10.parquet", "v2"
+SRC, COL = "v3", "ship"      # v3_ship.parquet with v3_lab.parquet's size columns
 CAPS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.12, 0.15, 0.20, 0.25, 1.0]
 COST = 0.003          # per dollar bought or sold, for the after-cost figure only
 # Market cap here is SEC share count × price, and some filings misstate the count by 1,000× or more
@@ -56,7 +56,12 @@ def adj_series(sym, folder="prices"):
 def ratings():
     """Month-end rows of every rated stock with a believable market cap: date, ticker, pct, sc,
     mcap, co."""
-    o = pd.read_parquet(path(SRC), columns=["date", "ticker", "mcap", "price", COL]).dropna(subset=[COL])
+    if SRC == "v3":
+        o = pd.read_parquet(path("v3_lab.parquet"), columns=["date", "ticker", "mcap", "price"])
+        o = o.merge(pd.read_parquet(path("v3_ship.parquet"), columns=["date", "ticker", COL]), on=["date", "ticker"])
+        o = o[o["date"].dt.year >= 2016].dropna(subset=[COL])
+    else:
+        o = pd.read_parquet(path(SRC), columns=["date", "ticker", "mcap", "price", COL]).dropna(subset=[COL])
     size = o.groupby("date").size()
     full = [d for d in size[size > 1000].index if (d + pd.offsets.MonthEnd(0) - d).days <= 4]
     o = o[o["date"].isin(full)].copy()   # full month-end cross-sections only

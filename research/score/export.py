@@ -1,13 +1,15 @@
 """
-Score the latest month with the saved KEYN model (data/keyn_model.pkl, research/score/model.py)
-and write data/score.json for the stock page.
+Score the latest month with the shipped KEYN Score (research/score/v3_lab.py: SHIP, GATES) and
+write data/score.json for the stock page.
 
   python -m research.score.export
 
-Model: two gradient-boosted tree models, one predicting the next month and one the next 12 months,
-on factor ranks plus Financial Health, Risk and Capital Allocation, held to economically sensible
-directions; the rating is the average of their ranks. Trained on survivorship-free history of every
-size of stock; walk-forward results: sf_lab.py and rating_backtest.py (data/keyn_backtest.json).
+Every data point is ranked against the stock's sector peers ($300M+, $3+; momentum and risk
+against the whole market), each section is the average of its data points ranked again within
+the sector, and the score combines the sections with fixed weights (Valuation, Profitability,
+Momentum, Capital Allocation, Financial Health, Growth), capped for very risky stocks and for a
+very weak section, on a bell-shaped 1–10 scale. Walk-forward results: rating_backtest.py
+(data/keyn_backtest.json).
 """
 import json
 import os
@@ -15,28 +17,12 @@ import os
 import numpy as np
 import pandas as pd
 
-from research.score.backtest import FACTORS, GROUPS
 from research.score.fetch import load, path
-from research.score.v2_lab import VERDICT
 import technical
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "score.json")
-GROUP_LABEL = {
-    "Momentum & trend": "Price Momentum", "Risk & liquidity": "Low Volatility",
-    "Growth & surprises": "Growth & Earnings", "Quality": "Profitability",
-    "Dilution & investment": "Share Dilution", "Valuation": "Valuation",
-    "Analysts": "Analyst Activity", "Insiders": "Insider Trading",
-    "Short interest": "Short Interest", "Institutions": "Hedge Fund & Institutional Trend",
-    "Trading behaviour": "Trading Behavior",
-}
-# groups as the model sees them (for explaining a score)
-EXPLAIN = {
-    "Price Momentum": GROUPS["Momentum & trend"], "Growth & Earnings": GROUPS["Growth & surprises"],
-    "Profitability": GROUPS["Quality"], "Share Dilution": GROUPS["Dilution & investment"],
-    "Valuation": GROUPS["Valuation"], "Insider Trading": GROUPS["Insiders"],
-    "Trading Behavior": GROUPS["Trading behaviour"] + ["vol_1y"],
-    "Financial Strength": list(VERDICT),
-}
+# section names as the stock page shows them ("Risk" is scored so higher = steadier)
+SEC_LABEL = {"Risk": "Stability"}
 BACKTEST = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
 FAILURE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_distress_lab.json")
 
@@ -63,7 +49,7 @@ def estimate_revisions(tickers):
     import glob
     files = sorted(glob.glob(path("estimates", "*.json.gz")))
     if not files:
-        return pd.DataFrame(index=tickers, columns=["rev90", "breadth"], dtype=float)
+        return pd.DataFrame(index=tickers, columns=["rev90", "breadth", "eps_chg"], dtype=float)
     E = load(files[-1])
     rows = {}
     for t in tickers:
@@ -98,6 +84,20 @@ def load_price(t):
         return None
 
 
+_SPYD = {}
+
+
+def _spy_by_day():
+    """SPY adjusted closes by day number (epoch days), for the technical rating's market-relative returns."""
+    if not _SPYD:
+        try:
+            P = load(path("prices", "SPY.json.gz"))
+            _SPYD.update({int(t) // 86400: x for t, x in zip(P["t"], P.get("a") or P["c"]) if x})
+        except Exception:
+            pass
+    return _SPYD
+
+
 def tech_rating(t):
     """Today's technical rating (1-5) from the stored daily prices; None if the history is short or stale."""
     try:
@@ -107,12 +107,14 @@ def tech_rating(t):
     ts, c, a = P.get("t") or [], P.get("c") or [], P.get("a") or P.get("c") or []
     if not ts or ts[-1] < pd.Timestamp.now().timestamp() - 10 * 86400:
         return None
-    rows = [(x, y) for x, y in zip(c, a) if x and y and x > 0 and y > 0]
+    rows = [(d, x, y) for d, x, y in zip(ts, c, a) if x and y and x > 0 and y > 0]
     if len(rows) < technical.YEAR + 2:
         return None
-    c, a = (list(z) for z in zip(*rows))
+    ts, c, a = (list(z) for z in zip(*rows))
+    spy = _spy_by_day()
+    s = [spy.get(int(d) // 86400) for d in ts] if spy else None
     try:
-        v = technical.raw(c, a, len(c) - 1)
+        v = technical.raw(c, a, len(c) - 1, s)
         res = v and technical.rate(v)
     except (ValueError, ZeroDivisionError):
         return None
@@ -120,34 +122,6 @@ def tech_rating(t):
 
 
 LARGE = 500  # "large cap" = the 500 largest US-listed stocks by market cap at the time
-
-
-def shapley(model, Xc, feats, pred, rg, ref):
-    from math import factorial
-    names = list(EXPLAIN)
-    cols = [[feats.index(c) for c in feats if c in fs or (c.endswith("_sec") and c[:-4] in fs)] for fs in EXPLAIN.values()]
-    n, A = len(names), Xc.values
-    v = {}
-    for m in range(1 << n):                     # value of every coalition of groups
-        Z = np.full_like(A, 0.5)
-        for i in range(n):
-            if m >> i & 1:
-                Z[:, cols[i]] = A[:, cols[i]]
-        v[m] = model.predict(Z)
-    w = [factorial(k) * factorial(n - k - 1) / factorial(n) for k in range(n)]
-    phi = {}
-    for i, lbl in enumerate(names):
-        t = np.zeros(len(A))
-        for m in range(1 << n):
-            if not m >> i & 1:
-                t += w[bin(m).count("1")] * (v[m | 1 << i] - v[m])
-        phi[lbl] = t
-    # prediction units → percentile points: share the stock's rank gap vs an all-neutral stock
-    rv = np.sort(ref.values)
-    r0 = np.searchsorted(rv, v[0], side="right") / len(rv)
-    gap = pred.values - v[0]
-    scale = np.where(np.abs(gap) > 1e-9, (rg.values - r0) / np.where(np.abs(gap) > 1e-9, gap, 1), 0.0)
-    return {k: pd.Series(p * scale, index=pred.index) for k, p in phi.items()}
 
 
 def failure_levels(df, f):
@@ -168,64 +142,56 @@ def failure_levels(df, f):
 
 
 def main():
-    from research.score.model import annual_from_facts, live_matrix, load_model, universe, verdict_inputs, against
+    from research.score.model import annual_from_facts, universe, verdict_inputs, against
     from research.score.v2_lab import company_years
-    M = load_model()
-    feats = M["feats"]
+    from research.score.v3_lab import CORE, GATES, SECTIONS, SHIP, data_points, pct_vs, score_sections, ship
     df = pd.read_parquet(path("panel.parquet"))
     df["sector"] = df["sector"].fillna("Other")
     last = df["date"].max()
     # each stock's latest row, if it traded in the last 10 days (some lag a day on Yahoo)
     latest = df.groupby("ticker")["date"].transform("max")
-    df = df[(df["date"] == latest) & (df["date"] >= last - pd.Timedelta(days=10))]
-    # every stock is ranked against the model's training universe ($10M+, $0.50+), as in the backtest
+    df = df[(df["date"] == latest) & (df["date"] >= last - pd.Timedelta(days=10))].reset_index(drop=True)
+    df["date"] = last                                  # one cross-section
+    # every stock is ranked against the backtest's universe ($10M+, $0.50+); data points against
+    # sector peers of $300M+ and $3+, as in the backtest
     ref = universe(df)
     cy = company_years(annual_from_facts(df["cik"].dropna().unique()))
     f, _ = verdict_inputs(df, cy)
-    X = live_matrix(df, f, ref)
+    d = data_points(df, f)
+    peers = ((d["mcap"] >= 300e6) & (d["price"] >= 3)).fillna(False)
+    P, S = score_sections(d, peers)
+    comb, pct, score = ship(S, d["date"], ref=ref)
     fail = failure_levels(df, f)
     from research.score.rating_backtest import tier
-    models, rgs = [], []
-    for h in ("12", "1"):                              # next 12 months, next month
-        g = M["models"][h]
-        pred = pd.Series(g.predict(X[feats]), index=df.index)
-        models.append((g, pred))
-        rgs.append(against(pred, pred[ref]))
-    comb = (rgs[0] + rgs[1]) / 2
-    pct = against(comb, comb[ref])
-    score = pd.Series(to_score(pct), index=df.index)
     er = estimate_revisions(df["ticker"].tolist())     # shown on the card; not part of the score
     er.index = df.index
     est = (against(er["rev90"], er.loc[ref, "rev90"]) + against(er["breadth"], er.loc[ref, "breadth"])) / 2
     mc = df["mcap"].where(df["mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
-    lrank = comb[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
-    # why: exact Shapley values over the input groups (inputs absent = neutral 0.5), so the
-    # groups' effects add up to the stock's score; scaled to percentile points of the score
-    parts = [shapley(g, X[feats], feats, pred, r, pred[ref]) for (g, pred), r in zip(models, rgs)]
-    contrib = {k: (parts[0][k] + parts[1][k]) / 2 for k in parts[0]}
-    cur = pd.Series(True, index=df.index)
-    Xs = pd.DataFrame({c: against(df[c], df.loc[ref, c]) for c in FACTORS if c in df}, index=df.index)
+    lrank = pct[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
+    # why: each weighted section's pull on the composite, w × (section − 50th percentile)
+    contrib = {k: w * (S[k] - 0.5) for k, w in SHIP.items()}
+    # which cap held the score down, if any
+    uncapped = pd.Series(to_score(pct_vs(comb, [d["date"]], ref)), index=d.index)
+    capped = {}
+    for rule, lo, cap in GATES:
+        x = S[CORE].min(axis=1) if rule == "weakest" else S[rule]
+        for i in x.index[(x < lo) & (uncapped > cap)]:
+            name = S.loc[i, CORE].idxmin() if rule == "weakest" else rule
+            capped.setdefault(i, {"by": SEC_LABEL.get(name, name), "max": cap})
     # news sentiment: shown on the card for information only (no predictive value in tests)
     from research.score.news import latest
     nw = latest()
     nw = nw[nw["arts"] >= 3]
     nw["pct"] = nw["chg"].rank(pct=True)
-    have = df[[f for f, sgn in FACTORS.items() if sgn]].notna().mean(axis=1)
-
-    # group signals: average signed rank, −1 (worst) … +1 (best)
-    sig = {}
-    for grp, fs in GROUPS.items():
-        if grp == "Institutions":   # not used by the score
-            continue
-        fs = [f for f in fs if FACTORS.get(f)]
-        if fs:
-            sig[grp] = sum((Xs[f] - 0.5) * 2 * FACTORS[f] for f in fs) / len(fs)
+    used = [c for k in SHIP for c, _ in SECTIONS[k] if c in P]
+    have = P[used].notna().mean(axis=1)
 
     stocks = {}
     for i in df.index:
         row = df.loc[i]
         stocks[row["ticker"]] = {
+            "v": 3,
             "s": int(score[i]),
             "p": round(float(pct[i]), 4),   # percentile, for sector ranks
             "cov": round(float(have[i]), 2),
@@ -233,8 +199,12 @@ def main():
             **({"L": int(lrank[i])} if i in lrank.index else {}),
             **({"f": fail[i]} if fail.get(i) else {}),
             **({"z": z} if (z := tier(row["mcap"])) else {}),
-            "g": {GROUP_LABEL[k]: round(float(v[i]), 2) for k, v in sig.items()},
-            "c": {k: round(float(v[i]), 3) for k, v in contrib.items()},   # effect on the score (rank points)
+            **({"cap": capped[i]} if i in capped else {}),
+            # section scores, 0–100 vs sector peers (50 = typical)
+            "sec": {SEC_LABEL.get(k, k): int(round(float(S.at[i, k]) * 100)) for k in S.columns},
+            # signed section signal −1 … +1 (screener grades)
+            "g": {SEC_LABEL.get(k, k): round(float(S.at[i, k] - 0.5) * 2, 2) for k in S.columns},
+            "c": {k: round(float(v[i]), 3) for k, v in contrib.items()},   # pull on the score
             "k": {
                 "an_upside": r(row["an_upside"]), "an_net": r(row["an_net"], 3), "an_cov": int(row["an_cov"]),
                 "ins_net_90": r(row["ins_net_90"] * row["mcap"], 0), "ins_buyers": int(row["ins_buyers"]),
@@ -249,6 +219,8 @@ def main():
     out = {
         "as_of": str(last.date()),
         "horizon_months": 12,
+        "version": 3,
+        "weights": SHIP,
         "backtest": json.load(open(BACKTEST)),
         "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
         "stocks": stocks,
@@ -256,8 +228,9 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
         json.dump(out, f, separators=(",", ":"))
+    sc = pd.Series([v["s"] for v in stocks.values()])
     print(f"wrote {len(stocks)} scores as of {out['as_of']} → {os.path.relpath(OUT)} "
-          f"({os.path.getsize(OUT) // 1024} KB); score counts {score.value_counts().sort_index().to_dict()}")
+          f"({os.path.getsize(OUT) // 1024} KB); score counts {sc.value_counts().sort_index().to_dict()}")
 
 
 if __name__ == "__main__":
