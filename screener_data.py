@@ -18,7 +18,10 @@ CAPS = [(200e9, "mega"), (10e9, "large"), (2e9, "mid"), (300e6, "small"), (50e6,
 
 # The advanced screener's extra filters (plan feature "advanced_screener"). /api/screener/data leaves
 # these columns out for users without it; screener-lib.js marks the same keys as paid.
-PAID_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades")
+PAID_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades",
+             "top_rating", "top_count", "top_target", "top_upside")
+TOP_STARS = 4          # Top Analysts: Wall Street firms rated 4 stars or more on the analyst leaderboard
+STRONG = {"strong buy", "conviction buy", "top pick", "strong outperform", "strong sell"}
 
 
 def _cap(v):
@@ -368,7 +371,8 @@ def _extras(q, inst_periods, target_days):
     open-market insider purchases (Form 4 code P), 13F totals of the last two reported quarters,
     analyst price targets 90 days ago, and rating upgrades and downgrades. target_days: the days
     of the current price targets, for the split check."""
-    x = {"ins": {}, "inst": {}, "tgt_then": {}, "moves": {}, "periods": inst_periods}
+    from features.ratings import grade_to_rating
+    x = {"ins": {}, "inst": {}, "tgt_then": {}, "moves": {}, "periods": inst_periods, "top": {}}
     for r in q("""SELECT issuer_cik, COALESCE(owner_cik::text, lower(owner_name)) AS who,
                          COALESCE(value, shares * price) AS v
                   FROM insider_trades
@@ -389,6 +393,19 @@ def _extras(q, inst_periods, target_days):
     for r in q("""SELECT symbol, count(*) FILTER (WHERE action = 'up') - count(*) FILTER (WHERE action = 'down') AS n
                   FROM analyst_actions WHERE graded_at > now() - interval '90 days' GROUP BY symbol"""):
         x["moves"][r["symbol"]] = r["n"]
+    # Top Analysts: each top-rated firm's latest call on the stock in the last year, from after its last split
+    for r in q("""SELECT DISTINCT ON (a.symbol, btrim(a.firm)) a.symbol, a.to_grade, a.pt_current
+                  FROM analyst_actions a
+                  JOIN analyst_scores s ON s.kind = 'firm' AND s.entity = btrim(a.firm) AND s.stars >= %s
+                  LEFT JOIN company_profile p ON p.symbol = a.symbol
+                  WHERE a.graded_at > now() - interval '365 days'
+                    AND (p.split_date IS NULL OR a.graded_at::date >= p.split_date)
+                  ORDER BY a.symbol, btrim(a.firm), a.graded_at DESC""", (TOP_STARS,)):
+        rt = grade_to_rating(r["to_grade"])
+        if rt:
+            g = (r["to_grade"] or "").strip().lower().replace("-", " ")
+            v = {"buy": 4, "hold": 3, "sell": 2}[rt] + (0 if g not in STRONG else 1 if rt == "buy" else -1)
+            x["top"].setdefault(r["symbol"], []).append((v, r["pt_current"]))
     days = {*target_days, *(r["day"] for r in x["tgt_then"].values()), *(inst_periods or ())}
     x["closes"] = {d: _closes(q, d) for d in days}
     return x
@@ -424,6 +441,14 @@ def _extra_cols(row, x, sym, cik, cap, tgt_now, covered):
                 and -0.9 <= ch <= 5):
             row["target_chg"] = ch
     row["net_upgrades"] = x["moves"].get(sym, 0 if covered else None)
+    top, p = x["top"].get(sym) or [], row.get("price")
+    row["top_count"] = len(top) if covered or top else None
+    if top:
+        row["top_rating"] = sum(v for v, _ in top) / len(top)
+        pts = [t for _, t in top if t and p and 0.2 * p <= t <= 5 * p]   # outside that: a unit or split slip
+        if pts:
+            row["top_target"] = sum(pts) / len(pts)
+            row["top_upside"] = row["top_target"] / p - 1
 
 
 def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=None, inst_periods=None):
@@ -436,6 +461,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
                        q.shares_out, q.pe_ttm, q.pe_fwd, q.price_to_book, q.dividend_yield, q.high_52w, q.low_52w,
                        q.ma50, q.ma200, q.earnings_at, q.eps_ttm, t.sic, t.has_options,
                        q.open, q.day_high, q.day_low, q.prev_close, q.market_time, q.pre_price, q.pre_change_pct,
+                       q.pre_time, q.pre_close, q.pre_close_at,
                        q.post_price, q.post_change_pct, q.div_rate, q.div_rate_ttm, q.div_pay_date, q.first_trade,
                        q.last_earnings_at, q.earnings_estimated, q.currency, q.fin_currency, q.avg_volume_10d
                 FROM tickers t JOIN quotes q USING (symbol)

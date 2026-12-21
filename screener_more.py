@@ -6,6 +6,7 @@ Most come precomputed: price_stats (jobs/pricestats.py), fin_stats (statements.p
 job) and company_profile (jobs/profiles.py). row() fills one screener row; finish() adds the
 measures that compare stocks with each other. Keys must match the catalog in screener-lib.js.
 """
+import datetime
 import math
 from zoneinfo import ZoneInfo
 
@@ -35,12 +36,12 @@ FIN = ["gp", "op_income", "ebit", "ocf", "da", "capex", "cfi", "cff", "net_cf", 
        "bvps_5y", "bvps_10y", "roe_5y", "roa_5y", "roic_5y", "roic_chg_3y", "roic_chg_5y", "roic_chg_10y", "piotroski",
        "report_date", "last_10k"]
 OWN = [  # computed in row()
-    "open", "day_low", "day_high", "prev_close", "price_date", "dollar_vol", "pre_price", "pre_chg", "post_price",
-    "post_chg", "low_52w", "high_52w", "gap", "chg_open", "day_pos", "avg_volume_10d", "chg_52w_low",
+    "open", "day_low", "day_high", "prev_close", "price_date", "dollar_vol", "pre_price", "pre_chg", "pre_close",
+    "post_price", "post_chg", "low_52w", "high_52w", "gap", "chg_open", "day_pos", "avg_volume_10d", "chg_52w_low",
     "ath_chg", "atl_chg", "ret_first", "vs_ma20", "vs_ma150", "ma50_200", "yield_ttm",
     "country", "state", "employees", "emp_chg", "emp_growth", "founded", "ipo_date", "fy_end", "is_spac", "primary",
     "options", "in_index", "w_sp500", "w_ndx", "w_dji", "w_rut", "price_cur", "fin_cur", "split_type", "split_date",
-    "last_earnings", "earnings_time", "est_eps_q", "est_rev_q", "eps_surprise", "beat_streak",
+    "last_earnings", "earnings_time", "est_eps_q", "est_rev_q", "eps_surprise", "beat_streak", "eps_adj_ttm", "pe_adj",
     "target", "target_median", "target_low", "target_high", "upside_low", "upside_high",
     "eps_g_q", "eps_g_nq", "eps_g_ny", "eps_g_2y", "rev_g_q", "rev_g_nq", "rev_g_ny", "rev_g_2y",
     "dps", "ex_div", "pay_date", "avg_yield_5y", "net_buyback",
@@ -95,6 +96,19 @@ def _date(v):
     return v.isoformat() if hasattr(v, "isoformat") else str(v)
 
 
+def _day(v):
+    try:
+        return datetime.date.fromisoformat(_date(v)[:10]) if v is not None else None
+    except ValueError:
+        return None
+
+
+def _fresh(at, session):
+    """A premarket time on or after the latest session's day (so not a stock that had none today)."""
+    a, s = _day(at), _day(session)
+    return a is not None and (s is None or a >= s)
+
+
 def _split_text(f):
     try:
         a, b = (float(x) for x in str(f).split(":"))
@@ -112,6 +126,26 @@ def _earn_time(at, estimated):
     t = at.astimezone(ET)
     h = t.hour + t.minute / 60
     return "Before open" if h < 9.5 else "After close" if h >= 16 else "During market"
+
+
+def _adj_eps(hist, split_at, now):
+    """Adjusted EPS over the last 4 reported quarters (the basis analysts estimate: one-offs excluded).
+    None unless all 4 are there, the latest ended within ~200 days, and no split came after the first.
+    Yahoo sometimes records a quarter's GAAP figure instead (GOOGL's 9.11 against a 2.90 estimate, a
+    one-off gain left in): a quarter more than double off its estimate leaves the measure blank."""
+    last4 = [h for h in hist if h.get("q")][-4:]
+    if len(last4) < 4 or any(h.get("a") is None or h.get("e") is None for h in last4):
+        return None
+    if any(abs(h["a"] - h["e"]) > 2 * abs(h["e"]) + 0.05 for h in last4):
+        return None
+    first, latest = _day(last4[0]["q"]), _day(last4[-1]["q"])
+    today = _day(now) or datetime.date.today()
+    if not first or not latest or (today - latest).days > 200:
+        return None
+    split = _day(split_at)
+    if split and split > first:
+        return None
+    return sum(h["a"] for h in last4)
 
 
 def _cagr(a, b, years):
@@ -143,13 +177,16 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
     o, lo, hi, pc = b["open"], b["day_low"], b["day_high"], b["prev_close"]
     r.update(open=o, day_low=lo, day_high=hi, prev_close=pc, price_date=_date(b["market_time"]),
              dollar_vol=p * b["volume"] if b["volume"] is not None else None,
-             pre_price=b["pre_price"], pre_chg=b["pre_change_pct"] / 100 if b["pre_change_pct"] is not None else None,
+             pre_close=b["pre_close"] if _fresh(b["pre_close_at"], b["market_time"]) else None,
              post_price=b["post_price"], post_chg=b["post_change_pct"] / 100 if b["post_change_pct"] is not None else None,
              low_52w=b["low_52w"], high_52w=b["high_52w"], gap=_chg(o, pc), chg_open=_chg(p, o),
              day_pos=(p - lo) / (hi - lo) if lo is not None and hi is not None and hi > lo else None,
              avg_volume_10d=b["avg_volume_10d"], chg_52w_low=_chg(p, b["low_52w"]),
              ath_chg=_chg(p, st.get("ath")), atl_chg=_chg(p, st.get("atl")), ret_first=st.get("ret_first_open"),
              vs_ma20=_chg(p, st.get("ma20")), vs_ma150=_chg(p, st.get("ma150")), ma50_200=_chg(b["ma50"], b["ma200"]))
+    if _fresh(b["pre_time"], b["market_time"]):   # a premarket trade since the last session's start
+        r["pre_price"] = b["pre_price"]
+        r["pre_chg"] = b["pre_change_pct"] / 100 if b["pre_change_pct"] is not None else None
     if r["ath"] is not None and p > r["ath"]:   # today's price is above the stored high
         r["ath"], r["ath_chg"], r["ath_day"] = p, 0.0, r["price_date"]
     r["yield_ttm"] = _pos(st.get("div_ttm"), p)
@@ -192,6 +229,8 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
                 break
             n += 1
         r["beat_streak"] = n
+        r["eps_adj_ttm"] = eps_adj = _adj_eps(hist, pr.get("split_date"), b["market_time"])
+        r["pe_adj"] = p / eps_adj if eps_adj and eps_adj > 0 and p / eps_adj < 1e4 else None
     if tg and r["upside"] is not None:   # the mean target passed the base row's sanity check
         r.update(target=tg["target_mean"], target_median=tg["target_median"], target_low=tg["target_low"],
                  target_high=tg["target_high"], upside_low=_chg(tg["target_low"], p), upside_high=_chg(tg["target_high"], p))
