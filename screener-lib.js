@@ -45,7 +45,7 @@
     net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
     keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating of how likely a stock is to beat the S&P 500 over the next 12 months.', 'desc'],
-    technical:     ['Technical Rating', 'Ratings', 'five', 'Price trend, nearness to the 52-week high and steadiness, on a 1–5 scale.', 'desc'],
+    technical:     ['Technical Rating', 'Ratings', 'five', 'Trend, momentum and nearness to the 52-week high compared with the S&P 500, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Analysts & Earnings', 'n', 'Number of analysts covering the stock.', 'desc'],
     upside:        ['Price Target Upside', 'Analysts & Earnings', 'chg', 'Average analyst price target against today’s price.', 'desc'],

@@ -1650,11 +1650,17 @@
     Momentum: 'How the share price has done over the past year.',
     Revisions: 'How analysts changed their earnings estimates over the last 90 days.',
   };
+  // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
+  const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
   const TECH_PARTS = {
-    high: ['Near its high', v => `${Math.round(v * 100)}% of its 52-week high`, 'Price compared with its highest close of the past year. Counts double.'],
-    calm: ['Steady price', v => `Moves ${Math.round(v * 100)}% a year`, 'How much the price swings (yearly volatility). Calmer scores higher. Counts double.'],
-    trend: ['Trend', v => `${Math.abs(Math.round(v * 100))}% ${v >= 0 ? 'above' : 'below'} its 200-day average`, 'Price compared with its average over the last 200 trading days.'],
-    momentum: ['Momentum', v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% over 6 months`.replace('-', '−'), 'Return over the past 6 months, leaving out the latest month.'],
+    trend: ['Trend', r => `${sgnPct(r.trend200)} vs its 200-day average (S&P 500 ${sgnPct(r.spy_trend200)})`,
+      'Price vs its 200-day average, the 50-day vs the 200-day average, and whether the 200-day average is rising, each compared with the S&P 500’s.'],
+    momentum: ['Momentum', r => `${sgnPct(r.r6)} over 6 months (S&P 500 ${sgnPct(r.spy_r6)})`,
+      '3-, 6- and 12-month returns, each compared with the S&P 500’s.'],
+    high: ['Near its high', r => `${Math.round(r.high * 100)}% of its 52-week high (S&P 500 ${Math.round(r.spy_high * 100)}%)`,
+      'Price compared with its highest close of the past year, against the S&P 500’s.'],
+    risk: ['Risk', r => `Moves ${Math.round(r.vol * 100)}% a year`,
+      'Only the most volatile fifth of stocks (swinging more than about 66% a year) lose points here; calmer stocks are not rewarded for it.'],
   };
 
   async function loadRatings() {
