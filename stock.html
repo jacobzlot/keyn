@@ -23,24 +23,29 @@
       <!-- ── Title row ──────────────────────────────────────────────────── -->
       <header class="sk-hero" id="sk-hero">
         <h1 class="sk-title"><span class="sk-name" id="sk-name"><i class="ksk" style="width:230px"></i></span> <span class="sk-symbol" id="sk-symbol"></span></h1>
-        <div class="sk-hero-actions" id="sk-actions" hidden>
-          <a class="sk-mycall" id="sk-mycall" href="#ratings" hidden></a>
-          <button class="cm-btn ink" id="sk-rate-btn" type="button">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11.5l3.6-3.6 2.6 2.6L14 4.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.2 4.5H14v3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span id="sk-rate-lbl">Rate</span>
-          </button>
-          <a class="cm-btn" id="sk-thesis-btn" href="thesis.html">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.9l2.5 2.5M3 13l.6-3.1 7.6-7.6a1.3 1.3 0 011.8 0l.7.7a1.3 1.3 0 010 1.8L6.1 12.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-            Write analysis
-          </a>
-          <button class="cm-btn sk-list-btn" id="sk-list-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path class="sk-bm" d="M4 2.75h8a.75.75 0 01.75.75v10.1a.4.4 0 01-.63.33L8 11.1l-4.12 2.83a.4.4 0 01-.63-.33V3.5A.75.75 0 014 2.75z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-            <span class="sk-list-lbl">Save</span>
-            <svg class="sk-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button class="cm-btn icon" id="sk-share-btn" type="button" aria-label="Share" title="Share">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.25L8 2.25l3 3M3.25 8.5v4.25c0 .55.45 1 1 1h7.5c.55 0 1-.45 1-1V8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
+        <div class="sk-cta" id="sk-actions" hidden>
+          <div class="sk-call" id="sk-call">
+            <div class="sk-call-seg" role="group" aria-labelledby="sk-call-k">
+              <span class="sk-call-k" id="sk-call-k">Your call</span>
+              <button type="button" class="sk-cb buy" data-v="buy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Buy</button>
+              <button type="button" class="sk-cb hold" data-v="hold"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Hold</button>
+              <button type="button" class="sk-cb sell" data-v="sell"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 5.5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Sell</button>
+            </div>
+            <a class="sk-call-sub" id="sk-call-sub" href="#ratings"></a>
+          </div>
+          <div class="sk-cta-more">
+            <button class="sk-act sk-list-btn" id="sk-list-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path class="sk-bm" d="M4 2.75h8a.75.75 0 01.75.75v10.1a.4.4 0 01-.63.33L8 11.1l-4.12 2.83a.4.4 0 01-.63-.33V3.5A.75.75 0 014 2.75z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              <span class="sk-list-lbl">Add to list</span>
+            </button>
+            <a class="sk-act" id="sk-thesis-btn" href="thesis.html">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.9l2.5 2.5M3 13l.6-3.1 7.6-7.6a1.3 1.3 0 011.8 0l.7.7a1.3 1.3 0 010 1.8L6.1 12.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              Write analysis
+            </a>
+            <button class="sk-act icon" id="sk-share-btn" type="button" aria-label="Share" title="Share">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.25L8 2.25l3 3M3.25 8.5v4.25c0 .55.45 1 1 1h7.5c.55 0 1-.45 1-1V8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
         </div>
       </header>
 

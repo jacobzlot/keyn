@@ -1,8 +1,8 @@
 """
 Advanced screener (plan feature "advanced_screener"): screens saved to the account and alerts when a
 new stock matches one. The screener itself stays free: screener-lib.js filters every stock in the
-browser, and a free visitor's screens live in that browser only. The extra filter columns are the
-third part; /api/screener/data withholds them (screener_data.PAID_KEYS).
+browser, and a free visitor's screens live in that browser only. Every filter beyond the free set
+(screener_data.FREE_KEYS) is the third part; /api/screener/data withholds those columns.
 
   GET    /api/screens                 the user's screens, with unread new matches per screen
   PUT    /api/screens/<id>            create or replace one (id: "my-...", made by the browser)

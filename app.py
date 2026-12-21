@@ -2195,7 +2195,7 @@ def _screener_locked(want):
     from features import plans
     from features.accounts import current_user
     from features.common import ApiError
-    paid = [k for k in want if k in screener_data.PAID_KEYS]
+    paid = [k for k in want if screener_data.is_paid(k)]
     if not paid or not plans.paywall_on():
         return []
     try:
@@ -2220,12 +2220,12 @@ def api_screener_data():
         return error_response(e)
     want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
-    # The advanced screener's extra columns go only to users whose plan has them; the rest are named
+    # The advanced screener's columns (all but the free set) go only to users whose plan has them; the rest are named
     # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
     # private, so a shared cache never hands one user's columns to another.
     from features import plans
     locked = _screener_locked(want)
-    per_user = plans.paywall_on() and any(k in screener_data.PAID_KEYS for k in want)
+    per_user = plans.paywall_on() and any(screener_data.is_paid(k) for k in want)
     want = [k for k in want if k not in locked]
     counts = {k: v for k, v in t["counts"].items() if k not in locked} if locked else t["counts"]
     import gzip
