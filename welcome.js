@@ -53,7 +53,7 @@
   const SCREEN = ['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AVGO', 'TSLA', 'JPM', 'LLY', 'V', 'WMT', 'ORCL', 'XOM', 'MA', 'NFLX',
     'COST', 'HD', 'PG', 'JNJ', 'BAC', 'KO', 'CRM', 'AMD'];
   const PORTFOLIO = [['AAPL', 26], ['NVDA', 22], ['MSFT', 18], ['AMZN', 14], ['COST', 11], ['JPM', 9]];   // illustrative weights
-  const TAPE_IDX = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^KEYN', 'Keyn Index']];
+  const TAPE_IDX = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000']];
   const ALL = [...new Set([...SCREEN, ...MAP, ...HERO, ...PORTFOLIO.map(p => p[0])])].slice(0, 40);
 
   const cardsP = settle(getJSON('/api/cards?symbols=' + encodeURIComponent(ALL.join(','))));
@@ -325,7 +325,7 @@
     const items = [];
     TAPE_IDX.forEach(([sym, name]) => {
       const q = quotes && quotes[sym];
-      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${sym === '^KEYN' ? 'keyn-index.html' : stockURL(sym)}"><b>${esc(name)}</b><span class="px">${level(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span></a>`);
+      if (q && q.price != null) items.push(`<a class="wl-tape-item" href="${stockURL(sym)}"><b>${esc(name)}</b><span class="px">${level(q.price)}</span><span class="${dir(q.changePct)}">${pct(q.changePct)}</span></a>`);
     });
     SCREEN.forEach(sym => {
       const q = cards && cards[sym];
@@ -501,125 +501,6 @@
     });
   }
 
-  /* ── Keyn Index chart ──────────────────────────────────── */
-  async function initIndex() {
-    const box = $('wl-idx-chart'), svg = $('wl-idx-svg'), tip = $('wl-idx-tip');
-    const [d, q] = await Promise.all([settle(getJSON('/api/index/keyn')), settle(getJSON('/api/quotes?symbols=%5EKEYN'))]);
-    const kq = q && q['^KEYN'];
-    if (kq && kq.price != null) $('wl-idx-live').innerHTML = `<i class="wl-dot"></i> ${level(kq.price)} <span class="${dir(kq.changePct)}">${pct(kq.changePct)} today</span>`;
-    if (!d || !d.dates || !d.index || d.dates.length < 2) {
-      box.innerHTML = '<p class="wl-fine" style="padding-top:120px;text-align:center">The index chart is unavailable right now.</p>';
-      return;
-    }
-    const st = d.stats || {};
-    const p1 = v => v == null ? '–' : (v * 100).toFixed(1) + '%';
-    $('wl-idx-cagr').textContent = p1(st.cagr);
-    $('wl-idx-spy').textContent = p1(st.spy_cagr);
-    $('wl-idx-dd').textContent = st.max_dd == null ? '–' : '−' + Math.abs(st.max_dd * 100).toFixed(1) + '%';
-    const liveDate = d.live_from ? new Date(d.live_from + 'T12:00:00') : null;
-    const liveTxt = liveDate && !isNaN(liveDate) ? liveDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
-    const first = d.dates[0].slice(0, 4);
-    $('wl-idx-stats').insertAdjacentHTML('afterend', `<p class="wl-fine">Since ${esc(first)}. ${liveTxt ? `The index went live ${esc(liveTxt)}; earlier results are a backtest.` : 'Includes backtest results.'} Past results do not guarantee future returns.</p>`);
-    $('wl-idx-note').textContent = `Growth of $100 since ${first}. ${liveTxt ? `Levels before ${liveTxt} are a backtest, not live results.` : 'Includes backtest results.'} Past results do not guarantee future returns.`;
-
-    const T = d.dates.map(s => Date.parse(s + 'T00:00:00Z'));
-    const K = d.index, S = d.spy || [];
-    const t0 = T[0], t1 = T[T.length - 1];
-    const tLive = d.live_from ? Date.parse(d.live_from + 'T00:00:00Z') : null;
-    let drawn = false, geo = null;
-
-    function draw(animate) {
-      const W = box.clientWidth, H = box.clientHeight;
-      if (!W || !H) return;
-      const padL = 0, padR = 44, padT = 18, padB = 24;
-      const vals = K.concat(S).filter(v => v != null && isFinite(v));
-      const lo = Math.min(...vals), hi = Math.max(...vals);
-      const stepY = hi > 800 ? 200 : 100;
-      const yMin = Math.floor(lo / stepY) * stepY, yMax = Math.ceil(hi / stepY) * stepY;
-      const x = t => padL + (t - t0) / (t1 - t0) * (W - padL - padR);
-      const y = v => padT + (1 - (v - yMin) / (yMax - yMin)) * (H - padT - padB);
-      // keep about one point per pixel
-      const path = arr => {
-        let out = '', lastX = -1;
-        for (let i = 0; i < arr.length; i++) {
-          const v = arr[i];
-          if (v == null || !isFinite(v)) continue;
-          const px = x(T[i]);
-          if (px - lastX < 1 && i !== arr.length - 1) continue;
-          out += (out ? 'L' : 'M') + px.toFixed(1) + ' ' + y(v).toFixed(1);
-          lastX = px;
-        }
-        return out;
-      };
-      const grid = [];
-      for (let v = yMin; v <= yMax + 1e-9; v += stepY) grid.push(`<line class="grid" x1="0" x2="${W - padR + 6}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${W - padR + 10}" y="${(y(v) + 4).toFixed(1)}">$${v}</text>`);
-      const years = [];
-      for (let yr = +first + 2; yr <= new Date(t1).getUTCFullYear(); yr += 2) {
-        const tx = Date.UTC(yr, 0, 1);
-        if (tx > t0 && tx < t1) years.push(`<text x="${x(tx).toFixed(1)}" y="${H - 4}" text-anchor="middle">${yr}</text>`);
-      }
-      const kPath = path(K), sPath = path(S);
-      const liveX = tLive && tLive > t0 && tLive <= t1 ? x(tLive) : null;
-      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      svg.innerHTML = `<defs><linearGradient id="wl-idx-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12d18e" stop-opacity=".22"/><stop offset="1" stop-color="#12d18e" stop-opacity="0"/></linearGradient></defs>
-        ${grid.join('')}${years.join('')}
-        <path d="${kPath}L${x(t1).toFixed(1)} ${H - padB}L${x(t0).toFixed(1)} ${H - padB}Z" fill="url(#wl-idx-g)" class="ar" style="opacity:${animate ? 0 : 1};transition:opacity 1.2s .9s"/>
-        <path class="ln ln-s" d="${sPath}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${animate ? 1 : 0}"/>
-        <path class="ln ln-k" d="${kPath}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${animate ? 1 : 0}"/>
-        ${liveX != null ? `<line class="split" x1="${liveX.toFixed(1)}" x2="${liveX.toFixed(1)}" y1="${padT - 10}" y2="${H - padB}"/>` : ''}
-        <line class="cross" id="wl-idx-cross" x1="0" x2="0" y1="${padT}" y2="${H - padB}" style="display:none"/>`;
-      box.querySelectorAll('.wl-idx-tag, .wl-idx-dot').forEach(n => n.remove());
-      if (liveX != null) {
-        box.insertAdjacentHTML('beforeend', `<span class="wl-idx-tag" style="left:${Math.max(0, liveX - 78).toFixed(0)}px;top:-6px">Backtest</span><span class="wl-idx-tag" style="left:${(liveX + 4).toFixed(0)}px;top:-6px;color:var(--accent)">Live</span>`);
-      } else {
-        box.insertAdjacentHTML('beforeend', '<span class="wl-idx-tag" style="left:0;top:-6px">Backtest</span>');
-      }
-      box.insertAdjacentHTML('beforeend', '<i class="wl-idx-dot" style="background:var(--brand-dark);display:none"></i><i class="wl-idx-dot" style="background:#98a2b3;display:none"></i>');
-      if (animate && !REDUCED) {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          svg.querySelectorAll('.ln').forEach((p, i) => { p.style.transition = `stroke-dashoffset 2.4s cubic-bezier(.45,.05,.2,1) ${i * 0.15}s`; p.style.strokeDashoffset = '0'; });
-          svg.querySelector('.ar').style.opacity = '1';
-        }));
-      } else {
-        svg.querySelectorAll('.ln').forEach(p => { p.style.strokeDashoffset = '0'; });
-        svg.querySelector('.ar').style.opacity = '1';
-      }
-      geo = { x, y, W, H, padR };
-    }
-
-    onView(box, () => { drawn = true; draw(true); }, '0px 0px -20% 0px');
-    let rt = 0;
-    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (drawn) draw(false); }, 150); });
-
-    function hover(e) {
-      if (!geo) return;
-      const r = box.getBoundingClientRect(), px = e.clientX - r.left;
-      const tt = t0 + Math.min(1, Math.max(0, px / (geo.W - geo.padR))) * (t1 - t0);
-      let lo = 0, hi = T.length - 1;
-      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] < tt) lo = m; else hi = m; }
-      const i = tt - T[lo] < T[hi] - tt ? lo : hi;
-      const cx = geo.x(T[i]);
-      const cross = $('wl-idx-cross');
-      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.style.display = '';
-      const [dk, ds] = box.querySelectorAll('.wl-idx-dot');
-      dk.style.display = ''; dk.style.left = cx + 'px'; dk.style.top = geo.y(K[i]) + 'px';
-      if (S[i] != null) { ds.style.display = ''; ds.style.left = cx + 'px'; ds.style.top = geo.y(S[i]) + 'px'; } else ds.style.display = 'none';
-      const dt = new Date(T[i]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-      const isLive = tLive && T[i] >= tLive;
-      tip.innerHTML = `<div>${dt} · ${isLive ? 'Live' : 'Backtest'}</div><div><b>Keyn</b> $${level(K[i])}</div>${S[i] != null ? `<div><b>S&amp;P 500</b> $${level(S[i])}</div>` : ''}`;
-      tip.hidden = false;
-      const tw = tip.offsetWidth;
-      tip.style.left = Math.min(Math.max(cx, tw / 2), geo.W - tw / 2) + 'px';
-      tip.style.top = Math.max(0, Math.min(geo.y(K[i]), S[i] != null ? geo.y(S[i]) : 1e9) - tip.offsetHeight - 16) + 'px';
-    }
-    box.addEventListener('pointermove', hover);
-    box.addEventListener('pointerleave', () => {
-      tip.hidden = true;
-      const cross = $('wl-idx-cross'); if (cross) cross.style.display = 'none';
-      box.querySelectorAll('.wl-idx-dot').forEach(n => { n.style.display = 'none'; });
-    });
-  }
-
   /* ── Market map ────────────────────────────────────────── */
   // 6 × 6 grid placed by hand so it packs without holes: [symbol, column, row, colSpan, rowSpan]
   const MAP_LAYOUT = [
@@ -720,6 +601,6 @@
   initDial();
   initCounters();
   initTools();
-  [initHero, initAsOf, initTape, initBeat, initScreener, initIndex, initMap, initPortfolio]
+  [initHero, initAsOf, initTape, initBeat, initScreener, initMap, initPortfolio]
     .forEach(fn => fn().catch(e => console.warn('[welcome]', fn.name, e)));
 })();
