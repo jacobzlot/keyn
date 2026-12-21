@@ -5,6 +5,7 @@
 | `universe` | F-2 | Nasdaq Trader symbol lists + SEC (CIK, SIC → sector) | weekly (auto from `nightly`) |
 | `prices` | F-3 | Yahoo v7 quote, 250 symbols/request | nightly, after the close |
 | `financials` | F-4 | SEC XBRL company facts → statements, TTM, ratios | nightly: companies that filed a 10-K/10-Q (SEC daily index) + backfill |
+| `sec_events` | – | SEC submissions JSON per company: last 8-K Item 2.02 (earnings) time; IPO offer price from the 424B4/424B1 filed within 7 days of the first trade (US IPOs since 1996); employee counts from the latest two 10-K/20-F/40-F texts; Wikidata founding year by CIK (`sec_events`) | nightly: companies with a new 8-K, annual report or prospectus (SEC daily index) + 800 never-checked |
 | `insiders` | F-5 | SEC Form 4 filings (daily index) | nightly; first run backfills `INSIDER_BACKFILL_DAYS` (30) |
 | `news` | – | Yahoo search headlines per stock + headline sentiment (`news_headlines`) | nightly; history starts at the first run |
 | `profiles` | – | Yahoo quoteSummary: country, employees, float, short interest, insider %, splits, dividend dates, earnings history (`company_profile`) | nightly, 1,500 stocks a run, each refreshed weekly |
