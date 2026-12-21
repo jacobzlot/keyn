@@ -22,7 +22,8 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run indexes       # index weights (S&P 500, Nasdaq-100, Dow, Russell 2000), weekly
   python -m jobs.run brokers       # refresh linked brokerage holdings (SnapTrade), nightly when configured
   python -m jobs.run screen_alerts # new matches for saved screens with alerts on, after the data jobs
-  python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check
+  python -m jobs.run nightly       # prices, analysts, filings jobs, + universe if >6 days old, + staleness check;
+                                   # resumable: run it hourly through the night (see nightly())
   python -m jobs.run check         # alert on jobs that have not succeeded recently
   python -m jobs.run prices --limit 50
 """
@@ -30,6 +31,8 @@ import argparse
 import os
 import sys
 import traceback
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 
 import db
 from jobs import (analyst_scores, analysts, brokers, business, financials, history, indexes, insiders, institutions,
@@ -51,6 +54,13 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
                  "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
                  "analyst_scores": 24 * 4, "screen_alerts": 24 * 4, "premarket": 24 * 4}
+
+
+RUN_LOCK = 7742   # one jobs.run process at a time (7741 is the web's one-time backfill)
+KILLED = "did not finish (killed or crashed)"
+# The nightly window opens at this UTC hour; nightly() skips jobs that already succeeded since then.
+WINDOW_START_UTC = int(os.environ.get("NIGHTLY_START_UTC", "22"))
+MAX_TRIES = 3     # failed or interrupted runs per job per window before later runs stop retrying it
 
 
 def alert(text):
@@ -94,13 +104,57 @@ def hours_since_success(conn, name):
     return float(r[0]) if r and r[0] is not None else None
 
 
+@contextmanager
+def run_lock():
+    """Yields True while this process holds the runner lock, False if another run holds it, and
+    None when the lock can't be used (DATABASE_DIRECT_URL is a transaction pooler)."""
+    if db.transaction_pooler(db.DIRECT_URL):
+        yield None
+        return
+    conn = db.connect(autocommit=True)
+    try:
+        # A container stopped by a deploy can leave its connection open on the server for hours;
+        # short keepalives let Postgres drop it, and the lock with it, within about 2 minutes.
+        for k, v in (("idle", 60), ("interval", 15), ("count", 4)):
+            conn.execute(f"SET tcp_keepalives_{k} = {v}")
+        yield conn.execute("SELECT pg_try_advisory_lock(%s)", (RUN_LOCK,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def reap():
+    """With the lock held no other run is alive, so any 'running' row was killed (usually a deploy)."""
+    with db.connect() as conn:
+        n = conn.execute("UPDATE job_runs SET status = 'failed', finished_at = now(), message = %s "
+                         "WHERE status = 'running' AND job = ANY(%s)", (KILLED, list(JOBS))).rowcount
+        conn.commit()
+    if n:
+        log(f"marked {n} interrupted run(s) as failed")
+
+
+def window_start(now=None):
+    """Start of the current nightly window: the latest WINDOW_START_UTC:00 UTC at or before now."""
+    now = now or datetime.now(timezone.utc)
+    start = now.replace(hour=WINDOW_START_UTC, minute=0, second=0, microsecond=0)
+    return start if start <= now else start - timedelta(days=1)
+
+
+def due(name, since):
+    """False once the job succeeded since `since`, or failed or was interrupted MAX_TRIES times
+    (a job that crashes the process every time shouldn't be retried all night)."""
+    with db.connect() as conn:
+        ok, failed = conn.execute(
+            "SELECT count(*) FILTER (WHERE status = 'ok'), count(*) FILTER (WHERE status = 'failed') "
+            "FROM job_runs WHERE job = %s AND started_at >= %s", (name, since)).fetchone()
+    return ok == 0 and failed < MAX_TRIES
+
+
 def check():
     ok = True
     with db.connect() as conn:
         # runs stuck in 'running' for over 3h were killed mid-way
-        conn.execute("UPDATE job_runs SET status = 'failed', finished_at = now(), "
-                     "message = 'did not finish (killed or crashed)' "
-                     "WHERE status = 'running' AND started_at < now() - interval '3 hours'")
+        conn.execute("UPDATE job_runs SET status = 'failed', finished_at = now(), message = %s "
+                     "WHERE status = 'running' AND started_at < now() - interval '3 hours'", (KILLED,))
         conn.commit()
         for name, max_h in MAX_AGE_HOURS.items():
             age = hours_since_success(conn, name)
@@ -111,43 +165,48 @@ def check():
     return ok
 
 
+# nightly order; weekly jobs run when their last success is over 6 days old
+WEEKLY = ["universe", "sp500", "indexes"]
+NIGHTLY = ["prices",
+           # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
+           "financials", "business", "insiders", "institutions", "analysts", "news",
+           "profiles",      # before longhistory: a new split there queues a re-fetch
+           "history",       # the longest Yahoo job, and nothing above needs it
+           "longhistory",
+           "technicals",    # from stored prices only: runs even if Yahoo jobs failed
+           "pricestats",    # screener returns and risk, from stored prices only
+           "keyn_index",    # Keyn Top Rated index, from stored prices and scores
+           "analyst_scores",  # rating track records, from stored prices + analyst actions
+           "brokers",       # linked brokerage holdings (SnapTrade), when configured
+           "screen_alerts"]  # saved screens' new matches, from tonight's data
+
+
 def nightly():
+    """Runs every job that hasn't succeeded in tonight's window, so it can be scheduled hourly
+    through the night: a run stopped by a deploy or restart picks up at the job it was on, and
+    once everything is done the later runs exit at once."""
     try:   # rate-limit records (some hold IP addresses) are kept 2 days; worker.py also prunes when it runs
         from features import common
         common.prune_rate_events()
     except Exception as e:
         log(f"pruning rate events failed: {type(e).__name__}: {e}")
-    with db.connect() as conn:
-        age = hours_since_success(conn, "universe")
-    ok = True
-    if age is None or age > 24 * 6:
-        ok = run_job("universe") and ok
-    with db.connect() as conn:
-        age = hours_since_success(conn, "sp500")
-    if age is None or age > 24 * 6:
-        ok = run_job("sp500") and ok
-    with db.connect() as conn:
-        age = hours_since_success(conn, "indexes")
-    if age is None or age > 24 * 6:
-        ok = run_job("indexes") and ok
-    ok = run_job("prices") and ok
-    # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
-    ok = run_job("financials") and ok
-    ok = run_job("business") and ok
-    ok = run_job("insiders") and ok
-    ok = run_job("institutions") and ok
-    ok = run_job("analysts") and ok
-    ok = run_job("news") and ok
-    ok = run_job("profiles") and ok   # before longhistory: a new split there queues a re-fetch
-    ok = run_job("history") and ok   # the longest Yahoo job, and nothing above needs it
-    ok = run_job("longhistory") and ok
-    ok = run_job("technicals") and ok   # from stored prices only: runs even if Yahoo jobs failed
-    ok = run_job("pricestats") and ok   # screener returns and risk, from stored prices only
-    ok = run_job("keyn_index") and ok   # Keyn Top Rated index, from stored prices and scores
-    ok = run_job("analyst_scores") and ok   # rating track records, from stored prices + analyst actions
-    if brokers.enabled():
-        ok = run_job("brokers") and ok  # linked brokerage holdings (SnapTrade)
-    ok = run_job("screen_alerts") and ok   # saved screens' new matches, from tonight's data
+    since = window_start()
+    ok, ran = True, 0
+    for name in WEEKLY + NIGHTLY:
+        if name == "brokers" and not brokers.enabled():
+            continue
+        if name in WEEKLY:
+            with db.connect() as conn:
+                age = hours_since_success(conn, name)
+            if age is not None and age <= 24 * 6:
+                continue
+        if not due(name, since):
+            continue
+        ok = run_job(name) and ok
+        ran += 1
+    if not ran:
+        log(f"nightly: every job is done for the window that opened {since:%Y-%m-%d %H:%M} UTC")
+        return True
     return check() and ok
 
 
@@ -162,12 +221,18 @@ def main(argv=None):
     db.migrate(log)
     if a.job == "migrate":
         return 0
-    if a.job == "nightly":
-        return 0 if nightly() else 1
     if a.job == "check":
         return 0 if check() else 1
-    kw = {"limit": a.limit} if a.limit else {}
-    return 0 if run_job(a.job, **kw) else 1
+    with run_lock() as held:
+        if held is False:   # an overlapping cron run, or a manual run while the nightly is going
+            log("another jobs.run process is running; exiting")
+            return 0 if a.job == "nightly" else 1
+        if held:
+            reap()
+        if a.job == "nightly":
+            return 0 if nightly() else 1
+        kw = {"limit": a.limit} if a.limit else {}
+        return 0 if run_job(a.job, **kw) else 1
 
 
 if __name__ == "__main__":

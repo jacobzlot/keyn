@@ -24,7 +24,7 @@ switch DNS. Dashboard menu names can shift slightly over time.
 | Site + API | Render web `keyn-web` | Dockerfile CMD (gunicorn) | `KEYN_ROLE=web`; 1 to 3 instances; health check `/healthz` |
 | Migrations | Render pre-deploy of `keyn-web` | `python db.py` | before traffic moves to a new deploy |
 | Background loops | Render worker `keyn-worker` | `python worker.py` | Keyn index minute sampler, one-time top-company backfill, housekeeping. Always 1 instance |
-| Data jobs | Render cron `keyn-nightly` | `python -m jobs.run nightly` | weekdays 22:30 UTC (copy Railway's schedule) |
+| Data jobs | Render cron `keyn-nightly` | `python -m jobs.run nightly` | hourly 22:35 to 09:35 UTC, `35 0-9,22,23 * * *` (same as Railway); later runs only resume unfinished jobs |
 | Staleness alarm | Render cron `keyn-check` | `python -m jobs.run check` | daily; alerts if any job has not succeeded recently |
 | Keyn Score refresh | GitHub Actions (unchanged) | `research.score.refresh` | commits `data/score.json`; Render redeploys on that push |
 | Database + Auth | Supabase | | one project |

@@ -77,15 +77,16 @@ services:
       - key: SEC_USER_AGENT     # "Keyn Dashboard you@yourdomain": SEC wants a contact
         sync: false
 
-  # Data jobs (jobs/run.py). Times are UTC. Copy the schedule from Railway's cron service;
-  # this one runs weekdays after the US close (17:30 New York in winter, 18:30 in summer).
+  # Data jobs (jobs/run.py). Times are UTC, the same schedule as Railway's cron service: hourly from
+  # 22:35 to 09:35. The first run does the night's work; later ones finish what a deploy or failure
+  # cut short, or exit at once (one run at a time, each job at most 3 tries a night).
   - type: cron
     name: keyn-nightly
     runtime: docker
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     dockerCommand: python -m jobs.run nightly
-    schedule: "30 22 * * 1-5"
+    schedule: "35 0-9,22,23 * * *"
     branch: main
     autoDeployTrigger: commit
     region: virginia
