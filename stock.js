@@ -441,20 +441,31 @@
       const meta = result?.meta || {};
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
         && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta.instrumentType);
-      if ((range === '1D' || range === '5D') && usEquity) {
+      if (range === '5D' && usEquity) {
         pts = pts.filter(x => { const m = etMinutes(x.t); return m >= 570 && m <= 960; }); // 9:30–16:00 ET
       }
-      if (pts.length < 2) throw new Error('no data');
-      let session = null;
+      // 1D on US stocks: the whole day, pre-market (4:00) to after hours (20:00), Robinhood-style
+      let session = null, base = null, prior = false;
       if (range === '1D' && usEquity) {
-        const start = pts[0].t - (etMinutes(pts[0].t) - 570) * 60;
-        session = { start, end: start + 390 * 60 };
+        if (pts.length < 2) {   // no trades yet today (before 4 am, or a thin stock before the open): the last day
+          const r5 = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=5m&range=5d`))?.chart?.result?.[0];
+          if (id !== chartReq) return;
+          ({ pts, base } = lastDay(r5));
+          prior = pts.length > 0 && etDay(pts[pts.length - 1].t) !== etDay(Date.now() / 1000);
+        }
+        if (pts.length >= 2) {
+          session = tradingDay(pts[pts.length - 1].t, meta);
+          // before the open Yahoo's chartPreviousClose is the close of two sessions back: use the last close
+          if (base == null && !prior) base = meta.regularMarketTime < session.open && meta.regularMarketPrice != null
+            ? meta.regularMarketPrice : (meta.chartPreviousClose ?? meta.previousClose);
+        }
       }
-      const base = range === '1D' ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p;
+      if (pts.length < 2) throw new Error('no data');
+      base = base ?? (range === '1D' && !prior ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
       const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase } : null;
-      chartData = { pts, base, session, cmp, intraday: ['1D', '5D', '1M'].includes(range) };
+      chartData = { pts, base, session, cmp, prior, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
       $('sk-chart-msg').hidden = $('sk-chart-skel').hidden = true;
     } catch (e) {
@@ -531,7 +542,7 @@
     const PADX = 16, PADT = 40, PADB = 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
     let xs = session
-      ? pts.map(p => PADX + (p.t - session.start) / (session.end - session.start) * plotW)
+      ? pts.map(p => PADX + dayFrac(session, p.t) * plotW)
       : pts.map((p, i) => PADX + i / (n - 1) * plotW);
     // comparison (S&P 500) rescaled to start where this line starts, so both show % change from there
     const cv = cmp ? pts.map(p => base * p.c / cmp.base) : null;
@@ -598,8 +609,15 @@
       }
     }
     ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (session) {   // 1D: pre-market and after hours in a lighter shade, the regular session in full colour
+      ctx.strokeStyle = up ? 'rgba(10,159,60,0.38)' : 'rgba(217,45,32,0.38)';
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      const x0 = PADX + dayFrac(session, session.open) * plotW, x1 = PADX + dayFrac(session, session.close) * plotW;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, H); ctx.clip();
+    }
     ctx.strokeStyle = color;
     ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+    if (session) ctx.restore();
     if (hv != null && hv < n - 1) {     // grey out the part after the cursor
       ctx.save();
       ctx.beginPath(); ctx.rect(xs[hv], 0, W - xs[hv], H); ctx.clip();
@@ -610,8 +628,9 @@
       ctx.restore();
     }
 
-    // live end dot (1D while the market is open)
-    if (hv == null && a == null && range === '1D' && live && live.state === 'REGULAR' && session) {
+    // live end dot (1D while trading, extended hours included)
+    if (hv == null && a == null && range === '1D' && live && ['PRE', 'REGULAR', 'POST'].includes(live.state)
+        && session && !chartData.prior) {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(xs[n - 1], ys[n - 1], 4, 0, Math.PI * 2); ctx.fill();
     }
@@ -667,7 +686,9 @@
     } else if (hv != null) {
       cursor(hv, tipLabel(pts[hv].t));
       const chg = pts[hv].p - base, pct = base ? chg / base * 100 : null;
-      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') + cmpTxt(hv) });
+      const s = chartData.session, t = pts[hv].t;
+      const tag = s && t < s.open ? ', Pre-market' : s && t >= s.close ? ', After hours' : '';
+      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(t) + tag + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') + cmpTxt(hv) });
     } else {
       setHover(null);
     }
@@ -703,9 +724,45 @@
     return h * 60 + m;
   }
 
+  const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const etDay = t => ET_DAY.format(new Date(t * 1000));   // YYYY-MM-DD, sorts as text
+
+  // The day's sessions (unix seconds): pre-market from 4:00 ET, regular 9:30–16:00, after hours to 20:00.
+  // Yahoo's trading periods when they cover this day (so early closes are right), else those times.
+  function tradingDay(t, meta) {
+    const mid = t - (t % 60) - etMinutes(t) * 60;   // midnight ET
+    const per = k => [...((meta.tradingPeriods || {})[k] || []).flat(), (meta.currentTradingPeriod || {})[k]]
+      .find(p => p && p.start >= mid && p.start < mid + 86400);
+    const pre = per('pre'), reg = per('regular'), post = per('post');
+    return { start: pre?.start ?? mid + 240 * 60, open: reg?.start ?? mid + 570 * 60,
+             close: reg?.end ?? mid + 960 * 60, end: post?.end ?? mid + 1200 * 60 };
+  }
+
+  // Where t falls across the day (0–1). An extended-hours minute gets half the width of a regular one,
+  // so the session keeps most of the chart.
+  const EXT_W = 0.5;
+  function dayFrac(s, t) {
+    const width = u => EXT_W * Math.min(Math.max(u - s.start, 0), s.open - s.start)
+      + Math.min(Math.max(u - s.open, 0), s.close - s.open)
+      + EXT_W * Math.min(Math.max(u - s.close, 0), s.end - s.close);
+    return width(t) / width(s.end);
+  }
+
+  // The latest day in a multi-day intraday reply, and the regular-hours close of the day before it
+  function lastDay(r) {
+    const ts = r?.timestamp || [], q = r?.indicators?.quote?.[0] || {}, close = q.close || [], vol = q.volume || [];
+    const all = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0 })).filter(x => x.p != null);
+    if (!all.length) return { pts: [], base: null };
+    const d = etDay(all[all.length - 1].t);
+    const prev = all.filter(x => { const m = etMinutes(x.t); return etDay(x.t) < d && m >= 570 && m < 960; });
+    return { pts: all.filter(x => etDay(x.t) === d), base: prev.length ? prev[prev.length - 1].p : null };
+  }
+
   function tipLabel(t) {
     const d = new Date(t * 1000);
-    if (range === '1D') return d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
+    if (range === '1D') return (chartData && chartData.prior
+      ? d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }) + ', ' : '')
+      + d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
     return chartData && chartData.intraday
       ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
