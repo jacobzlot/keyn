@@ -205,7 +205,8 @@
     atl:           ['All-Time Low', 'Performance', 'price', 'Lowest price ever traded, split-adjusted.', 'asc'],
     atl_chg:       ['From All-Time Low', 'Performance', 'chg', 'Last price against the all-time low.', 'desc'],
     atl_day:       ['All-Time Low Date', 'Performance', 'day', 'When the all-time low was set (for lows over two years old, the week of it).', 'desc'],
-    ret_first:     ['Return Since First Trade', 'Performance', 'chg', 'Price now against the open on its first trading day in the price record (the IPO for listings since the 1980s). Split-adjusted, before dividends. IPO offer prices aren’t available.', 'desc'],
+    ret_first:     ['Return Since First Trade', 'Performance', 'chg', 'Price now against the open on its first trading day in the price record (the IPO for listings since the 1980s). Split-adjusted, before dividends.', 'desc'],
+    ipo_ret:       ['Return From IPO Price', 'Performance', 'chg', 'Price now against the IPO offer price, split-adjusted, before dividends. US IPOs since 1996; blank for direct listings and spin-offs.', 'desc'],
     perf_3y:       ['Price Change 3Y', 'Performance', 'chg', 'Price change over 3 years, before dividends.', 'desc'],
     perf_5y:       ['Price Change 5Y', 'Performance', 'chg', 'Price change over 5 years, before dividends.', 'desc'],
     perf_10y:      ['Price Change 10Y', 'Performance', 'chg', 'Price change over 10 years, before dividends.', 'desc'],
@@ -267,10 +268,11 @@
     country:       ['Country', 'Company', 'text', 'Country of the headquarters.', 'asc'],
     state:         ['U.S. State', 'Company', 'text', 'State of the headquarters, for US companies.', 'asc'],
     employees:     ['Employees', 'Company', 'n', 'Full-time employees, from the latest annual report.', 'desc'],
-    emp_chg:       ['Employees Change', 'Company', 'n', 'Change since the previous count we saw. Fills in as companies report new counts.', 'desc'],
-    emp_growth:    ['Employees Growth', 'Company', 'chg', 'Employee count against the previous count we saw.', 'desc'],
-    founded:       ['Founded', 'Company', 'year', 'Year founded or incorporated, from the company description.', 'asc'],
+    emp_chg:       ['Employees Change', 'Company', 'n', 'Change in employees between the last two annual reports.', 'desc'],
+    emp_growth:    ['Employees Growth', 'Company', 'chg', 'Employee count in the last annual report against the one before.', 'desc'],
+    founded:       ['Founded', 'Company', 'year', 'Year founded or incorporated, from the company description (else Wikidata).', 'asc'],
     ipo_date:      ['IPO / First Trade Date', 'Company', 'day', 'First trading day in the price record: the IPO for listings since the 1980s.', 'desc'],
+    ipo_price:     ['IPO Price', 'Company', 'price', 'IPO offer price from the final prospectus, adjusted for later splits. US IPOs since 1996.', 'desc'],
     report_date:   ['Financial Report Date', 'Company', 'day', 'When the latest quarterly or annual report was filed with the SEC.', 'desc'],
     last_10k:      ['Last 10-K Release Date', 'Company', 'day', 'When the latest annual report was filed.', 'desc'],
     fy_end:        ['Fiscal Year End', 'Company', 'text', 'Month the fiscal year ends.', 'asc'],
@@ -288,7 +290,7 @@
     split_date:    ['Last Stock Split Date', 'Company', 'day', 'When the latest split took effect.', 'desc'],
 
     // Analysts & Earnings
-    last_earnings: ['Last Earnings Date', 'Analysts & Earnings', 'day', 'Date of the last earnings report.', 'desc'],
+    last_earnings: ['Last Earnings Date', 'Analysts & Earnings', 'day', 'Date of the last earnings report (from the quote, else the company’s 8-K earnings release).', 'desc'],
     earnings_time: ['Earnings Time', 'Analysts & Earnings', 'tag', 'Whether the next report comes before the open or after the close; “Not confirmed” while the date is an estimate.', 'asc'],
     est_eps_q:     ['EPS Estimate (Next Report)', 'Analysts & Earnings', 'eps', 'Analysts’ average EPS estimate for the quarter reported next.', 'desc'],
     est_rev_q:     ['Revenue Estimate (Next Report)', 'Analysts & Earnings', 'big', 'Analysts’ average revenue estimate for the quarter reported next.', 'desc'],
@@ -561,7 +563,7 @@
                   tr_1w: 'TR 1W', tr_1m: 'TR 1M', tr_3m: 'TR 3M', tr_6m: 'TR 6M', tr_ytd: 'TR YTD', tr_1y: 'TR 1Y', tr_3y: 'TR 3Y',
                   tr_5y: 'TR 5Y', tr_10y: 'TR 10Y', tr_15y: 'TR 15Y', tr_20y: 'TR 20Y', tr_all: 'TR All',
                   cagr_1y: 'CAGR 1Y', cagr_3y: 'CAGR 3Y', cagr_5y: 'CAGR 5Y', cagr_10y: 'CAGR 10Y', cagr_15y: 'CAGR 15Y',
-                  cagr_20y: 'CAGR 20Y', cagr_all: 'CAGR All', ret_first: 'Since IPO',
+                  cagr_20y: 'CAGR 20Y', cagr_all: 'CAGR All', ret_first: 'Since 1st Trade', ipo_ret: 'From IPO Px',
                   prev_close: 'Prev Close', day_low: 'Low', day_high: 'High', price_date: 'Price Date', dollar_vol: '$ Volume',
                   avg_volume_10d: 'Avg Vol 10D', pre_price: 'Pre-Mkt', pre_chg: 'Pre-Mkt %', pre_close: 'Pre-Mkt Close', post_price: 'After Hrs',
                   post_chg: 'After Hrs %', low_52w: '52W Low', high_52w: '52W High', chg_open: 'From Open', day_pos: 'Day Pos.',
@@ -574,7 +576,7 @@
                   sortino_3y: 'Sortino 3Y', sortino_5y: 'Sortino 5Y', mdd_1y: 'Max DD 1Y', mdd_3y: 'Max DD 3Y',
                   mdd_5y: 'Max DD 5Y', mdd_all: 'Max DD All', calmar_1y: 'Calmar 1Y', calmar_3y: 'Calmar 3Y',
                   calmar_5y: 'Calmar 5Y', vol_1y: 'Vol 1Y', vol_3y: 'Vol 3Y', vol_5y: 'Vol 5Y', vol_10y: 'Vol 10Y',
-                  emp_chg: 'Emp. Chg', emp_growth: 'Emp. Growth', ipo_date: 'IPO Date', report_date: 'Report Date',
+                  emp_chg: 'Emp. Chg', emp_growth: 'Emp. Growth', ipo_date: 'IPO Date', ipo_price: 'IPO Price', report_date: 'Report Date',
                   last_10k: 'Last 10-K', fy_end: 'FY End', is_spac: 'SPAC', primary: 'Primary', in_index: 'Index',
                   w_sp500: 'S&P Wt.', w_ndx: 'NDX Wt.', w_dji: 'Dow Wt.', w_rut: 'R2K Wt.', price_cur: 'Currency',
                   fin_cur: 'Fin. Currency', split_type: 'Last Split', split_date: 'Split Date',
@@ -634,7 +636,7 @@
     ['income', 'Income', ['price', 'market_cap', 'div_yield', 'payout', 'div_5y', 'div_years', 'buyback_yield', 'sh_yield', 'shares_3y']],
     ['momentum', 'Momentum', ['price', 'change_pct', 'market_cap', 'perf_1m', 'perf_ytd', 'perf_1y', 'off_high', 'vs_ma200', 'trend', 'rel_volume', 'technical']],
     ['price', 'Price & Volume', ['price', 'change_pct', 'open', 'day_low', 'day_high', 'volume', 'avg_volume', 'dollar_vol', 'pre_chg', 'post_chg', 'low_52w', 'high_52w']],
-    ['returns', 'Returns', ['price', 'market_cap', 'tr_ytd', 'tr_1y', 'tr_3y', 'tr_5y', 'tr_10y', 'cagr_5y', 'cagr_10y', 'ath_chg', 'ret_first']],
+    ['returns', 'Returns', ['price', 'market_cap', 'tr_ytd', 'tr_1y', 'tr_3y', 'tr_5y', 'tr_10y', 'cagr_5y', 'cagr_10y', 'ath_chg', 'ret_first', 'ipo_ret']],
     ['technicals', 'Technicals', ['price', 'change_pct', 'rsi', 'rs', 'atr_pct', 'vs_ma50', 'vs_ma200', 'ma50_200', 'beta_1y', 'vol_1y', 'mdd_1y']],
     ['risk', 'Risk', ['market_cap', 'beta_5y', 'vol_3y', 'sharpe_3y', 'sortino_3y', 'mdd_5y', 'altman_z', 'piotroski', 'nd_ebitda', 'short_float']],
     ['dividends', 'Dividends', ['price', 'div_yield', 'dps', 'payout', 'fcf_payout', 'div_5y', 'div_up_years', 'div_freq', 'ex_div', 'pay_date']],
@@ -906,10 +908,10 @@
     const SMALL_PCT = [P('Under 1%', null, 0.01), P('Under 5%', null, 0.05), P('Over 10%', 0.1), P('Over 20%', 0.2)];
     const OWN = [P('Over 5%', 0.05), P('Over 10%', 0.1), P('Over 25%', 0.25), P('Over 50%', 0.5)];
     const MOVE = [P('Up', 0), P('Up 2%+', 0.02), P('Up 5%+', 0.05), P('Down', null, 0), P('Down 5%+', null, -0.05)];
-    set('perf_3y perf_5y perf_10y perf_15y perf_20y tr_1w tr_1m tr_3m tr_6m tr_ytd tr_1y tr_3y tr_5y tr_10y tr_15y tr_20y tr_all ret_first', PERF);
+    set('perf_3y perf_5y perf_10y perf_15y perf_20y tr_1w tr_1m tr_3m tr_6m tr_ytd tr_1y tr_3y tr_5y tr_10y tr_15y tr_20y tr_all ret_first ipo_ret', PERF);
     set('cagr_1y cagr_3y cagr_5y cagr_10y cagr_15y cagr_20y cagr_all', [P('Positive', 0), P('Over 7%', 0.07), P('Over 10%', 0.1), P('Over 15%', 0.15), P('Over 25%', 0.25), P('Negative', null, 0)]);
     set('pre_chg post_chg gap chg_open', MOVE);
-    set('ma50 ma200 open day_low day_high prev_close pre_price pre_close post_price top_target low_52w high_52w ath atl ma20 ma150 atr target target_median target_low target_high lynch_fv graham_num graham_fv', BIG_PRICE);
+    set('ma50 ma200 open day_low day_high prev_close pre_price pre_close post_price top_target ipo_price low_52w high_52w ath atl ma20 ma150 atr target target_median target_low target_high lynch_fv graham_num graham_fv', BIG_PRICE);
     set('dollar_vol', [P('Over $1M', 1e6), P('Over $10M', 1e7), P('Over $100M', 1e8), P('Over $1B', 1e9)]);
     set('avg_volume_10d float_shares', [P('Over 1M', 1e6), P('Over 10M', 1e7), P('Over 100M', 1e8), P('Under 20M', null, 2e7)]);
     set('day_pos', [P('Top quarter', 0.75), P('Upper half', 0.5), P('Bottom quarter', null, 0.25)]);

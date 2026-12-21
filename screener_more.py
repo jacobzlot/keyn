@@ -38,7 +38,7 @@ FIN = ["gp", "op_income", "ebit", "ocf", "da", "capex", "cfi", "cff", "net_cf", 
 OWN = [  # computed in row()
     "open", "day_low", "day_high", "prev_close", "price_date", "dollar_vol", "pre_price", "pre_chg", "pre_close",
     "post_price", "post_chg", "low_52w", "high_52w", "gap", "chg_open", "day_pos", "avg_volume_10d", "chg_52w_low",
-    "ath_chg", "atl_chg", "ret_first", "vs_ma20", "vs_ma150", "ma50_200", "yield_ttm",
+    "ath_chg", "atl_chg", "ret_first", "ipo_price", "ipo_ret", "vs_ma20", "vs_ma150", "ma50_200", "yield_ttm",
     "country", "state", "employees", "emp_chg", "emp_growth", "founded", "ipo_date", "fy_end", "is_spac", "primary",
     "options", "in_index", "w_sp500", "w_ndx", "w_dji", "w_rut", "price_cur", "fin_cur", "split_type", "split_date",
     "last_earnings", "earnings_time", "est_eps_q", "est_rev_q", "eps_surprise", "beat_streak", "eps_adj_ttm", "pe_adj",
@@ -61,6 +61,8 @@ def load(q):
            "fin": {r["cik"]: r["s"] for r in _try(q, "SELECT cik, s FROM fin_stats")},
            "prof": {r["symbol"]: r for r in _try(q, "SELECT * FROM company_profile")},
            "rates": {r["key"]: r["value"] for r in _try(q, "SELECT key, value FROM market_rates")},
+           "sec": {r["cik"]: r for r in _try(q, "SELECT * FROM sec_events")},
+           "splits": {r["symbol"]: r["splits"] for r in _try(q, "SELECT symbol, splits FROM price_long WHERE splits <> '[]'")},
            "idx": {}}
     for r in _try(q, "SELECT index_code, symbol, weight FROM index_members"):
         out["idx"].setdefault(r["symbol"], {})[r["index_code"]] = r["weight"]
@@ -107,6 +109,44 @@ def _fresh(at, session):
     """A premarket time on or after the latest session's day (so not a stock that had none today)."""
     a, s = _day(at), _day(session)
     return a is not None and (s is None or a >= s)
+
+
+def _last_earnings(yahoo, sec):
+    """Yahoo's date, or the 8-K's when Yahoo has none or an older report. The 8-K can come a day or
+    two after a weekend release (Berkshire), so a Yahoo date up to 5 days before it is kept."""
+    if yahoo and sec and 0 <= (sec - yahoo).days <= 5:
+        return yahoo.isoformat()
+    best = max((d for d in (yahoo, sec) if d), default=None)
+    return best.isoformat() if best else None
+
+
+def _ratio(f):
+    try:
+        a, b = (float(x) for x in str(f).split(":"))
+        return a / b if a > 0 and b > 0 else None
+    except ValueError:
+        return None
+
+
+def _split_adjust(price, since, splits):
+    """An offer price on today's share basis: divided by every split after the IPO."""
+    if not price or not since:
+        return None
+    since = _day(since)
+    for d, f in splits or ():
+        k = _ratio(f)
+        if k and _day(d) and _day(d) > since:
+            price /= k
+    return price
+
+
+def _emp_pair(se, yahoo):
+    """The counts from the last two annual reports, when they look like the company's total:
+    about a year apart, within half to double of each other, and near Yahoo's count if it has one."""
+    a, b, fa, fb = se.get("emp"), se.get("emp_prev"), _day(se.get("emp_fy")), _day(se.get("emp_prev_fy"))
+    if not (a and b and fa and fb and 300 <= (fa - fb).days <= 430 and 0.5 <= a / b <= 2):
+        return False
+    return not yahoo or 0.5 <= a / yahoo <= 2.5
 
 
 def _split_text(f):
@@ -196,12 +236,16 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
     # company
     country = pr.get("country")
     emp, emp0 = pr.get("employees"), pr.get("employees_prev")
+    se = more["sec"].get(b["cik"]) or {}
+    if _emp_pair(se, emp):   # the last two annual reports: a change we can show now, not after the next count
+        emp, emp0 = se["emp"], se["emp_prev"]
     fy = pr.get("fy_end")
     w = more["idx"].get(sym) or {}
-    r.update(country=country, state=pr.get("state") if country == "United States" else None, employees=emp,
+    r.update(country=country, state=pr.get("state") if country == "United States" else None,
+             employees=pr.get("employees") if pr.get("employees") is not None else se.get("emp"),
              emp_chg=emp - emp0 if emp is not None and emp0 is not None else None,
-             emp_growth=_chg(emp, emp0), founded=pr.get("founded"),
-             ipo_date=_date(b["first_trade"]) or st.get("first_day"),
+             emp_growth=_chg(emp, emp0), founded=pr.get("founded") or se.get("founded_wd"),
+             ipo_date=_date(b["first_trade"]) or st.get("first_day") or _date(se.get("ipo_filed")),
              fy_end=MONTHS[fy.month - 1] if fy else None,
              is_spac="Yes" if (b["industry"] == "Blank Checks" or b["sic"] == 6770) else "No",
              options=None if b["has_options"] is None else "Yes" if b["has_options"] else "No",
@@ -211,7 +255,9 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
              split_type=_split_text(pr.get("split_factor")), split_date=_date(pr.get("split_date")))
 
     # earnings and estimates
-    r["last_earnings"] = _date(b["last_earnings_at"])
+    r["last_earnings"] = _last_earnings(_day(b["last_earnings_at"]), _day(se.get("earnings_at")))
+    ipo_px = _split_adjust(se.get("ipo_price"), se.get("ipo_filed"), more["splits"].get(sym))
+    r.update(ipo_price=ipo_px, ipo_ret=_chg(p, ipo_px))
     r["earnings_time"] = _earn_time(b["earnings_at"], b["earnings_estimated"])
     e0q, e1q, e0, e1 = (est.get(k) or {} for k in ("0q", "+1q", "0y", "+1y"))
     r.update(est_eps_q=e0q.get("eps_avg"), est_rev_q=e0q.get("rev_avg"),
@@ -306,9 +352,10 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
     ta = fs.get("assets")
     if not fin_co and ta and ta > 0 and tl and tl > 0 and None not in (fs.get("wc"), fs.get("_re"), fs.get("ebit"), rev):
         r["altman_z"] = (1.2 * fs["wc"] + 1.4 * fs["_re"] + 3.3 * fs["ebit"] + rev) / ta + 0.6 * cap / tl
-    if emp and emp > 0:
-        r["rev_per_emp"] = _div(rev, emp)
-        r["profit_per_emp"] = _div(ni, emp)
+    n_emp = r["employees"]
+    if n_emp and n_emp > 0:
+        r["rev_per_emp"] = _div(rev, n_emp)
+        r["profit_per_emp"] = _div(ni, n_emp)
 
 
 def _median(xs):
