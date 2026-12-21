@@ -1417,11 +1417,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-name .ksk, .sk-price .ksk { height: 0.62em; }
 .sk-chart-skel { position: absolute; inset: 0; pointer-events: none; }
 .sk-chart-skel svg { width: 100%; height: 100%; display: block; fill: rgba(16,24,40,0.06); animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
-/* tabs that have no content yet hold their place as bars */
-.sk-nav.sk-loading .sk-nav-tab[hidden] { display: block !important; position: relative; color: transparent; pointer-events: none; }
-.sk-nav.sk-loading .sk-nav-tab[hidden]::after {
-  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 10px; margin-top: -5px; border-radius: 4px;
-  background: rgba(16,24,40,0.09); animation: ksk-pulse 0.9s ease-in-out infinite alternate;
-}
-@media (prefers-reduced-motion: reduce) { .sk-chart-skel svg, .sk-nav.sk-loading .sk-nav-tab[hidden]::after { animation: none; } }
+/* until the first round of data is in, the tab bar shows its expected tabs, not yet clickable */
+.sk-nav.sk-loading .sk-nav-tab:not(.active) { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .sk-chart-skel svg { animation: none; } }
 .sk-fin-more { padding: 12px 0 0; }

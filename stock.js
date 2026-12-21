@@ -90,11 +90,29 @@
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
-  function updateTabs() {
+  // The tab bar settles once, when the first round of data is in, so tabs never pop in one by one.
+  // Until then it shows the tabs this stock had last time (kept in localStorage; see the script in stock.html), or the usual set.
+  const TAB_KEY = 'keyn-tabs:' + SYM;
+  let tabsFinal = isKeyn;
+  function applyTabs() {
+    const shown = [];
     document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      if (b.dataset.tab === 'trades') b.hidden = !isKeyn;   // the index's own trades
-      else if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = isKeyn || !paneHasContent(b.dataset.tab);
+      const t = b.dataset.tab;
+      if (t === 'trades') b.hidden = !isKeyn;   // the index's own trades
+      else if (t !== 'overview' && t !== 'comments') b.hidden = isKeyn || !paneHasContent(t);
+      if (!b.hidden) shown.push(t);
     });
+    return shown;
+  }
+  function settleTabs() {
+    if (tabsFinal) return;
+    tabsFinal = true;
+    const shown = applyTabs();
+    try { localStorage.setItem(TAB_KEY, shown.join(',')); } catch (e) { /* private mode */ }
+    $('sk-nav').classList.remove('sk-loading');
+  }
+  function updateTabs() {
+    if (tabsFinal) applyTabs();
     const want = location.hash.slice(1);
     if (want && want !== tab && TABS.includes(want) && (want === 'trades' ? isKeyn : paneHasContent(want))) showTab(want, false);
   }
@@ -3173,7 +3191,7 @@
   // The first round of data is in (or failed): take down the placeholders that were not filled
   function loaded() {
     $('sk-content').classList.remove('sk-loading');
-    $('sk-nav').classList.remove('sk-loading');
+    settleTabs();
   }
 
   function boot() {
@@ -3211,6 +3229,7 @@
       first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance());
     }
     Promise.allSettled(first).then(loaded);
+    setTimeout(settleTabs, 4000);   // a slow call must not hold the tab bar
     setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
