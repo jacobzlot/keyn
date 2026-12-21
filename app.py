@@ -1374,7 +1374,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── Keyn Top Rated index: every stock rated Buy or Strong Buy, by market value ─
+# ── Keyn Top Rated index: stocks rated Strong Buy, held to 7, by market value ─
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 

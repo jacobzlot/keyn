@@ -1,6 +1,19 @@
 {
  "mcap": "Sharadar",
- "current": {
+ "live: buy 9, hold to 7": {
+  "cagr": 0.166,
+  "vs_spy_yr": 0.0198,
+  "cagr_after_costs": 0.1611,
+  "max_dd": -0.313,
+  "sharpe": 0.95,
+  "years_ahead": 0.73,
+  "turnover_yr": 1.4,
+  "vs_spy_to_2021": 0.019,
+  "vs_spy_2022_on": 0.0221,
+  "holdings": 530,
+  "rule": {}
+ },
+ "old: buy 8, sell at 7": {
   "cagr": 0.1595,
   "vs_spy_yr": 0.0133,
   "cagr_after_costs": 0.1409,
@@ -11,9 +24,12 @@
   "vs_spy_to_2021": 0.024,
   "vs_spy_2022_on": 0.0025,
   "holdings": 598,
-  "rule": {}
+  "rule": {
+   "buy": 8,
+   "sell": 8
+  }
  },
- "hold to 7": {
+ "buy 8, hold to 7": {
   "cagr": 0.1619,
   "vs_spy_yr": 0.0157,
   "cagr_after_costs": 0.156,
@@ -25,10 +41,11 @@
   "vs_spy_2022_on": 0.0105,
   "holdings": 859,
   "rule": {
+   "buy": 8,
    "sell": 7
   }
  },
- "hold to 6": {
+ "buy 8, hold to 6": {
   "cagr": 0.1522,
   "vs_spy_yr": 0.006,
   "cagr_after_costs": 0.1495,
@@ -40,10 +57,11 @@
   "vs_spy_2022_on": -0.0041,
   "holdings": 1117,
   "rule": {
+   "buy": 8,
    "sell": 6
   }
  },
- "quarterly": {
+ "buy 8, quarterly": {
   "cagr": 0.1573,
   "vs_spy_yr": 0.0111,
   "cagr_after_costs": 0.1492,
@@ -55,10 +73,12 @@
   "vs_spy_2022_on": 0.016,
   "holdings": 602,
   "rule": {
+   "buy": 8,
+   "sell": 8,
    "every": 3
   }
  },
- "band 25%": {
+ "buy 8, band 25%": {
   "cagr": 0.1609,
   "vs_spy_yr": 0.0147,
   "cagr_after_costs": 0.1428,
@@ -70,10 +90,12 @@
   "vs_spy_2022_on": 0.0047,
   "holdings": 598,
   "rule": {
+   "buy": 8,
+   "sell": 8,
    "band": 0.25
   }
  },
- "band 50%": {
+ "buy 8, band 50%": {
   "cagr": 0.1628,
   "vs_spy_yr": 0.0166,
   "cagr_after_costs": 0.145,
@@ -85,10 +107,12 @@
   "vs_spy_2022_on": 0.0101,
   "holdings": 598,
   "rule": {
+   "buy": 8,
+   "sell": 8,
    "band": 0.5
   }
  },
- "hold to 7, band 25%": {
+ "buy 8, hold to 7, band 25%": {
   "cagr": 0.1601,
   "vs_spy_yr": 0.0139,
   "cagr_after_costs": 0.1545,
@@ -100,24 +124,9 @@
   "vs_spy_2022_on": 0.0081,
   "holdings": 859,
   "rule": {
+   "buy": 8,
    "sell": 7,
    "band": 0.25
-  }
- },
- "hold to 7, band 50%": {
-  "cagr": 0.1587,
-  "vs_spy_yr": 0.0125,
-  "cagr_after_costs": 0.1533,
-  "max_dd": -0.323,
-  "sharpe": 0.91,
-  "years_ahead": 0.55,
-  "turnover_yr": 1.56,
-  "vs_spy_to_2021": 0.0191,
-  "vs_spy_2022_on": 0.0063,
-  "holdings": 859,
-  "rule": {
-   "sell": 7,
-   "band": 0.5
   }
  },
  "Strong Buy only": {
@@ -132,7 +141,8 @@
   "vs_spy_2022_on": 0.0272,
   "holdings": 246,
   "rule": {
-   "buy": 9
+   "buy": 9,
+   "sell": 9
   }
  },
  "buy 9, hold to 8": {
@@ -151,7 +161,37 @@
    "sell": 8
   }
  },
- "tilt 1/2/3": {
+ "buy 9, hold to 7, band 25%": {
+  "cagr": 0.1659,
+  "vs_spy_yr": 0.0197,
+  "cagr_after_costs": 0.1613,
+  "max_dd": -0.313,
+  "sharpe": 0.95,
+  "years_ahead": 0.73,
+  "turnover_yr": 1.31,
+  "vs_spy_to_2021": 0.0166,
+  "vs_spy_2022_on": 0.0244,
+  "holdings": 530,
+  "rule": {
+   "band": 0.25
+  }
+ },
+ "buy 9, hold to 7, quarterly": {
+  "cagr": 0.1637,
+  "vs_spy_yr": 0.0175,
+  "cagr_after_costs": 0.1606,
+  "max_dd": -0.311,
+  "sharpe": 0.93,
+  "years_ahead": 0.82,
+  "turnover_yr": 0.89,
+  "vs_spy_to_2021": 0.0151,
+  "vs_spy_2022_on": 0.0213,
+  "holdings": 519,
+  "rule": {
+   "every": 3
+  }
+ },
+ "buy 8, tilt 1/2/3": {
   "cagr": 0.1673,
   "vs_spy_yr": 0.0211,
   "cagr_after_costs": 0.1464,
@@ -163,6 +203,8 @@
   "vs_spy_2022_on": 0.0116,
   "holdings": 598,
   "rule": {
+   "buy": 8,
+   "sell": 8,
    "tilt": {
     "8": 1,
     "9": 2,
@@ -170,7 +212,29 @@
    }
   }
  },
- "$10B+": {
+ "buy 8, hold to 7, tilt 1/1/2/3": {
+  "cagr": 0.1703,
+  "vs_spy_yr": 0.0241,
+  "cagr_after_costs": 0.1583,
+  "max_dd": -0.309,
+  "sharpe": 0.98,
+  "years_ahead": 0.82,
+  "turnover_yr": 3.43,
+  "vs_spy_to_2021": 0.0292,
+  "vs_spy_2022_on": 0.0198,
+  "holdings": 859,
+  "rule": {
+   "buy": 8,
+   "sell": 7,
+   "tilt": {
+    "7": 1,
+    "8": 1,
+    "9": 2,
+    "10": 3
+   }
+  }
+ },
+ "$10B+, buy 8, sell at 7": {
   "cagr": 0.1614,
   "vs_spy_yr": 0.0152,
   "cagr_after_costs": 0.1426,
@@ -182,10 +246,12 @@
   "vs_spy_2022_on": 0.0047,
   "holdings": 231,
   "rule": {
-   "min_cap": 10000000000.0
+   "min_cap": 10000000000.0,
+   "buy": 8,
+   "sell": 8
   }
  },
- "$10B+, hold to 7": {
+ "$10B+, buy 8, hold to 7": {
   "cagr": 0.166,
   "vs_spy_yr": 0.0199,
   "cagr_after_costs": 0.1599,
@@ -198,61 +264,8 @@
   "holdings": 320,
   "rule": {
    "min_cap": 10000000000.0,
+   "buy": 8,
    "sell": 7
-  }
- },
- "$10B+, hold to 7, band 25%": {
-  "cagr": 0.1653,
-  "vs_spy_yr": 0.0191,
-  "cagr_after_costs": 0.1595,
-  "max_dd": -0.315,
-  "sharpe": 0.95,
-  "years_ahead": 0.82,
-  "turnover_yr": 1.67,
-  "vs_spy_to_2021": 0.0257,
-  "vs_spy_2022_on": 0.0129,
-  "holdings": 320,
-  "rule": {
-   "min_cap": 10000000000.0,
-   "sell": 7,
-   "band": 0.25
-  }
- },
- "buy 9, hold to 7": {
-  "cagr": 0.166,
-  "vs_spy_yr": 0.0198,
-  "cagr_after_costs": 0.1611,
-  "max_dd": -0.313,
-  "sharpe": 0.95,
-  "years_ahead": 0.73,
-  "turnover_yr": 1.4,
-  "vs_spy_to_2021": 0.019,
-  "vs_spy_2022_on": 0.0221,
-  "holdings": 530,
-  "rule": {
-   "buy": 9,
-   "sell": 7
-  }
- },
- "hold to 7, tilt 1/1/2/3": {
-  "cagr": 0.1703,
-  "vs_spy_yr": 0.0241,
-  "cagr_after_costs": 0.1583,
-  "max_dd": -0.309,
-  "sharpe": 0.98,
-  "years_ahead": 0.82,
-  "turnover_yr": 3.43,
-  "vs_spy_to_2021": 0.0292,
-  "vs_spy_2022_on": 0.0198,
-  "holdings": 859,
-  "rule": {
-   "sell": 7,
-   "tilt": {
-    "7": 1,
-    "8": 1,
-    "9": 2,
-    "10": 3
-   }
   }
  },
  "$10B+, buy 9, hold to 7": {
@@ -267,9 +280,7 @@
   "vs_spy_2022_on": 0.0242,
   "holdings": 198,
   "rule": {
-   "min_cap": 10000000000.0,
-   "buy": 9,
-   "sell": 7
+   "min_cap": 10000000000.0
   }
  },
  "S&P 500": {

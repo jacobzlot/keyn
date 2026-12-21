@@ -1,31 +1,34 @@
 """
-KEYN Top Rated index, backtested daily: every US stock rated Buy or Strong Buy (8–10), weighted by
-market cap with no stock above jobs/keyn_index.MAX_WEIGHT (jobs/keyn_index.pick).
+KEYN Top Rated index, backtested daily: US stocks rated Strong Buy (9–10), held until their rating
+falls below 7, weighted by market cap with no stock above jobs/keyn_index.MAX_WEIGHT
+(jobs/keyn_index.pick, BUY and HOLD).
 
   SCORE_DATA=/var/tmp/keyn_sf python -m research.score.lab10           (out-of-sample ratings, 2016 →)
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest
+  SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
+  SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest
 
 At each month-end the walk-forward rating (trained only on earlier data) scores every stock, any
-size. A stock is bought when it is rated 8 or more and sold at the first month-end it is rated 7
-(Hold) or less; between rebuilds weights drift with daily dividend-adjusted prices. A company with
-several share classes counts once: the best-rated class, then the larger. The data is
-survivorship-free (research/score/sharadar.py): a stock delisted mid-month takes its delisting
-penalty (−30% for bankruptcy or a forced delisting, none for a takeover) and is then held as cash
-until the next rebuild. No trading costs in the levels: it is an index, not a fund; --caps also
-reports the yearly return after 0.3% per dollar traded.
+size. A stock is bought when it is rated 9 or more and sold at the first month-end it is rated 6 or
+less; between rebuilds weights drift with daily dividend-adjusted prices. A company with several
+share classes counts once: the best-rated class, then the larger. The data is survivorship-free
+(research/score/sharadar.py): a stock delisted mid-month takes its delisting penalty (−30% for
+bankruptcy or a forced delisting, none for a takeover) and is then held as cash until the next
+rebuild. No trading costs in the levels: it is an index, not a fund; --caps and --turnover also
+report the yearly return after 0.3% per dollar traded.
 
 --caps runs the same test at every weight cap in CAPS and writes data/keyn_index_caps.json.
---turnover runs the rule variants in VARIANTS (when to sell, how often to rebuild, how far a weight may
-drift, which stocks, how to weight them) and writes data/keyn_index_turnover.json. With SF_MCAP set
-to a month-end Sharadar market-cap file (ticker, ym, marketcap), market caps come from it instead of
-SEC share counts, and the MIN_TURNOVER check is dropped.
+--turnover runs the rule variants in VARIANTS (when to buy and sell, how often to rebuild, how far a
+weight may drift, which stocks, how to weight them) and writes data/keyn_index_turnover.json.
+SF_MCAP: a month-end Sharadar market-cap file (ticker, ym, marketcap; from the DAILY table), used
+instead of SEC share count × price, which some filings misstate (then MIN_TURNOVER is not needed).
+The published files are built with it.
 
-Result (Dec 2026, Sharadar market caps, 2016–2026, S&P 500 14.6%/yr): the current rule (buy at 8,
-sell at 7 or lower) makes 15.9%/yr but trades 5.4× a year, 14.1%/yr after 0.3% costs. Holding a stock
-until it falls below 7 cuts trading to 1.7× (15.6% after costs); buying at 9 and holding to 7 does
-best: 16.6% before costs, 16.1% after, 1.4× a year, ahead of the S&P 500 both before and after 2022.
-Every "hold to 7" variant beats its counterpart; drift bands and quarterly rebuilds add little.
+Result (Dec 2026, Sharadar market caps, 2016–2026, S&P 500 14.6%/yr): the old rule (buy at 8, sell
+at 7 or lower) made 15.9%/yr but traded 5.4× a year, 14.1%/yr after 0.3% costs. Holding a stock
+until it falls below 7 cut trading to 1.7× (15.6% after costs); buying at 9 and holding to 7 did
+best: 16.6% before costs, 16.1% after, 1.4× a year, ahead of the S&P 500 both before and after
+2022. Every "hold to 7" variant beat its counterpart; drift bands and quarterly rebuilds added little.
+
 Output data/keyn_index.json: daily levels (100 at the start) for the index and the S&P 500 (SPY,
 dividends in), and the last portfolio's weights on the last day. jobs/keyn_index.py carries the
 index forward live from that day.
@@ -39,7 +42,7 @@ import pandas as pd
 
 from research.score.export import to_score
 from research.score.fetch import load, path
-from jobs.keyn_index import MAX_WEIGHT, MIN_MEMBERS, pick
+from jobs.keyn_index import BUY, HOLD, MAX_WEIGHT, MIN_MEMBERS, pick
 
 DATA = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 OUT = os.path.join(DATA, "keyn_index.json")
@@ -57,25 +60,25 @@ SPLIT = pd.Timestamp("2022-01-01")
 SF_MCAP = os.environ.get("SF_MCAP")
 # Rule variants: buy (score to join), sell (held while rated this or more), every (rebuild every n
 # month-ends), band (a held stock keeps its drifted weight while within this share of its target),
-# min_cap (stocks this size or more), tilt (weight = market cap × tilt[score]).
+# min_cap (stocks this size or more), tilt (weight = market cap × tilt[score]). {} is the live rule.
 VARIANTS = {
-    "current": {},
-    "hold to 7": {"sell": 7},
-    "hold to 6": {"sell": 6},
-    "quarterly": {"every": 3},
-    "band 25%": {"band": 0.25},
-    "band 50%": {"band": 0.5},
-    "hold to 7, band 25%": {"sell": 7, "band": 0.25},
-    "hold to 7, band 50%": {"sell": 7, "band": 0.5},
-    "Strong Buy only": {"buy": 9},
+    "live: buy 9, hold to 7": {},
+    "old: buy 8, sell at 7": {"buy": 8, "sell": 8},
+    "buy 8, hold to 7": {"buy": 8, "sell": 7},
+    "buy 8, hold to 6": {"buy": 8, "sell": 6},
+    "buy 8, quarterly": {"buy": 8, "sell": 8, "every": 3},
+    "buy 8, band 25%": {"buy": 8, "sell": 8, "band": 0.25},
+    "buy 8, band 50%": {"buy": 8, "sell": 8, "band": 0.5},
+    "buy 8, hold to 7, band 25%": {"buy": 8, "sell": 7, "band": 0.25},
+    "Strong Buy only": {"buy": 9, "sell": 9},
     "buy 9, hold to 8": {"buy": 9, "sell": 8},
-    "tilt 1/2/3": {"tilt": {8: 1, 9: 2, 10: 3}},
-    "$10B+": {"min_cap": 10e9},
-    "$10B+, hold to 7": {"min_cap": 10e9, "sell": 7},
-    "$10B+, hold to 7, band 25%": {"min_cap": 10e9, "sell": 7, "band": 0.25},
-    "buy 9, hold to 7": {"buy": 9, "sell": 7},
-    "hold to 7, tilt 1/1/2/3": {"sell": 7, "tilt": {7: 1, 8: 1, 9: 2, 10: 3}},
-    "$10B+, buy 9, hold to 7": {"min_cap": 10e9, "buy": 9, "sell": 7},
+    "buy 9, hold to 7, band 25%": {"band": 0.25},
+    "buy 9, hold to 7, quarterly": {"every": 3},
+    "buy 8, tilt 1/2/3": {"buy": 8, "sell": 8, "tilt": {8: 1, 9: 2, 10: 3}},
+    "buy 8, hold to 7, tilt 1/1/2/3": {"buy": 8, "sell": 7, "tilt": {7: 1, 8: 1, 9: 2, 10: 3}},
+    "$10B+, buy 8, sell at 7": {"min_cap": 10e9, "buy": 8, "sell": 8},
+    "$10B+, buy 8, hold to 7": {"min_cap": 10e9, "buy": 8, "sell": 7},
+    "$10B+, buy 9, hold to 7": {"min_cap": 10e9},
 }
 
 
@@ -111,7 +114,7 @@ def ratings():
 def market(o):
     """Daily trading days, prices and returns of every stock that could be held, with delisting
     penalties applied on the first day after a delisted stock's last trade."""
-    cand = o[o["sc"] >= min(v.get("sell", 8) for v in VARIANTS.values())]
+    cand = o[o["sc"] >= min(v.get("sell", HOLD) for v in VARIANTS.values())]
     spy = adj_series("SPY", "etf")
     first = cand["date"].min()
     days = spy.index[spy.index >= first][:-1]   # the newest bar can be a partial day
@@ -135,17 +138,12 @@ def market(o):
 def members(g, held, cap, rule):
     """The month's members [(symbol, score, weight)] under a rule (see VARIANTS); held: symbols
     in the portfolio going in."""
-    buy = rule.get("buy", 8)
-    sell = rule.get("sell", buy)
-    g = g[(g["sc"] >= buy) | (g["ticker"].isin(held) & (g["sc"] >= sell))]
     if rule.get("min_cap"):
         g = g[g["mcap"] >= rule["min_cap"]]
     tilt = rule.get("tilt")
-    size = g["mcap"] * g["sc"].map(tilt) if tilt else g["mcap"]
-    # pick() keeps scores of 8 or more: held names below that are passed as 8, scored as they are
-    mem = pick(list(zip(g["ticker"], g["pct"], np.maximum(g["sc"], 8), size, g["co"])), cap)
-    sc = dict(zip(g["ticker"], g["sc"]))
-    return [(m[0], sc[m[0]], m[2]) for m in mem]
+    size = g["mcap"] * g["sc"].map(tilt).fillna(0) if tilt else g["mcap"]
+    return pick(list(zip(g["ticker"], g["pct"], g["sc"], size, g["co"])), cap, held,
+                rule.get("buy", BUY), rule.get("sell", HOLD))
 
 
 def simulate(o, days, px, ret, cap, rule=None):

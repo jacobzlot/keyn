@@ -1080,7 +1080,7 @@
       ['Stocks bought', num(bought.filter(r => r.kind === 'new').length, 0), ''],
     ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
     $('sk-trd-intro').textContent = `What the index has bought and sold since it went live on ${start}, as a ${usd(t.notional).replace('.00', '')} portfolio that follows it. `
-      + `A stock is bought when its Keyn rating reaches Buy and sold when it falls to Hold or lower, at that day's close.`;
+      + `A stock is bought when its Keyn score reaches 9 (Strong Buy) and sold when it falls below 7, at that day's close.`;
 
     const list = (key, rows, head, row, empty) => {
       const all = tradesAll[key], shown = all ? rows : rows.slice(0, 25);
@@ -1120,8 +1120,8 @@
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
-    $('sk-about-text').textContent = `Keyn Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
-      + `A stock is bought when its rating reaches Buy and sold when it falls to Hold. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
+    $('sk-about-text').textContent = `Keyn Top Rated holds US-listed stocks rated Strong Buy, weighted by market value with no stock above ${cap}%. `
+      + `A stock is bought when its Keyn score reaches 9 and kept until it falls below 7, so stocks hovering near the line are not traded back and forth. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
