@@ -4,11 +4,12 @@ track each index:
 
   sp500  SPDR S&P 500 (SPY)             weights onto the existing sp500 rows (jobs/sp500.py)
   rut    iShares Russell 2000 (IWM)
-  ndx    Invesco QQQ (Nasdaq-100), from the holdings API its product page uses
+  ndx    iShares Nasdaq 100 ETF         (Invesco's QQQ files answer 406 to anything but a browser)
   dji    SPDR Dow Jones Industrial Average (DIA)
 
 An ETF's weights track its index within a few hundredths of a percent. A download that fails or
-looks truncated leaves that index as it was. Safe to re-run.
+looks truncated leaves that index as it was, and the run fails (so it alerts) once the others are
+saved. Safe to re-run.
 """
 import csv
 import io
@@ -20,14 +21,12 @@ from jobs.common import get, log
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/120 Safari/537.36", "Accept": "*/*"}
-ISHARES = "https://www.ishares.com/us/products/{}/{}/latest-holdings.csv"
-INVESCO = ("https://dng-api.invesco.com/cache/v1/accounts/en_US/shareclasses/{}/holdings/fund"
-           "?idType=ticker&interval=monthly&productType=ETF")
+ISHARES = "https://www.ishares.com/us/products/{}/{}/latest-holdings.csv"   # the old .ajax link now serves the fund page
 SSGA = "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{}.xlsx"
 SOURCES = {
     "sp500": ("S&P 500", SSGA.format("spy"), "ssga", 400),
     "rut": ("Russell 2000", ISHARES.format(239710, "ishares-russell-2000-etf"), "ishares", 1500),
-    "ndx": ("Nasdaq-100", INVESCO.format("QQQ"), "invesco", 90),
+    "ndx": ("Nasdaq-100", ISHARES.format(351653, "ishares-nasdaq-100-etf"), "ishares", 90),
     "dji": ("Dow Jones", SSGA.format("dia"), "ssga", 28),
 }
 
@@ -71,27 +70,6 @@ def parse_ishares(text):
     return out
 
 
-def parse_invesco(data):
-    """Invesco's holdings API (JSON): a list of holdings, each with a ticker and its percent of net assets.
-    Key names are matched loosely; a CSV download (the old format) still parses."""
-    if isinstance(data, str):
-        rows = ((_col(r, "holding ticker", "ticker") or "", _pct(_col(r, "weight"))) for r in _table(data))
-        return [(t.strip(), w) for t, w in rows if t.strip() and w is not None]
-    items = data if isinstance(data, list) else next(
-        (v for k, v in data.items() if "holding" in k.lower() and isinstance(v, list)), [])
-    out = []
-    for h in items:
-        if not isinstance(h, dict):
-            continue
-        low = {k.lower(): v for k, v in h.items()}
-        t = next((low[k] for k in ("ticker", "holdingticker", "symbol") if low.get(k)), None)
-        w = next((low[k] for k in ("percentageoftotalnetassets", "percentofnetassets", "weight", "percentage")
-                  if isinstance(low.get(k), (int, float))), None)
-        if t and w is not None:
-            out.append((str(t).strip(), w / 100))
-    return out
-
-
 def _xlsx_rows(data):
     """First sheet of an .xlsx as lists of cell strings (no third-party reader needed)."""
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -132,8 +110,6 @@ def fetch(code):
     r = get(url, headers=UA, timeout=60)
     if kind != "ssga" and r.text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
         raise ValueError("got a web page instead of the holdings file (download link moved?)")
-    if kind == "invesco":
-        return parse_invesco(r.json() if r.text.lstrip()[:1] in "[{" else r.text)
     return parse_ssga(r.content) if kind == "ssga" else parse_ishares(r.text)
 
 
@@ -152,15 +128,18 @@ def resolve(holdings, known):
 
 def run(conn, limit=None):
     known = {r[0]: r[1] for r in conn.execute("SELECT symbol, name FROM tickers WHERE active")}
-    done = 0
+    before = dict(conn.execute("SELECT index_code, count(*) FROM index_members GROUP BY index_code").fetchall())
+    done, failed = 0, []
     for code, (name, _, _, min_n) in SOURCES.items():
         try:
             weights = resolve(fetch(code), known)
         except Exception as e:
             log(f"indexes: {name}: {type(e).__name__}: {e}")
+            failed.append((code, name))
             continue
         if len(weights) < min_n:
             log(f"indexes: {name}: only {len(weights)} holdings matched; left as it was")
+            failed.append((code, name))
             continue
         with conn.cursor() as cur:
             if code == "sp500":   # members come from jobs/sp500.py (GICS sectors); add weights only
@@ -175,6 +154,10 @@ def run(conn, limit=None):
         conn.commit()
         log(f"indexes: {name}: {len(weights)} members")
         done += 1
-    if not done:
-        raise RuntimeError("no index holdings could be downloaded")
+    if failed:
+        # Indexes that loaded are committed above; failing the run marks it failed in job_runs and
+        # posts the alert, so a source that breaks can't pass as ok while its index goes stale.
+        raise RuntimeError(f"{len(failed)} of {len(SOURCES)} indexes not updated: " + "; ".join(
+            f"{name} ({f'kept its {before[code]} members from an earlier run' if before.get(code) else 'has no members'})"
+            for code, name in failed))
     return done
