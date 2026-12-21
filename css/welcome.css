@@ -48,6 +48,19 @@ button { font: inherit; color: inherit; }
 .wl-btn-ghost { background: transparent; border-color: #d0d5dd; color: var(--ink); }
 .wl-btn-ghost:hover { border-color: var(--ink); }
 .wl-btn:active { transform: scale(.97); }
+/* Sign up: an empty cup that fills with Keyn green from the bottom while hovered (same as the app header) */
+.wl-btn-fill { position: relative; overflow: hidden; isolation: isolate; background: transparent; color: #0a7f54;
+  border: 1.5px solid rgba(10,127,84,.6); transition: color .3s ease .4s, border-color .5s ease, transform .2s var(--ease); }
+.wl-btn-fill::before, .wl-btn-fill::after { content: ''; position: absolute; z-index: -1; left: 0; top: 100%; width: 200%; height: calc(100% + 12px);
+  transition: top 1.3s cubic-bezier(.45,.08,.45,.98); }
+.wl-btn-fill::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4Q10 8 20 4T40 4V8H0z' fill='%2394EBCB'/%3E%3C/svg%3E") repeat-x 0 0 / 34px 8px, linear-gradient(#94EBCB, #94EBCB) no-repeat 0 7px / 100% 100%; transition-delay: .07s; }
+.wl-btn-fill::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4Q10 0 20 4T40 4V8H0z' fill='%2312D18E'/%3E%3C/svg%3E") repeat-x 0 0 / 40px 8px, linear-gradient(#12D18E, #12D18E) no-repeat 0 7px / 100% 100%; }
+.wl-btn-fill:hover, .wl-btn-fill:focus-visible { color: #0b0f14; border-color: #12D18E; }
+.wl-btn-fill:hover::before, .wl-btn-fill:focus-visible::before { top: -12px; animation: wl-wave-b 1.9s linear infinite; }
+.wl-btn-fill:hover::after, .wl-btn-fill:focus-visible::after { top: -9px; animation: wl-wave 1.2s linear infinite; }
+@keyframes wl-wave { from { background-position: 0 0, 0 7px; } to { background-position: -40px 0, 0 7px; } }
+@keyframes wl-wave-b { from { background-position: 0 0, 0 7px; } to { background-position: 34px 0, 0 7px; } }
+@media (prefers-reduced-motion: reduce) { .wl-btn-fill::before, .wl-btn-fill::after { transition: none; animation: none !important; } }
 .wl-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s var(--ease); }
 .wl-btn-arrow:hover svg { transform: translateX(3px); }
 
