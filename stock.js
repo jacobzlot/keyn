@@ -83,6 +83,8 @@
   const KEYN_USD = 100;
   const usd0 = v => v == null || !isFinite(v) ? NA : '$' + Math.round(v).toLocaleString('en-US');
   if (isKeyn) range = 'ALL';
+  // the header's value (the live quote), so the chart legend never disagrees with it
+  const keynNow = () => { const p = headerQuote().price; return p == null ? null : p * KEYN_USD; };
 
   function showNotice(html) {
     const n = $('sk-notice');
@@ -246,6 +248,7 @@
     renderHeader();
     renderQuick();
     renderRangePerf();
+    if (isKeyn && chartData && !morph) drawChart();   // the legend shows this quote
     if (stock && stock.analysts && stock.analysts.consensus && !$('sk-ai-sec').hidden) { renderTarget(); drawForecast(); }
     if (live && !snapLive && !$('sk-snap').hidden) { snapLive = true; renderSnap(); }   // target upside against the live price
   }
@@ -688,7 +691,7 @@
     if (cv && hv == null && a == null) {   // while hovering, the header carries both
       const i = n - 1, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
       const items = cmp.abs   // ^KEYN: what each $10,000 is worth now
-        ? [[color, 'Keyn Top Rated', usd0(pts[i].p)], ['rgba(134,134,139,0.9)', cmp.name, usd0(cv[i])]]
+        ? [[color, 'Keyn Top Rated', usd0(keynNow() ?? pts[i].p)], ['rgba(134,134,139,0.9)', cmp.name, usd0(cv[i])]]
         : [[color, live && live.name || SYM, f((pts[i].p / base - 1) * 100)], ['rgba(134,134,139,0.9)', cmp.name, f(cmpPct(i))]];
       ctx.font = '600 12px Inter, sans-serif'; ctx.textBaseline = 'middle';
       let x = PADX;
