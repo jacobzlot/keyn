@@ -59,7 +59,7 @@ const S = {
 
   // ── Ratings ─────────────────────────────────────────────────────────────────
   keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 60 inputs, including Financial Health, Risk and Capital Allocation. 1–10. Details under Keyn Rating below.', more: 'keyn' },
-  technical:     { t: 'judgment', s: 'prices', f: 'Four price signals ranked against US stocks 2011–2026 and weighted: nearness to the 52-week high ×2, low 1-year volatility ×2, price vs 200-day average ×1, 6-month return skipping the last month ×1. Weighted percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
+  technical:     { t: 'judgment', s: 'prices', f: 'Each measure is the stock’s value minus SPY’s on the same day, ranked against the 3,000 most traded US stocks 1999–2026. Trend: price vs 200-day average, 50-day vs 200-day average, 200-day average’s 1-month slope. Momentum: 3-, 6- and 12-month return. High: price vs 52-week high. Risk: full marks unless 1-year volatility is in the top fifth, then falling to zero. Equal-weight mean of the four, 25% blended with its value 21 trading days earlier, percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
   wall_street:   { t: 'forecast', s: 'analysts', f: '6 − the average brokerage rating (brokers use 1 = Strong Buy to 5 = Strong Sell), so 5 = Strong Buy. Ratings older than 14 days are dropped.' },
   analysts:      { t: 'forecast', s: 'analysts', f: 'Count of analysts in the consensus.' },
   upside:        { t: 'forecast', s: 'analysts', f: 'Average analyst price target ÷ Price − 1' },

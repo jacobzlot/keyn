@@ -529,8 +529,10 @@
     }
     const Z = opts.zones || [], CLS = opts.ratingCls || {};
     const at = Z.findIndex(([, a, b]) => t.rating >= a && (t.rating < b || b === 5));
-    const b = t.backtest || {}, br = b.beat_6m || {};
-    const tip = `Price trend and risk ranked against all US stocks, 1 (Strong Sell) to 5 (Strong Buy). In ${b.period || 'past'} tests, Strong Buy beat the typical stock over 6 months ${Math.round((br['Strong Buy'] || 0) * 100)}% of the time; Strong Sell ${Math.round((br['Strong Sell'] || 0) * 100)}%.`;
+    const b = t.backtest || {}, rr = b.rel_6m || {};
+    const gap = rr['Strong Buy'] != null && rr['Strong Sell'] != null ? (rr['Strong Buy'] - rr['Strong Sell']) * 100 : null;
+    const tip = 'Trend, momentum and nearness to the 52-week high, each compared with the S&P 500, ranked against US stocks from 1 (Strong Sell) to 5 (Strong Buy).'
+      + (gap != null ? ` In ${b.period || 'past'} tests, stocks rated Strong Buy returned ${gap.toFixed(1)} points more over the next 6 months, on average, than those rated Strong Sell.` : '');
     return `<div class="tx-sc tx-sc-rate">
       <div class="tx-sc-h"><span class="tx-cap sk-dotted"${tipAttr(tip)}>Technical rating</span><button type="button" class="tx-link" data-bd>Details${CHEV}</button></div>
       <div class="tx-sc-rv"><b class="tx-sc-v ${CLS[t.label] || 'h'}">${esc(t.label)}</b><span class="sk-rx-n"><b>${t.rating.toFixed(2)}</b>/5</span></div>
@@ -540,10 +542,14 @@
   function breakdown(t) {
     if (!t) return '';
     const parts = Object.entries(opts.parts || {}).map(([k, [name, fmt, tip]]) => {
-      const p = t.parts && t.parts[k], v = t.raw && t.raw[k];
-      if (p == null || v == null) return '';
-      return `<div class="tx-part"><span class="sk-dotted"${tipAttr(`${fmt(v)}. ${tip}`)}>${name}</span>
-        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="tx-part-p">Beats <b>${Math.round(p * 100)}%</b> of stocks</span></div>`;
+      const p = t.parts && t.parts[k];
+      let txt;
+      try { txt = t.raw ? fmt(t.raw) : null; } catch (e) { txt = null; }
+      if (p == null || !txt || /NaN|undefined/.test(txt)) return '';
+      const right = k === 'risk' ? (p >= 0.999 ? 'No deduction' : `Docked <b>${Math.round((1 - p) * 100)}%</b>`)
+        : `Beats <b>${Math.round(p * 100)}%</b> of stocks`;
+      return `<div class="tx-part"><span class="sk-dotted"${tipAttr(`${txt}. ${tip}`)}>${name}</span>
+        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="tx-part-p">${right}</span></div>`;
     }).join('');
     const hist = (t.history || []).length > 20 ? '<div class="tx-bd-h"><span class="tx-cap">Rating, past year</span><div class="tx-spark" data-spark="rating"></div></div>' : '';
     return `<div class="tx-bd" hidden><div class="tx-parts">${parts}</div>${hist}</div>`;

@@ -98,8 +98,8 @@ def load_price(t):
         return None
 
 
-def tech_rating(t):
-    """Today's technical rating (1-5) from the stored daily prices; None if the history is short or stale."""
+def _bars(t):
+    """Stored daily prices -> (days, closes, adjusted closes), or None if missing or stale."""
     try:
         P = load(path("prices", t + ".json.gz"))
     except Exception:
@@ -107,13 +107,25 @@ def tech_rating(t):
     ts, c, a = P.get("t") or [], P.get("c") or [], P.get("a") or P.get("c") or []
     if not ts or ts[-1] < pd.Timestamp.now().timestamp() - 10 * 86400:
         return None
-    rows = [(x, y) for x, y in zip(c, a) if x and y and x > 0 and y > 0]
-    if len(rows) < technical.YEAR + 2:
+    rows = [(pd.Timestamp(s, unit="s").date(), x, y) for s, x, y in zip(ts, c, a) if x and y and x > 0 and y > 0]
+    return tuple(list(z) for z in zip(*rows)) if rows else None
+
+
+_SPY = {}
+
+
+def tech_rating(t):
+    """Today's technical rating (1-5) from the stored daily prices (against SPY's on the same days);
+    None if the history is short or stale."""
+    if "b" not in _SPY:
+        s = _bars("SPY")
+        _SPY["b"] = technical.benchmark(*s) if s else {}
+    b = _bars(t)
+    if not b or not _SPY["b"] or len(b[1]) < technical.YEAR + 2:
         return None
-    c, a = (list(z) for z in zip(*rows))
+    days, c, a = b
     try:
-        v = technical.raw(c, a, len(c) - 1)
-        res = v and technical.rate(v)
+        res = technical.latest(c, a, [_SPY["b"].get(d) for d in days])
     except (ValueError, ZeroDivisionError):
         return None
     return res and res["rating"]

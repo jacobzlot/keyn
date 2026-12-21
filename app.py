@@ -1942,24 +1942,27 @@ def _technical(sym):
         except Exception as e:
             print(f"[technical db] {sym}: {type(e).__name__}: {e}", flush=True)
 
-    def load():
-        d = yahoo_get(f"/v8/finance/chart/{sym}", {"range": "2y", "interval": "1d"}, timeout=10)
+    def bars(s):
+        """Yahoo daily bars -> (days, closes, adjusted closes); 5 years so a year of ratings has its lookback."""
+        d = yahoo_get(f"/v8/finance/chart/{s}", {"range": "5y", "interval": "1d"}, timeout=10)
         r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
         ind = r.get("indicators") or {}
         c = ((ind.get("quote") or [{}])[0] or {}).get("close") or []
         a = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose") or c
-        rows = [(t, x, y) for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
-        if len(rows) < technical.YEAR + 2:
+        rows = [(datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(), x, y)
+                for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+        return tuple(list(z) for z in zip(*rows)) if rows else ([], [], [])
+
+    def load():
+        days, c, a = bars(sym)
+        if len(c) < technical.YEAR + 2:
             return None
-        ts, c, a = (list(z) for z in zip(*rows))
-        ser = technical.series(c, a)
-        if not ser:
+        spy = cached("tech:SPY:bench", 3 * 3600, lambda: technical.benchmark(*bars("SPY")))
+        ser = technical.series(c, a, [spy.get(d) for d in days])
+        if not ser or ser[-1][0] < len(c) - 5:   # SPY's bars lag the stock's by more than a few days
             return None
         i, now = ser[-1]
-        raw = technical.raw(c, a, i)
-        day = lambda j: datetime.datetime.fromtimestamp(ts[j], datetime.timezone.utc).date().isoformat()
-        return {**now, "as_of": day(i), "raw": {k: round(v, 4) for k, v in raw.items() if v is not None},
-                "history": [[day(j), res["rating"]] for j, res in ser],
+        return {**now, "as_of": days[i], "history": [[days[j], res["rating"]] for j, res in ser],
                 "backtest": technical.ref()["backtest"]}
     return cached(f"tech:{sym}", 3 * 3600, load)
 
