@@ -4,7 +4,7 @@ track each index:
 
   sp500  SPDR S&P 500 (SPY)             weights onto the existing sp500 rows (jobs/sp500.py)
   rut    iShares Russell 2000 (IWM)
-  ndx    Invesco QQQ (Nasdaq-100)
+  ndx    Invesco QQQ (Nasdaq-100), from the holdings API its product page uses
   dji    SPDR Dow Jones Industrial Average (DIA)
 
 An ETF's weights track its index within a few hundredths of a percent. A download that fails or
@@ -20,13 +20,14 @@ from jobs.common import get, log
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/120 Safari/537.36", "Accept": "*/*"}
-ISHARES = "https://www.ishares.com/us/products/{}/{}/1467271812596.ajax?fileType=csv&fileName={}_holdings&dataType=fund"
+ISHARES = "https://www.ishares.com/us/products/{}/{}/latest-holdings.csv"
+INVESCO = ("https://dng-api.invesco.com/cache/v1/accounts/en_US/shareclasses/{}/holdings/fund"
+           "?idType=ticker&interval=monthly&productType=ETF")
 SSGA = "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{}.xlsx"
 SOURCES = {
     "sp500": ("S&P 500", SSGA.format("spy"), "ssga", 400),
-    "rut": ("Russell 2000", ISHARES.format(239710, "ishares-russell-2000-etf", "IWM"), "ishares", 1500),
-    "ndx": ("Nasdaq-100", "https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0"
-                          "?audienceType=Investor&action=download&ticker=QQQ", "invesco", 90),
+    "rut": ("Russell 2000", ISHARES.format(239710, "ishares-russell-2000-etf"), "ishares", 1500),
+    "ndx": ("Nasdaq-100", INVESCO.format("QQQ"), "invesco", 90),
     "dji": ("Dow Jones", SSGA.format("dia"), "ssga", 28),
 }
 
@@ -70,13 +71,24 @@ def parse_ishares(text):
     return out
 
 
-def parse_invesco(text):
+def parse_invesco(data):
+    """Invesco's holdings API (JSON): a list of holdings, each with a ticker and its percent of net assets.
+    Key names are matched loosely; a CSV download (the old format) still parses."""
+    if isinstance(data, str):
+        rows = ((_col(r, "holding ticker", "ticker") or "", _pct(_col(r, "weight"))) for r in _table(data))
+        return [(t.strip(), w) for t, w in rows if t.strip() and w is not None]
+    items = data if isinstance(data, list) else next(
+        (v for k, v in data.items() if "holding" in k.lower() and isinstance(v, list)), [])
     out = []
-    for r in _table(text, ("ticker", "weight")):
-        t = (_col(r, "holding ticker", "ticker") or "").strip()
-        w = _pct(_col(r, "weight"))
+    for h in items:
+        if not isinstance(h, dict):
+            continue
+        low = {k.lower(): v for k, v in h.items()}
+        t = next((low[k] for k in ("ticker", "holdingticker", "symbol") if low.get(k)), None)
+        w = next((low[k] for k in ("percentageoftotalnetassets", "percentofnetassets", "weight", "percentage")
+                  if isinstance(low.get(k), (int, float))), None)
         if t and w is not None:
-            out.append((t, w))
+            out.append((str(t).strip(), w / 100))
     return out
 
 
@@ -120,7 +132,9 @@ def fetch(code):
     r = get(url, headers=UA, timeout=60)
     if kind != "ssga" and r.text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
         raise ValueError("got a web page instead of the holdings file (download link moved?)")
-    return parse_ssga(r.content) if kind == "ssga" else parse_ishares(r.text) if kind == "ishares" else parse_invesco(r.text)
+    if kind == "invesco":
+        return parse_invesco(r.json() if r.text.lstrip()[:1] in "[{" else r.text)
+    return parse_ssga(r.content) if kind == "ssga" else parse_ishares(r.text)
 
 
 def resolve(holdings, known):

@@ -121,7 +121,10 @@ def run(conn, limit=None, yahoo_get=None):
         raise RuntimeError("no active tickers; run the universe job first")
 
     placeholders = ", ".join(["%s"] * (len(QUOTE_COLS) + 1))
-    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in QUOTE_COLS if c != "last_earnings_at")
+    # after the close Yahoo can drop the premarket fields: keep the morning's (jobs/premarket.py) until new ones come
+    pre = ("pre_price", "pre_change_pct", "pre_time")
+    updates = ", ".join(f"{c} = CASE WHEN EXCLUDED.pre_time IS NULL THEN quotes.{c} ELSE EXCLUDED.{c} END" if c in pre
+                        else f"{c} = EXCLUDED.{c}" for c in QUOTE_COLS if c != "last_earnings_at")
     # Yahoo drops the last report date once the next one is confirmed: keep a confirmed date that has passed
     updates += (", last_earnings_at = COALESCE(EXCLUDED.last_earnings_at, CASE WHEN quotes.earnings_at < now() - interval '1 hour' "
                 "AND NOT COALESCE(quotes.earnings_estimated, true) THEN quotes.earnings_at END, quotes.last_earnings_at)")

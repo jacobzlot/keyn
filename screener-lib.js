@@ -59,6 +59,10 @@
     eps_rev:       ['EPS Estimate Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average EPS estimate for next fiscal year over 90 days.', 'desc'],
     target_chg:    ['Price Target Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average analyst price target over the last 90 days.', 'desc'],
     net_upgrades:  ['Net Upgrades (90D)', 'Analysts & Earnings', 'sn', 'Wall Street rating upgrades minus downgrades in the last 90 days.', 'desc'],
+    top_rating:    ['Top Analysts Rating', 'Analysts & Earnings', 'five', 'Average latest rating from the Wall Street firms with the best track records (4+ stars on the analyst leaderboard), last 12 months, on a 1–5 scale.', 'desc'],
+    top_count:     ['Top Analysts Count', 'Analysts & Earnings', 'n', 'How many top-rated Wall Street firms (4+ stars) rated the stock in the last 12 months.', 'desc'],
+    top_target:    ['Top Analysts Price Target', 'Analysts & Earnings', 'price', 'Average latest price target from the top-rated firms.', 'desc'],
+    top_upside:    ['Top Analysts Upside', 'Analysts & Earnings', 'chg', 'Top analysts’ average price target against today’s price.', 'desc'],
 
     sector:        ['Sector', 'Company', 'text', 'Broad sector the company belongs to.', 'asc'],
     industry:      ['Industry', 'Company', 'text', 'Industry, from the SEC filing code.', 'asc'],
@@ -110,6 +114,7 @@
 
     pe_ttm:        ['P/E', 'Valuation', 'x', 'Price over the last 12 months of earnings per share.', 'asc'],
     pe_fwd:        ['Forward P/E', 'Valuation', 'x', 'Price over next year’s expected earnings per share.', 'asc'],
+    pe_adj:        ['Adjusted P/E', 'Valuation', 'x', 'Price over adjusted EPS of the last 4 quarters (one-off gains and charges left out, as analysts count it).', 'asc'],
     peg:           ['PEG', 'Valuation', 'ratio', 'P/E divided by earnings growth. Under 1 is often called cheap for its growth.', 'asc'],
     ps:            ['Price / Sales', 'Valuation', 'x', 'Market cap over the last 12 months of sales.', 'asc'],
     p_gp:          ['Price / Gross Profit', 'Valuation', 'x', 'Market cap over the last 12 months of gross profit. Fairer than P/S across business models.', 'asc'],
@@ -179,8 +184,9 @@
     price_date:    ['Stock Price Date', 'Price & Volume', 'day', 'Trading day of the last price.', 'desc'],
     dollar_vol:    ['Dollar Volume', 'Price & Volume', 'big', 'Shares traded today times the price.', 'desc'],
     avg_volume_10d: ['Avg Volume (10D)', 'Price & Volume', 'vol', 'Average shares traded a day over the last 10 days.', 'desc'],
-    pre_price:     ['Premarket Price', 'Price & Volume', 'price', 'Last trade before the open (4:00–9:30 am ET). Filled when prices are refreshed before the open.', 'desc'],
+    pre_price:     ['Premarket Price', 'Price & Volume', 'price', 'Latest premarket trade (4:00–9:30 am ET), refreshed every 30 minutes from 7 am on weekdays. Blank if none today.', 'desc'],
     pre_chg:       ['Premarket % Change', 'Price & Volume', 'chg', 'Premarket price against the previous close.', 'desc'],
+    pre_close:     ['Premarket Close', 'Price & Volume', 'price', 'Last premarket price before the 9:30 am open (taken at 9:27 am ET).', 'desc'],
     post_price:    ['After-Hours Price', 'Price & Volume', 'price', 'Last trade after the close (4:00–8:00 pm ET). After the evening refresh, the after-hours close.', 'desc'],
     post_chg:      ['After-Hours % Change', 'Price & Volume', 'chg', 'After-hours price against today’s close.', 'desc'],
     low_52w:       ['52-Week Low', 'Price & Volume', 'price', 'Lowest price in the last 52 weeks.', 'desc'],
@@ -343,6 +349,7 @@
 
     // Financials (trailing twelve months)
     eps_ttm:       ['EPS (TTM)', 'Financials', 'eps', 'Diluted earnings per share over the last 12 months.', 'desc'],
+    eps_adj_ttm:   ['Adjusted EPS (TTM)', 'Financials', 'eps', 'Adjusted earnings per share over the last 4 reported quarters: one-off gains and charges left out.', 'desc'],
     gp:            ['Gross Profit', 'Financials', 'big', 'Revenue minus cost of sales (TTM).', 'desc'],
     op_income:     ['Operating Income', 'Financials', 'big', 'Profit from operations (TTM).', 'desc'],
     ebit:          ['EBIT', 'Financials', 'big', 'Pretax income plus interest expense (TTM).', 'desc'],
@@ -463,7 +470,7 @@
     yield_ttm:     ['Dividend Yield (TTM)', 'Dividends & Buybacks', 'pct', 'Dividends of the last 12 months over the price.', 'desc'],
     avg_yield_5y:  ['5Y Avg Dividend Yield', 'Dividends & Buybacks', 'pct', 'Average dividend yield over 5 years.', 'desc'],
     div_1y:        ['Dividend Growth (1Y)', 'Dividends & Buybacks', 'chg', 'Dividends of the last 12 months against the 12 before.', 'desc'],
-    div_up_years:  ['Dividend Growth Years', 'Dividends & Buybacks', 'yrs', 'Calendar years in a row the dividend rate rose (records back to the 1970s).', 'desc'],
+    div_up_years:  ['Dividend Growth Years', 'Dividends & Buybacks', 'yrs', 'Calendar years in a row the dividend rate rose. Records back to 1962; longer published streaks (e.g. Procter & Gamble’s) are used where the records run out.', 'desc'],
     div_10y:       ['Dividend Growth 10Y', 'Dividends & Buybacks', 'chg', 'Yearly growth rate of dividends per share over 10 fiscal years.', 'desc'],
     fcf_payout:    ['FCF Payout Ratio', 'Dividends & Buybacks', 'pct', 'Dividends paid over free cash flow (TTM).', 'asc'],
     div_freq:      ['Dividend Payout Frequency', 'Dividends & Buybacks', 'tag', 'How often it paid over the last two years.', 'asc'],
@@ -491,7 +498,8 @@
   const METRICS = Object.fromEntries(Object.entries(M).map(([k, [l, c, f, d, dir]]) => [k, { key: k, label: l, cat: c, fmt: f, desc: d, dir }]));
   // The advanced screener's extra filters, part of Keyn Unlocked. The server leaves them out of the
   // data for users without it (screener_data.PAID_KEYS): keep the two lists the same.
-  const PAID = ['ins_buyers_90', 'ins_buy_90', 'inst_chg', 'inst_holders_chg', 'target_chg', 'net_upgrades'];
+  const PAID = ['ins_buyers_90', 'ins_buy_90', 'inst_chg', 'inst_holders_chg', 'target_chg', 'net_upgrades',
+                'top_rating', 'top_count', 'top_target', 'top_upside'];
   for (const k of PAID) METRICS[k].paid = true;
   // The filters most people reach for first
   const POPULAR = ['keyn', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_level', 'moat_dir',
@@ -555,7 +563,7 @@
                   cagr_1y: 'CAGR 1Y', cagr_3y: 'CAGR 3Y', cagr_5y: 'CAGR 5Y', cagr_10y: 'CAGR 10Y', cagr_15y: 'CAGR 15Y',
                   cagr_20y: 'CAGR 20Y', cagr_all: 'CAGR All', ret_first: 'Since IPO',
                   prev_close: 'Prev Close', day_low: 'Low', day_high: 'High', price_date: 'Price Date', dollar_vol: '$ Volume',
-                  avg_volume_10d: 'Avg Vol 10D', pre_price: 'Pre-Mkt', pre_chg: 'Pre-Mkt %', post_price: 'After Hrs',
+                  avg_volume_10d: 'Avg Vol 10D', pre_price: 'Pre-Mkt', pre_chg: 'Pre-Mkt %', pre_close: 'Pre-Mkt Close', post_price: 'After Hrs',
                   post_chg: 'After Hrs %', low_52w: '52W Low', high_52w: '52W High', chg_open: 'From Open', day_pos: 'Day Pos.',
                   chg_52w_low: 'From Low', hi52_day: '52W High Date', lo52_day: '52W Low Date', ath: 'ATH', ath_chg: 'From ATH',
                   ath_day: 'ATH Date', atl: 'ATL', atl_chg: 'From ATL', atl_day: 'ATL Date',
@@ -582,7 +590,7 @@
                   lynch_fv: 'Lynch FV', lynch_up: 'Lynch Up.', graham_num: 'Graham #', graham_up: 'Graham Up.',
                   graham_fv: 'Graham FV', graham_fv_up: 'Graham FV Up.', altman_z: 'Altman Z', piotroski: 'F-Score',
                   sloan: 'Sloan', asset_turnover: 'Asset Turn.', inv_turnover: 'Inv. Turn.', gp_assets: 'GP/Assets',
-                  ncav_ps: 'NCAV/Sh', p_ncav: 'P/NCAV', eps_ttm: 'EPS', op_income: 'Op. Income', ocf: 'OCF',
+                  ncav_ps: 'NCAV/Sh', p_ncav: 'P/NCAV', eps_ttm: 'EPS', eps_adj_ttm: 'Adj. EPS', pe_adj: 'Adj. P/E', op_income: 'Op. Income', ocf: 'OCF',
                   da: 'D&A', capex: 'Capex', cfi: 'CF Invest.', cff: 'CF Financing', net_cf: 'Net CF', net_borrowing: 'Net Borrow.',
                   ocf_sbc: 'OCF-SBC', fcf_sbc: 'FCF-SBC', fcf_ps: 'FCF/Sh', rnd: 'R&D',
                   pretax_margin: 'Pretax Mgn', ebitda_margin: 'EBITDA Mgn', ebit_margin: 'EBIT Mgn', sbc_pct: 'SBC %',
@@ -611,7 +619,8 @@
                   shares_qoq: 'Shares QoQ', insider_pct: 'Insider Own', short_float: 'Short % Float', short_ratio: 'Days to Cover',
                   short_chg: 'Short Chg',
                   ins_buyers_90: 'Insider Buyers', ins_buy_90: 'Insider Buying', inst_chg: 'Fund Shares', inst_holders_chg: 'Fund Holders',
-                  target_chg: 'Target Chg', net_upgrades: 'Net Upgrades' };
+                  target_chg: 'Target Chg', net_upgrades: 'Net Upgrades',
+                  top_rating: 'Top Analysts', top_count: 'Top #', top_target: 'Top Target', top_upside: 'Top Upside' };
   const head = k => SHORT[k] || METRICS[k].label;
 
   // Table views: column sets for the result tabs
@@ -814,6 +823,8 @@
     price: [P('Under $5', null, 5), P('$5 to $50', 5, 50), P('Over $50', 50), P('Over $100', 100), P('Over $500', 500)],
     change_pct: [P('Up', 0), P('Up 2%+', 0.02), P('Up 5%+', 0.05), P('Down', null, 0), P('Down 5%+', null, -0.05)],
     analysts: [P('3 or more', 3), P('10 or more', 10), P('20 or more', 20)],
+    top_count: [P('1 or more', 1), P('3 or more', 3), P('5 or more', 5)],
+    top_upside: [P('Any upside', 0), P('Over 10%', 0.1), P('Over 25%', 0.25), P('Below target price', null, 0)],
     upside: [P('Any upside', 0), P('Over 10%', 0.1), P('Over 25%', 0.25), P('Over 50%', 0.5), P('Below target price', null, 0)],
     eps_up: [P('1 or more', 1), P('3 or more', 3), P('5 or more', 5)], eps_down: [P('None', null, 0), P('1 or more', 1)],
     eps_rev: [P('Raised', 0), P('Raised 5%+', 0.05), P('Cut', null, 0), P('Cut 5%+', null, -0.05)],
@@ -898,7 +909,7 @@
     set('perf_3y perf_5y perf_10y perf_15y perf_20y tr_1w tr_1m tr_3m tr_6m tr_ytd tr_1y tr_3y tr_5y tr_10y tr_15y tr_20y tr_all ret_first', PERF);
     set('cagr_1y cagr_3y cagr_5y cagr_10y cagr_15y cagr_20y cagr_all', [P('Positive', 0), P('Over 7%', 0.07), P('Over 10%', 0.1), P('Over 15%', 0.15), P('Over 25%', 0.25), P('Negative', null, 0)]);
     set('pre_chg post_chg gap chg_open', MOVE);
-    set('ma50 ma200 open day_low day_high prev_close pre_price post_price low_52w high_52w ath atl ma20 ma150 atr target target_median target_low target_high lynch_fv graham_num graham_fv', BIG_PRICE);
+    set('ma50 ma200 open day_low day_high prev_close pre_price pre_close post_price top_target low_52w high_52w ath atl ma20 ma150 atr target target_median target_low target_high lynch_fv graham_num graham_fv', BIG_PRICE);
     set('dollar_vol', [P('Over $1M', 1e6), P('Over $10M', 1e7), P('Over $100M', 1e8), P('Over $1B', 1e9)]);
     set('avg_volume_10d float_shares', [P('Over 1M', 1e6), P('Over 10M', 1e7), P('Over 100M', 1e8), P('Under 20M', null, 2e7)]);
     set('day_pos', [P('Top quarter', 0.75), P('Upper half', 0.5), P('Bottom quarter', null, 0.25)]);
@@ -918,14 +929,14 @@
     set('emp_growth', [P('Growing', 0.000001), P('Over 10%', 0.1), P('Shrinking', null, -0.000001)]);
     set('founded', [P('Before 1900', null, 1899), P('Before 1950', null, 1949), P('Since 2000', 2000), P('Since 2010', 2010)]);
     set('w_sp500 w_ndx w_dji w_rut', [P('Over 0.1%', 0.001), P('Over 1%', 0.01), P('Over 3%', 0.03)]);
-    set('est_eps_q eps_ttm fcf_ps', [P('Positive', 0.000001), P('Over $1', 1), P('Over $5', 5), P('Negative', null, 0)]);
+    set('est_eps_q eps_ttm eps_adj_ttm fcf_ps', [P('Positive', 0.000001), P('Over $1', 1), P('Over $5', 5), P('Negative', null, 0)]);
     set('est_rev_q', DOLLARS.slice(0, 4));
     set('eps_g_q eps_g_nq eps_g_ny eps_g_2y rev_g_q rev_g_nq rev_g_ny rev_g_2y', UP);
     set('eps_surprise', [P('Beat', 0), P('Beat 5%+', 0.05), P('Beat 10%+', 0.1), P('Missed', null, 0)]);
     set('beat_streak', [P('1 or more', 1), P('2 or more', 2), P('All 4', 4), P('None', null, 0)]);
     set('upside_low upside_high', UPSIDE);
     set('lynch_up graham_up graham_fv_up', UPSIDE);
-    set('sector_pe sector_pe_fwd industry_pe industry_pe_fwd ev_earnings ev_fcf p_ebitda p_fcf_sbc p_ocf_sbc pe_avg_3y pe_avg_5y pe_avg_10y cape p_ffo nd_fcf debt_fcf', MULT);
+    set('pe_adj sector_pe sector_pe_fwd industry_pe industry_pe_fwd ev_earnings ev_fcf p_ebitda p_fcf_sbc p_ocf_sbc pe_avg_3y pe_avg_5y pe_avg_10y cape p_ffo nd_fcf debt_fcf', MULT);
     set('ps_fwd ev_sales_fwd p_tbv p_ncav', [P('Under 0.67x', 0, 0.67), P('Under 1x', 0, 1), P('Under 2x', 0, 2), P('Under 5x', 0, 5), P('Over 10x', 10)]);
     set('fcf_ev', [P('Positive', 0), P('Over 5%', 0.05), P('Over 8%', 0.08), P('Over 12%', 0.12)]);
     set('wacc', [P('Under 7%', null, 0.07), P('Under 9%', null, 0.09), P('Over 11%', 0.11)]);

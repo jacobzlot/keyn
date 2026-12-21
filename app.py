@@ -1620,6 +1620,31 @@ if db.enabled() and BACKGROUND:   # one sampler for the whole site: it writes th
     threading.Thread(target=_index_sampler, name="index-sampler", daemon=True).start()
 
 
+def _premarket_runner():
+    """Premarket prices on weekday mornings (jobs/premarket.py SLOTS, New York time). A slot runs once,
+    within 10 minutes of its time, so a restart mid-morning picks up the next slot instead of catching up."""
+    from jobs import premarket
+    from jobs.run import run_job
+    done = set()
+    while True:
+        now = datetime.datetime.now(NY)
+        for h, m in premarket.SLOTS:
+            key = (now.date(), h, m)
+            mins = (now.hour * 60 + now.minute) - (h * 60 + m)
+            if now.weekday() < 5 and 0 <= mins < 10 and key not in done:
+                done.add(key)
+                try:
+                    run_job("premarket", yahoo_get=yahoo_get)
+                except Exception as e:
+                    print(f"[premarket] failed: {type(e).__name__}: {e}", flush=True)
+        done = {k for k in done if k[0] == now.date()}
+        time.sleep(30)
+
+
+if db.enabled() and BACKGROUND:
+    threading.Thread(target=_premarket_runner, name="premarket", daemon=True).start()
+
+
 @app.route("/api/index/keyn/intraday")
 def api_index_keyn_intraday():
     """The latest session's minute points: [epoch seconds, index % change, S&P 500 % change]."""

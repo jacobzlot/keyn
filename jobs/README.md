@@ -10,10 +10,11 @@
 | `profiles` | – | Yahoo quoteSummary: country, employees, float, short interest, insider %, splits, dividend dates, earnings history (`company_profile`) | nightly, 1,500 stocks a run, each refreshed weekly |
 | `longhistory` | – | Yahoo weekly bars back to the first trade, dividends, splits, all-time high/low (`price_long`) | nightly: 1,500 new + stocks that split + 250 oldest |
 | `pricestats` | – | stored prices only: returns to 20Y, total return, CAGR, RSI, ATR, beta, Sharpe/Sortino, drawdowns, dividend streaks (`price_stats`); SEC statements → TTM, growth, streaks, Piotroski (`fin_stats`) | nightly, after `technicals` |
-| `indexes` | – | ETF holdings files: SPY (S&P 500 weights), QQQ (Nasdaq-100), DIA (Dow), IWM (Russell 2000) → `index_members` | weekly (auto from `nightly`) |
+| `indexes` | – | ETF holdings: SPY and DIA (SSGA files), IWM (iShares `latest-holdings.csv`), QQQ (Invesco's holdings API) → `index_members`; an index whose download fails keeps its last weights | weekly (auto from `nightly`) |
+| `premarket` | – | Yahoo v7 quote: premarket price, change and time; the 9:27 am run also saves `pre_close` | weekdays 7:00–9:27 am ET, started by the site's background worker (`KEYN_ROLE` all/worker), not the cron |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
 
-`prices` also stores ^IRX / ^TNX (and FRED's Aaa yield when reachable) in `market_rates` for Sharpe, WACC and the Graham formula; `universe` marks optionable stocks from Nasdaq Trader's options list.
+`prices` keeps the morning's premarket fields when Yahoo has dropped them after the close. `prices` also stores ^IRX / ^TNX (and FRED's Aaa yield when reachable) in `market_rates` for Sharpe, WACC and the Graham formula; `universe` marks optionable stocks from Nasdaq Trader's options list.
 
 ```bash
 python -m jobs.run nightly        # what the cron runs (schedule: render.yaml, or the Railway cron service)

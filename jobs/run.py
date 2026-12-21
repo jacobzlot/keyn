@@ -17,6 +17,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
   python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
+  python -m jobs.run premarket     # premarket prices, weekday mornings (the site's worker runs it on its own)
   python -m jobs.run pricestats    # screener price statistics from stored prices (returns, risk, RSI)
   python -m jobs.run indexes       # index weights (S&P 500, Nasdaq-100, Dow, Russell 2000), weekly
   python -m jobs.run brokers       # refresh linked brokerage holdings (SnapTrade), nightly when configured
@@ -32,7 +33,7 @@ import traceback
 
 import db
 from jobs import (analyst_scores, analysts, brokers, business, financials, history, indexes, insiders, institutions,
-                  keyn_index, longhistory, news, pricestats, prices, profiles, screen_alerts, sp500, technicals, universe)
+                  keyn_index, longhistory, news, premarket, pricestats, prices, profiles, screen_alerts, sp500, technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
@@ -40,6 +41,7 @@ JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
+        "premarket": premarket.run,
         "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
 
 # job -> hours after which a missing success counts as stale
@@ -48,7 +50,7 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
                  "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
-                 "analyst_scores": 24 * 4, "screen_alerts": 24 * 4}
+                 "analyst_scores": 24 * 4, "screen_alerts": 24 * 4, "premarket": 24 * 4}
 
 
 def alert(text):

@@ -28,6 +28,15 @@ STALE_DAYS = 10        # no price for this long: not computed (delisted or halte
 BENCH = "SPY"
 RF_DEFAULT = 0.04      # risk-free rate when market_rates has no T-bill yield
 
+# Published dividend-growth streaks longer than Yahoo's dividend history can show (it starts in 1962 at the
+# earliest; Walmart's in 1974): (consecutive years of increases through RECORDS_THROUGH, per the companies'
+# own announcements). Used only while the computed streak still runs unbroken back to within 3 years of the
+# data start, so a cut ends it as usual, and years after RECORDS_THROUGH come from the data, not this list.
+# Upkeep: none for these; add a company when its streak outgrows its data.
+RECORDS_THROUGH = 2025
+DIV_RECORDS = {"AWR": 71, "DOV": 70, "NWN": 70, "GPC": 69, "PG": 69, "EMR": 69, "PH": 69, "CINF": 65,
+               "KO": 63, "JNJ": 63, "WMT": 52}
+
 
 # ── small helpers ───────────────────────────────────────────────────────────
 def back(d, years=0, months=0, days=0):
@@ -390,12 +399,22 @@ def compute(dly, lng, bench, rf, eps_hist=()):
             up += 1
             y -= 1
         s["div_up_years"] = up if (today.year - 1) in by else 0
+        if s["div_up_years"] and y <= min(by) + 3:   # the streak breaks only within 3 years of the data start
+            s["div_up_full"] = True
         y, paid = today.year - 1, 0
         while y in by:
             paid += 1
             y -= 1
         s["div_pay_years"] = paid
     return {k: (round(v, 6) if isinstance(v, float) else v) for k, v in s.items() if v is not None}
+
+
+def div_record(sym, s, last_year):
+    """The published streak where the data runs out before the streak does (DIV_RECORDS)."""
+    full = s.pop("div_up_full", False)
+    if full and sym in DIV_RECORDS and last_year >= RECORDS_THROUGH:
+        s["div_up_years"] = max(s["div_up_years"], DIV_RECORDS[sym] + last_year - RECORDS_THROUGH)
+    return s
 
 
 # ── job ─────────────────────────────────────────────────────────────────────
@@ -507,7 +526,8 @@ def run(conn, limit=None):
             if not rows or (latest - rows[-1][0]).days > STALE_DAYS or len(rows) < 2:
                 continue
             try:
-                stats[sym] = compute(daily_series(rows), longs.get(sym), bench, rf, eps.get(sym) or ())
+                stats[sym] = div_record(sym, compute(daily_series(rows), longs.get(sym), bench, rf, eps.get(sym) or ()),
+                                        rows[-1][0].year - 1)
             except Exception as e:   # one odd series must not sink the job
                 failed += 1
                 if failed <= 20:
