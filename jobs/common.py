@@ -18,11 +18,11 @@ def log(msg):
     print(f"[{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S}Z] {msg}", flush=True)
 
 
-def get(url, headers=None, timeout=30, tries=3, **kw):
+def get(url, headers=None, timeout=30, tries=3, session=None, **kw):
     """GET with retry/backoff on network errors, 429 and 5xx."""
     for i in range(tries):
         try:
-            r = http.get(url, headers=headers, timeout=timeout, **kw)
+            r = (session or http).get(url, headers=headers, timeout=timeout, **kw)
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"{r.status_code} from {url}", response=r)
         except requests.RequestException:
