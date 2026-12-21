@@ -196,10 +196,19 @@ class PIT:
 
 
 # ── per-stock panel ─────────────────────────────────────────────────────────
+# FREQ=W builds a weekly panel (formation date: each week's last trading day) for research on
+# how fresh the rating needs to be; horizons are then in weeks (1 month = 4, 12 months = 52)
+WEEKLY = os.environ.get("FREQ") == "W"
+STEP = {1: 4, 3: 13, 6: 26, 12: 52} if WEEKLY else {1: 1, 3: 3, 6: 6, 12: 12}
+
+
 def month_ends(ts):
-    """Indices of the last trading day of each month."""
+    """Indices of the last trading day of each month (each week with FREQ=W)."""
     d = pd.to_datetime(ts, unit="s")
-    key = d.year * 12 + d.month
+    if WEEKLY:
+        key = (d - pd.to_timedelta(d.dayofweek, unit="D")).normalize().asi8
+    else:
+        key = d.year * 12 + d.month
     return np.where(np.r_[key[1:] != key[:-1], True])[0]
 
 
@@ -231,7 +240,8 @@ def _spy_month_ends():
     """Last SPY trading day of each month (the panel's formation dates)."""
     if not _SPY_ME:
         d = sorted(_spy())
-        _SPY_ME.extend(x for x, y in zip(d, d[1:] + [None]) if y is None or (y.year, y.month) != (x.year, x.month))
+        key = (lambda x: x.isocalendar()[:2]) if WEEKLY else (lambda x: (x.year, x.month))
+        _SPY_ME.extend(x for x, y in zip(d, d[1:] + [None]) if y is None or key(y) != key(x))
     return _SPY_ME
 
 
@@ -435,27 +445,29 @@ def _build_one(tick, meta):
     for k, i in enumerate(me):
         t = days[i]
         is_live = k == len(me) - 1 and dl is None  # latest month: score every stock, not just the training universe
-        if str(t) < FIRST or (k < 12 and not is_live):
+        if str(t) < FIRST or (k < STEP[12] and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
         sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i)
         mcap = c[i] * sh if sh and sh > 0 else None
-        elig = k >= 12 and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
-        if not elig and not is_live and not (KEEP_SMALL and k >= 12 and mcap):
+        elig = k >= STEP[12] and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
+        if not elig and not is_live and not (KEEP_SMALL and k >= STEP[12] and mcap):
             continue
         r = {"date": t, "ticker": tick, "cik": meta["cik"], "sector": meta.get("sector"), "sic": meta.get("sic"), "mcap": mcap, "elig": elig,
              "price": raw_price}
         # Yahoo's adjusted close turns negative when a payout tops the prior close: no return there
         ret = lambda j1, j2: a[me[j1]] / a[me[j2]] - 1 if j2 >= 0 and a[me[j1]] > 0 and a[me[j2]] > 0 else np.nan
         # forward 12m total return (month-end to month-end)
-        r["fwd"], r["fwd_end"] = forward(k, 12)
+        r["fwd"], r["fwd_end"] = forward(k, STEP[12])
         for h in (1, 3, 6):
-            r[f"fwd{h}"], r[f"fwd_end{h}"] = forward(k, h)
+            r[f"fwd{h}"], r[f"fwd_end{h}"] = forward(k, STEP[h])
+        if WEEKLY:   # next week's return, for weekly rebalancing
+            r["fwd_w"], _ = forward(k, 1)
         # price factors
-        r["mom_12_1"] = ret(k - 1, k - 12)
-        r["mom_6_1"] = ret(k - 1, k - 6)
-        r["mom_3"] = ret(k, k - 3)
-        r["rev_1m"] = ret(k, k - 1)
+        r["mom_12_1"] = ret(k - STEP[1], k - STEP[12])
+        r["mom_6_1"] = ret(k - STEP[1], k - STEP[6])
+        r["mom_3"] = ret(k, k - STEP[3])
+        r["rev_1m"] = ret(k, k - STEP[1])
         lo = max(0, i - 252)
         r["vol_1y"] = float(np.std(lr[lo:i])) * math.sqrt(252) if i - lo > 100 else np.nan
         r["hi52"] = c[i] / np.max(c[lo:i + 1])

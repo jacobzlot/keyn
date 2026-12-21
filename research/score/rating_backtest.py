@@ -8,7 +8,8 @@ How the Keyn Score has done, for the stock page: data/keyn_backtest.json.
 Each month-end every stock of $10M+ and $0.50+ gets its section scores from data available then
 and the shipped 1–10 score (v3_lab.SHIP, GATES). The portfolios hold what a buyer would: stocks of
 $300M+ and $3+ with the label, equally weighted, rebalanced monthly after 0.3% trading costs each
-way. They are compared with the S&P 500 (SPY, dividends in) and, the fair yardstick for an
+way; a stock bought as a Buy or Strong Buy is held until its score drops a notch below the label
+(HOLD). They are compared with the S&P 500 (SPY, dividends in) and, the fair yardstick for an
 equal-weight pick, with owning every stock of that size equally. The data is survivorship-free:
 stocks that later went bust or were taken over are in it (research/score/sharadar.py).
 Also: how stocks of each score and size did over the next 12 months.
@@ -27,6 +28,10 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest
 # size tiers for the per-score outcomes (export.py tags each stock with its tier)
 TIERS = [("Mega", 200e9), ("Large", 10e9), ("Mid", 2e9), ("Small", 300e6), ("Micro", 50e6), ("Nano", 0)]
 GROUPS = {"Strong Buy": (9, 10), "Buy or better": (8, 10), "Hold": (4, 7), "Sell or worse": (1, 3), "Strong Sell": (1, 2)}
+# buy labels are held until the score drops a notch below the label, as an owner would (selling a
+# Strong Buy the month it slips to 8 costs turnover and, in the test, return: 2016–2026 Strong Buy
+# +12.6%/yr held while 8+ vs +10.8% sold at once, ahead in 7 of 11 years)
+HOLD = {"Strong Buy": 8, "Buy or better": 7}
 PEERS = "All stocks $300M+"
 
 
@@ -95,6 +100,17 @@ def summary(ret, spy, peers):
             "max_dd": round(float((cum / cum.cummax() - 1).min()), 3)}
 
 
+def held(o, sel, enter, stay):
+    """Rows held under the rule: bought when the score reaches `enter`, kept while it is `stay`+."""
+    out = np.zeros(len(o), bool)
+    prev = set()
+    for _, g in o[sel].groupby("date"):
+        cur = set(g.loc[g["sc"] >= enter, "ticker"]) | (prev & set(g.loc[g["sc"] >= stay, "ticker"]))
+        out[g.index[g["ticker"].isin(cur)]] = True
+        prev = cur
+    return pd.Series(out, index=o.index)
+
+
 def main():
     o = pd.read_parquet(path("v3_lab.parquet"), columns=["date", "ticker", "mcap", "price", "r1", "fwd", "spy_fwd"])
     o = o.merge(pd.read_parquet(path("v3_ship.parquet")), on=["date", "ticker"])
@@ -103,7 +119,8 @@ def main():
     big = o[o.groupby("date")["mcap"].rank(ascending=False) <= LARGE].copy()
     big["dec"] = np.ceil(big.groupby("date")["ship"].rank(pct=True) * 10).clip(1, 10).astype(int)
 
-    series = {k: port(o, inv & o["sc"].between(lo, hi)) for k, (lo, hi) in GROUPS.items()}
+    series = {k: port(o, held(o, inv, lo, HOLD[k]) if k in HOLD else inv & o["sc"].between(lo, hi))
+              for k, (lo, hi) in GROUPS.items()}
     series[PEERS] = port(o, inv)
     ret = pd.DataFrame(series).dropna(how="all")
     ret["S&P 500"] = bench("SPY", o["date"]).reindex(ret.index)
@@ -127,7 +144,7 @@ def main():
         "large_capw": capw,
         "by_score_tier": by_score_tier(o),
         "portfolios": {
-            "cost": 0.003, "universe": "$300M+ and $3+", "peers": PEERS,
+            "cost": 0.003, "universe": "$300M+ and $3+", "peers": PEERS, "hold": HOLD,
             "dates": [str(start.date())] + [str((d + pd.offsets.MonthEnd(0) + pd.offsets.MonthEnd(1)).date()) for d in ret.index],
             "growth": {k: [1.0] + [round(float(v), 4) for v in cum[k]] for k in cum.columns},
             "stats": stats,

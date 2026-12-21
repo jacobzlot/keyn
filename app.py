@@ -1978,7 +1978,8 @@ def _load_ratings(sym):
                                        "peers": pf.get("peers"), "universe": pf.get("universe"),
                                        "growth": {k: pf["growth"][k] for k in keys},
                                        "stats": {k: pf["stats"][k] for k in keys},
-                                       "large_capw": (bt.get("large_capw") or {}).get(grp)}
+                                       "large_capw": (bt.get("large_capw") or {}).get(grp),
+                                       "hold": (pf.get("hold") or {}).get(grp)}
             # how stocks of this score and size did over the next 12 months
             cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
             if cell:
