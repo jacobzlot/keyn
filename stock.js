@@ -167,7 +167,7 @@
     history.replaceState(null, '', u.pathname + u.search + u.hash);
     hoverI = null; sel = null; setHover(null);
     if (on) {
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS, meterLeft });
     } else {
       KeynTech.unmount();
       redrawVisible();
@@ -1676,9 +1676,17 @@
 
   const KEYN_CLS = s => s <= 2 ? 'ss' : s === 3 ? 's' : s <= 7 ? 'h' : s === 8 ? 'b' : 'sb';
   const zoneOf = r => RT_ZONES.findIndex(([, a, b]) => r >= a && (r < b || b === 5));
+  // CSS left for a 1–5 rating's dot on the five-segment meter: its zone's segment, then how far into
+  // the zone. The zones differ in width (Strong Sell and Strong Buy span half a point) while the
+  // segments don't, so a straight 1→5 scale would put the dot in the wrong segment.
+  function meterLeft(r, zones = RT_ZONES, gap = 3) {
+    const k = Math.max(0, zones.findIndex(([, a, b]) => r >= a && (r < b || b === 5)));
+    const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
+    return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
+  }
   // segmented meter: the segment the rating falls in is filled in its colour
   function rxMeter(segs, on, dot) {
-    return `<div class="sk-rx-m">${dot != null ? `<b class="sk-rx-dot" style="left:${dot}%"></b>` : ''}${segs.map(([lbl, cls], i) =>
+    return `<div class="sk-rx-m">${dot != null ? `<b class="sk-rx-dot" style="left:${dot}"></b>` : ''}${segs.map(([lbl, cls], i) =>
       `<div class="sk-rx-s ${cls}${i === on ? ' on' : ''}"><i></i><span>${lbl}</span></div>`).join('')}</div>`;
   }
   function wsTarget() {
@@ -1702,7 +1710,7 @@
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
     }
-    const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), (r - 1) / 4 * 100);
+    const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), meterLeft(r));
     if (d.technical) {
       const t = d.technical;
       col({ name: 'Technical', sort: 'technical', num: t.rating.toFixed(2), scale: 5, label: t.label,

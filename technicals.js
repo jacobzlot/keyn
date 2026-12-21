@@ -536,7 +536,7 @@
     return `<div class="tx-sc tx-sc-rate">
       <div class="tx-sc-h"><span class="tx-cap sk-dotted"${tipAttr(tip)}>Technical rating</span><button type="button" class="tx-link" data-bd>Details${CHEV}</button></div>
       <div class="tx-sc-rv"><b class="tx-sc-v ${CLS[t.label] || 'h'}">${esc(t.label)}</b><span class="sk-rx-n"><b>${t.rating.toFixed(2)}</b>/5</span></div>
-      <div class="sk-rx-m"><b class="sk-rx-dot" style="left:${(t.rating - 1) / 4 * 100}%"></b>${Z.map(([l], i) => `<div class="sk-rx-s ${CLS[l]}${i === at ? ' on' : ''}"><i></i></div>`).join('')}</div>
+      <div class="sk-rx-m"><b class="sk-rx-dot" style="left:${opts.meterLeft ? opts.meterLeft(t.rating) : (t.rating - 1) / 4 * 100 + '%'}"></b>${Z.map(([l], i) => `<div class="sk-rx-s ${CLS[l]}${i === at ? ' on' : ''}"><i></i></div>`).join('')}</div>
     </div>`;
   }
   function breakdown(t) {
