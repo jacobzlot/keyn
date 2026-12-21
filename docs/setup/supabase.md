@@ -38,7 +38,7 @@ Supabase's built-in sender allows only a few emails an hour, so use your own:
 1. resend.com → add and verify your domain (it gives you DNS records to add) → create an API key.
 2. **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`, port `465`,
    user `resend`, password = the Resend API key, sender `Keyn <no-reply@your domain>`.
-3. Optional: edit the Confirm signup / Reset password email templates to match Keyn.
+3. **Authentication → Emails → Templates**: paste the branded templates from `email-templates.md`.
 
 ## 6. Google sign-in
 1. console.cloud.google.com → new project `Keyn` → **APIs & Services → OAuth consent screen**:
