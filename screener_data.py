@@ -16,10 +16,31 @@ import screener_more
 
 CAPS = [(200e9, "mega"), (10e9, "large"), (2e9, "mid"), (300e6, "small"), (50e6, "micro"), (0, "nano")]
 
-# The advanced screener's extra filters (plan feature "advanced_screener"). /api/screener/data leaves
-# these columns out for users without it; screener-lib.js marks the same keys as paid.
-PAID_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades",
-             "top_rating", "top_count", "top_target", "top_upside")
+# The free screener filters on what the common free screeners offer; every other column is the
+# advanced screener (plan feature "advanced_screener", Keyn Unlocked). /api/screener/data leaves paid
+# columns out for users without it; screener-lib.js has the same FREE list: keep the two the same.
+FREE_KEYS = frozenset((
+    "sector", "industry", "exchange", "country", "cap", "market_cap", "in_index", "ipo_date",
+    "price", "change_pct", "volume", "avg_volume", "rel_volume", "low_52w", "high_52w", "gap",
+    "perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y", "off_high",
+    "pe_ttm", "pe_fwd", "peg", "ps", "pb", "p_fcf", "ev_ebitda",
+    "div_yield", "payout",
+    "gross_margin", "op_margin", "net_margin", "roe", "roa",
+    "rev_growth", "eps_growth", "rev_5y", "eps_5y",
+    "de", "current_ratio", "quick_ratio",
+    "shares_out", "float_shares", "inst_pct", "insider_pct", "short_pct", "short_float", "short_ratio",
+    "wall_street", "analysts", "target", "upside", "earnings_at",
+    "rsi", "vs_ma20", "vs_ma50", "vs_ma200", "beta_1y",
+))
+
+
+def is_paid(key):
+    return key not in FREE_KEYS and key not in ("symbol", "name")
+
+
+# Columns built from the nightly insider, 13F and analyst tables (see _extras)
+EXTRA_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades",
+              "top_rating", "top_count", "top_target", "top_upside")
 TOP_STARS = 4          # Top Analysts: Wall Street firms rated 4 stars or more on the analyst leaderboard
 STRONG = {"strong buy", "conviction buy", "top pick", "strong outperform", "strong sell"}
 
@@ -367,7 +388,7 @@ def _split(p0, c0, p1, c1):
 
 
 def _extras(q, inst_periods, target_days):
-    """Inputs of the advanced screener's extra filters (PAID_KEYS), from the nightly tables:
+    """Inputs of the advanced screener's extra columns (EXTRA_KEYS), from the nightly tables:
     open-market insider purchases (Form 4 code P), 13F totals of the last two reported quarters,
     analyst price targets 90 days ago, and rating upgrades and downgrades. target_days: the days
     of the current price targets, for the split check."""
@@ -412,7 +433,7 @@ def _extras(q, inst_periods, target_days):
 
 
 def _extra_cols(row, x, sym, cik, cap, tgt_now, covered):
-    """PAID_KEYS values for one stock (see _extras). tgt_now: its current consensus row with a price
+    """EXTRA_KEYS values for one stock (see _extras). tgt_now: its current consensus row with a price
     target; covered: analysts cover it. A split between the two dates compared leaves the share and
     price target changes empty rather than wrong."""
     def close(day):
@@ -516,7 +537,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "roe", "roa", "roic", "profit_years", "fcf_conv", "rnd_pct", "sga_pct",
             "earnings_at", "eps_up", "eps_down", "eps_rev",
             "short_pct", "vol_1y",
-            "inst_pct", "inst_holders", "ins_net", "ins_buyers", *PAID_KEYS,
+            "inst_pct", "inst_holders", "ins_net", "ins_buyers", *EXTRA_KEYS,
             "debt", "cash", "net_debt", "de", "current_ratio", "debt_ebitda", "int_cover", "cash_runway",
             "val_view", "growth_view", "profitable", "health", "health_score", "risk", "risk_score", "mgmt", "mgmt_score",
             "resilience", "concentration", "div_status",

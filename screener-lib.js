@@ -499,11 +499,24 @@
                       'Valuation', 'Fair Value & Scores', 'Financials', 'Profitability', 'Growth', 'Balance Sheet',
                       'Dividends & Buybacks', 'Ownership & Shorts', 'Moat & Business', 'Keyn Formulas'];
   const METRICS = Object.fromEntries(Object.entries(M).map(([k, [l, c, f, d, dir]]) => [k, { key: k, label: l, cat: c, fmt: f, desc: d, dir }]));
-  // The advanced screener's extra filters, part of Keyn Unlocked. The server leaves them out of the
-  // data for users without it (screener_data.PAID_KEYS): keep the two lists the same.
-  const PAID = ['ins_buyers_90', 'ins_buy_90', 'inst_chg', 'inst_holders_chg', 'target_chg', 'net_upgrades',
-                'top_rating', 'top_count', 'top_target', 'top_upside'];
-  for (const k of PAID) METRICS[k].paid = true;
+  // Free: the filters the common free screeners offer. Everything else is the advanced screener, part
+  // of Keyn Unlocked; the server leaves those columns out of the data for users without it
+  // (screener_data.FREE_KEYS has the same list: keep the two the same).
+  const FREE = new Set([
+    'sector', 'industry', 'exchange', 'country', 'cap', 'market_cap', 'in_index', 'ipo_date',
+    'price', 'change_pct', 'volume', 'avg_volume', 'rel_volume', 'low_52w', 'high_52w', 'gap',
+    'perf_1w', 'perf_1m', 'perf_3m', 'perf_6m', 'perf_ytd', 'perf_1y', 'off_high',
+    'pe_ttm', 'pe_fwd', 'peg', 'ps', 'pb', 'p_fcf', 'ev_ebitda',
+    'div_yield', 'payout',
+    'gross_margin', 'op_margin', 'net_margin', 'roe', 'roa',
+    'rev_growth', 'eps_growth', 'rev_5y', 'eps_5y',
+    'de', 'current_ratio', 'quick_ratio',
+    'shares_out', 'float_shares', 'inst_pct', 'insider_pct', 'short_pct', 'short_float', 'short_ratio',
+    'wall_street', 'analysts', 'target', 'upside', 'earnings_at',
+    'rsi', 'vs_ma20', 'vs_ma50', 'vs_ma200', 'beta_1y',
+  ]);
+  for (const k in METRICS) METRICS[k].paid = !FREE.has(k);
+  const PAID = Object.keys(METRICS).filter(k => METRICS[k].paid);
   // The filters most people reach for first
   const POPULAR = ['keyn', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_level', 'moat_dir',
                    'phase', 'resilience', 'concentration', 'div_status', 'cap', 'sector', 'trend'];

@@ -484,12 +484,27 @@ body.ss-lock { overflow: hidden; }
 
 /* ── Advanced screener (Keyn Unlocked): locks, alerts, new matches ── */
 .sx-lk { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.sx-f.lk .sx-f-l { color: #667085; }
-.sx-f.lk .sx-f-v { color: var(--accent-dark); font-weight: 600; font-size: 12px; }
-.sx-f.lk svg.sx-lk { stroke: var(--accent); }
+/* a locked filter: dimmed, with a small Unlocked badge; it opens the upgrade card */
+.sx-f.lk { background: #f7f8fa; border-color: #eef0f3; border-style: dashed; }
+.sx-f.lk .sx-f-l { color: #98a2b3; }
+.sx-f.lk .sx-f-v { display: none; }
+.sx-f.lk:hover { background: #fff; border-color: rgba(var(--accent-rgb), .45); border-style: solid; }
+.sx-f.lk:hover .sx-f-l { color: #475467; }
+.sx-f-pro { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 6px; border-radius: 999px;
+            background: rgba(var(--accent-rgb), .09); color: var(--accent-dark); font-size: 11px; font-weight: 600; letter-spacing: .01em; }
+.sx-f .sx-f-pro svg.sx-lk { width: 11px; height: 11px; stroke: currentColor; stroke-width: 2.2; }
 .sx-ri .sx-lk { color: #98a2b3; }
+.sx-ri-lock { opacity: .62; }
+.sx-ri-lock:hover { opacity: 1; }
 .sx-ri-lock span { color: #667085; }
 .sx-ri-empty .sx-lk { color: var(--accent); margin-right: 6px; }
+/* "Build and save your own" for visitors who can't save yet */
+.sx-ri-gate { justify-content: flex-start; gap: 10px; padding: 9px 12px; background: #f9fafb; border-color: #e4e7ec; color: #98a2b3; }
+.sx-ri-gate span { display: flex; flex-direction: column; gap: 1px; color: #667085; font-weight: 600; filter: blur(.35px); }
+.sx-ri-gate small { font-size: 11.5px; font-weight: 500; color: var(--accent-dark); filter: none; }
+.sx-ri-gate .sx-lk { width: 16px; height: 16px; margin: 0; }
+.sx-ri-gate:hover { background: #fff; border-style: solid; }
+.sx-ri-gate:hover span { filter: none; color: #344054; }
 .sx-ri-new { flex: none; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); padding: 2px 7px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .sc-btn .sx-lk { width: 15px; height: 15px; }
 .sx-alert[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.06); color: var(--accent-dark); }
@@ -498,8 +513,11 @@ body.ss-lock { overflow: hidden; }
 .ss-chip.lk .ss-chip-x:hover { background: #e4e7ec; }
 .sx-locknote .kl-compact { margin-top: 12px; }
 .sc-table th .sx-lk { width: 11px; height: 11px; margin-left: 2px; color: var(--accent); }
-.sx-lkcell { display: inline-flex; color: #c4c8cf; }
-.sx-lkcell .sx-lk { width: 13px; height: 13px; }
+/* a locked column: made-up values, blurred, that open the upgrade card */
+.sx-blur { display: inline-block; filter: blur(4.5px); color: #475467; font-weight: 600; user-select: none; cursor: pointer;
+           transition: filter .15s; }
+.sx-blur:hover { filter: blur(4px); }
+tr:hover .sx-blur { color: #344054; }
 .sx-pop-lock { padding: 0; }
 .sx-pop-lock .kl { border: 0; margin: 0; padding: 20px 18px 18px; }
 .sx-pop-lock .kl h3 { font-size: 16px; }

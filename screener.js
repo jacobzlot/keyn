@@ -145,11 +145,14 @@
 
   // ── Rail: Keyn index, my screens, Keyn screens ──
   let idx = null, idxPending = true;   // the Keyn Top Rated card: null until /api/index/keyn answers
-  function railItem(s, locked) {
+  const signedIn = () => { try { return !!(window.KEYNAccount && KEYNAccount.hasSession()); } catch (e) { return false; } };
+  // a Keyn screen built on paid filters: locked for visitors without them (its count would be wrong)
+  const screenLocked = s => SCR.acct.extra === false && s.filters.some(f => METRICS[f.k] && METRICS[f.k].paid);
+  function railItem(s, locked, kind) {
     const n = !locked && rows && SCR.needs(s).every(SCR.ready) ? SCR.run(usable(s), rows).length : null;
     const end = locked ? LOCK : s.new ? `<b class="sx-ri-new" title="Stocks that started matching since you last looked">${s.new.toLocaleString()} new</b>`
       : `<em>${n == null ? '' : n.toLocaleString()}</em>`;
-    return `<a class="sx-ri${cur.id === s.id ? ' on' : ''}${locked ? ' sx-ri-lock' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}"${locked ? ' data-locked' : ''} title="${esc(locked ? 'Part of Keyn Unlocked' : s.desc || '')}">
+    return `<a class="sx-ri${cur.id === s.id ? ' on' : ''}${locked ? ' sx-ri-lock' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}"${locked ? ` data-lock="${kind || 'mine'}"` : ''} title="${esc(locked ? 'Part of Keyn Unlocked' : s.desc || '')}">
       ${icon(s.icon, 'sx-ri-ic g-' + (s.group || 'mine').toLowerCase().replace(/\s+/g, '-'))}<span>${esc(s.name)}</span>${end}</a>`;
   }
   function renderRail() {
@@ -170,12 +173,13 @@
       <i class="ksk ksk-b" style="height:34px;margin:8px 0 6px;width:100%"></i><div class="sx-ix-f">Past year${bar(84)}</div></div>`;
     const locked = SCR.acct.mode === 'locked', mine = SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
     const empty = SCR.acct.mode === 'pending' ? `<div class="sx-ri sx-skel" aria-hidden="true">${bar(130)}</div>`
-      : locked ? `<button type="button" class="sx-ri sx-ri-empty" data-lock="save">${LOCK}Save screens with Keyn Unlocked</button>`
+      : !signedIn() ? `<button type="button" class="sx-ri sx-ri-empty sx-ri-gate" data-lock="account">${LOCK}<span>Build and save your own<small>Free with an account</small></span></button>`
+      : locked ? `<button type="button" class="sx-ri sx-ri-empty sx-ri-gate" data-lock="save">${LOCK}<span>Build and save your own<small>Part of Keyn Unlocked</small></span></button>`
       : '<button type="button" class="sx-ri sx-ri-empty" data-new>Build and save your own</button>';
     $('sx-rail').innerHTML = `${ix}
       <div class="sx-rg"><div class="sx-rg-h">My screens<button type="button" class="sx-new" data-new title="New screen" aria-label="New screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
         ${mine.map(s => railItem(s, locked)).join('') || empty}</div>
-      ${GROUPS.map(g => `<div class="sx-rg"><div class="sx-rg-h">${esc(GROUP_NAMES[g])}</div>${SCREENS.filter(s => s.group === g).map(s => railItem(s, false)).join('')}</div>`).join('')}`;
+      ${GROUPS.map(g => `<div class="sx-rg"><div class="sx-rg-h">${esc(GROUP_NAMES[g])}</div>${SCREENS.filter(s => s.group === g).map(s => railItem(s, screenLocked(s), 'screen')).join('')}</div>`).join('')}`;
   }
 
   // ── Header ──
@@ -187,7 +191,7 @@
     else $('sx-name').textContent = cur.name;
     $('sx-desc').textContent = pendingMine ? '' : cur.desc || '';
     $('sx-desc').hidden = pendingMine || !cur.desc;
-    const d = dirty(), locked = SCR.acct.mode === 'locked';
+    const d = dirty(), locked = SCR.acct.mode === 'locked' || !signedIn();
     $('sx-dirty').hidden = !d || !cur.id;
     $('sx-save').innerHTML = (locked ? LOCK : '') + (isMine ? 'Save' : 'Save as my screen');
     $('sx-save').disabled = isMine && !d;
@@ -220,12 +224,13 @@
     $('sx-btabs').innerHTML = TABS.map(([id, l]) => { const n = nOn(id);
       return `<button type="button" role="tab" data-tab="${esc(id)}" class="${id === tab && !fq ? 'on' : ''}"${l !== id && id !== 'all' ? ` title="${esc(id)}"` : ''}>${esc(l)}${n ? `<b>${n}</b>` : ''}</button>`; }).join('');
     const t = fq.trim().toLowerCase();
-    const ks = t ? Object.keys(METRICS).filter(k => (METRICS[k].label + ' ' + METRICS[k].cat + ' ' + (SCR.head(k))).toLowerCase().includes(t)) : keysOf(tab);
+    const all = t ? Object.keys(METRICS).filter(k => (METRICS[k].label + ' ' + METRICS[k].cat + ' ' + (SCR.head(k))).toLowerCase().includes(t)) : keysOf(tab);
+    const ks = all.filter(k => !SCR.isLocked(k)).concat(all.filter(k => SCR.isLocked(k)));   // what this visitor can use, first
     $('sx-fields').innerHTML = ks.map(k => {
       const lk = SCR.isLocked(k), v = lk ? null : summary(k), none = !lk && SCR.cache.counts[k] === 0;
       return `<button type="button" class="sx-f${v ? ' on' : ''}${lk ? ' lk' : ''}" data-f="${k}" title="${esc(lk ? METRICS[k].desc + ' Part of Keyn Unlocked.' : METRICS[k].desc)}"${none ? ' data-none' : ''}>
         <span class="sx-f-l">${esc(METRICS[k].label)}</span><span class="sx-f-v">${lk ? '' : v ? esc(v) : none ? 'No data yet' : 'Any'}</span>
-        ${lk ? LOCK : CHEVRON}</button>`;
+        ${lk ? `<span class="sx-f-pro">${LOCK}Unlock</span>` : CHEVRON}</button>`;
     }).join('') || '<p class="sx-empty">No filter matches that search.</p>';
     tabsOv.update();
   }
@@ -244,6 +249,16 @@
   }
 
   // ── Table ──
+  // Stand-in for a locked column: made-up text of the right shape, blurred, that opens the upgrade card
+  function blurCell(k, sym) {
+    let h = 0;
+    for (const c of sym + k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const f = METRICS[k].fmt, pick = a => a[h % a.length];
+    const v = f === 'keyn' ? pick(['Strong Buy', 'Buy', 'Hold', 'Buy', 'Sell']) : f === 'grade' ? pick(['A', 'B', 'C', 'B', 'D'])
+      : ['text', 'tag', 'moat', 'trend', 'cap', 'five'].includes(f) ? pick(['Strong', 'Steady', 'Wide', 'Narrow', 'Rising', 'Healthy'])
+      : (h % 2 ? '' : '−') + (h % 997 / 10).toFixed(1) + (/pct|margin|yield|growth|chg|ret|perf/.test(f + k) ? '%' : '');
+    return `<span class="sx-blur" data-lock="col" title="Part of Keyn Unlocked" aria-label="Part of Keyn Unlocked">${esc(v)}</span>`;
+  }
   const bar = w => `<i class="ksk" style="width:${w}px"></i>`;   // one grey placeholder bar (skeleton)
   const thCls = k => { const f = METRICS[k].fmt; return ['keyn', 'five', 'text', 'tag', 'trend', 'moat', 'cap'].includes(f) ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
   function renderViews() {
@@ -273,7 +288,7 @@
     $('sx-tbody').innerHTML = out.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => `<tr data-s="${esc(r.symbol)}">
         <td class="sc-c-rank">${page * PAGE + i + 1}</td>
         <td class="sc-c-co"><div class="ss-co"><div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${news.syms.has(r.symbol) ? '<span class="sx-newtag">New</span>' : ''}<div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
-        ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.isLocked(k) ? `<span class="sx-lkcell" title="Part of Keyn Unlocked">${LOCK}</span>` : SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
+        ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.isLocked(k) ? blurCell(k, r.symbol) : SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
       || `<tr><td colspan="${cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
     renderPager(pages, out.length);
     tableOv.update();
@@ -604,6 +619,7 @@
   let qt;
   $('sx-q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value; page = 0; renderTable(); }, 120); });
   $('sx-tbody').addEventListener('click', e => {
+    if (e.target.closest('[data-lock]')) { e.preventDefault(); showLock('col'); return; }
     const tr = e.target.closest('tr[data-s]');
     if (tr && !e.target.closest('a')) location.href = `stock.html?s=${encodeURIComponent(tr.dataset.s)}`;
   });
@@ -629,6 +645,7 @@
   });
 
   async function save() {
+    if (!signedIn()) { showLock('account'); return; }
     if (SCR.acct.mode === 'pending') await SCR.initMine().catch(() => {});
     if (SCR.acct.mode === 'locked') { showLock('save'); return; }
     const s = clone(cur);
@@ -659,7 +676,13 @@
     mine: { title: 'Your saved screens are part of Keyn Unlocked',
             body: 'The screens you saved in this browser are kept. Upgrade to open them again, on any device, with alerts when a new stock matches.' },
     filter: { title: 'This filter is part of Keyn Unlocked',
-              body: 'Insider buyers, fund flows, price target changes and net upgrades. Everything else in the screener stays free.' },
+              body: 'Free covers the essentials: price, size, sector, valuation, margins, growth, performance and technicals. Keyn Unlocked opens all 430+ filters, including Keyn ratings, moats, fair values, insider buying and fund flows.' },
+    col: { title: 'See every column with Keyn Unlocked',
+           body: 'Keyn ratings, valuation and growth verdicts, moats, risk, fair values and 370 more columns, for every stock in the screener.' },
+    screen: { title: 'This screen is part of Keyn Unlocked',
+              body: 'It filters on data that comes with Keyn Unlocked, like Keyn ratings, moats and multi-year track records. Open every Keyn screen, save your own and get told when a new stock matches.' },
+    account: { title: 'Save your screens with a free account', account: true,
+               body: 'Build a screen, save it to your account and open it on any device. It takes a minute and costs nothing.' },
   };
   function showLock(kind) {
     closePop();

@@ -9,6 +9,7 @@ on the site. If an upstream call fails, the last good response is served.
 """
 
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory
+from werkzeug.security import safe_join
 
 import business_score
 import phase_score
@@ -459,13 +461,38 @@ STATIC_EXT = {".html", ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".gif",
 BLOCKED    = {"app.py", "requirements.txt", "Procfile"}
 
 
+# Every deploy stamps the pages' own scripts and stylesheets with a new version
+# (?v=...), so a browser can never run last deploy's JS or CSS against this
+# deploy's HTML. Stamped files are then safe to cache for a year.
+_DEPLOY_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("RENDER_GIT_COMMIT") or "")[:12]
+BUILD = _DEPLOY_SHA or format(int(time.time()), "x")   # local dev: a new stamp on each restart
+ASSET_REF = re.compile(r'(<(?:script|link)\b[^>]*?\b(?:src|href)=")(?![a-z]+:|//)([^"?#]+\.(?:js|css))(")', re.I)
+_pages = {}   # name -> (mtime, body, etag)
+
+
+def serve_page(name):
+    """An HTML page with its local .js/.css links stamped with this deploy's version."""
+    path = safe_join(ROOT, name)
+    if not path or not os.path.isfile(path):
+        abort(404)
+    mtime = os.path.getmtime(path)
+    hit = _pages.get(name)
+    if not hit or hit[0] != mtime:
+        with open(path, encoding="utf-8") as f:
+            html = ASSET_REF.sub(lambda m: f"{m.group(1)}{m.group(2)}?v={BUILD}{m.group(3)}", f.read())
+        body = html.encode("utf-8")
+        hit = _pages[name] = (mtime, body, hashlib.sha1(body).hexdigest()[:20])
+    resp = app.response_class(hit[1], mimetype="text/html")
+    resp.set_etag(hit[2])
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp.make_conditional(request)
+
+
 @app.route("/")
 def index():
     """Signed-in visitors get the dashboard, everyone else the landing page.
     Sign-in is still per device (keyn-partials.js mirrors it into this cookie)."""
-    page = "home.html" if request.cookies.get("keyn_signed_in") == "1" else "welcome.html"
-    resp = send_from_directory(ROOT, page)
-    resp.headers["Cache-Control"] = "no-cache"
+    resp = serve_page("home.html" if request.cookies.get("keyn_signed_in") == "1" else "welcome.html")
     resp.headers["Vary"] = "Cookie"
     return resp
 
@@ -473,9 +500,7 @@ def index():
 @app.route("/markets")
 def markets():
     """The market dashboard, open to signed-out visitors too."""
-    resp = send_from_directory(ROOT, "home.html")
-    resp.headers["Cache-Control"] = "no-cache"
-    return resp
+    return serve_page("home.html")
 
 
 # Pages that were retired: old links land somewhere useful instead of a 404
@@ -490,10 +515,14 @@ def static_files(path):
     if (any(p.startswith(".") for p in parts) or path in BLOCKED
             or os.path.splitext(path)[1].lower() not in STATIC_EXT):
         abort(404)
+    if path.endswith(".html"):
+        return serve_page(path)
     resp = send_from_directory(ROOT, path)
-    if path.endswith((".html", ".js", ".css")):
-        # Always revalidate (cheap 304 via ETag) so a deploy shows up immediately
-        resp.headers["Cache-Control"] = "no-cache"
+    if path.endswith((".js", ".css")):
+        if _DEPLOY_SHA and request.args.get("v") == BUILD:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            resp.headers["Cache-Control"] = "no-cache"   # unstamped: always revalidate
     else:
         resp.headers["Cache-Control"] = "public, max-age=86400"  # images, fonts
     return resp
@@ -2166,7 +2195,7 @@ def _screener_locked(want):
     from features import plans
     from features.accounts import current_user
     from features.common import ApiError
-    paid = [k for k in want if k in screener_data.PAID_KEYS]
+    paid = [k for k in want if screener_data.is_paid(k)]
     if not paid or not plans.paywall_on():
         return []
     try:
@@ -2191,12 +2220,12 @@ def api_screener_data():
         return error_response(e)
     want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
-    # The advanced screener's extra columns go only to users whose plan has them; the rest are named
+    # The advanced screener's columns (all but the free set) go only to users whose plan has them; the rest are named
     # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
     # private, so a shared cache never hands one user's columns to another.
     from features import plans
     locked = _screener_locked(want)
-    per_user = plans.paywall_on() and any(k in screener_data.PAID_KEYS for k in want)
+    per_user = plans.paywall_on() and any(screener_data.is_paid(k) for k in want)
     want = [k for k in want if k not in locked]
     counts = {k: v for k, v in t["counts"].items() if k not in locked} if locked else t["counts"]
     import gzip

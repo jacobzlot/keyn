@@ -2967,16 +2967,15 @@
   function initActions() {
     if (actionsReady) return;
     actionsReady = true;
-    const listBtn = $('sk-list-btn'), rateBtn = $('sk-rate-btn');
+    const listBtn = $('sk-list-btn'), call = $('sk-call'), sub = $('sk-call-sub');
     const type = () => (stock && stock.is_etf ? 'etf' : 'stock');
-    $('sk-rate-btn').hidden = $('sk-thesis-btn').hidden = isKeyn;
+    call.hidden = $('sk-thesis-btn').hidden = isKeyn;
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
-    $('sk-rate-lbl').textContent = `Rate ${SYM}`;
 
     const paintList = () => {
       const n = window.KL ? KL.containing(SYM).length : 0;
       listBtn.classList.toggle('on', n > 0);
-      listBtn.querySelector('.sk-list-lbl').textContent = n ? (n === 1 ? 'Saved' : `In ${n} lists`) : 'Save';
+      listBtn.querySelector('.sk-list-lbl').textContent = n ? (n === 1 ? 'Saved' : `In ${n} lists`) : 'Add to list';
       listBtn.title = n ? 'Saved to your lists' : `Save ${SYM} to a list`;
     };
     listBtn.addEventListener('click', () => window.KL && KL.picker(listBtn, { ticker: SYM, type: type(), onChange: paintList }));
@@ -2991,26 +2990,48 @@
       catch (e) { prompt('Copy this link', url); }
     });
 
-    // your latest call on this stock, shown next to the button
-    function paintMine(mine) {
-      const chip = $('sk-mycall');
-      if (!mine) { chip.hidden = true; rateBtn.disabled = false; rateBtn.title = ''; $('sk-rate-lbl').textContent = `Rate ${SYM}`; return; }
-      const o = mine.outcome, today = Date.now() - new Date(mine.createdAt) < 86400e3;
-      chip.innerHTML = `<span class="sk-mc-k">Your call</span>${KC.pill(mine.rating)}`
-        + (o && o.excess != null ? `<span class="sk-mc-v ${KC.tone(o.excess)}">${KC.pct(o.excess)} vs S&amp;P</span>` : `<span class="sk-mc-v">${KC.ago(mine.createdAt)} ago</span>`);
-      chip.title = `You rated ${SYM} ${KC.label(mine.rating)} on ${KC.date(mine.createdAt)}`;
-      chip.hidden = false;
-      $('sk-rate-lbl').textContent = 'Rate again';
-      rateBtn.disabled = today;
-      rateBtn.title = today ? 'You can post a new rating on this stock tomorrow' : 'Post a new call. Your earlier ratings stay on the record.';
+    // Buy / Hold / Sell: one click opens the rating form with that call picked.
+    // Your latest call stays lit, with how it has done since, or the members' split if you have none.
+    let mine = null, today = false;
+    const btns = [...call.querySelectorAll('.sk-cb')];
+    btns.forEach(b => {
+      b.title = `Rate ${SYM} a ${b.dataset.v === 'buy' ? 'Buy' : b.dataset.v === 'hold' ? 'Hold' : 'Sell'}`;
+      b.addEventListener('click', () => {
+        if (today) { if (window.KC) KC.toast('You can post a new call on ' + SYM + ' tomorrow'); return; }
+        whenKC(() => KC.rate(SYM, { preset: { rating: b.dataset.v }, onDone: r => { if (r) load(); } }));
+      });
+    });
+    function paint(d) {
+      mine = d && d.mine;
+      today = !!mine && Date.now() - new Date(mine.createdAt) < 86400e3;
+      btns.forEach(b => {
+        const on = !!mine && mine.rating === b.dataset.v;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      call.classList.toggle('locked', today);
+      $('sk-call-k').textContent = mine ? 'Your call' : `Rate ${SYM}`;
+      if (mine) {
+        const o = mine.outcome;
+        sub.innerHTML = o && o.excess != null && !today
+          ? `<span class="${KC.tone(o.excess)}">${KC.pct(o.excess)}</span> vs S&amp;P since ${esc(KC.date(mine.createdAt))}`
+          : `Rated ${esc(KC.date(mine.createdAt))}${today ? '. You can post a new call tomorrow' : ''}`;
+        sub.title = 'See your call and other members\u2019 calls';
+        return;
+      }
+      const c = d && d.counts, n = (d && d.members) || 0;
+      if (!n) { sub.innerHTML = `Be the first member to rate ${esc(SYM)}`; return; }
+      const w = k => (c[k] / n * 100).toFixed(1) + '%';
+      sub.innerHTML = `<span class="sk-cons" aria-hidden="true"><i class="b" style="width:${w('buy')}"></i><i class="h" style="width:${w('hold')}"></i><i class="s" style="width:${w('sell')}"></i></span>`
+        + `<span><b>${n}</b> member${n === 1 ? '' : 's'}: ${c.buy} Buy · ${c.hold} Hold · ${c.sell} Sell</span>`;
+      sub.title = 'See every member\u2019s call';
     }
-    const loadMine = () => {
-      if (isKeyn || !KC.signedIn()) return;
-      KC.api('/api/ratings?symbol=' + encodeURIComponent(SYM) + '&limit=1').then(d => paintMine(d && d.mine)).catch(() => {});
+    const load = () => {
+      if (isKeyn) return;
+      KC.api('/api/ratings?symbol=' + encodeURIComponent(SYM) + '&limit=1').then(paint).catch(() => {});
     };
-    rateBtn.addEventListener('click', () => whenKC(() => KC.rate(SYM, { onDone: r => { if (r) loadMine(); } })));
     $('sk-actions').hidden = false;
-    whenKC(loadMine);
+    whenKC(load);
   }
   // ── Boot (last, so every const above is initialised) ──────────────────────
   // The first round of data is in (or failed): take down the placeholders that were not filled

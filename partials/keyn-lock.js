@@ -7,7 +7,8 @@
  *   KeynLock.paid('technicals')            true when that feature needs a paid plan right now
  *   await KeynLock.has('technicals')       true when this visitor can use it
  *   KeynLock.isLocked(err)                 true for a 401/402 from a gated endpoint
- *   KeynLock.html({ feature, title, body, compact, preview })   markup for the locked state
+ *   KeynLock.html({ feature, title, body, compact, preview, account })   markup for the locked state
+ *                                          (account: needs a free account rather than a plan)
  *   KeynLock.mount(el, opts)               el.innerHTML = KeynLock.html(opts)
  *
  * Needs partials/keyn-account.js first. Styles are injected once (class prefix "kl-").
@@ -33,6 +34,7 @@
   };
 
   const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
+  const USER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/></svg>';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const A = () => window.KEYNAccount;
 
@@ -69,8 +71,12 @@
       return `<div class="kl kl-compact" role="note">${LOCK}<div class="kl-t"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</div>
         <a class="kl-btn kl-pri" href="${go}">See ${PLAN}</a></div>`;
     }
-    return `<div class="kl${o.preview ? ' kl-over' : ''}${o.dark ? ' kl-dark' : ''}" role="note">${LOCK}<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
-      <div class="kl-a"><a class="kl-btn kl-pri" href="${go}">See ${PLAN}</a>${signedIn ? '' : `<a class="kl-btn" href="${login}">Log in</a>`}</div></div>`;
+    // account: the thing needs a free account, not a plan (signed-out visitors)
+    const acts = o.account
+      ? `<a class="kl-btn kl-pri" href="signup.html?next=${back}">Create a free account</a><a class="kl-btn" href="${login}">Log in</a>`
+      : `<a class="kl-btn kl-pri" href="${go}">See ${PLAN}</a>${signedIn ? '' : `<a class="kl-btn" href="${login}">Log in</a>`}`;
+    return `<div class="kl${o.preview ? ' kl-over' : ''}${o.dark ? ' kl-dark' : ''}" role="note">${o.account ? USER : LOCK}<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}
+      <div class="kl-a">${acts}</div></div>`;
   }
 
   function mount(el, o) {

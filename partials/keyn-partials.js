@@ -132,7 +132,7 @@
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
       <header class="kh" id="kh"><div class="kh-inner">
-        <a class="kh-logo" href="/" aria-label="Keyn home"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
+        <a class="kh-logo" href="${signed ? '/' : '/markets'}" aria-label="Keyn markets"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">

@@ -62,11 +62,16 @@ html.tx-dark .search-container.open .search-input::placeholder,
 html.tx-dark .search-section-label, html.tx-dark .kh .search-section-label { color: #f2f4f7; }
 html.tx-dark .kh-link.kh-cta { border-color: rgba(255,255,255,0.5); }
 html.tx-dark .kh-link:hover { background: none; }
-html.tx-dark .sk-hero-actions .cm-btn { --b-bg: #171a21; --b-fg: #f2f4f7; --b-ring: rgba(255,255,255,.14); --b-sh: none; }
-html.tx-dark .sk-hero-actions .cm-btn:hover { --b-bg: #1e222b; --b-ring: rgba(255,255,255,.22); }
-html.tx-dark .sk-hero-actions .cm-btn.ink { --b-bg: linear-gradient(180deg, #ffffff 0%, #e4e7ec 100%); --b-fg: #0b0f14; --b-ring: #e4e7ec; }
-html.tx-dark .sk-hero-actions .sk-list-btn.on { --b-fg: var(--accent); --b-ring: rgba(var(--accent-rgb), .45); }
-html.tx-dark .sk-mycall { background: #171a21; color: #d0d5dd; }
+html.tx-dark .sk-call-seg, html.tx-dark .sk-act { background: #171a21; border-color: rgba(255,255,255,.12); box-shadow: none; }
+html.tx-dark .sk-act { color: #f2f4f7; }
+html.tx-dark .sk-act:hover { background: #1e222b; border-color: rgba(255,255,255,.22); }
+html.tx-dark .sk-call-k { border-color: rgba(255,255,255,.12); color: #98a2b3; }
+html.tx-dark .sk-cb.buy { color: #47cd89; } html.tx-dark .sk-cb.sell { color: #f97066; } html.tx-dark .sk-cb.hold { color: #d0d5dd; }
+html.tx-dark .sk-cb:hover { background: rgba(255,255,255,.06); }
+html.tx-dark .sk-cb.on { color: #fff; }
+html.tx-dark .sk-call-sub { color: #98a2b3; } html.tx-dark .sk-call-sub b { color: #e4e7ec; }
+html.tx-dark .sk-cons { background: rgba(255,255,255,.12); }
+html.tx-dark .sk-list-btn.on { color: var(--accent); border-color: rgba(var(--accent-rgb), .45); }
 html.tx-dark .sk-sub-line b { color: #f2f4f7; }
 html.tx-dark .sk-dotted { text-decoration-color: rgba(255,255,255,0.4); }
 html.tx-dark [data-tip]:hover::after, html.tx-dark [data-tip]:focus::after {
