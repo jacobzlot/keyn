@@ -226,6 +226,52 @@ def cached(key, ttl, fn):
         return value
 
 
+_refreshing = set()
+
+
+def cached_swr(key, ttl, fn):
+    """For big values shared by every request (built in seconds, not milliseconds): like cached(), but once
+    a copy exists no request waits for a rebuild. An expired copy is served while one background thread
+    builds the next; with a single web process, a rebuild on the request path stalls every other request."""
+    hit = _cache.get(key)
+    if hit is None:
+        return cached(key, ttl, fn)   # nothing to serve yet: build it now (start-up warms this)
+    if hit[0] > time.time():
+        return hit[1]
+    with _cache_lock:
+        if key in _refreshing:
+            return hit[1]
+        _refreshing.add(key)
+
+    def refresh():
+        try:
+            _cache[key] = (time.time() + ttl, fn())
+        except Exception:
+            log.exception("refresh of %s failed; serving the last copy", key)
+            _cache[key] = (time.time() + min(ttl, 60), hit[1])   # try again within a minute
+        finally:
+            _refreshing.discard(key)
+    threading.Thread(target=refresh, name="refresh-" + key, daemon=True).start()
+    return hit[1]
+
+
+def warm_in_background(key, fn):
+    """Start building key in a thread unless it is cached or already being built."""
+    with _cache_lock:
+        if key in _cache or key in _refreshing:
+            return
+        _refreshing.add(key)
+
+    def run():
+        try:
+            fn()
+        except Exception:
+            log.exception("warm-up of %s failed", key)
+        finally:
+            _refreshing.discard(key)
+    threading.Thread(target=run, name="warm-" + key, daemon=True).start()
+
+
 def json_response(data, ttl):
     resp = jsonify(data)
     resp.headers["Cache-Control"] = f"public, max-age={ttl}"
@@ -2187,7 +2233,7 @@ def _screen_table():
             moat = {}
         return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
                                    inst_periods=_report_periods())
-    return cached("screen_table", 600, load)
+    return cached_swr("screen_table", 600, load)
 
 
 def _screener_locked(want):
@@ -2261,6 +2307,11 @@ def api_stock_glance(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    if "screen_table" not in _cache:   # not built yet (just after a deploy): never build it on a page load
+        warm_in_background("screen_table", _screen_table)
+        resp = jsonify({"error": "warming up"})
+        resp.headers["Retry-After"] = "5"
+        return resp, 503
     try:
         t = _screen_table()
         at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
@@ -2907,7 +2958,7 @@ def _moat_all():
             flush()
         res, ctx, ref = moat_score.score_all(stats, meta)
         return {"res": res, "ctx": ctx, "ref": ref, "meta": meta, "facts": facts}
-    return cached("moat_all", 6 * 3600, load)
+    return cached_swr("moat_all", 6 * 3600, load)
 
 
 def _short_name(s):
@@ -2961,11 +3012,13 @@ def _load_moat(sym):
 
 
 def _moat_warm():
+    """Builds the shared tables once the process is up, so no visitor waits for them."""
     time.sleep(45)
-    try:
-        _moat_all()
-    except Exception as e:
-        print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
+    for name, fn in (("moat", _moat_all), ("screener", _screen_table)):
+        try:
+            fn()
+        except Exception as e:
+            print(f"[{name}] warm-up failed: {type(e).__name__}: {e}", flush=True)
 
 
 if db.enabled() and ROLE != "worker":   # warms this process's cache, so only where requests are served
