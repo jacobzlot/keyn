@@ -1,24 +1,34 @@
 """
-KEYN Top Rated index, backtested daily: every US stock rated Buy or Strong Buy (8–10), weighted by
-market cap with no stock above jobs/keyn_index.MAX_WEIGHT (jobs/keyn_index.pick).
+KEYN Top Rated index, backtested daily: US stocks rated Strong Buy (9–10), held until their rating
+falls below 7, weighted by market cap with no stock above jobs/keyn_index.MAX_WEIGHT
+(jobs/keyn_index.pick, BUY and HOLD).
 
   SCORE_DATA=/var/tmp/keyn_sf python -m research.score.v3_lab --ship   (the Keyn Score each month, 2013 →)
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.index_backtest
+  SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest --caps   (choose MAX_WEIGHT)
+  SCORE_DATA=/var/tmp/keyn_sf SF_MCAP=… python -m research.score.index_backtest
 
 At each month-end the Keyn Score (research/score/v3_lab.py: section scores from data available
-then, fixed weights) scores every stock, any size, from 2016. A stock is bought when it is rated 8 or more and sold at the first month-end it is rated 7
-(Hold) or less; between rebuilds weights drift with daily dividend-adjusted prices. A company with
-several share classes counts once: the best-rated class, then the larger. The data is
-survivorship-free (research/score/sharadar.py): a stock delisted mid-month takes its delisting
-penalty (−30% for bankruptcy or a forced delisting, none for a takeover) and is then held as cash
-until the next rebuild. No trading costs in the levels: it is an index, not a fund; --caps also
-reports the yearly return after 0.3% per dollar traded.
+then, fixed weights) scores every stock, any size, from 2016. A stock is bought when it is rated 9 or more and sold at the first month-end it is rated 6 or
+less; between rebuilds weights drift with daily dividend-adjusted prices. A company with several
+share classes counts once: the best-rated class, then the larger. The data is survivorship-free
+(research/score/sharadar.py): a stock delisted mid-month takes its delisting penalty (−30% for
+bankruptcy or a forced delisting, none for a takeover) and is then held as cash until the next
+rebuild. No trading costs in the levels: it is an index, not a fund; --caps and --turnover also
+report the yearly return after 0.3% per dollar traded.
 
 --caps runs the same test at every weight cap in CAPS and writes data/keyn_index_caps.json.
-Output data/keyn_index.json: daily levels (100 at the start) for the index and the S&P 500 (SPY,
-dividends in), and the last portfolio's weights on the last day. jobs/keyn_index.py carries the
-index forward live from that day.
+--turnover runs the rule variants in VARIANTS (when to buy and sell, how often to rebuild, how far a
+weight may drift, which stocks, how to weight them) and writes data/keyn_index_turnover.json.
+SF_MCAP: a month-end Sharadar market-cap file (ticker, ym, marketcap; from the DAILY table), used
+instead of SEC share count × price, which some filings misstate (then MIN_TURNOVER is not needed).
+The published files are built with it.
+
+Result (Dec 2026, Keyn Score v3, Sharadar market caps, 2016–2026, S&P 500 14.6%/yr): buying at 9
+and holding to 7 made 17.2%/yr before costs and 17.0% after, trading 0.8× a year, ahead of the S&P
+500 in 82% of years and both before and after 2022 (+1.8% and +3.6%/yr). The old rule (buy at 8,
+sell at 7 or lower) made 15.7% (14.6% after costs) at 3.1× a year; buying at 8 and holding to 7,
+16.3%. Drift bands and quarterly rebuilds added little; a 9% cap is within 0.1%/yr of the best.
+(On the earlier v2 rating the same rule made 16.6%/16.1%.)
 """
 import json
 import os
@@ -29,11 +39,12 @@ import pandas as pd
 
 from research.score.export import to_score
 from research.score.fetch import load, path
-from jobs.keyn_index import MAX_WEIGHT, MIN_MEMBERS, pick
+from jobs.keyn_index import BUY, HOLD, MAX_WEIGHT, MIN_MEMBERS, pick
 
 DATA = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 OUT = os.path.join(DATA, "keyn_index.json")
 CAPS_OUT = os.path.join(DATA, "keyn_index_caps.json")
+TURN_OUT = os.path.join(DATA, "keyn_index_turnover.json")
 SRC, COL = "v3", "ship"      # v3_ship.parquet with v3_lab.parquet's size columns
 CAPS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.12, 0.15, 0.20, 0.25, 1.0]
 COST = 0.003          # per dollar bought or sold, for the after-cost figure only
@@ -43,6 +54,29 @@ COST = 0.003          # per dollar bought or sold, for the after-cost figure onl
 # more (median 0.6% a day for $10B+ stocks). Live, market caps come from quotes and need no check.
 MIN_TURNOVER = 5e-4
 SPLIT = pd.Timestamp("2022-01-01")
+SF_MCAP = os.environ.get("SF_MCAP")
+# Rule variants: buy (score to join), sell (held while rated this or more), every (rebuild every n
+# month-ends), band (a held stock keeps its drifted weight while within this share of its target),
+# min_cap (stocks this size or more), tilt (weight = market cap × tilt[score]). {} is the live rule.
+VARIANTS = {
+    "live: buy 9, hold to 7": {},
+    "old: buy 8, sell at 7": {"buy": 8, "sell": 8},
+    "buy 8, hold to 7": {"buy": 8, "sell": 7},
+    "buy 8, hold to 6": {"buy": 8, "sell": 6},
+    "buy 8, quarterly": {"buy": 8, "sell": 8, "every": 3},
+    "buy 8, band 25%": {"buy": 8, "sell": 8, "band": 0.25},
+    "buy 8, band 50%": {"buy": 8, "sell": 8, "band": 0.5},
+    "buy 8, hold to 7, band 25%": {"buy": 8, "sell": 7, "band": 0.25},
+    "Strong Buy only": {"buy": 9, "sell": 9},
+    "buy 9, hold to 8": {"buy": 9, "sell": 8},
+    "buy 9, hold to 7, band 25%": {"band": 0.25},
+    "buy 9, hold to 7, quarterly": {"every": 3},
+    "buy 8, tilt 1/2/3": {"buy": 8, "sell": 8, "tilt": {8: 1, 9: 2, 10: 3}},
+    "buy 8, hold to 7, tilt 1/1/2/3": {"buy": 8, "sell": 7, "tilt": {7: 1, 8: 1, 9: 2, 10: 3}},
+    "$10B+, buy 8, sell at 7": {"min_cap": 10e9, "buy": 8, "sell": 8},
+    "$10B+, buy 8, hold to 7": {"min_cap": 10e9, "buy": 8, "sell": 7},
+    "$10B+, buy 9, hold to 7": {"min_cap": 10e9},
+}
 
 
 def adj_series(sym, folder="prices"):
@@ -69,6 +103,11 @@ def ratings():
     o["sc"] = to_score(o["pct"])          # rated against every stock, as live
     cik = {t["ticker"]: t["cik"] for t in load(path("tickers.json.gz"))}
     o["co"] = o["ticker"].map(cik).fillna(o["ticker"])
+    if SF_MCAP:
+        m = pd.read_parquet(SF_MCAP, columns=["ticker", "ym", "marketcap"])
+        o["ym"] = o["date"].dt.to_period("M").astype(str)
+        o = o.drop(columns="mcap").merge(m.rename(columns={"marketcap": "mcap"}), on=["ticker", "ym"], how="left")
+        return o[o["mcap"] > 0]
     dv = pd.read_parquet(path("panel.parquet"), columns=["date", "ticker", "dollar_vol"])   # log $ a day
     o = o.merge(dv, on=["date", "ticker"], how="left")
     return o[(o["mcap"] > 0) & (np.exp(o["dollar_vol"]) >= MIN_TURNOVER * o["mcap"])]
@@ -77,7 +116,7 @@ def ratings():
 def market(o):
     """Daily trading days, prices and returns of every stock that could be held, with delisting
     penalties applied on the first day after a delisted stock's last trade."""
-    cand = o[o["sc"] >= 8]
+    cand = o[o["sc"] >= min(v.get("sell", HOLD) for v in VARIANTS.values())]
     spy = adj_series("SPY", "etf")
     first = cand["date"].min()
     days = spy.index[spy.index >= first][:-1]   # the newest bar can be a partial day
@@ -98,14 +137,23 @@ def market(o):
     return days, px, ret, spy
 
 
-def simulate(o, days, px, ret, cap):
+def members(g, held, cap, rule):
+    """The month's members [(symbol, score, weight)] under a rule (see VARIANTS); held: symbols
+    in the portfolio going in."""
+    if rule.get("min_cap"):
+        g = g[g["mcap"] >= rule["min_cap"]]
+    tilt = rule.get("tilt")
+    size = g["mcap"] * g["sc"].map(tilt).fillna(0) if tilt else g["mcap"]
+    return pick(list(zip(g["ticker"], g["pct"], g["sc"], size, g["co"])), cap, held,
+                rule.get("buy", BUY), rule.get("sell", HOLD))
+
+
+def simulate(o, days, px, ret, cap, rule=None):
     """Daily levels (100 at the start), turnover per rebuild, and the last holdings."""
-    port = {}
-    for d, g in o.groupby("date"):
-        mem = pick(list(zip(g["ticker"], g["pct"], g["sc"], g["mcap"], g["co"])), cap)
-        if len(mem) >= MIN_MEMBERS:
-            port[d] = mem
-    forms = sorted(port)
+    rule = rule or {}
+    groups = dict(list(o.groupby("date")))
+    forms = sorted(groups)[::rule.get("every", 1)]
+    band = rule.get("band", 0.0)
     level, lv, vals, fi, turn = 100.0, [], None, 0, []
     held_sc = {}
     for k, t in enumerate(days):
@@ -115,14 +163,23 @@ def simulate(o, days, px, ret, cap):
             vals = new
         lv.append(level)
         if fi < len(forms) and t >= forms[fi]:      # month-end close: rebuild from that day's ratings
-            mem = [m for m in port[forms[fi]] if m[0] in px.columns and pd.notna(px.at[t, m[0]])]
+            held = set(vals.index[vals > 0]) if vals is not None else set()
+            mem = [m for m in members(groups[forms[fi]], held, cap, rule)
+                   if m[0] in px.columns and pd.notna(px.at[t, m[0]])]
+            fi += 1
+            if len(mem) < MIN_MEMBERS:
+                continue
             w = pd.Series({m[0]: m[2] for m in mem})
             w = w / w.sum()
             old = vals / vals.sum() if vals is not None else pd.Series(dtype=float)
+            if band and len(old):
+                o_ = old.reindex(w.index).fillna(0.0)
+                keep = (o_ > 0) & ((o_ - w).abs() <= band * w)
+                w = w.where(~keep, o_)
+                w = w / w.sum()
             turn.append((t, float(w.sub(old, fill_value=0).abs().sum()) if vals is not None else 1.0))
             vals = w.copy()
             held_sc = {m[0]: m[1] for m in mem}
-            fi += 1
     return pd.Series(lv, index=days), turn, vals / vals.sum(), held_sc
 
 
@@ -159,6 +216,17 @@ def main():
     o = ratings()
     days, px, ret, spy = market(o)
     sp = 100.0 * spy.reindex(days).ffill() / spy.reindex(days).ffill().iloc[0]
+    if "--turnover" in sys.argv:
+        res = {"mcap": "Sharadar" if SF_MCAP else "SEC shares x price"}
+        for name, rule in VARIANTS.items():
+            lv, turn, w, _ = simulate(o, days, px, ret, MAX_WEIGHT, rule)
+            res[name] = s = {**stats(lv, sp, turn), "holdings": len(w), "rule": rule}
+            print(f"{name:28s} " + " ".join(f"{k} {v}" for k, v in s.items() if k != "rule"), flush=True)
+        yrs = (days[-1] - days[0]).days / 365.25
+        res["S&P 500"] = {"cagr": round(float((sp.iloc[-1] / sp.iloc[0]) ** (1 / yrs) - 1), 4)}
+        with open(TURN_OUT, "w") as f:
+            json.dump(res, f, indent=1, default=str)
+        return
     if "--caps" in sys.argv:
         res = {}
         for cap in CAPS:

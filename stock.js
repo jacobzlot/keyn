@@ -90,11 +90,29 @@
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
 
-  function updateTabs() {
+  // The tab bar settles once, when the first round of data is in, so tabs never pop in one by one.
+  // Until then it shows the tabs this stock had last time (kept in localStorage; see the script in stock.html), or the usual set.
+  const TAB_KEY = 'keyn-tabs:' + SYM;
+  let tabsFinal = isKeyn;
+  function applyTabs() {
+    const shown = [];
     document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      if (b.dataset.tab === 'trades') b.hidden = !isKeyn;   // the index's own trades
-      else if (b.dataset.tab !== 'overview' && b.dataset.tab !== 'comments') b.hidden = isKeyn || !paneHasContent(b.dataset.tab);
+      const t = b.dataset.tab;
+      if (t === 'trades') b.hidden = !isKeyn;   // the index's own trades
+      else if (t !== 'overview' && t !== 'comments') b.hidden = isKeyn || !paneHasContent(t);
+      if (!b.hidden) shown.push(t);
     });
+    return shown;
+  }
+  function settleTabs() {
+    if (tabsFinal) return;
+    tabsFinal = true;
+    const shown = applyTabs();
+    try { localStorage.setItem(TAB_KEY, shown.join(',')); } catch (e) { /* private mode */ }
+    $('sk-nav').classList.remove('sk-loading');
+  }
+  function updateTabs() {
+    if (tabsFinal) applyTabs();
     const want = location.hash.slice(1);
     if (want && want !== tab && TABS.includes(want) && (want === 'trades' ? isKeyn : paneHasContent(want))) showTab(want, false);
   }
@@ -149,7 +167,7 @@
     history.replaceState(null, '', u.pathname + u.search + u.hash);
     hoverI = null; sel = null; setHover(null);
     if (on) {
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS });
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS, meterLeft });
     } else {
       KeynTech.unmount();
       redrawVisible();
@@ -441,20 +459,31 @@
       const meta = result?.meta || {};
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
         && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta.instrumentType);
-      if ((range === '1D' || range === '5D') && usEquity) {
+      if (range === '5D' && usEquity) {
         pts = pts.filter(x => { const m = etMinutes(x.t); return m >= 570 && m <= 960; }); // 9:30–16:00 ET
       }
-      if (pts.length < 2) throw new Error('no data');
-      let session = null;
+      // 1D on US stocks: the whole day, pre-market (4:00) to after hours (20:00), Robinhood-style
+      let session = null, base = null, prior = false;
       if (range === '1D' && usEquity) {
-        const start = pts[0].t - (etMinutes(pts[0].t) - 570) * 60;
-        session = { start, end: start + 390 * 60 };
+        if (pts.length < 2) {   // no trades yet today (before 4 am, or a thin stock before the open): the last day
+          const r5 = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=5m&range=5d`))?.chart?.result?.[0];
+          if (id !== chartReq) return;
+          ({ pts, base } = lastDay(r5));
+          prior = pts.length > 0 && etDay(pts[pts.length - 1].t) !== etDay(Date.now() / 1000);
+        }
+        if (pts.length >= 2) {
+          session = tradingDay(pts[pts.length - 1].t, meta);
+          // before the open Yahoo's chartPreviousClose is the close of two sessions back: use the last close
+          if (base == null && !prior) base = meta.regularMarketTime < session.open && meta.regularMarketPrice != null
+            ? meta.regularMarketPrice : (meta.chartPreviousClose ?? meta.previousClose);
+        }
       }
-      const base = range === '1D' ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p;
+      if (pts.length < 2) throw new Error('no data');
+      base = base ?? (range === '1D' && !prior ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
       const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase } : null;
-      chartData = { pts, base, session, cmp, intraday: ['1D', '5D', '1M'].includes(range) };
+      chartData = { pts, base, session, cmp, prior, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
       $('sk-chart-msg').hidden = $('sk-chart-skel').hidden = true;
     } catch (e) {
@@ -531,7 +560,7 @@
     const PADX = 16, PADT = 40, PADB = 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
     let xs = session
-      ? pts.map(p => PADX + (p.t - session.start) / (session.end - session.start) * plotW)
+      ? pts.map(p => PADX + dayFrac(session, p.t) * plotW)
       : pts.map((p, i) => PADX + i / (n - 1) * plotW);
     // comparison (S&P 500) rescaled to start where this line starts, so both show % change from there
     const cv = cmp ? pts.map(p => base * p.c / cmp.base) : null;
@@ -598,8 +627,15 @@
       }
     }
     ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (session) {   // 1D: pre-market and after hours in a lighter shade, the regular session in full colour
+      ctx.strokeStyle = up ? 'rgba(10,159,60,0.38)' : 'rgba(217,45,32,0.38)';
+      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      const x0 = PADX + dayFrac(session, session.open) * plotW, x1 = PADX + dayFrac(session, session.close) * plotW;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, H); ctx.clip();
+    }
     ctx.strokeStyle = color;
     ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+    if (session) ctx.restore();
     if (hv != null && hv < n - 1) {     // grey out the part after the cursor
       ctx.save();
       ctx.beginPath(); ctx.rect(xs[hv], 0, W - xs[hv], H); ctx.clip();
@@ -610,8 +646,9 @@
       ctx.restore();
     }
 
-    // live end dot (1D while the market is open)
-    if (hv == null && a == null && range === '1D' && live && live.state === 'REGULAR' && session) {
+    // live end dot (1D while trading, extended hours included)
+    if (hv == null && a == null && range === '1D' && live && ['PRE', 'REGULAR', 'POST'].includes(live.state)
+        && session && !chartData.prior) {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(xs[n - 1], ys[n - 1], 4, 0, Math.PI * 2); ctx.fill();
     }
@@ -667,7 +704,9 @@
     } else if (hv != null) {
       cursor(hv, tipLabel(pts[hv].t));
       const chg = pts[hv].p - base, pct = base ? chg / base * 100 : null;
-      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(pts[hv].t) + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') + cmpTxt(hv) });
+      const s = chartData.session, t = pts[hv].t;
+      const tag = s && t < s.open ? ', Pre-market' : s && t >= s.close ? ', After hours' : '';
+      setHover({ price: pts[hv].p, chg, pct, label: tipLabel(t) + tag + (pts[hv].v ? `, Vol ${big(pts[hv].v, false)}` : '') + cmpTxt(hv) });
     } else {
       setHover(null);
     }
@@ -703,9 +742,45 @@
     return h * 60 + m;
   }
 
+  const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const etDay = t => ET_DAY.format(new Date(t * 1000));   // YYYY-MM-DD, sorts as text
+
+  // The day's sessions (unix seconds): pre-market from 4:00 ET, regular 9:30–16:00, after hours to 20:00.
+  // Yahoo's trading periods when they cover this day (so early closes are right), else those times.
+  function tradingDay(t, meta) {
+    const mid = t - (t % 60) - etMinutes(t) * 60;   // midnight ET
+    const per = k => [...((meta.tradingPeriods || {})[k] || []).flat(), (meta.currentTradingPeriod || {})[k]]
+      .find(p => p && p.start >= mid && p.start < mid + 86400);
+    const pre = per('pre'), reg = per('regular'), post = per('post');
+    return { start: pre?.start ?? mid + 240 * 60, open: reg?.start ?? mid + 570 * 60,
+             close: reg?.end ?? mid + 960 * 60, end: post?.end ?? mid + 1200 * 60 };
+  }
+
+  // Where t falls across the day (0–1). An extended-hours minute gets half the width of a regular one,
+  // so the session keeps most of the chart.
+  const EXT_W = 0.5;
+  function dayFrac(s, t) {
+    const width = u => EXT_W * Math.min(Math.max(u - s.start, 0), s.open - s.start)
+      + Math.min(Math.max(u - s.open, 0), s.close - s.open)
+      + EXT_W * Math.min(Math.max(u - s.close, 0), s.end - s.close);
+    return width(t) / width(s.end);
+  }
+
+  // The latest day in a multi-day intraday reply, and the regular-hours close of the day before it
+  function lastDay(r) {
+    const ts = r?.timestamp || [], q = r?.indicators?.quote?.[0] || {}, close = q.close || [], vol = q.volume || [];
+    const all = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0 })).filter(x => x.p != null);
+    if (!all.length) return { pts: [], base: null };
+    const d = etDay(all[all.length - 1].t);
+    const prev = all.filter(x => { const m = etMinutes(x.t); return etDay(x.t) < d && m >= 570 && m < 960; });
+    return { pts: all.filter(x => etDay(x.t) === d), base: prev.length ? prev[prev.length - 1].p : null };
+  }
+
   function tipLabel(t) {
     const d = new Date(t * 1000);
-    if (range === '1D') return d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
+    if (range === '1D') return (chartData && chartData.prior
+      ? d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }) + ', ' : '')
+      + d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
     return chartData && chartData.intraday
       ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -910,7 +985,7 @@
       const w = Math.abs(v) / top * 50, dir = v >= cut ? 'up' : v <= -cut ? 'dn' : 'flat';
       const bar = dir === 'flat' ? '<i class="flat"></i>' : `<i class="${dir}" style="left:${v > 0 ? 50 : 50 - w}%;width:${w}%"></i>`;
       const wt = v3 ? Math.round(d.weights[name] * 100) : null, sc = v3 ? d.sec[name] : null;
-      const lbl = v3 ? `<span class="sk-dotted"${tipAttr(`${name}: ${sc}/100 against sector peers (50 = typical). Counts for ${wt}% of the score.`)}>${esc(name)}</span> <em>${sc}</em>` : esc(name);
+      const lbl = v3 ? `<span class="sk-dotted"${tipAttr(`${name}: ${sc}/100 against ${name === 'Momentum' || name === 'Estimate Revisions' ? 'all US stocks $300M+' : 'sector peers'} (50 = typical). Counts for ${wt}% of the score.`)}>${esc(name)}</span> <em>${sc}</em>` : esc(name);
       return `<div class="sk-kd"><span class="sk-kd-n">${lbl}</span><span class="sk-kd-t">${bar}</span><span class="sk-kd-v ${dir}">${dir === 'up' ? 'Helps' : dir === 'dn' ? 'Hurts' : 'Little effect'}</span></div>`;
     }).join('');
     const k = d.k || {};
@@ -931,7 +1006,7 @@
     const b = d.backtest, br = b.beat_rate || {};
     renderScoreRanks();
     const oc = b.outcomes, pc0 = v => Math.round(v * 100);
-    if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.`;
+    if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
     else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score').hidden = false;
     if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
@@ -1011,7 +1086,7 @@
       ['Stocks bought', num(bought.filter(r => r.kind === 'new').length, 0), ''],
     ].map(([l, v, c]) => `<div><div class="sk-ins-sum-lbl">${l}</div><div class="sk-ins-sum-val ${c}">${v}</div></div>`).join('');
     $('sk-trd-intro').textContent = `What the index has bought and sold since it went live on ${start}, as a ${usd(t.notional).replace('.00', '')} portfolio that follows it. `
-      + `A stock is bought when its Keyn rating reaches Buy and sold when it falls to Hold or lower, at that day's close.`;
+      + `A stock is bought when its Keyn score reaches 9 (Strong Buy) and sold when it falls below 7, at that day's close.`;
 
     const list = (key, rows, head, row, empty) => {
       const all = tradesAll[key], shown = all ? rows : rows.slice(0, 25);
@@ -1051,8 +1126,8 @@
   function renderKeynAbout() {
     $('sk-about-title').textContent = 'About';
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
-    $('sk-about-text').textContent = `Keyn Top Rated holds every US-listed stock rated Buy or Strong Buy, weighted by market value with no stock above ${cap}%. `
-      + `A stock is bought when its rating reaches Buy and sold when it falls to Hold. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
+    $('sk-about-text').textContent = `Keyn Top Rated holds US-listed stocks rated Strong Buy, weighted by market value with no stock above ${cap}%. `
+      + `A stock is bought when its Keyn score reaches 9 and kept until it falls below 7, so stocks hovering near the line are not traded back and forth. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
       + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
@@ -1581,11 +1656,17 @@
     Momentum: 'How the share price has done over the past year.',
     Revisions: 'How analysts changed their earnings estimates over the last 90 days.',
   };
+  // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
+  const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
   const TECH_PARTS = {
-    high: ['Near its high', v => `${Math.round(v * 100)}% of its 52-week high`, 'Price compared with its highest close of the past year. Counts double.'],
-    calm: ['Steady price', v => `Moves ${Math.round(v * 100)}% a year`, 'How much the price swings (yearly volatility). Calmer scores higher. Counts double.'],
-    trend: ['Trend', v => `${Math.abs(Math.round(v * 100))}% ${v >= 0 ? 'above' : 'below'} its 200-day average`, 'Price compared with its average over the last 200 trading days.'],
-    momentum: ['Momentum', v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% over 6 months`.replace('-', '−'), 'Return over the past 6 months, leaving out the latest month.'],
+    trend: ['Trend', r => `${sgnPct(r.trend200)} vs its 200-day average (S&P 500 ${sgnPct(r.spy_trend200)})`,
+      'Price vs its 200-day average, the 50-day vs the 200-day average, and whether the 200-day average is rising, each compared with the S&P 500’s.'],
+    momentum: ['Momentum', r => `${sgnPct(r.r6)} over 6 months (S&P 500 ${sgnPct(r.spy_r6)})`,
+      '3-, 6- and 12-month returns, each compared with the S&P 500’s.'],
+    high: ['Near its high', r => `${Math.round(r.high * 100)}% of its 52-week high (S&P 500 ${Math.round(r.spy_high * 100)}%)`,
+      'Price compared with its highest close of the past year, against the S&P 500’s.'],
+    risk: ['Risk', r => `Moves ${Math.round(r.vol * 100)}% a year`,
+      'Only the most volatile fifth of stocks (swinging more than about 66% a year) lose points here; calmer stocks are not rewarded for it.'],
   };
 
   async function loadRatings() {
@@ -1600,9 +1681,17 @@
 
   const KEYN_CLS = s => s <= 2 ? 'ss' : s === 3 ? 's' : s <= 7 ? 'h' : s === 8 ? 'b' : 'sb';
   const zoneOf = r => RT_ZONES.findIndex(([, a, b]) => r >= a && (r < b || b === 5));
+  // CSS left for a 1–5 rating's dot on the five-segment meter: its zone's segment, then how far into
+  // the zone. The zones differ in width (Strong Sell and Strong Buy span half a point) while the
+  // segments don't, so a straight 1→5 scale would put the dot in the wrong segment.
+  function meterLeft(r, zones = RT_ZONES, gap = 3) {
+    const k = Math.max(0, zones.findIndex(([, a, b]) => r >= a && (r < b || b === 5)));
+    const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
+    return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
+  }
   // segmented meter: the segment the rating falls in is filled in its colour
   function rxMeter(segs, on, dot) {
-    return `<div class="sk-rx-m">${dot != null ? `<b class="sk-rx-dot" style="left:${dot}%"></b>` : ''}${segs.map(([lbl, cls], i) =>
+    return `<div class="sk-rx-m">${dot != null ? `<b class="sk-rx-dot" style="left:${dot}"></b>` : ''}${segs.map(([lbl, cls], i) =>
       `<div class="sk-rx-s ${cls}${i === on ? ' on' : ''}"><i></i><span>${lbl}</span></div>`).join('')}</div>`;
   }
   function wsTarget() {
@@ -1622,15 +1711,15 @@
     if (d.keyn) {
       const s = d.keyn.score;
       col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
-        tip: 'Ranks every US stock from 1 to 10 on six sections of data points, each scored against sector peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health and Growth. Only the top and bottom 2% score 10 or 1.',
+        tip: 'Ranks every US stock from 1 to 10 on sections of data points, each scored against peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health, Growth and analysts’ Estimate Revisions. Only the top and bottom 2% score 10 or 1.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
         meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
     }
-    const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), (r - 1) / 4 * 100);
+    const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), meterLeft(r));
     if (d.technical) {
       const t = d.technical;
       col({ name: 'Technical', sort: 'technical', num: t.rating.toFixed(2), scale: 5, label: t.label,
-        tip: 'Momentum over 3–12 months vs. the S&P 500, trend, distance from the 52-week high and low, and volatility, each compared with all US stocks, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
+        tip: 'Trend, momentum and nearness to the 52-week high compared with the S&P 500, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
         meter: five(t.rating),
         meta: `Updated ${date(t.as_of, { month: 'short', day: 'numeric' })}` });
     }
@@ -1650,9 +1739,12 @@
   // Left: Keyn's rating. Right: six plain readings of the business, each with a 5-step meter and the
   // number behind it, from the same verdicts the screener filters on (/api/stock/<sym>/glance).
   let glance = null;
-  async function loadGlance() {
+  async function loadGlance(retry = true) {
     if (isOther) return;
-    try { glance = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/glance`); } catch (e) { return; }
+    try { glance = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/glance`); } catch (e) {
+      if (e.status === 503 && retry) setTimeout(() => loadGlance(false), 5000);   // the table is still being built
+      return;
+    }
     renderSnap();
   }
   const KMARK = '<svg viewBox="0 0 132 204" aria-hidden="true"><path fill-rule="evenodd" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z"/></svg>';
@@ -1748,55 +1840,21 @@
     $('sk-snap').hidden = false;
   }
 
-  // technical.py v2 data points: [group, name, value format, tooltip]
-  const sp = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) >= 1 ? 0 : 1)}%`;
-  const vsMkt = v => `${sp(v)} vs S&amp;P 500`;
-  const TECH_POINTS = {
-    x_3m: ['Momentum', '3 months', vsMkt, 'Return over the last 3 months minus the S&P 500’s.'],
-    x_6m: ['Momentum', '6 months', vsMkt, 'Return over the last 6 months minus the S&P 500’s.'],
-    x_9m: ['Momentum', '9 months', vsMkt, 'Return over the last 9 months minus the S&P 500’s.'],
-    x_12m: ['Momentum', '12 months', vsMkt, 'Return over the last 12 months minus the S&P 500’s.'],
-    x_12_1: ['Momentum', '12 months, skip last', vsMkt, 'Return from 12 months ago to 1 month ago, minus the S&P 500’s: the classic momentum measure, which leaves out the latest month because it tends to reverse.'],
-    sma50: ['Trend', 'vs. 50-day average', sp, 'Price compared with its average over the last 50 trading days.'],
-    sma200: ['Trend', 'vs. 200-day average', sp, 'Price compared with its average over the last 200 trading days.'],
-    sma50_200: ['Trend', '50-day vs. 200-day', sp, '50-day average compared with the 200-day average. Above: the medium-term trend is up.'],
-    sma200_slope: ['Trend', '200-day slope', v => `${sp(v)} in a month`, 'How much the 200-day average itself rose or fell over the last month.'],
-    hi52: ['Position', 'From 52-week high', v => v >= 0.9995 ? 'At the high' : `${sp(v - 1)}`, 'Price compared with its highest close of the past year.'],
-    lo52: ['Position', 'From 52-week low', v => `${sp(v)}`, 'Price compared with its lowest close of the past year.'],
-    x_1m: ['Short term', 'Last month', vsMkt, 'Return over the last month minus the S&P 500’s. Big one-month moves tend to partly reverse, so a smaller move scores higher.'],
-    rsi14: ['Short term', 'RSI (14 days)', v => v.toFixed(0), 'Relative Strength Index: above 70 is overbought, below 30 oversold. Lower scores higher (stretched stocks tend to cool off).'],
-    vol_1y: ['Volatility', 'Yearly swings', v => `${Math.round(v * 100)}% a year`, 'How much the price swings (yearly volatility). Calmer scores higher.'],
-    max_ret: ['Volatility', 'Biggest 1-day jump (1M)', sp, 'Largest one-day gain in the last month. Lottery-like jumps have tended to precede weak returns.'],
-  };
-  const TECH_GROUPS = ['Momentum', 'Trend', 'Position', 'Short term', 'Volatility'];
   function renderTech(t) {
     if (!t) return;
     $('sk-tr-asof').textContent = `Updated ${date(t.as_of)}`;
-    const p = t.parts || {}, raw = t.raw || {};
-    if (p.x_6m == null && p.high != null) {   // a v1 rating still in the database (re-rated the next night)
-      $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
-        const q = p[k], v = raw[k];
-        if (q == null || v == null) return '';
-        return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span class="sk-tx-v">${fmt(v)}</span>
-          <div class="sk-gx-bar ${q >= 0.6 ? 'up' : q < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, q * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(q * 100)}%</b> of stocks</span></div>`;
-      }).join('');
-    } else {
-      $('sk-tr-parts').innerHTML = TECH_GROUPS.map(g => {
-        const ks = Object.keys(TECH_POINTS).filter(k => TECH_POINTS[k][0] === g && p[k] != null);
-        if (!ks.length) return '';
-        const avg = Math.round(ks.reduce((a, k) => a + p[k], 0) / ks.length * 100);
-        return `<div class="sk-tx-c sk-tx-g"><div class="sk-tx-h"><b>${g}</b><span class="sk-sx-sc ${secCls(avg)}"><b>${avg}</b></span></div>
-          ${ks.map(k => { const [, name, fmt, tip] = TECH_POINTS[k], sc = Math.round(p[k] * 100);
-            return `<div class="sk-tx-r"><span class="sk-dotted"${tipAttr(tip)}>${name}</span><span class="sk-tx-rv">${raw[k] != null ? fmt(raw[k]) : NA}</span>
-              <span class="sk-sx-sc ${secCls(sc)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, sc)}%"></i></span><b>${sc}</b></span></div>`; }).join('')}
-        </div>`;
-      }).join('');
-    }
+    $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
+      const p = t.parts[k], v = t.raw[k];
+      if (p == null || v == null) return '';
+      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span class="sk-tx-v">${fmt(v)}</span>
+        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(p * 100)}%</b> of stocks</span></div>`;
+    }).join('');
     const b = t.backtest || {}, br = b.beat_6m || {};
-    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. Each data point is scored 0–100 against US stocks since 2013 (higher is always better), and returns are measured against the S&amp;P 500. The weights balance what predicted the next 3–6 months in tests (steady prices, closeness to the 52-week high) with momentum over 3 to 12 months, so one bad quarter doesn't erase a strong year; the scale is bell-shaped: about 5% of stocks rate Strong Buy and 5% Strong Sell. In ${esc(b.period || '')} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>.`;
+    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
     $('sk-tr-card').hidden = false;
     if (tab === 'ratings') renderTechChart(t);
   }
+
   function renderTechChart(t) {
     const h = t.history || [];
     const box = $('sk-tr-chart');
@@ -1944,9 +2002,12 @@
 
   // ── Sections: every data point against the sector, summed up per section (/api/stock/<sym>/sections) ──
   let sections = null, secOpen = null;
-  async function loadSections() {
+  async function loadSections(retry = true) {
     if (isOther) return;
-    try { sections = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/sections`); } catch (e) { return; }
+    try { sections = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/sections`); } catch (e) {
+      if (e.status === 503 && retry) setTimeout(() => loadSections(false), 5000);   // the table is still being built
+      return;
+    }
     if (!sections || !(sections.sections || []).some(x => x.score != null)) { sections = null; return; }
     renderSections();
     renderSnap();
@@ -1999,7 +2060,7 @@
         <td class="sc">${r.score == null ? NA : `<span class="sk-sx-sc ${secCls(r.score)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, r.score)}%"></i></span><b>${r.score}</b></span>`}</td>
         <td class="r">${dpVal(r.value, r.fmt, r.nm)}</td><td class="r sk-flat">${dpVal(r.median, r.fmt)}</td><td class="r">${dpDiff(r)}</td></tr>`).join('') +
       '</tbody></table></div>';
-    $('sk-sx-foot').innerHTML = `Each data point is scored 0–100 against the ${num(d.peers, 0)} ${esc(d.sector)} stocks worth $300M or more: 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. Multiples are compared as yields, so a loss (NM) ranks below every profitable peer. A section score sums up its data points and is ranked against the same peers; sections with few data points lean toward 50. The Keyn Score is built from the same kind of sections (from SEC filings and price history, so its section scores can differ a little from these) and weighs six of them by what predicted returns in tests: Valuation 25%, Profitability 25%, Momentum 20%, Capital Allocation 12%, Financial Health 10%, Growth 8%.`;
+    $('sk-sx-foot').innerHTML = `Each data point is scored 0–100 against the ${num(d.peers, 0)} ${esc(d.sector)} stocks worth $300M or more: 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. Multiples are compared as yields, so a loss (NM) ranks below every profitable peer. A section score sums up its data points and is ranked against the same peers; sections with few data points lean toward 50. The Keyn Score is built from the same kind of sections (from SEC filings and price history, so its section scores can differ a little from these) and weighs six of them by what predicted returns in tests: Valuation 22%, Profitability 22%, Momentum 18%, Capital Allocation 11%, Financial Health 9%, Growth 8%, plus analysts’ Estimate Revisions 10%.`;
     $('sk-sx-card').hidden = false;
   }
 
@@ -3231,7 +3292,7 @@
   // The first round of data is in (or failed): take down the placeholders that were not filled
   function loaded() {
     $('sk-content').classList.remove('sk-loading');
-    $('sk-nav').classList.remove('sk-loading');
+    settleTabs();
   }
 
   function boot() {
@@ -3269,6 +3330,7 @@
       first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance(), loadSections());
     }
     Promise.allSettled(first).then(loaded);
+    setTimeout(settleTabs, 4000);   // a slow call must not hold the tab bar
     setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good
     setInterval(loadLive, 30000);
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);

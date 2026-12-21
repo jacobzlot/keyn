@@ -58,6 +58,14 @@ CORE = ["Valuation", "Profitability", "Momentum", "Financial Health", "Growth"]
 # weight, and as a cap (very risky stocks Hold at most) it cost 0.25%/yr in Buy or better.
 SHIP = {"Valuation": 0.25, "Profitability": 0.25, "Momentum": 0.20, "Capital Allocation": 0.12,
         "Financial Health": 0.10, "Growth": 0.08}
+# Live only: analysts' EPS estimate revisions (Yahoo earningsTrend: consensus now vs. 90 days ago,
+# and analysts revising up minus down in 30 days), the factor the tests above lack. Yahoo keeps no
+# history, so it can't be backtested here; it gets 10% on the strength of the research record
+# (estimate revisions predicting returns is among the best-documented effects), taken about evenly
+# from the rest, and research/score/revisions_check.py tests it as nightly snapshots build up.
+REVISIONS = "Estimate Revisions"
+LIVE = {"Valuation": 0.22, "Profitability": 0.22, "Momentum": 0.18, "Capital Allocation": 0.11,
+        "Financial Health": 0.09, "Growth": 0.08, REVISIONS: 0.10}
 # caps: (section, or "weakest" core section; below this score; highest rating allowed). None ship:
 # with every cap tried (Risk < 0.05/0.10 → 7 or 8, weakest core section < 0.05 → 8) Buy or better
 # did the same or worse.
@@ -246,13 +254,13 @@ def judge(d, col, label=None):
     return res
 
 
-def ship(S, dates, ref=None):
+def ship(S, dates, ref=None, weights=None):
     """The shipped rating from section scores (0–1, one row per stock-month): (composite, its
     percentile among the rows of each date, or among the ref rows, and score 1–10). A cap moves
     a stock below every stock of the capped level; the 1–10 scale is then re-cut so it keeps its
     bell shape, and the caps hold (scores above a cap are clipped to it)."""
     pct = (lambda x: x.groupby(dates).rank(pct=True)) if ref is None else (lambda x: pct_vs(x, [dates], ref))
-    comb = sum(S[k] * w for k, w in SHIP.items())
+    comb = sum(S[k] * w for k, w in (weights or SHIP).items())
     p = pct(comb)
     sc = pd.Series(to_score(p), index=S.index)
     cap = pd.Series(10, index=S.index)

@@ -18,7 +18,7 @@ import technical
 from jobs.common import log
 
 BATCH = 200            # tickers per price query
-WINDOW_DAYS = 800      # calendar days of prices loaded: a year of ratings needs ~2 years of bars
+WINDOW_DAYS = 820      # calendar days of prices loaded: a year of ratings needs ~2 years and a month of bars
 KEEP_DAYS = 400        # technical_history older than this is pruned
 STALE_DAYS = 10        # no price for this long: not rated (delisted or halted)
 SPLIT_JUMP = math.log(1.6)
@@ -45,17 +45,14 @@ def run(conn, limit=None):
         "SELECT symbol FROM tickers WHERE active ORDER BY symbol" + (" LIMIT %s" % int(limit) if limit else ""))]
     have = dict(conn.execute("SELECT symbol, max(day) FROM technical_history GROUP BY symbol").fetchall())
     rated = dict(conn.execute("SELECT symbol, computed_at FROM technical_ratings").fetchall())
-    # ratings from before technical.py v2 (no "x_6m" data point) are redone for the whole year
-    old = {r[0] for r in conn.execute("SELECT symbol FROM technical_ratings WHERE NOT (parts ? 'x_6m')")}
-    spy_rows = conn.execute("SELECT day, close, adj_close FROM price_daily WHERE symbol = 'SPY' AND day >= %s "
-                            "ORDER BY day", (latest - timedelta(days=WINDOW_DAYS),)).fetchall()
-    sd, _, sa = _series(spy_rows)
-    spy = dict(zip(sd, sa))
-    if len(spy) < technical.YEAR:
-        log("technicals: no SPY history; returns are rated without the market taken out")
-        spy = None
     fetched = dict(conn.execute("SELECT symbol, refreshed_at FROM price_history_state").fetchall())
     start = latest - timedelta(days=WINDOW_DAYS)
+    # the rating compares every stock with SPY on the same day
+    spy_rows = conn.execute("SELECT day, close, adj_close FROM price_daily WHERE symbol = 'SPY' AND day >= %s "
+                            "ORDER BY day", (start,)).fetchall()
+    spy = technical.benchmark(*_series(spy_rows)) if len(spy_rows) > technical.YEAR else {}
+    if not spy:
+        raise RuntimeError("no SPY prices stored; the technical rating needs them")
     log(f"technicals: {len(symbols)} tickers, prices through {latest}")
 
     up_rating = ("INSERT INTO technical_ratings (symbol, day, rating, label, parts, raw, computed_at) "
@@ -85,23 +82,17 @@ def run(conn, limit=None):
             if any(c[i] and c[i - 1] and abs(math.log(c[i] / c[i - 1])) > SPLIT_JUMP for i in range(max(1, tail), len(c))):
                 suspect.append(sym)
                 continue
-            full = sym not in have or sym in old or (f is not None and sym in rated and f > rated[sym])
-            s = [spy.get(d) for d in days] if spy else None
+            full = sym not in have or (f is not None and sym in rated and f > rated[sym])
             first = len(c) - technical.YEAR
             if not full:
                 first = max(first, next((i for i, d in enumerate(days) if d > have[sym]), len(days)))
             if full:
                 redo.append(sym)
-            for i in range(max(first, technical.YEAR), len(c)):
-                v = technical.raw(c, a, i, s)
-                res = v and technical.rate(v)
-                if res:
-                    hist.append((sym, days[i], res["rating"]))
-            v = technical.raw(c, a, len(c) - 1, s)
-            res = v and technical.rate(v)
-            if res:
-                ratings.append((sym, days[-1], res["rating"], res["label"], json.dumps(res["parts"]),
-                                json.dumps({k: round(x, 4) for k, x in v.items() if x is not None})))
+            ser = technical.series(c, a, [spy.get(d) for d in days], start=min(first, len(c) - 1))
+            hist.extend((sym, days[i], res["rating"]) for i, res in ser if i >= first)
+            if ser and ser[-1][0] == len(c) - 1:
+                res = ser[-1][1]
+                ratings.append((sym, days[-1], res["rating"], res["label"], json.dumps(res["parts"]), json.dumps(res["raw"])))
         with conn.cursor() as cur:
             if redo:
                 cur.execute("DELETE FROM technical_history WHERE symbol = ANY(%s)", (redo,))

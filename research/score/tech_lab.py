@@ -1,114 +1,238 @@
 """
-Technical rating v2: which price data points tell the next 3–6 months, and how to weigh them.
+Research panel for the technical rating: month-end technical signals for every US common stock
+since 1999 (Sharadar, delisted stocks included) and the returns that followed.
 
-  SCORE_DATA=/var/tmp/keyn_sf python -m research.score.tech_lab        -> data/technical_lab.json
+  SHARADAR_DIR=/var/tmp/sharadar TECH_DATA=/var/tmp/keyn_tech python -m research.score.tech_lab
 
-The old rating (technical.py v1: 52-week high ×2, low volatility ×2, 200-day trend, 6-month
-momentum) only looked back six months and spread stocks evenly over 1–5, so one in eight was a
-Strong Sell. Here every data point is a percentile against all US stocks that month: returns over
-1, 3, 6, 9 and 12 months versus the S&P 500, the 50- and 200-day trends, the 200-day average's
-slope, distance from the 52-week high and low, RSI and volatility. Weights come from earlier years
-only (walk-forward); labels are bell-shaped: 5% Strong Buy, 20% Buy, 50% Hold, 20% Sell,
-5% Strong Sell.
+Writes $TECH_DATA/panel.parquet: one row per stock-month (price >= $3, a year of history), with
+  liquidity   dv63 (median daily dollar volume, 3 months), px (unadjusted close), sector
+  signals     see FEATURES below, all computed from split-adjusted daily OHLCV as of that day
+  outcomes    f1, f3, f6, f12: total return over the next 1/3/6/12 months (21/63/126/252 trading
+              days). A stock delisted inside the window keeps its last trade, cut 30% for bankruptcy
+              or forced/voluntary delisting (as research/score/sharadar.py), held flat after.
+Raw Sharadar tables stay in $SHARADAR_DIR (licensed data: never commit them).
 """
-import json
 import os
+from multiprocessing import Pool
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
+import pyarrow.compute as pcc
+import pyarrow.csv as pc
 
-from research.score.fetch import path
-from research.score.v3_lab import bench, ic_mean, log, pct_vs, port, stats
-import technical
+RAW = os.environ.get("SHARADAR_DIR", "/var/tmp/sharadar")
+OUT = os.environ.get("TECH_DATA", "/var/tmp/keyn_tech")
+START = "1997-06-01"
+Y = 252
+H = {"f1": 21, "f3": 63, "f6": 126, "f12": 252}
+PERF = {"bankruptcyliquidation", "regulatorydelisting", "voluntarydelisting"}
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "technical_lab.json")
-FIRST_TEST = 2014
-# data point → direction (+1 higher is better), as technical.py rates them
-POINTS = {k: sgn for k, (_, sgn) in technical.POINTS.items()}
-OLD = {"hi52": 2, "vol_1y": -2, "sma200": 1, "mom_6_1": 1}
-# share of stocks below each label's top edge (Strong Sell … Buy); the rest are Strong Buy
-CUTS = [0.05, 0.25, 0.75, 0.95]
-LABELS = ["Strong Sell", "Sell", "Hold", "Buy", "Strong Buy"]
+G = {}   # arrays shared with forked workers
 
 
-def rating_of(p):
-    """Percentile (0–1) → rating 1–5 on the bell-shaped scale: 1.5, 2.5, 3.5, 4.5 at the cuts."""
-    return np.interp(p, [0] + CUTS + [1], [1, 1.5, 2.5, 3.5, 4.5, 5])
+def load():
+    t = pd.read_csv(os.path.join(RAW, "x", "tickers.csv"), low_memory=False)
+    t = t[(t["table"] == "stocks") & t["category"].str.startswith("Domestic Common Stock", na=False)]
+    meta = t.drop_duplicates("ticker").set_index("ticker")[["sector", "isdelisted", "lastpricedate"]]
+    tab = pc.read_csv(os.path.join(RAW, "x", "stocks.csv"), convert_options=pc.ConvertOptions(
+        include_columns=["ticker", "date", "open", "high", "low", "close", "volume", "closeadj", "closeunadj"],
+        column_types={"date": "string", "open": "float64", "high": "float64", "low": "float64", "close": "float64",
+                      "volume": "float64", "closeadj": "float64", "closeunadj": "float64"}))
+    tab = tab.filter(pcc.greater_equal(tab["date"], START))
+    tab = tab.filter(pcc.is_in(tab["ticker"], value_set=pa_array(list(meta.index))))
+    df = tab.to_pandas()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values(["ticker", "date"], kind="stable").reset_index(drop=True)
+    a = pd.read_csv(os.path.join(RAW, "x", "actions.csv"))
+    pen = set(a.loc[a["action"].isin(PERF), "ticker"])
+    return df, meta, pen
 
 
-def label_of(r):
-    return np.select([r < 1.5, r < 2.5, r < 3.5, r < 4.5], LABELS[:4], LABELS[4])
+def pa_array(x):
+    import pyarrow as pa
+    return pa.array(x)
 
 
-def add_excess(df):
-    """x_*: the stock's return minus the S&P 500's (SPY) over the same trading-day windows."""
-    bench("SPY", df["date"].iloc[:1])
-    from research.score.v3_lab import _SPY
-    s = _SPY["SPY"]
-    i = s.index.searchsorted(df["date"].values, side="right") - 1
-    back = lambda n: s.values[np.maximum(i - n, 0)]
-    for k, n in (("1m", 21), ("3m", 63), ("6m", 126), ("9m", 189), ("12m", 252)):
-        df[f"x_{k}"] = df[f"ret_{k}"] - (s.values[i] / back(n) - 1)
-    df["x_12_1"] = df["ret_12_1"] - (back(21) / back(252) - 1)
-    return df
+def wilder(x, n):
+    return pd.Series(x).ewm(alpha=1 / n, adjust=False, min_periods=n).mean().values
+
+
+def ema(x, n):
+    return pd.Series(x).ewm(span=n, adjust=False, min_periods=n).mean().values
+
+
+def sma(x, n):
+    return pd.Series(x).rolling(n, min_periods=n).mean().values
+
+
+def r2_slope(y):
+    """R² and annualised slope of a least-squares line through log prices."""
+    n = len(y)
+    x = np.arange(n, dtype=float)
+    xm, ym = x.mean(), y.mean()
+    sxx = ((x - xm) ** 2).sum()
+    b = ((x - xm) * (y - ym)).sum() / sxx
+    res = y - (ym + b * (x - xm))
+    sst = ((y - ym) ** 2).sum()
+    return (1 - (res ** 2).sum() / sst if sst > 0 else 0.0), b * Y
+
+
+def one(k):
+    s, e = G["bounds"][k]
+    tk = G["tickers"][k]
+    d = G["date"][s:e]
+    o, h, l, c, v, a, u = (G[c][s:e] for c in ("open", "high", "low", "close", "volume", "closeadj", "closeunadj"))
+    n = len(c)
+    if n < Y + 2:
+        return None
+    h = np.where(np.isfinite(h) & (h > 0), h, c)
+    l = np.where(np.isfinite(l) & (l > 0), l, c)
+    v = np.nan_to_num(v)
+    # month-end rows: last trading day of each calendar month (and the very last day)
+    mo = d.astype("datetime64[M]")
+    ends = np.flatnonzero(np.r_[mo[1:] != mo[:-1], True])
+    ends = ends[ends >= Y]
+    if not len(ends):
+        return None
+
+    lr = np.r_[np.nan, np.diff(np.log(a))]
+    ret = np.r_[np.nan, np.diff(c) / c[:-1]]
+    s20, s50, s200 = sma(c, 20), sma(c, 50), sma(c, 200)
+    hi252 = pd.Series(c).rolling(Y, min_periods=Y).max().values
+    lo252 = pd.Series(c).rolling(Y, min_periods=Y).min().values
+    hi63 = pd.Series(c).rolling(63, min_periods=63).max().values
+    dv = pd.Series(c * v).rolling(63, min_periods=40).median().values
+    vol1y = pd.Series(lr).rolling(Y, min_periods=200).std(ddof=0).values * np.sqrt(Y)
+    vol3m = pd.Series(lr).rolling(63, min_periods=50).std(ddof=0).values * np.sqrt(Y)
+    dn = np.where(lr < 0, lr, 0.0)
+    dvol = pd.Series(dn ** 2).rolling(Y, min_periods=200).mean().values ** 0.5 * np.sqrt(Y)
+    # RSI 14 (Wilder)
+    ch = np.r_[0.0, np.diff(c)]
+    ag, al = wilder(np.maximum(ch, 0), 14), wilder(np.maximum(-ch, 0), 14)
+    rsi = np.where(al > 0, 100 - 100 / (1 + ag / np.where(al > 0, al, 1)), 100.0)
+    # MACD 12/26/9
+    macd = ema(c, 12) - ema(c, 26)
+    hist = macd - ema(np.nan_to_num(macd), 9)
+    # ADX 14
+    pc_ = np.r_[c[0], c[:-1]]
+    tr = np.maximum(h - l, np.maximum(abs(h - pc_), abs(l - pc_)))
+    up, dw = np.r_[0, np.diff(h)], np.r_[0, -np.diff(l)]
+    pdm = np.where((up > dw) & (up > 0), up, 0.0)
+    mdm = np.where((dw > up) & (dw > 0), dw, 0.0)
+    atr = wilder(tr, 14)
+    pdi = 100 * wilder(pdm, 14) / np.where(atr > 0, atr, np.nan)
+    mdi = 100 * wilder(mdm, 14) / np.where(atr > 0, atr, np.nan)
+    dx = 100 * abs(pdi - mdi) / np.where(pdi + mdi > 0, pdi + mdi, np.nan)
+    adx = wilder(np.nan_to_num(dx), 14)
+    # volume: OBV, up/down volume, Chaikin money flow
+    sgn = np.sign(np.nan_to_num(ret))
+    obv = np.cumsum(sgn * v)
+    vs63 = pd.Series(v).rolling(63, min_periods=40).sum().values
+    upv = pd.Series(np.where(sgn > 0, v, 0.0)).rolling(50, min_periods=40).sum().values
+    dnv = pd.Series(np.where(sgn < 0, v, 0.0)).rolling(50, min_periods=40).sum().values
+    rng = h - l
+    mfm = np.where(rng > 0, ((c - l) - (h - c)) / np.where(rng > 0, rng, 1), 0.0)
+    cmf = pd.Series(mfm * v).rolling(20, min_periods=15).sum().values / np.maximum(
+        pd.Series(v).rolling(20, min_periods=15).sum().values, 1)
+    v20, v120 = sma(v, 20), sma(v, 120)
+    above50 = pd.Series((c > s50).astype(float)).rolling(63, min_periods=63).mean().values
+    pos = pd.Series((np.nan_to_num(lr) > 0).astype(float)).rolling(231, min_periods=200).mean().values
+    neg = pd.Series((np.nan_to_num(lr) < 0).astype(float)).rolling(231, min_periods=200).mean().values
+    cross = np.sign(s50 - s200)
+
+    last = n - 1
+    delisted = G["delisted"][k]
+    pen = G["penalty"][k]
+    rows = []
+    for i in ends:
+        if not (u[i] and u[i] >= 3) or not a[i] or not np.isfinite(a[i]):
+            continue
+        r = {"ticker": tk, "date": d[i], "px": u[i], "dv63": dv[i]}
+        ai = a[i]
+        g = lambda j: a[j] if j >= 0 else np.nan
+        r["r1"] = ai / g(i - 21) - 1
+        r["r3"] = ai / g(i - 63) - 1
+        r["r6"] = ai / g(i - 126) - 1
+        r["r12"] = ai / g(i - 252) - 1
+        r["r12_1"] = g(i - 21) / g(i - 252) - 1
+        r["r6_1"] = g(i - 21) / g(i - 126) - 1
+        r["hi52"] = c[i] / hi252[i]
+        r["lo52"] = c[i] / lo252[i] - 1
+        r["hi63"] = c[i] / hi63[i]
+        r["px20"] = c[i] / s20[i] - 1
+        r["px50"] = c[i] / s50[i] - 1
+        r["px200"] = c[i] / s200[i] - 1
+        r["x50_200"] = s50[i] / s200[i] - 1
+        r["sl50"] = s50[i] / s50[i - 21] - 1
+        r["sl200"] = s200[i] / s200[i - 21] - 1
+        r["above50"] = above50[i]
+        # days since the last 50/200 cross (signed: + golden, - death), capped at a year
+        cs = cross[max(0, i - Y):i + 1]
+        flips = np.flatnonzero(np.diff(cs) != 0)
+        age = (len(cs) - 1 - flips[-1]) if len(flips) else Y
+        r["cross"] = cross[i]
+        r["cross_age"] = min(age, Y)
+        r["rsi"] = rsi[i]
+        r["macd"] = macd[i] / c[i]
+        r["macdh"] = hist[i] / c[i]
+        r["adx"] = adx[i]
+        r["di"] = (pdi[i] - mdi[i]) if np.isfinite(pdi[i]) else np.nan
+        r["atr"] = atr[i] / c[i]
+        r["vol1y"] = vol1y[i]
+        r["vol3m"] = vol3m[i]
+        r["dvol"] = dvol[i]
+        w = c[i - Y + 1:i + 1]
+        r["mdd"] = (w / np.maximum.accumulate(w) - 1).min()
+        la = np.log(a[i - Y + 1:i + 1])
+        if np.isfinite(la).all():
+            r["r2_12"], r["slope12"] = r2_slope(la)
+            r["r2_6"], r["slope6"] = r2_slope(la[-126:])
+        r["fip"] = np.sign(r["r12_1"]) * (neg[i - 21] - pos[i - 21]) if i >= 21 else np.nan
+        r["obv"] = (obv[i] - obv[i - 63]) / vs63[i] if vs63[i] else np.nan
+        r["updn"] = np.log(upv[i] / dnv[i]) if upv[i] and dnv[i] else np.nan
+        r["cmf"] = cmf[i]
+        r["rvol"] = np.log(v20[i] / v120[i]) if v20[i] and v120[i] else np.nan
+        for name, hz in H.items():
+            j = i + hz
+            if j <= last:
+                r[name] = a[j] / ai - 1
+            elif delisted:
+                f = a[last] / ai - 1
+                r[name] = (1 + f) * (1 - 0.3) - 1 if pen else f
+            else:
+                r[name] = np.nan
+        rows.append(r)
+    return rows
 
 
 def main():
-    df = pd.read_parquet(path("panel.parquet"))
-    df = df[(df["mcap"] >= 300e6) & (df["price"] >= 3) & df["ret_12m"].notna()].reset_index(drop=True)
-    df["r1"] = df["fwd1"]
-    add_excess(df)
-    ref = pd.Series(True, index=df.index)
-    P = pd.DataFrame({c: (lambda p: p if sg > 0 else 1 - p)(pct_vs(df[c], [df["date"]], ref)) for c, sg in POINTS.items()}).fillna(0.5)
-    y = (pct_vs(df["fwd3"], [df["date"]], ref) + pct_vs(df["fwd6"], [df["date"]], ref)) / 2
-    old = sum(w * pct_vs(df[c], [df["date"]], ref).fillna(0.5) for c, w in OLD.items())
-    df["old"] = pd.Series(old).groupby(df["date"]).rank(pct=True)
-    # each point alone
-    out = {"single": {}}
-    for c in POINTS:
-        out["single"][c] = {"ic_3m": round(ic_mean(P[c], df["fwd3"], df["date"]), 4),
-                            "ic_6m": round(ic_mean(P[c], df["fwd6"], df["date"]), 4)}
-        log(f"{c:14s} IC3 {out['single'][c]['ic_3m']:+.3f} IC6 {out['single'][c]['ic_6m']:+.3f}")
-    # walk-forward fitted weights (positive regression on earlier years) vs. technical.py's design:
-    # fixed group shares, volatility counting only against the more volatile half
-    design = pd.Series(technical.W)
-    D = P.copy()
-    for k in POINTS:
-        D[k] = (P[k] / technical.VOL_CAP).clip(upper=1) if technical.POINTS[k][0] == "Volatility" else P[k]
-    W = {}
-    variants = {"fit": pd.Series(np.nan, index=df.index), "design": (D * design).sum(axis=1)}
-    for Y in range(FIRST_TEST, df["date"].dt.year.max() + 1):
-        test = df["date"].dt.year == Y
-        tr = y.notna() & (df["date"] < pd.Timestamp(Y, 1, 1) - pd.DateOffset(months=6))
-        m = LinearRegression(positive=True).fit(P[tr], y[tr])
-        w = pd.Series(m.coef_, index=P.columns)
-        W[Y] = (w / w.sum()).round(3).to_dict()
-        variants["fit"][test] = (P[test] * w / w.sum()).sum(axis=1)
-    for name, v in variants.items():
-        df[name] = v.groupby(df["date"]).rank(pct=True)
-    ev = df[df["date"].dt.year >= FIRST_TEST].copy()
-    spy = bench("SPY", ev["date"])
-    ew = port(ev, pd.Series(True, index=ev.index))
-    for col in ("old", "fit", "design"):
-        lab = pd.Series(label_of(rating_of(ev[col].values)), index=ev.index)
-        rel6 = ev["fwd6"] - ev.groupby("date")["fwd6"].transform("median")
-        res = {"ic_3m": round(ic_mean(ev[col], ev["fwd3"], ev["date"]), 4),
-               "ic_6m": round(ic_mean(ev[col], ev["fwd6"], ev["date"]), 4),
-               "beat_6m": {k: round(float((rel6[lab == k] > 0).mean()), 3) for k in LABELS},
-               "port": {k: stats(port(ev, lab == k), spy, ew) for k in LABELS}}
-        for big in (2e9, 10e9):
-            bg = ev["mcap"] >= big
-            res[f"ic_6m_{int(big / 1e9)}B"] = round(ic_mean(ev.loc[bg, col], ev.loc[bg, "fwd6"], ev.loc[bg, "date"]), 4)
-        out[col] = res
-        log(col, json.dumps({k: v for k, v in res.items() if k != "port"}))
-        log(col, {k: (v["cagr"], v["vs_ew"], v["vs_spy"]) for k, v in res["port"].items()})
-    out["new"] = out["design"]
-    out["fit_weights_by_year"] = W
-    out["design_weights"] = {k: round(v, 4) for k, v in technical.W.items()}
-    out["vol_cap"] = technical.VOL_CAP
-    with open(OUT, "w") as fh:
-        json.dump(out, fh, indent=1, default=float)
+    os.makedirs(OUT, exist_ok=True)
+    df, meta, pen = load()
+    print("rows", len(df), "tickers", df["ticker"].nunique(), flush=True)
+    tick = df["ticker"].values
+    starts = np.flatnonzero(np.r_[True, tick[1:] != tick[:-1]])
+    bounds = list(zip(starts, np.r_[starts[1:], len(df)]))
+    tickers = tick[starts]
+    end = df["date"].max()
+    lp = pd.to_datetime(meta["lastpricedate"], errors="coerce")
+    G.update(bounds=bounds, tickers=tickers, date=df["date"].values.astype("datetime64[D]"))
+    for col in ("open", "high", "low", "close", "volume", "closeadj", "closeunadj"):
+        G[col] = df[col].values
+    G["delisted"] = [bool(meta["isdelisted"].get(t) == "Y" or (pd.notna(lp.get(t)) and lp.get(t) < end - pd.Timedelta(days=10)))
+                     for t in tickers]
+    G["penalty"] = [t in pen for t in tickers]
+    del df
+    out = []
+    with Pool(4) as p:
+        for k, rows in enumerate(p.imap(one, range(len(tickers)), chunksize=64)):
+            if rows:
+                out.extend(rows)
+            if k % 2000 == 0:
+                print(k, len(out), flush=True)
+    panel = pd.DataFrame(out)
+    panel["sector"] = panel["ticker"].map(meta["sector"])
+    panel.to_parquet(os.path.join(OUT, "panel.parquet"))
+    print("panel", panel.shape, panel["date"].min(), panel["date"].max())
 
 
 if __name__ == "__main__":

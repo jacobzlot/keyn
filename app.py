@@ -226,6 +226,52 @@ def cached(key, ttl, fn):
         return value
 
 
+_refreshing = set()
+
+
+def cached_swr(key, ttl, fn):
+    """For big values shared by every request (built in seconds, not milliseconds): like cached(), but once
+    a copy exists no request waits for a rebuild. An expired copy is served while one background thread
+    builds the next; with a single web process, a rebuild on the request path stalls every other request."""
+    hit = _cache.get(key)
+    if hit is None:
+        return cached(key, ttl, fn)   # nothing to serve yet: build it now (start-up warms this)
+    if hit[0] > time.time():
+        return hit[1]
+    with _cache_lock:
+        if key in _refreshing:
+            return hit[1]
+        _refreshing.add(key)
+
+    def refresh():
+        try:
+            _cache[key] = (time.time() + ttl, fn())
+        except Exception:
+            log.exception("refresh of %s failed; serving the last copy", key)
+            _cache[key] = (time.time() + min(ttl, 60), hit[1])   # try again within a minute
+        finally:
+            _refreshing.discard(key)
+    threading.Thread(target=refresh, name="refresh-" + key, daemon=True).start()
+    return hit[1]
+
+
+def warm_in_background(key, fn):
+    """Start building key in a thread unless it is cached or already being built."""
+    with _cache_lock:
+        if key in _cache or key in _refreshing:
+            return
+        _refreshing.add(key)
+
+    def run():
+        try:
+            fn()
+        except Exception:
+            log.exception("warm-up of %s failed", key)
+        finally:
+            _refreshing.discard(key)
+    threading.Thread(target=run, name="warm-" + key, daemon=True).start()
+
+
 def json_response(data, ttl):
     resp = jsonify(data)
     resp.headers["Cache-Control"] = f"public, max-age={ttl}"
@@ -1328,7 +1374,7 @@ def api_score(sym):
     return json_response(out, 3600)
 
 
-# ── Keyn Top Rated index: every stock rated Buy or Strong Buy, by market value ─
+# ── Keyn Top Rated index: stocks rated Strong Buy, held to 7, by market value ─
 # History before the live start is a backtest (research/score/index_backtest.py,
 # month-end ratings, no look-ahead); after it, jobs/keyn_index.py extends it nightly.
 
@@ -1902,32 +1948,26 @@ def _technical(sym):
             print(f"[technical db] {sym}: {type(e).__name__}: {e}", flush=True)
 
     def bars(s):
-        d = yahoo_get(f"/v8/finance/chart/{s}", {"range": "2y", "interval": "1d"}, timeout=10)
+        """Yahoo daily bars -> (days, closes, adjusted closes); 5 years so a year of ratings has its lookback."""
+        d = yahoo_get(f"/v8/finance/chart/{s}", {"range": "5y", "interval": "1d"}, timeout=10)
         r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
         ind = r.get("indicators") or {}
         c = ((ind.get("quote") or [{}])[0] or {}).get("close") or []
         a = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose") or c
-        return [(t, x, y) for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+        rows = [(datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(), x, y)
+                for t, x, y in zip(r.get("timestamp") or [], c, a) if x and y]
+        return tuple(list(z) for z in zip(*rows)) if rows else ([], [], [])
 
     def load():
-        rows = bars(sym)
-        if len(rows) < technical.YEAR + 2:
+        days, c, a = bars(sym)
+        if len(c) < technical.YEAR + 2:
             return None
-        ts, c, a = (list(z) for z in zip(*rows))
-        day = lambda j: datetime.datetime.fromtimestamp(ts[j], datetime.timezone.utc).date().isoformat()
-        try:   # the S&P 500 on the same days, so returns are rated against the market
-            spy = {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): y
-                   for t, _, y in cached("tech:SPY:bars", 3 * 3600, lambda: bars("SPY"))}
-            s = [spy.get(day(j)) for j in range(len(ts))]
-        except Exception:
-            s = None
-        ser = technical.series(c, a, s=s)
-        if not ser:
+        spy = cached("tech:SPY:bench", 3 * 3600, lambda: technical.benchmark(*bars("SPY")))
+        ser = technical.series(c, a, [spy.get(d) for d in days])
+        if not ser or ser[-1][0] < len(c) - 5:   # SPY's bars lag the stock's by more than a few days
             return None
         i, now = ser[-1]
-        raw = technical.raw(c, a, i, s)
-        return {**now, "as_of": day(i), "raw": {k: round(v, 4) for k, v in raw.items() if v is not None},
-                "history": [[day(j), res["rating"]] for j, res in ser],
+        return {**now, "as_of": days[i], "history": [[days[j], res["rating"]] for j, res in ser],
                 "backtest": technical.ref()["backtest"]}
     return cached(f"tech:{sym}", 3 * 3600, load)
 
@@ -2206,7 +2246,7 @@ def _screen_table():
             moat = {}
         return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
                                    inst_periods=_report_periods())
-    return cached("screen_table", 600, load)
+    return cached_swr("screen_table", 600, load)
 
 
 def _screener_locked(want):
@@ -2280,6 +2320,11 @@ def api_stock_glance(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    if "screen_table" not in _cache:   # not built yet (just after a deploy): never build it on a page load
+        warm_in_background("screen_table", _screen_table)
+        resp = jsonify({"error": "warming up"})
+        resp.headers["Retry-After"] = "5"
+        return resp, 503
     try:
         t = _screen_table()
         at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
@@ -2296,17 +2341,9 @@ def api_stock_glance(sym):
 
 # Sections: every data point of a stock against its sector's investable peers, summed up per
 # section (factor_sections.py). Rebuilt whenever the screener table is.
-_sections = {"table": None, "obj": None}
-_sections_lock = threading.Lock()
-
-
 def _sections_obj():
-    t = _screen_table()
-    with _sections_lock:
-        if _sections["table"] is not t:
-            import factor_sections
-            _sections.update(table=t, obj=factor_sections.Sections(t))
-        return _sections["obj"]
+    import factor_sections
+    return cached_swr("sections", 600, lambda: factor_sections.Sections(_screen_table()))
 
 
 @app.route("/api/stock/<sym>/sections")
@@ -2314,6 +2351,11 @@ def api_stock_sections(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    if "sections" not in _cache:   # never build the tables on a page load (see api_stock_glance)
+        warm_in_background("sections", lambda: _sections_obj())
+        resp = jsonify({"error": "warming up"})
+        resp.headers["Retry-After"] = "5"
+        return resp, 503
     try:
         out = _sections_obj().for_stock(sym)
     except Exception as e:
@@ -2956,7 +2998,7 @@ def _moat_all():
             flush()
         res, ctx, ref = moat_score.score_all(stats, meta)
         return {"res": res, "ctx": ctx, "ref": ref, "meta": meta, "facts": facts}
-    return cached("moat_all", 6 * 3600, load)
+    return cached_swr("moat_all", 6 * 3600, load)
 
 
 def _short_name(s):
@@ -3010,11 +3052,13 @@ def _load_moat(sym):
 
 
 def _moat_warm():
+    """Builds the shared tables once the process is up, so no visitor waits for them."""
     time.sleep(45)
-    try:
-        _moat_all()
-    except Exception as e:
-        print(f"[moat] warm-up failed: {type(e).__name__}: {e}", flush=True)
+    for name, fn in (("moat", _moat_all), ("screener", _screen_table), ("sections", _sections_obj)):
+        try:
+            fn()
+        except Exception as e:
+            print(f"[{name}] warm-up failed: {type(e).__name__}: {e}", flush=True)
 
 
 if db.enabled() and ROLE != "worker":   # warms this process's cache, so only where requests are served

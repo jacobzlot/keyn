@@ -39,24 +39,31 @@ def to_score(pct):
     return 1 + np.searchsorted(CUTS, np.asarray(pct, dtype=float), side="left")
 
 
-# Analyst estimate revisions: Yahoo keeps no history, so they cannot be backtested; shown on the
-# card for information, not part of the score.
+# Analyst estimate revisions: Yahoo keeps no history, so they can't be backtested. They are a live-only
+# section of the score (v3_lab.LIVE); research/score/revisions_check.py tests them on the snapshots.
+STALE_DAYS = 10   # an older snapshot (the nightly fetch stopped) counts as no data
 
 
-def estimate_revisions(tickers):
+def estimate_revisions(tickers, file=None, price=None):
     """Per ticker: 90-day EPS estimate change (current and next fiscal year, scaled by price)
-    and the share of analysts revising up minus down in 30 days. None where not covered."""
+    and the share of analysts revising up minus down in 30 days. None where not covered.
+    file: a snapshot (default the latest, if under STALE_DAYS old); price: ticker -> price."""
     import glob
-    files = sorted(glob.glob(path("estimates", "*.json.gz")))
-    if not files:
-        return pd.DataFrame(index=tickers, columns=["rev90", "breadth", "eps_chg"], dtype=float)
-    E = load(files[-1])
+    cols = ["rev90", "breadth", "eps_chg"]
+    if file is None:
+        files = sorted(glob.glob(path("estimates", "*.json.gz")))
+        day = files and pd.Timestamp(os.path.basename(files[-1])[:10])
+        if not files or (pd.Timestamp.now().normalize() - day).days > STALE_DAYS:
+            return pd.DataFrame(index=tickers, columns=cols, dtype=float)
+        file = files[-1]
+    E = load(file)
+    price = price or load_price
     rows = {}
     for t in tickers:
         e = E.get(t)
         if not e:
             continue
-        pr = load_price(t)
+        pr = price(t)
         rv, br = [], []
         for per in ("0y", "+1y"):
             x = e.get(per) or {}
@@ -67,7 +74,18 @@ def estimate_revisions(tickers):
                 br.append((x["up_30d"] - x["down_30d"]) / n)
         rows[t] = {"rev90": np.mean(rv) if rv else np.nan, "breadth": np.mean(br) if br else np.nan,
                    "eps_chg": eps_chg(e.get("+1y") or {})}
-    return pd.DataFrame.from_dict(rows, orient="index").reindex(tickers)
+    return pd.DataFrame.from_dict(rows, orient="index", columns=cols).reindex(tickers)
+
+
+def revisions_section(er, dates, peers):
+    """Estimate Revisions, 0–1: the average percentile of the two data points against every stock
+    of $300M+ (like Momentum: when a whole industry's estimates rise, that is part of the signal),
+    pulled toward the middle when one is missing; 0.5 where no analyst covers the stock."""
+    from research.score.v3_lab import pct_vs
+    P = pd.DataFrame({c: pct_vs(er[c], [dates], peers) for c in ("rev90", "breadth")})
+    n = P.notna().sum(axis=1)
+    raw = 0.5 + (P.mean(axis=1) - 0.5) * np.sqrt(n / 2)
+    return pct_vs(raw.where(n > 0), [dates], peers).fillna(0.5)
 
 
 def eps_chg(x):
@@ -84,22 +102,8 @@ def load_price(t):
         return None
 
 
-_SPYD = {}
-
-
-def _spy_by_day():
-    """SPY adjusted closes by day number (epoch days), for the technical rating's market-relative returns."""
-    if not _SPYD:
-        try:
-            P = load(path("prices", "SPY.json.gz"))
-            _SPYD.update({int(t) // 86400: x for t, x in zip(P["t"], P.get("a") or P["c"]) if x})
-        except Exception:
-            pass
-    return _SPYD
-
-
-def tech_rating(t):
-    """Today's technical rating (1-5) from the stored daily prices; None if the history is short or stale."""
+def _bars(t):
+    """Stored daily prices -> (days, closes, adjusted closes), or None if missing or stale."""
     try:
         P = load(path("prices", t + ".json.gz"))
     except Exception:
@@ -107,15 +111,25 @@ def tech_rating(t):
     ts, c, a = P.get("t") or [], P.get("c") or [], P.get("a") or P.get("c") or []
     if not ts or ts[-1] < pd.Timestamp.now().timestamp() - 10 * 86400:
         return None
-    rows = [(d, x, y) for d, x, y in zip(ts, c, a) if x and y and x > 0 and y > 0]
-    if len(rows) < technical.YEAR + 2:
+    rows = [(pd.Timestamp(s, unit="s").date(), x, y) for s, x, y in zip(ts, c, a) if x and y and x > 0 and y > 0]
+    return tuple(list(z) for z in zip(*rows)) if rows else None
+
+
+_SPY = {}
+
+
+def tech_rating(t):
+    """Today's technical rating (1-5) from the stored daily prices (against SPY's on the same days);
+    None if the history is short or stale."""
+    if "b" not in _SPY:
+        s = _bars("SPY")
+        _SPY["b"] = technical.benchmark(*s) if s else {}
+    b = _bars(t)
+    if not b or not _SPY["b"] or len(b[1]) < technical.YEAR + 2:
         return None
-    ts, c, a = (list(z) for z in zip(*rows))
-    spy = _spy_by_day()
-    s = [spy.get(int(d) // 86400) for d in ts] if spy else None
+    days, c, a = b
     try:
-        v = technical.raw(c, a, len(c) - 1, s)
-        res = v and technical.rate(v)
+        res = technical.latest(c, a, [_SPY["b"].get(d) for d in days])
     except (ValueError, ZeroDivisionError):
         return None
     return res and res["rating"]
@@ -144,7 +158,7 @@ def failure_levels(df, f):
 def main():
     from research.score.model import annual_from_facts, universe, verdict_inputs, against
     from research.score.v2_lab import company_years
-    from research.score.v3_lab import CORE, GATES, SECTIONS, SHIP, data_points, pct_vs, score_sections, ship
+    from research.score.v3_lab import CORE, GATES, LIVE, REVISIONS, SECTIONS, SHIP, data_points, pct_vs, score_sections, ship
     df = pd.read_parquet(path("panel.parquet"))
     df["sector"] = df["sector"].fillna("Other")
     last = df["date"].max()
@@ -160,17 +174,18 @@ def main():
     d = data_points(df, f)
     peers = ((d["mcap"] >= 300e6) & (d["price"] >= 3)).fillna(False)
     P, S = score_sections(d, peers)
-    comb, pct, score = ship(S, d["date"], ref=ref)
+    er = estimate_revisions(df["ticker"].tolist())
+    er.index = df.index
+    S[REVISIONS] = revisions_section(er, d["date"], peers)
+    comb, pct, score = ship(S, d["date"], ref=ref, weights=LIVE)
     fail = failure_levels(df, f)
     from research.score.rating_backtest import tier
-    er = estimate_revisions(df["ticker"].tolist())     # shown on the card; not part of the score
-    er.index = df.index
     est = (against(er["rev90"], er.loc[ref, "rev90"]) + against(er["breadth"], er.loc[ref, "breadth"])) / 2
     mc = df["mcap"].where(df["mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
     lrank = pct[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
     # why: each weighted section's pull on the composite, w × (section − 50th percentile)
-    contrib = {k: w * (S[k] - 0.5) for k, w in SHIP.items()}
+    contrib = {k: w * (S[k] - 0.5) for k, w in LIVE.items()}
     # which cap held the score down, if any
     uncapped = pd.Series(to_score(pct_vs(comb, [d["date"]], ref)), index=d.index)
     capped = {}
@@ -220,7 +235,8 @@ def main():
         "as_of": str(last.date()),
         "horizon_months": 12,
         "version": 3,
-        "weights": SHIP,
+        "weights": LIVE,
+        "backtested_weights": SHIP,   # the backtest has no estimate revisions (no history)
         "backtest": json.load(open(BACKTEST)),
         "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
         "stocks": stocks,

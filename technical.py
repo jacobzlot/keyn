@@ -1,60 +1,38 @@
 """
-Technical rating, 1 (Strong Sell) to 5 (Strong Buy), from daily prices only (v2, Dec 2026).
+Technical rating, 1 (Strong Sell) to 5 (Strong Buy): how a stock's price action compares with the
+S&P 500's (SPY) on the same day, from daily prices only.
 
-Fifteen data points in five groups, each ranked against US stocks 2013–2026 (data/technical_ref.json,
-built by research/score/tech_ref.py), combined with fixed group weights (GROUP_W) chosen in
-walk-forward tests of the next 3–6 months (research/score/tech_lab.py):
-  Momentum      return vs. the S&P 500 over 3, 6, 9 and 12 months, and 12 months skipping the last
-  Trend         price vs. its 50- and 200-day averages, 50- vs. 200-day, the 200-day's slope
-  Position      distance from the 52-week high and from the 52-week low
-  Short term    last month vs. the S&P 500 and 14-day RSI (both mean-revert, so lower scores higher)
-  Volatility    yearly volatility and the biggest one-day jump of the last month (lower scores higher)
-Returns are measured against the S&P 500, so a market-wide slide doesn't turn every stock into a
-Sell. The scale is bell-shaped: about 5% of stocks rate Strong Buy, 20% Buy, 50% Hold, 20% Sell and
-5% Strong Sell, so the ends are kept for stocks that are strong or weak on most data points at once.
+Three pillars, each the average percentile of its measures, every measure taken as the stock's
+value minus SPY's and ranked against the 3,000 most traded US stocks 1999–2026
+(data/technical_ref.json, built by research/score/tech_ref.py):
+  trend      price vs its 200-day average, 50-day vs 200-day average, 200-day average's 1-month slope
+  momentum   3-, 6- and 12-month total return
+  high       price vs its 52-week high
+A fourth, risk, only docks the most volatile fifth of stocks (1-year volatility above the 80th
+percentile, about 66% a year); average or low volatility earns nothing, since in large caps it has
+not paid since 2015. The four count equally. A quarter of the result is its value 21 trading days
+earlier (fewer label flips at no cost in the backtest), then it is mapped to 1–5 by its percentile.
 
-v1 (to Dec 2026) used four parts (52-week high ×2, low volatility ×2, 200-day trend, 6-month
-momentum) and spread stocks evenly over 1–5, so one stock in eight was a Strong Sell; a stock up
-236% in a year but down 60% in three months rated 1.
+Why (research/score/tech_lab.py, Sharadar daily prices with delisted stocks, 1999–2026): trend,
+momentum and nearness to the high each separated next-6-month returns in large, mid and small caps;
+RSI, MACD, ADX and volume measures (OBV, money flow, up/down volume) added little on top. The old
+rating (half its weight on low volatility) rated volatile leaders Sell and lost its large-cap edge
+after 2015.
 """
 import bisect
+import json
 import math
 import os
-import json
 
-LABELS = ((1.5, "Strong Sell"), (2.5, "Sell"), (3.5, "Hold"), (4.5, "Buy"), (9, "Strong Buy"))
-# share of stocks below each label's top edge; rating 1.5, 2.5, 3.5, 4.5 sit at these percentiles
-CUTS = (0.05, 0.25, 0.75, 0.95)
 YEAR = 252
-# data point → (group, direction: +1 higher is better)
-POINTS = {
-    "x_3m": ("Momentum", 1), "x_6m": ("Momentum", 1), "x_9m": ("Momentum", 1), "x_12m": ("Momentum", 1),
-    "x_12_1": ("Momentum", 1),
-    "sma50": ("Trend", 1), "sma200": ("Trend", 1), "sma50_200": ("Trend", 1), "sma200_slope": ("Trend", 1),
-    "hi52": ("Position", 1), "lo52": ("Position", 1),
-    "x_1m": ("Short term", -1), "rsi14": ("Short term", -1),
-    "vol_1y": ("Volatility", -1), "max_ret": ("Volatility", -1),
-}
-# share of the rating per group, split equally among its data points (research/score/tech_lab.py)
-GROUP_W = {"Momentum": 0.25, "Trend": 0.15, "Position": 0.25, "Volatility": 0.25, "Short term": 0.10}
-# volatility only counts against the more volatile half of stocks: a calm stock isn't a buy for being calm
-VOL_CAP = 0.5
+LAG = 21                                   # smoothing: the combined value 21 trading days earlier
+SMOOTH = 0.25
+RETURNS = ("r3", "r6", "r12")
+PILLARS = {"trend": ("trend200", "cross", "slope200"), "momentum": RETURNS, "high": ("high",)}
+WEIGHTS = {"trend": 1, "momentum": 1, "high": 1, "risk": 1}
+RISK_FROM = 0.8                            # volatility percentile above which the risk pillar falls
+LABELS = ((1.5, "Strong Sell"), (2.5, "Sell"), (3.5, "Hold"), (4.5, "Buy"), (9, "Strong Buy"))
 _REF = {}
-
-
-def weights():
-    n = {}
-    for g, _ in POINTS.values():
-        n[g] = n.get(g, 0) + 1
-    return {k: GROUP_W[g] / n[g] for k, (g, _) in POINTS.items()}
-
-
-W = weights()
-
-
-def score(k, p):
-    """A data point's percentile (0–1, higher is better) as it counts toward the rating."""
-    return min(1.0, p / VOL_CAP) if POINTS[k][0] == "Volatility" else p
 
 
 def ref():
@@ -70,16 +48,6 @@ def label(r):
     return next(name for cut, name in LABELS if r < cut)
 
 
-def scale(p):
-    """Percentile (0–1) of the combined score → rating 1–5 on the bell-shaped scale."""
-    xs, ys = (0.0,) + CUTS + (1.0,), (1.0, 1.5, 2.5, 3.5, 4.5, 5.0)
-    p = min(1.0, max(0.0, p))
-    j = max(1, bisect.bisect_left(xs, p))
-    j = min(j, len(xs) - 1)
-    x0, x1 = xs[j - 1], xs[j]
-    return ys[j - 1] + (ys[j] - ys[j - 1]) * ((p - x0) / (x1 - x0) if x1 > x0 else 0)
-
-
 def _pct(q, v):
     """Share of the reference at or below v, interpolated between stored quantiles."""
     n = len(q) - 1
@@ -92,80 +60,88 @@ def _pct(q, v):
     return ((j - 1) + (v - lo) / (hi - lo if hi > lo else 1)) / n
 
 
-def _ret(a, i, n):
-    return a[i] / a[i - n] - 1 if i >= n and a[i] and a[i - n] else None
-
-
-def raw(c, a, i, s=None):
-    """Data points on day i. c: split-adjusted closes, a: closes adjusted for dividends too,
-    s: the S&P 500's (SPY) adjusted closes on the same days, or None (returns then stay absolute)."""
-    if i < YEAR or not c[i] or not a[i]:
+def measures(c, a, i):
+    """A price series' measures on day i. c: split-adjusted closes, a: closes adjusted for dividends
+    too (no gaps). None before a year of history."""
+    if i < YEAR or i >= len(c) or not c[i] or not a[i]:
         return None
-    lo = i - YEAR
-    win = [x for x in c[lo:i + 1] if x]
-    lr = [math.log(a[k] / a[k - 1]) for k in range(lo + 1, i + 1) if a[k] and a[k - 1]]
-    if len(lr) < 100:
+    s200 = sum(c[i - 199:i + 1]) / 200
+    s200_ago = sum(c[i - 220:i - 20]) / 200
+    s50 = sum(c[i - 49:i + 1]) / 50
+    lr = [math.log(a[k] / a[k - 1]) for k in range(i - YEAR + 1, i + 1) if a[k] and a[k - 1]]
+    if len(lr) < 200 or not s200 or not s200_ago:
         return None
     m = sum(lr) / len(lr)
-    mean = lambda xs: sum(xs) / len(xs) if xs else None
-    s50 = mean([x for x in c[i - 49:i + 1] if x])
-    s200 = mean([x for x in c[i - 199:i + 1] if x])
-    s200_then = mean([x for x in c[i - 220:i - 20] if x]) if i >= 220 else None
-
-    def x(n, skip=0):
-        r = _ret(a, i - skip, n - skip)
-        if r is None:
-            return None
-        if s is None:
-            return r
-        b = _ret(s, i - skip, n - skip)
-        return r - b if b is not None else None
-    d = [a[k] - a[k - 1] for k in range(i - 13, i + 1) if a[k] and a[k - 1]]
-    up, dn = sum(v for v in d if v > 0), -sum(v for v in d if v < 0)
-    jumps = [a[k] / a[k - 1] - 1 for k in range(i - 20, i + 1) if a[k] and a[k - 1]]
     return {
-        "x_1m": x(21), "x_3m": x(63), "x_6m": x(126), "x_9m": x(189), "x_12m": x(252), "x_12_1": x(252, 21),
-        "sma50": c[i] / s50 - 1 if s50 else None,
-        "sma200": c[i] / s200 - 1 if s200 else None,
-        "sma50_200": s50 / s200 - 1 if s50 and s200 else None,
-        "sma200_slope": s200 / s200_then - 1 if s200 and s200_then else None,
-        "hi52": c[i] / max(win),
-        "lo52": c[i] / min(win) - 1,
-        "rsi14": 100.0 if dn == 0 and up > 0 else (100 - 100 / (1 + up / dn) if dn > 0 else None),
-        "vol_1y": math.sqrt(sum((v - m) ** 2 for v in lr) / len(lr)) * math.sqrt(YEAR),
-        "max_ret": max(jumps) if jumps else None,
+        "trend200": c[i] / s200 - 1,
+        "cross": s50 / s200 - 1,
+        "slope200": s200 / s200_ago - 1,
+        "r3": a[i] / a[i - 63] - 1,
+        "r6": a[i] / a[i - 126] - 1,
+        "r12": a[i] / a[i - YEAR] - 1,
+        "high": c[i] / max(c[i - YEAR + 1:i + 1]),
+        "vol": math.sqrt(sum((x - m) ** 2 for x in lr) / len(lr)) * math.sqrt(YEAR),
     }
 
 
-def rate(vals):
-    """Data points -> {rating, label, parts: {data point: score 0..1, higher is better},
-    groups: {group: score 0..1}}. None when under half the weight has data."""
-    Q = ref()["q"]
-    pct, tot, tw = {}, 0.0, 0.0
-    groups = {}
-    for k, (grp, sgn) in POINTS.items():
-        v = vals.get(k)
-        if v is None or k not in Q:
-            continue
-        p = _pct(Q[k], v)
-        p = p if sgn > 0 else 1 - p
-        pct[k] = p
-        tot += W[k] * score(k, p)
-        tw += W[k]
-        groups.setdefault(grp, []).append(p)
-    if tw < 0.5 * sum(W.values()):
-        return None
-    r = round(scale(_pct(Q["combined"], tot / tw)), 2)
-    return {"rating": r, "label": label(r), "parts": {k: round(v, 3) for k, v in pct.items()},
-            "groups": {g: round(sum(v) / len(v), 3) for g, v in groups.items()}}
-
-
-def series(c, a, days=YEAR, s=None):
-    """Rating for each of the last `days` trading days: list of (index, result)."""
-    out = []
-    for i in range(max(YEAR, len(c) - days), len(c)):
-        v = raw(c, a, i, s)
-        res = v and rate(v)
-        if res:
-            out.append((i, res))
+def benchmark(days, c, a):
+    """SPY's measures by day ({day: measures}), to line up with any stock's days."""
+    out = {}
+    for i in range(YEAR, len(c)):
+        m = measures(c, a, i)
+        if m:
+            out[days[i]] = m
     return out
+
+
+def _point(c, a, i, bench):
+    """(combined value 0–1, pillar percentiles, raw measures) on day i, or None."""
+    if i < YEAR or bench[i] is None:
+        return None
+    v, m = measures(c, a, i), bench[i]
+    if not v:
+        return None
+    q = ref()["q"]
+    pct = {"vol": _pct(q["vol"], v["vol"])}
+    for k in v:
+        if k != "vol":
+            rel = math.log1p(v[k]) - math.log1p(m[k]) if k in RETURNS else v[k] - m[k]
+            pct[k] = _pct(q[k], rel)
+    parts = {p: sum(pct[k] for k in keys) / len(keys) for p, keys in PILLARS.items()}
+    parts["risk"] = 1 - max(0.0, pct["vol"] - RISK_FROM) / (1 - RISK_FROM)
+    x = sum(parts[p] * w for p, w in WEIGHTS.items()) / sum(WEIGHTS.values())
+    raw = {**v, **{"spy_" + k: m[k] for k in ("trend200", "r6", "high")}}
+    return x, parts, raw
+
+
+def series(c, a, bench, start=None, days=YEAR):
+    """Ratings from day `start` (default: the last `days` days) to the end: list of (index, result),
+    result = {rating, label, parts: {pillar: 0–1}, raw: {measure: value}}. bench[i] is SPY's
+    measures on the stock's day i (None where SPY has none)."""
+    first = max(YEAR, len(c) - days if start is None else start)
+    seen = {}
+
+    def point(i):
+        if i not in seen:
+            seen[i] = _point(c, a, i, bench) if i >= YEAR else None
+        return seen[i]
+
+    comb = ref()["q"]["combined"]
+    out = []
+    for i in range(first, len(c)):
+        now = point(i)
+        if not now:
+            continue
+        x, parts, raw = now
+        before = point(i - LAG)
+        xs = (1 - SMOOTH) * x + SMOOTH * (before[0] if before else x)
+        r = round(1 + 4 * _pct(comb, xs), 2)
+        out.append((i, {"rating": r, "label": label(r), "parts": {k: round(p, 3) for k, p in parts.items()},
+                        "raw": {k: round(val, 4) for k, val in raw.items()}}))
+    return out
+
+
+def latest(c, a, bench):
+    """Rating on the last day, or None."""
+    got = series(c, a, bench, start=len(c) - 1)
+    return got[-1][1] if got and got[-1][0] == len(c) - 1 else None

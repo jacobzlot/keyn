@@ -102,21 +102,29 @@
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
             <button type="button" class="sk-nav-tab" data-tab="trades" hidden>Trades</button>
-            <button type="button" class="sk-nav-tab" data-tab="ratings" hidden>Ratings</button>
-            <button type="button" class="sk-nav-tab" data-tab="business" hidden>Business</button>
-            <button type="button" class="sk-nav-tab" data-tab="moat" hidden>Moat</button>
-            <button type="button" class="sk-nav-tab" data-tab="phase" hidden>Phase</button>
-            <button type="button" class="sk-nav-tab" data-tab="financials" hidden>Financials</button>
-            <button type="button" class="sk-nav-tab" data-tab="earnings" hidden>Earnings</button>
-            <button type="button" class="sk-nav-tab" data-tab="analysts" hidden>Analysts</button>
-            <button type="button" class="sk-nav-tab" data-tab="ownership" hidden>Ownership</button>
-            <button type="button" class="sk-nav-tab" data-tab="insiders" hidden>Insiders</button>
-            <button type="button" class="sk-nav-tab" data-tab="news" hidden>News</button>
+            <button type="button" class="sk-nav-tab" data-tab="ratings">Ratings</button>
+            <button type="button" class="sk-nav-tab" data-tab="business">Business</button>
+            <button type="button" class="sk-nav-tab" data-tab="moat">Moat</button>
+            <button type="button" class="sk-nav-tab" data-tab="phase">Phase</button>
+            <button type="button" class="sk-nav-tab" data-tab="financials">Financials</button>
+            <button type="button" class="sk-nav-tab" data-tab="earnings">Earnings</button>
+            <button type="button" class="sk-nav-tab" data-tab="analysts">Analysts</button>
+            <button type="button" class="sk-nav-tab" data-tab="ownership">Ownership</button>
+            <button type="button" class="sk-nav-tab" data-tab="insiders">Insiders</button>
+            <button type="button" class="sk-nav-tab" data-tab="news">News</button>
             <button type="button" class="sk-nav-tab" data-tab="comments">Comments</button>
           </div>
           <div class="sk-nav-mini" id="sk-nav-mini"></div>
         </div>
       </nav>
+      <script>/* before first paint: the tabs this stock had last visit (stock.js settles them once data is in) */
+        (function () { try {
+          var q = new URLSearchParams(location.search), s = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
+          var keep = s === '^KEYN' ? ['overview', 'trades', 'comments'] : (localStorage.getItem('keyn-tabs:' + s) || '').split(',');
+          if (keep.length < 2) return;
+          document.querySelectorAll('#sk-nav-tabs .sk-nav-tab').forEach(function (b) { b.hidden = keep.indexOf(b.dataset.tab) < 0; });
+        } catch (e) {} })();
+      </script>
 
       <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
       <div class="sk-tab" data-tab="overview">

@@ -1,7 +1,7 @@
 """
-Keyn Top Rated index, live: every US stock rated Buy or Strong Buy (8–10), weighted by market cap
-with no stock above MAX_WEIGHT, rebuilt daily. A stock joins the day its rating reaches 8 and leaves
-the day it falls to Hold (7) or lower.
+Keyn Top Rated index, live: US stocks rated Strong Buy, held until their rating falls below 7,
+weighted by market cap with no stock above MAX_WEIGHT, rebuilt daily. A stock joins the day its
+rating reaches BUY (9) and leaves the day it falls below HOLD (7).
 
 Continues the daily backtest in data/keyn_index.json from its last day. At each new close the
 portfolio is rebuilt from the current Keyn ratings (data/score.json) and quotes, with the same rule
@@ -29,8 +29,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKTEST = os.path.join(ROOT, "data", "keyn_index.json")
 SCORES = os.path.join(ROOT, "data", "score.json")
 MIN_MEMBERS = 20
-BUY = 8               # Buy is 8, Strong Buy 9–10; Hold (4–7) and below are sold
-MAX_WEIGHT = 0.09     # no stock above 9%: the best cap in the backtest (7–10% all within 0.1%/yr of it)
+BUY = 9               # a stock joins at Strong Buy (9–10)...
+HOLD = 7              # ...and stays while rated 7 or more: ratings near the line flip back and forth,
+                      # and selling at 7 (bought at 8) traded 3–5× a year for no gain. Buy at 9, hold to 7:
+                      # under 1× a year, +2.4%/yr after costs vs. that rule (index_backtest.py --turnover)
+MAX_WEIGHT = 0.09     # no stock above 9%: the best cap in the backtest (8–10% all within 0.1%/yr of it)
 NOTIONAL = 1_000_000  # model portfolio: dollars following the index from its live start
 MOVE_MIN = 0.25       # an add or trim is listed when it changes the holding by 25% or more
 
@@ -40,13 +43,14 @@ def _load(fp):
         return json.load(f)
 
 
-def pick(rows, max_weight=MAX_WEIGHT):
+def pick(rows, max_weight=MAX_WEIGHT, held=(), buy=BUY, hold=HOLD):
     """[(symbol, rating percentile, score, market cap, company)] of rated stocks -> members
-    [(symbol, score, weight)]: every stock rated BUY or better, one share class per company (the
-    best-rated, then the larger), weighted by market cap with no stock above max_weight."""
+    [(symbol, score, weight)]: every stock rated `buy` or better, and every one in `held` (the
+    portfolio going in) still rated `hold` or better; one share class per company (the best-rated,
+    then the larger), weighted by market cap with no stock above max_weight."""
     seen, top = set(), []
     for r in sorted(rows, key=lambda r: (-r[1], -r[3])):
-        if r[2] >= BUY and r[3] > 0 and r[4] not in seen:
+        if (r[2] >= buy or (r[0] in held and r[2] >= hold)) and r[3] > 0 and r[4] not in seen:
             seen.add(r[4])
             top.append(r)
     w = {r[0]: r[3] for r in top}
@@ -65,14 +69,19 @@ def pick(rows, max_weight=MAX_WEIGHT):
 
 
 def _build(conn, day):
-    """Today's members: [(symbol, score, weight)]."""
+    """Members on `day`: [(symbol, score, weight)], from the current ratings and the portfolio
+    formed before that day."""
+    held = {s for (s,) in conn.execute(
+        "SELECT symbol FROM keyn_index_portfolios WHERE formed = "
+        "(SELECT max(formed) FROM keyn_index_portfolios WHERE formed < %s)", (day,))}
     stocks = _load(SCORES)["stocks"]
-    rated = {s: v for s, v in stocks.items() if v.get("p") is not None and (v.get("s") or 0) >= BUY}
+    rated = {s: v for s, v in stocks.items()
+             if v.get("p") is not None and (v.get("s") or 0) >= (HOLD if s in held else BUY)}
     found = conn.execute(
         """SELECT q.symbol, q.market_cap, coalesce(t.cik::text, q.symbol) FROM quotes q JOIN tickers t USING (symbol)
            WHERE q.symbol = ANY(%s) AND t.active AND NOT t.is_etf AND q.market_cap > 0""",
         (list(rated),)).fetchall()
-    members = pick([(s, rated[s]["p"], rated[s]["s"], float(cap), co) for s, cap, co in found])
+    members = pick([(s, rated[s]["p"], rated[s]["s"], float(cap), co) for s, cap, co in found], held=held)
     if len(members) < MIN_MEMBERS:
         raise RuntimeError(f"only {len(members)} members on {day}")
     return members

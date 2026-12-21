@@ -58,8 +58,8 @@ const S = {
   net_rev:       { t: 'formula', s: 'calc', f: '(Estimates Raised (30D) − Estimates Cut (30D)) ÷ Analysts, within ±100%', why: 'Which way the analysts are leaning right now. Rising estimates have tended to lead prices.' },
 
   // ── Ratings ─────────────────────────────────────────────────────────────────
-  keyn:          { t: 'judgment', s: 'model', f: 'Machine-learning model on about 60 inputs, including Financial Health, Risk and Capital Allocation. 1–10. Details under Keyn Rating below.', more: 'keyn' },
-  technical:     { t: 'judgment', s: 'prices', f: 'Four price signals ranked against US stocks 2011–2026 and weighted: nearness to the 52-week high ×2, low 1-year volatility ×2, price vs 200-day average ×1, 6-month return skipping the last month ×1. Weighted percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
+  keyn:          { t: 'judgment', s: 'model', f: 'Seven sections of data points, each scored against peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health, Growth and Estimate Revisions. 1–10. Details under Keyn Rating below.', more: 'keyn' },
+  technical:     { t: 'judgment', s: 'prices', f: 'Each measure is the stock’s value minus SPY’s on the same day, ranked against the 3,000 most traded US stocks 1999–2026. Trend: price vs 200-day average, 50-day vs 200-day average, 200-day average’s 1-month slope. Momentum: 3-, 6- and 12-month return. High: price vs 52-week high. Risk: full marks unless 1-year volatility is in the top fifth, then falling to zero. Equal-weight mean of the four, 25% blended with its value 21 trading days earlier, percentile mapped to 1–5. Under 1.5 Strong Sell, 2.5 Sell, 3.5 Hold, 4.5 Buy, else Strong Buy.' },
   wall_street:   { t: 'forecast', s: 'analysts', f: '6 − the average brokerage rating (brokers use 1 = Strong Buy to 5 = Strong Sell), so 5 = Strong Buy. Ratings older than 14 days are dropped.' },
   analysts:      { t: 'forecast', s: 'analysts', f: 'Count of analysts in the consensus.' },
   upside:        { t: 'forecast', s: 'analysts', f: 'Average analyst price target ÷ Price − 1' },
@@ -521,14 +521,14 @@ const S = {
 const DETAIL = {
   keyn: {
     title: 'Keyn Rating',
-    q: 'How likely is this stock to beat the S&P 500 over the next 12 months?',
-    data: 'About 60 inputs per stock, each turned into a percentile rank every month: price momentum and trend, sales and earnings growth, earnings surprises, margins and returns, accruals, asset and share growth, valuation yields, insider buying, how the stock trades (beta, idiosyncratic volatility, skew, drawdown), and Financial Health, Risk and Capital Allocation with their inputs (free cash flow, cash runway, debt cover, ROIC, years profitable, dilution). Many are also ranked within the sector.',
+    q: 'How does this stock stack up against its peers on the data that has predicted returns?',
+    data: 'About 40 data points per stock from SEC filings, daily prices, insider filings and analysts’ estimates. Valuation: earnings, sales, cash-flow and free-cash-flow yields, book to market. Profitability: gross and operating margin, gross profit to assets, ROE, ROIC, free-cash-flow margin, accruals. Momentum: 12-1, 6- and 3-month returns, nearness to the 52-week high, price vs. 200-day average, momentum beyond the market’s. Capital Allocation: share and asset growth, insider buying, management score. Financial Health: health score, interest cover, debt to EBITDA, current ratio, net cash, leverage, years profitable. Growth: sales and net income growth, 3-year revenue growth, sales acceleration. Estimate Revisions: 90-day EPS estimate change for this and next fiscal year ÷ price, analysts revising up minus down in 30 days.',
     how: [
-      'Two gradient-boosted tree models, trained on every US stock of $10M and up from 2013 to 2026, including companies that later went bust or were taken over: one predicts next month’s return, one the next 12 months. Each is held to sensible directions (cheaper, more profitable, financially stronger can only help).',
-      'Combined = average of the two models’ ranks, placed against every stock of $10M and up.',
-      'The combined value’s percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
+      'Each data point is ranked 0–1 against the stock’s sector peers worth $300M+ at $3+ (Momentum and Estimate Revisions against all such stocks), signed so higher is always better.',
+      'A section = the average of its data points, pulled toward 0.5 when few are available (× √coverage), ranked again against the same peers.',
+      'Score = 22% Valuation + 22% Profitability + 18% Momentum + 11% Capital Allocation + 9% Financial Health + 8% Growth + 10% Estimate Revisions, placed against every stock of $10M and up. The percentile maps to 1–10 at 2 / 7 / 17 / 33.5 / 50 / 66.5 / 83 / 93 / 98%. 9–10 Strong Buy, 8 Buy, 4–7 Hold, 3 Sell, 1–2 Strong Sell.',
     ],
-    proof: 'Walk-forward backtest, 2016 onward, never trained on the months it scores, with delisted companies included. Stocks rated 1–3 lost 15.2% a year; 9–10s returned 12.1% a year against 14.9% for the S&P 500 (after 0.3% trading costs, all sizes equally weighted) and beat it over the next 12 months 43% of the time, against 38% for all stocks and 14% for 1s. The S&P 500 beat the average stock by 4% a year in this period; held by market value (no stock above 9%), every stock rated Buy or Strong Buy beat it by 2.4% a year (the Keyn Top Rated index).',
+    proof: 'Backtest 2016–2026 on survivorship-free data (prices with delisted stocks, SEC filings as filed), with the six backtested sections only: Yahoo keeps no history of estimates, so Keyn stores its own from Dec 2026 to test them. Strong Buy stocks of $300M+, bought at 9 and held while 8+, returned 12.6% a year after 0.3% trading costs, vs. 10.8% for all stocks that size equally weighted and 14.4% for the S&P 500, whose largest companies beat the average stock by 3.5% a year over the period. Large caps ($10B+) rated Buy or better, weighted by size, returned 15.3% a year. The KEYN Top Rated index (buy at 9, hold to 7, by market value) made 17.2% a year.',
   },
   grades: {
     title: 'Factor Grades',
