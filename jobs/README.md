@@ -21,6 +21,19 @@ python -m jobs.run prices --limit 50
 python db.py                      # apply migrations only
 ```
 
+## Schedule
+
+The cron runs `nightly` every hour from 22:35 to 09:35 UTC: `35 0-9,22,23 * * *` (Railway: jobs
+service → Settings → Cron Schedule). Each run does only the jobs that haven't succeeded since the
+night's window opened (22:00 UTC, `NIGHTLY_START_UTC`). The first run does the night's work. A run
+stopped by a deploy or restart resumes at the next hour, at the job it was on. Once everything is
+done, later runs exit in seconds. A job that fails or is interrupted 3 times in one night is left
+for the next night.
+
+Only one `jobs.run` process works at a time: a Postgres advisory lock (7742) makes an overlapping
+cron run, or a manual run while the nightly is going, exit without doing anything. The lock needs a
+session-capable connection; behind a transaction pooler (port 6543) runs go without it.
+
 ## Env
 
 - `DATABASE_URL` – Postgres. Without it the site runs exactly as before.
