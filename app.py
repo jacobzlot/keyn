@@ -2248,6 +2248,33 @@ def api_screener_data():
     return resp
 
 
+# One stock's row of the screener table, for the stock page's scorecard: the same verdicts the screener
+# filters on (valuation, growth, health, risk, moat) and the numbers behind them.
+GLANCE_KEYS = ("val_view", "pe_ttm", "pe_fwd", "sector_pe", "ev_sales", "growth_view", "rev_growth", "rev_3y",
+               "eps_growth", "profitable", "net_margin", "gross_margin", "roic", "roe", "health", "net_debt",
+               "debt_ebitda", "current_ratio", "risk", "vol_1y", "beta_1y", "moat_level", "moat_dir", "moat",
+               "mgmt", "div_status", "sector")
+
+
+@app.route("/api/stock/<sym>/glance")
+def api_stock_glance(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        t = _screen_table()
+        at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
+                    600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+    except Exception as e:
+        return error_response(e)
+    i = at.get(sym)
+    if i is None:
+        return jsonify({"error": "not available"}), 404
+    out = {k: t["cols"][k][i] for k in GLANCE_KEYS if k in t["cols"] and t["cols"][k][i] is not None}
+    out["as_of"] = t["as_of"]
+    return json_response(out, 600)
+
+
 @app.route("/api/stock/<sym>/profile")
 def api_stock_profile(sym):
     """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""

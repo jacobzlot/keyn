@@ -224,7 +224,9 @@
     renderQuick();
     renderRangePerf();
     if (stock && stock.analysts && stock.analysts.consensus && !$('sk-ai-sec').hidden) { renderTarget(); drawForecast(); }
+    if (live && !snapLive && !$('sk-snap').hidden) { snapLive = true; renderSnap(); }   // target upside against the live price
   }
+  let snapLive = false;
 
   async function loadProfile() {
     if (isOther) return;
@@ -1639,29 +1641,106 @@
     $('sk-rs-card').hidden = false;
   }
 
-  // Overview: one line on each verdict, each opening its tab
+  // ── Scorecard (overview) and the Keyn badge by the name ──
+  // Left: Keyn's rating. Right: six plain readings of the business, each with a 5-step meter and the
+  // number behind it, from the same verdicts the screener filters on (/api/stock/<sym>/glance).
+  let glance = null;
+  async function loadGlance() {
+    if (isOther) return;
+    try { glance = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/glance`); } catch (e) { return; }
+    renderSnap();
+  }
+  const KMARK = '<svg viewBox="0 0 132 204" aria-hidden="true"><path fill-rule="evenodd" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z"/></svg>';
+  const ARROW = '<svg class="sk-sc-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>';
+  const keynLine = s => s >= 8 ? 'Likely to beat the S&amp;P 500 over the next 12 months.'
+    : s <= 3 ? 'Likely to trail the S&amp;P 500 over the next 12 months.' : 'Likely to move with the S&amp;P 500 over the next 12 months.';
+  // verdict -> [words shown, steps of 5]
+  const STEPS = {
+    val_view: { 'Cheap': ['Cheap', 5], 'Slightly cheap': ['Slightly cheap', 4], 'In line': ['Fairly priced', 3], 'Slightly expensive': ['Slightly expensive', 2], 'Expensive': ['Expensive', 1] },
+    growth_view: { 'Hypergrowth': ['Hypergrowth', 5], 'Fast': ['Fast growing', 4], 'Steady': ['Steady growth', 3], 'Slow': ['Slow growth', 2], 'Shrinking': ['Shrinking', 1] },
+    health: { 'Strong': ['Strong', 5], 'Solid': ['Solid', 4], 'Fair': ['Fair', 3], 'Weak': ['Weak', 2], 'Distressed': ['Distressed', 1] },
+    moat_level: { 'Wide': ['Wide moat', 5], 'Narrow': ['Narrow moat', 3], 'Thin': ['Thin moat', 2], 'None': ['No moat', 1] },
+    risk: { 'Low': ['Low risk', 5], 'Moderate': ['Moderate risk', 3], 'High': ['High risk', 2], 'Very high': ['Very high risk', 1] },
+  };
+  const pc = (v, dp = 0) => (v * 100).toFixed(dp) + '%';
+  const spc = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(0) + '%';
+  const mult = v => (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + '×';
+  const bigShort = v => { const a = Math.abs(v); return '$' + (a >= 1e12 ? (a / 1e12).toFixed(1) + 'T' : a >= 1e9 ? (a / 1e9).toFixed(1) + 'B' : (a / 1e6).toFixed(0) + 'M'); };
+  function profitStep(g) {
+    const nm = g.net_margin;
+    if (nm == null) return g.profitable === 'Yes' ? ['Profitable', 4] : g.profitable === 'No' ? ['Losing money', 2] : null;
+    return nm >= 0.2 ? ['Highly profitable', 5] : nm >= 0.08 ? ['Profitable', 4] : nm > 0 ? ['Thin margins', 3] : nm > -0.1 ? ['Losing money', 2] : ['Deep losses', 1];
+  }
+  function snapDims() {
+    const g = glance || {}, grade = n => { const r = ratings && ratings.grades && (ratings.grades.rows || []).find(x => x.name === n); return r && r.grade; };
+    const m = moatData || {}, dims = [];
+    const add = (key, label, step, ev, tabName, gr) => { if (step) dims.push({ key, label, words: step[0], n: step[1], ev, tab: tabName, grade: gr }); };
+    add('val', 'Valuation', STEPS.val_view[g.val_view],
+      g.pe_ttm > 0 ? `P/E ${mult(g.pe_ttm)}${g.sector_pe ? ` · sector ${mult(g.sector_pe)}` : ''}` : g.pe_fwd > 0 ? `Forward P/E ${mult(g.pe_fwd)}` : g.ev_sales ? `EV/Sales ${mult(g.ev_sales)}` : '',
+      'financials', grade('Valuation'));
+    add('growth', 'Growth', STEPS.growth_view[g.growth_view],
+      [g.rev_growth != null ? `Sales ${spc(g.rev_growth)} last year` : '', g.rev_3y != null ? `${spc(g.rev_3y)} a year over 3` : ''].filter(Boolean).join(' · '),
+      'financials', grade('Growth'));
+    add('profit', 'Profitability', profitStep(g),
+      [g.net_margin != null ? `Net margin ${pc(g.net_margin)}` : '', g.roic != null && Math.abs(g.roic) < 5 ? `ROIC ${pc(g.roic)}` : ''].filter(Boolean).join(' · '),
+      'financials', grade('Profitability'));
+    add('health', 'Financial health', STEPS.health[g.health],
+      g.net_debt != null && g.net_debt <= 0 ? `Net cash ${bigShort(g.net_debt)}` : g.debt_ebitda != null ? `Debt ${mult(g.debt_ebitda)} yearly EBITDA` : g.current_ratio != null ? `Current ratio ${g.current_ratio.toFixed(1)}` : '',
+      'financials');
+    const ml = g.moat_level || m.level, ms = g.moat != null ? g.moat : m.score, md = g.moat_dir || m.trend;
+    add('moat', 'Moat', STEPS.moat_level[ml],
+      [ms != null ? `Score ${(+ms).toFixed(1)}/10` : '', md ? md : ''].filter(Boolean).join(' · '),
+      moatData ? 'moat' : 'business');
+    add('risk', 'Risk', STEPS.risk[g.risk],
+      g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'ratings');
+    return dims;
+  }
+  function renderBadge(k) {
+    const el = $('sk-kr');
+    if (!k) { el.hidden = true; return; }
+    const cls = KEYN_CLS(k.score);
+    el.className = 'sk-kr ' + cls;
+    el.innerHTML = `<span class="sk-kr-ic">${KMARK}</span><span class="sk-kr-l">${esc(k.label)}</span><span class="sk-kr-n">${k.score}/10</span>`;
+    el.title = `Keyn Rating ${k.score}/10: ${keynLine(k.score).replace('&amp;', '&')}${k.rank ? ` #${k.rank.n} of ${k.rank.of} in ${k.rank.sector}.` : ''}`;
+    el.setAttribute('aria-label', `Keyn Rating ${k.label}, ${k.score} out of 10`);
+    el.hidden = false;
+  }
   function renderSnap() {
-    const cards = [];
-    const card = (tabName, key, val, cls, num, desc) => cards.push(`<button type="button" class="sk-sn" data-goto="${tabName}">
-      <span class="sk-sn-k">${key}</span>
-      <span class="sk-sn-v ${cls}">${esc(val)}${num ? `<i>${num}</i>` : ''}</span>
-      <span class="sk-sn-d">${desc}</span></button>`);
-    const r = ratings || {};
-    if (r.keyn) card('ratings', 'Keyn Score', r.keyn.label, KEYN_CLS(r.keyn.score), `${r.keyn.score}/10`,
-      r.keyn.score >= 8 ? 'Likely to beat the S&amp;P 500' : r.keyn.score <= 3 ? 'Likely to trail the S&amp;P 500' : 'Likely to match the S&amp;P 500');
-    const fr = r.keyn && r.keyn.failure;
-    if (fr) card('ratings', 'Failure Risk', fr.level, FAIL_CLS[fr.level] || 'h', '',
-      `${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% of similar stocks were delisted within a year`);
-    if (r.wall_street) {
-      const tg = wsTarget();
-      card('analysts', 'Wall Street', r.wall_street.label, RT_CLS[r.wall_street.label] || 'h', `${r.wall_street.rating.toFixed(2)}/5`,
-        tg ? `Target ${money(tg.target)}, <span class="${dirCls(tg.up)}">${tg.up >= 0 ? '+' : '−'}${Math.abs(tg.up * 100).toFixed(1)}%</span>` : `${r.wall_street.analysts || ''} analysts`);
+    const r = ratings || {}, k = r.keyn, dims = snapDims();
+    renderBadge(k);
+    if (!k && dims.length < 3) { $('sk-snap').hidden = true; return; }
+    let left = '';
+    if (k) {
+      const cls = KEYN_CLS(k.score);
+      left = `<button type="button" class="sk-sc-k ${cls}" data-goto="ratings">
+        <span class="sk-sc-kh"><span class="sk-sc-mark">${KMARK}</span><span class="sk-sc-kl">Keyn Rating</span></span>
+        <span class="sk-sc-kv"><b>${esc(k.label)}</b><span>${k.score}<small>/10</small></span></span>
+        <span class="sk-sc-km">${Array.from({ length: 10 }, (_, i) => `<i${i < k.score ? ' class="on"' : ''}></i>`).join('')}</span>
+        <span class="sk-sc-kd">${keynLine(k.score)}</span>
+        <span class="sk-sc-kf"><span>${k.rank ? `#${k.rank.n} of ${k.rank.of} in ${esc(k.rank.sector)}` : ''}</span><span class="sk-sc-more">How it’s scored${ARROW}</span></span>
+      </button>`;
     }
-    if (moatData && moatData.level) card('moat', 'Moat', moatData.level, 'moat-' + moatData.level.toLowerCase(), moatData.score != null ? `${moatData.score.toFixed(1)}/10` : '',
-      moatData.trend ? `${esc(moatData.trend)} against its industry` : esc(moatData.desc || ''));
-    if (phaseData && phaseData.name) card('phase', 'Phase', phaseData.name, 'phase', '', esc(phaseData.desc || ''));
-    $('sk-snap').innerHTML = cards.join('');
-    $('sk-snap').hidden = !cards.length;
+    const grid = dims.length >= 3 ? `<div class="sk-sc-g n${dims.length}">${dims.map(d => `<button type="button" class="sk-sc-d" data-goto="${d.tab}">
+        <span class="sk-sc-dh"><span>${d.label}</span>${d.grade ? `<em title="Grade against its sector">${esc(d.grade)}<small> vs sector</small></em>` : ''}</span>
+        <span class="sk-sc-dv t${d.n}">${esc(d.words)}</span>
+        <span class="sk-sc-p t${d.n}" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= d.n ? ' class="on"' : ''}></i>`).join('')}</span>
+        <span class="sk-sc-de">${esc(d.ev)}${ARROW}</span></button>`).join('')}</div>` : '';
+    // footer: Wall Street's view, and failure risk only when it's worth a warning
+    const foot = [];
+    if (r.wall_street) {
+      const w = r.wall_street, tg = wsTarget();
+      foot.push(`<button type="button" class="sk-sc-fi" data-goto="analysts"><span class="sk-sc-fk">Wall Street</span>
+        <b class="sk-sc-pill ${RT_CLS[w.label] || 'h'}">${esc(w.label)}</b>
+        <span>${w.analysts ? `${w.analysts} analysts` : ''}${tg ? ` · Target ${money(tg.target)} <span class="${dirCls(tg.up)}">(${tg.up >= 0 ? '+' : '−'}${Math.abs(tg.up * 100).toFixed(1)}%)</span>` : ''}</span></button>`);
+    }
+    const fr = k && k.failure;
+    if (fr && fr.level && fr.level !== 'Low') {
+      foot.push(`<button type="button" class="sk-sc-fi sk-sc-warn" data-goto="ratings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.5 13.5h-13z M8 6.5v3.2 M8 11.6v.1"/></svg>
+        <span><b>${esc(fr.level)} failure risk.</b> ${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% of similar companies were delisted within a year.</span></button>`);
+    }
+    $('sk-snap').className = 'sk-sc' + (k ? '' : ' nok') + (grid ? '' : ' nog');
+    $('sk-snap').innerHTML = left + grid + (foot.length ? `<div class="sk-sc-f">${foot.join('')}</div>` : '');
+    $('sk-snap').hidden = false;
   }
 
   function renderTech(t) {
@@ -3072,7 +3151,7 @@
         if (e.target.closest('[data-goto="trades"]')) { e.preventDefault(); showTab('trades'); }
       });
     } else {
-      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore());
+      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance());
     }
     Promise.allSettled(first).then(loaded);
     setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good
