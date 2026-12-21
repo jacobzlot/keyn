@@ -2,7 +2,8 @@
 Company profile and share statistics from Yahoo quoteSummary, one stock at a time, into
 company_profile: country, state, employees, year founded, float, short interest, insider and
 institutional ownership, last split, dividend dates, all-time high/low and the last four
-quarters' EPS against the estimate.
+quarters' EPS against the estimate. The business summary and Yahoo industry go to company_text, with the
+investment themes tagged from them (themes.py); every run re-tags all stocks, so rule changes apply at once.
 
 Rolling: each run refreshes the stocks whose profile is oldest (never fetched first), up to
 PER_RUN, so every stock is refreshed about every REFRESH_DAYS. Employee counts keep the previous
@@ -14,6 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
+import themes
 from jobs.common import int_or_none, log, num
 
 MODULES = "assetProfile,defaultKeyStatistics,summaryDetail,calendarEvents,earningsHistory"
@@ -73,6 +75,8 @@ def parse(r):
         "ath": _raw(sd, "allTimeHigh"), "atl": _raw(sd, "allTimeLow"),
         "fy_end": _day(ks, "lastFiscalYearEnd"), "last_quarter": _day(ks, "mostRecentQuarter"),
         "earnings": json.dumps(hist[-8:]) if hist else None,
+        "summary": (ap.get("longBusinessSummary") or "").strip() or None,
+        "yahoo_industry": ap.get("industry") or None,
     }
 
 
@@ -105,7 +109,24 @@ def save(conn, rows):
            "employees = COALESCE(EXCLUDED.employees, company_profile.employees), fetched_at = now()")
     with conn.cursor() as cur:
         cur.executemany(sql, [(s, *[p[c] for c in COLS], p["employees"]) for s, p in rows])
+        cur.executemany(
+            "INSERT INTO company_text (symbol, summary, yahoo_industry, themes, updated_at) "
+            "VALUES (%s, %s, %s, %s, now()) ON CONFLICT (symbol) DO UPDATE SET summary = EXCLUDED.summary, "
+            "yahoo_industry = EXCLUDED.yahoo_industry, themes = EXCLUDED.themes, updated_at = now()",
+            [(s, p["summary"], p["yahoo_industry"], themes.tags(p["summary"], p["yahoo_industry"]))
+             for s, p in rows if p.get("summary")])
     conn.commit()
+
+
+def retag(conn):
+    """Re-tag every stored summary with the current rules; returns how many changed."""
+    rows = conn.execute("SELECT symbol, summary, yahoo_industry, themes FROM company_text").fetchall()
+    changed = [(t, s) for s, text, ind, old in rows if (t := themes.tags(text, ind)) != list(old or [])]
+    if changed:
+        with conn.cursor() as cur:
+            cur.executemany("UPDATE company_text SET themes = %s WHERE symbol = %s", changed)
+        conn.commit()
+    return len(changed)
 
 
 def run(conn, limit=None, yahoo_get=None):
@@ -137,7 +158,7 @@ def run(conn, limit=None, yahoo_get=None):
                 save(conn, batch)
                 batch = []
     save(conn, batch)
-    log(f"profiles: {done} saved, {failed} failed")
+    log(f"profiles: {done} saved, {failed} failed; themes re-tagged for {retag(conn)} stocks")
     if symbols and failed > max(30, len(symbols) // 2):
         raise RuntimeError(f"{failed} of {len(symbols)} profiles failed")
     return done
