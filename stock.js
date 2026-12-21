@@ -78,6 +78,11 @@
   const isIndex = SYM.startsWith('^');
   const isKeyn = SYM === '^KEYN';   // our own index, served from /api/index/keyn
   const isOther = isIndex || SYM.includes('=') || SYM.endsWith('-USD');
+  // ^KEYN in dollars: $10,000 put into it and into the S&P 500 on its first day (both start at 100).
+  // Shown from 2016 on (ALL) with both lines at their own value; no intraday view.
+  const KEYN_USD = 100;
+  const usd0 = v => v == null || !isFinite(v) ? NA : '$' + Math.round(v).toLocaleString('en-US');
+  if (isKeyn) range = 'ALL';
 
   function showNotice(html) {
     const n = $('sk-notice');
@@ -301,10 +306,10 @@
     return `<span class="${dirCls(chg)}">${sgn}${CUR}${Math.abs(chg).toFixed(2)} (${sgn}${Math.abs(pct).toFixed(2)}%)</span>${suffix}`;
   }
   // Figma style: "-0.98 -0.28%"
-  function deltaPair(chg, pct) {
+  function deltaPair(chg, pct, fa = v => v.toFixed(2)) {
     if (chg == null || pct == null || !isFinite(pct)) return '';
     const sgn = v => v > 0 ? '+' : v < 0 ? '-' : '';
-    return `<span class="${dirCls(chg)}">${sgn(chg)}${Math.abs(chg).toFixed(2)}</span><span class="${dirCls(chg)}">${sgn(pct)}${Math.abs(pct).toFixed(2)}%</span>`;
+    return `<span class="${dirCls(chg)}">${sgn(chg)}${fa(Math.abs(chg))}</span><span class="${dirCls(chg)}">${sgn(pct)}${Math.abs(pct).toFixed(2)}%</span>`;
   }
 
   let hoverHdr = null;    // {price, chg, pct, label} while hovering the chart
@@ -323,21 +328,30 @@
     if (name) $('sk-name').textContent = name.replace(/\s+(American depositary shares|Common Stock|Class [A-C] Common Stock|Ordinary Shares).*$/i, '').replace(/[.,]$/, '');
     else if (stock !== null || live) $('sk-name').textContent = SYM;
 
-    const { price, chg, pct } = headerQuote();
+    let { price, chg, pct } = headerQuote();
+    if (isKeyn) { price = price == null ? null : price * KEYN_USD; chg = chg == null ? null : chg * KEYN_USD; }
+    const fp = isKeyn ? usd0 : money, fd = isKeyn ? v => '$' + Math.round(v).toLocaleString('en-US') : undefined;
     if (hoverHdr) {
-      $('sk-price').textContent = money(hoverHdr.price);
-      $('sk-delta').innerHTML = deltaPair(hoverHdr.chg, hoverHdr.pct);
+      $('sk-price').textContent = fp(hoverHdr.price);
+      $('sk-delta').innerHTML = deltaPair(hoverHdr.chg, hoverHdr.pct, fd);
       $('sk-sub-line').innerHTML = `<span>${esc(hoverHdr.label)}</span>`;
       return;
     }
-    $('sk-price').textContent = money(price);
-    document.title = price == null ? `Keyn | ${SYM}` : `Keyn | ${SYM} - ${money(price)}`;
+    $('sk-price').textContent = fp(price);
+    document.title = price == null ? `Keyn | ${SYM}` : `Keyn | ${SYM} - ${fp(price)}`;
     // a range other than 1D replaces the daily change; the status line names the range
-    $('sk-delta').innerHTML = price == null ? '' : rangePerf ? deltaPair(rangePerf.chg, rangePerf.pct) : deltaPair(chg, pct);
+    $('sk-delta').innerHTML = price == null ? '' : rangePerf ? deltaPair(rangePerf.chg, rangePerf.pct) : deltaPair(chg, pct, fd);
 
     const parts = [];
     const st = live && live.state;
-    if (rangePerf) parts.push(esc(rangePerf.label));
+    if (isKeyn) {   // today's change, then what $10,000 from the start is worth in each
+      parts.push(st === 'REGULAR' ? 'Today' : live && live.time
+        ? new Date(live.time * 1000).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }) + ' close' : 'Last close');
+      const cp = chartData && chartData.cmp ? chartData.pts[chartData.pts.length - 1].c : null;
+      if (keyn && keyn.dates) parts.push(`$10,000 invested ${date(keyn.dates[0], { month: 'short', day: 'numeric', year: 'numeric' })}`);
+      if (cp != null) parts.push(`S&amp;P 500 <b>${usd0(cp)}</b>`);
+    }
+    else if (rangePerf) parts.push(esc(rangePerf.label));
     else if (st === 'REGULAR') parts.push('Live');
     else if (live && live.time) parts.push('at ' + esc(etStamp(live.time)));
     else if (stock?.quote?.market_time) parts.push('as of ' + date(stock.quote.market_time, { month: 'numeric', day: 'numeric', year: 'numeric' }));
@@ -351,7 +365,7 @@
     $('sk-sub-line').innerHTML = parts.join('<span class="sk-sep"></span>');
 
     $('sk-nav-mini').innerHTML = price == null ? ''
-      : `<b>${esc(SYM)}</b> <span>${money(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
+      : `<b>${esc(SYM)}</b> <span>${fp(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
   }
 
   // ── Stats column (next to the chart) ──────────────────────────────────────
@@ -428,8 +442,10 @@
       items.push([lab(`S&amp;P 500 Since ${since}`, 'Yearly return of the S&P 500 with dividends'), st.spy_cagr != null ? signed(st.spy_cagr * 100, v => v.toFixed(1) + '%') : null]);
       items.push([lab('Max Drawdown', 'Largest fall from a high since the start'), st.max_dd != null ? (st.max_dd * 100).toFixed(1) + '%' : null]);
     }
-    items.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price)]);
-    items.push([lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price)]);
+    if (!isKeyn) {   // index points, not the dollars ^KEYN shows
+      items.push([lab('Day Range'), rangeBar(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high, price)]);
+      items.push([lab('52 Week Range'), rangeBar(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w, price)]);
+    }
 
     const html = items.filter(([, v]) => v != null && v !== '' && v !== NA)
       .map(([l, v, wide]) => `<div class="sk-q-row${wide ? ' sk-q-wide' : ''}"><div class="sk-q-lbl">${l}</div><div class="sk-q-val">${v}</div></div>`).join('');
@@ -456,6 +472,7 @@
       const close = qd.close || [], vol = qd.volume || [];
       const cmpR = result?.comparisons?.[0], cmpC = (cmpR && cmpR.close) || [];   // e.g. the S&P 500 under ^KEYN
       let pts = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0, c: cmpC[i] })).filter(x => x.p != null);
+      if (isKeyn) pts = pts.map(x => ({ ...x, p: x.p * KEYN_USD, c: x.c == null ? null : x.c * KEYN_USD }));
       const meta = result?.meta || {};
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
         && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta.instrumentType);
@@ -482,7 +499,7 @@
       base = base ?? (range === '1D' && !prior ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
-      const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase } : null;
+      const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase, abs: isKeyn } : null;
       chartData = { pts, base, session, cmp, prior, intraday: ['1D', '5D', '1M'].includes(range) };
       sel = null;
       $('sk-chart-msg').hidden = $('sk-chart-skel').hidden = true;
@@ -501,7 +518,7 @@
   let rangePerf = null;   // change over the selected chart range (not 1D)
   function renderRangePerf() {
     rangePerf = null;
-    if (chartData && range !== '1D') {
+    if (chartData && range !== '1D' && !isKeyn) {
       const { pts, base } = chartData;
       const last = headerQuote().price ?? pts[pts.length - 1].p;   // live price, so it ticks with the header
       const chg = last - base, pct = base ? chg / base * 100 : null;
@@ -562,8 +579,9 @@
     let xs = session
       ? pts.map(p => PADX + dayFrac(session, p.t) * plotW)
       : pts.map((p, i) => PADX + i / (n - 1) * plotW);
-    // comparison (S&P 500) rescaled to start where this line starts, so both show % change from there
-    const cv = cmp ? pts.map(p => base * p.c / cmp.base) : null;
+    // comparison (S&P 500): on ^KEYN at its own value (both began with the same $10,000); otherwise
+    // rescaled to start where this line starts, so both show % change from there
+    const cv = cmp ? pts.map(p => cmp.abs ? p.c : base * p.c / cmp.base) : null;
     const vals = pts.map(p => p.p).concat(base != null ? [base] : [], cv || []);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (hi === lo) { hi += 1; lo -= 1; }
@@ -585,8 +603,8 @@
     const up = last >= base;
     const color = up ? '#0a9f3c' : '#d92d20';
 
-    // previous close / range start: dotted line
-    if (base != null) {
+    // previous close / range start: dotted line (^KEYN: only from the start, where both began at $10,000)
+    if (base != null && !(isKeyn && range !== 'ALL')) {
       ctx.strokeStyle = 'rgba(134,134,139,0.7)';
       ctx.lineWidth = 1;
       ctx.setLineDash([1, 3]);
@@ -618,8 +636,8 @@
 
     if (cv) {
       const cy = cv.map(y);
-      ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(134,134,139,0.75)';
+      ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(134,134,139,0.5)';   // the benchmark: present, not competing
       ctx.beginPath(); smoothPath(ctx, xs, cy); ctx.stroke();
       if (hv != null) {
         ctx.fillStyle = 'rgba(134,134,139,0.95)';
@@ -666,15 +684,17 @@
 
     // legend for the comparison: each line's change over the range, or to the hovered point
     const cmpPct = i => cv ? (cv[i] / base - 1) * 100 : null;
-    const cmpTxt = i => cv ? `, ${cmp.name} ${signed(cmpPct(i), v => v.toFixed(2) + '%')}` : '';
+    const cmpTxt = i => !cv ? '' : cmp.abs ? `, ${cmp.name} ${usd0(cv[i])}` : `, ${cmp.name} ${signed(cmpPct(i), v => v.toFixed(2) + '%')}`;
     if (cv && hv == null && a == null) {   // while hovering, the header carries both
       const i = n - 1, f = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
-      const items = [[color, live && live.name || SYM, (pts[i].p / base - 1) * 100], ['rgba(134,134,139,0.9)', cmp.name, cmpPct(i)]];
+      const items = cmp.abs   // ^KEYN: what each $10,000 is worth now
+        ? [[color, 'Keyn Top Rated', usd0(pts[i].p)], ['rgba(134,134,139,0.9)', cmp.name, usd0(cv[i])]]
+        : [[color, live && live.name || SYM, f((pts[i].p / base - 1) * 100)], ['rgba(134,134,139,0.9)', cmp.name, f(cmpPct(i))]];
       ctx.font = '600 12px Inter, sans-serif'; ctx.textBaseline = 'middle';
       let x = PADX;
       for (const [c, name, v] of items) {
         ctx.fillStyle = c; ctx.fillRect(x, 13, 12, 3);
-        const t = `${name} ${f(v)}`;
+        const t = `${name} ${v}`;
         ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.fillText(t, x + 18, 15);
         x += 18 + ctx.measureText(t).width + 20;
       }
@@ -1020,6 +1040,7 @@
     renderKeynHoldings();
     renderKeynAbout();
     renderQuick();
+    renderHeader();   // the start date under the value
     refreshKeynQuotes();
   }
   async function refreshKeynQuotes() {
@@ -1128,7 +1149,8 @@
     const cap = Math.round((keyn.max_weight || 0.1) * 100);
     $('sk-about-text').textContent = `Keyn Top Rated holds US-listed stocks rated Strong Buy, weighted by market value with no stock above ${cap}%. `
       + `A stock is bought when its Keyn score reaches 9 and kept until it falls below 7, so stocks hovering near the line are not traded back and forth. It is rebuilt after every close from that day's ratings. It is an index to follow, not a fund you can buy. `
-      + `Levels before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
+      + `Values show $10,000 put into the index and into the S&P 500 (dividends in) on ${date(keyn.dates[0])}. `
+      + `Values before ${date(keyn.live_from)} are a backtest, rebuilt at each month end from the ratings available then; it includes companies that later went bust or were bought out, and excludes costs.`;
     const fact = (l, v) => `<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`;
     $('sk-facts').innerHTML = [
       fact('Holdings', num((keyn.holdings || []).length, 0)),
@@ -1136,7 +1158,7 @@
       fact('Rebuilt', 'Every trading day'),
       fact('Benchmark', '<a href="stock.html?s=%5EGSPC">S&amp;P 500</a>'),
       fact('Live since', date(keyn.live_from)),
-      fact('Base', `100 on ${date(keyn.dates[0])}`),
+      fact('Start', `$10,000 on ${date(keyn.dates[0])}`),
     ].join('');
     $('sk-about-card').hidden = false;
   }
@@ -3328,6 +3350,8 @@
     loadChart();
     if (isKeyn) {
       $('sk-nav').classList.remove('sk-loading');   // the index page has no other tabs to hold a place for
+      document.querySelector('#sk-tabs .sk-range[data-range="1D"]')?.remove();   // today's change is in the header
+      document.querySelectorAll('#sk-tabs .sk-range').forEach(x => x.classList.toggle('active', x.dataset.range === range));
       first.push(loadKeyn());
       $('sk-hold-more').addEventListener('click', () => { keynAll = !keynAll; renderKeynHoldings(); });
       ['sk-hold-table', 'sk-sold-table', 'sk-bought-table'].forEach(id => $(id).addEventListener('click', e => {

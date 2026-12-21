@@ -240,7 +240,6 @@
       { ticker: '^RUT',  label: 'RUT',  name: 'Russell 2000'             },
       { ticker: '^NYA',  label: 'NYA',  name: 'NYSE Composite'           },
       { ticker: '^VIX',  label: 'VIX',  name: 'CBOE Volatility Index'    },
-      { ticker: '^KEYN', label: 'KEYN', name: 'KEYN Top Rated'           },
     ];
     let indexPct = {};
     let indexLoaded = false;
