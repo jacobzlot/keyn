@@ -4,25 +4,18 @@ track each index:
 
   sp500  SPDR S&P 500 (SPY)             weights onto the existing sp500 rows (jobs/sp500.py)
   rut    iShares Russell 2000 (IWM)
-  ndx    Nasdaq's Nasdaq-100 list       members only, no weights (below)
+  ndx    iShares Nasdaq 100 ETF         (Invesco's QQQ files answer 406 to anything but a browser)
   dji    SPDR Dow Jones Industrial Average (DIA)
 
-An ETF's weights track its index within a few hundredths of a percent. Invesco's QQQ holdings
-(file download and the JSON API its site uses) answer 406 to anything but a browser, and Nasdaq's
-list has market caps but not index weights (GOOG and GOOGL each carry all of Alphabet's), so
-Nasdaq-100 members are stored without a weight.
-
-A download that fails or looks truncated leaves that index as it was, and the run fails (so it
-alerts) once the others are saved. Safe to re-run.
+An ETF's weights track its index within a few hundredths of a percent. A download that fails or
+looks truncated leaves that index as it was, and the run fails (so it alerts) once the others are
+saved. Safe to re-run.
 """
 import csv
 import io
 import re
-import ssl
 import zipfile
 from xml.etree import ElementTree
-
-import requests
 
 from jobs.common import get, log
 
@@ -33,36 +26,8 @@ SSGA = "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings
 SOURCES = {
     "sp500": ("S&P 500", SSGA.format("spy"), "ssga", 400),
     "rut": ("Russell 2000", ISHARES.format(239710, "ishares-russell-2000-etf"), "ishares", 1500),
-    "ndx": ("Nasdaq-100", "https://api.nasdaq.com/api/quote/list-type/nasdaq100", "nasdaq", 90),
+    "ndx": ("Nasdaq-100", ISHARES.format(351653, "ishares-nasdaq-100-etf"), "ishares", 90),
     "dji": ("Dow Jones", SSGA.format("dia"), "ssga", 28),
-}
-
-
-# Nasdaq's API leaves a request hanging unless it has Chrome's headers and Python's standard TLS
-# settings over HTTP/1.1 (the same client as app.py's nasdaq_get).
-class _StandardTLS(requests.adapters.HTTPAdapter):
-    @staticmethod
-    def _context():
-        ctx = ssl.create_default_context()
-        ctx.set_alpn_protocols(["http/1.1"])
-        return ctx
-
-    def init_poolmanager(self, *args, **kwargs):
-        return super().init_poolmanager(*args, ssl_context=self._context(), **kwargs)
-
-    def proxy_manager_for(self, proxy, **kwargs):
-        return super().proxy_manager_for(proxy, ssl_context=self._context(), **kwargs)
-
-
-NASDAQ = requests.Session()
-NASDAQ.mount("https://", _StandardTLS())
-NASDAQ_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                  "Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
-    "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/",
-    "sec-ch-ua": '"Chromium";v="124", "Not_A Brand";v="24"', "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"Windows"', "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-site",
 }
 
 
@@ -105,12 +70,6 @@ def parse_ishares(text):
     return out
 
 
-def parse_nasdaq(data):
-    """Nasdaq's index list: members (symbol, None), no weights."""
-    rows = (((data or {}).get("data") or {}).get("data") or {}).get("rows") or []
-    return [(r["symbol"].strip(), None) for r in rows if (r.get("symbol") or "").strip()]
-
-
 def _xlsx_rows(data):
     """First sheet of an .xlsx as lists of cell strings (no third-party reader needed)."""
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -148,8 +107,6 @@ def parse_ssga(data):
 
 def fetch(code):
     name, url, kind, _ = SOURCES[code]
-    if kind == "nasdaq":
-        return parse_nasdaq(get(url, headers=NASDAQ_HEADERS, timeout=30, session=NASDAQ).json())
     r = get(url, headers=UA, timeout=60)
     if kind != "ssga" and r.text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
         raise ValueError("got a web page instead of the holdings file (download link moved?)")
@@ -157,17 +114,14 @@ def fetch(code):
 
 
 def resolve(holdings, known):
-    """Fund tickers -> our symbols: BRKB / BRK.B / BRK/B -> BRK-B. Weights are rescaled to sum to 1;
-    a members-only list (weights None) gives members with no weight."""
+    """Fund tickers -> our symbols: BRKB / BRK.B / BRK/B -> BRK-B."""
     out = {}
     for t, w in holdings:
         t = t.upper().replace(".", "-").replace("/", "-").replace(" ", "")
         cands = [t] + ([t[:-1] + "-" + t[-1]] if len(t) > 2 and "-" not in t else [])
         sym = next((c for c in cands if c in known), None)
         if sym:
-            out[sym] = None if w is None else out.get(sym, 0) + w
-    if None in out.values():
-        return dict.fromkeys(out)
+            out[sym] = out.get(sym, 0) + w
     total = sum(out.values())
     return {s: w / total for s, w in out.items()} if total > 0 else {}
 
