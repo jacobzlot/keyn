@@ -115,5 +115,7 @@ Deploy both. Then buy Keyn Unlocked with your own card, check Settings, and refu
   messaging**, publish the European regulations message and the US state regulations message
   (Google requires a consent message for EEA/UK visitors).
 - Alert emails: jobs `RESEND_API_KEY`, `ALERTS_FROM` (`Keyn <alerts@keyninvest.com>`).
+- Nightly jobs: jobs service → Settings → Cron Schedule `35 0-9,22,23 * * *`, so a deploy during
+  the run costs an hour, not a night (see `jobs/README.md`).
 - Brokerage linking: `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY`, `BROKER_SECRET_KEY`
   on web and jobs.
