@@ -329,7 +329,7 @@
 
   const STEPS = [
     { id: 'goals', title: 'What brings you to Keyn?', desc: 'Pick all that fit. We\u2019ll set up your dashboard around them.' },
-    { id: 'stocks', title: 'Pick stocks to follow', desc: 'They\u2019ll be on your shortlist with their Keyn Scores. You can change them any time.' },
+    { id: 'stocks', title: 'Pick stocks to follow', desc: 'They\u2019ll go on your Watchlist with their Keyn Scores. You can change them any time.' },
     { id: 'account', title: 'Create your login', desc: 'Use the same Keyn on every device once accounts open.' },
     { id: 'done', title: 'You\u2019re all set', desc: 'Here\u2019s what you\u2019re following. Scores refresh after every market close.' },
   ];
@@ -531,12 +531,20 @@
     // Save goals and picks in this browser first: they sync to the account once it signs in
     function saveLocal() {
       writeJSON('keyn_goals', [...state.goals]);
-      if (state.picks.size) {
-        const existing = readJSON('keyn_shortlist');
-        const list = Array.isArray(existing) ? existing.filter(x => x && x.ticker) : [];
-        const have = new Set(list.map(x => x.ticker));
-        state.picks.forEach((type, ticker) => { if (!have.has(ticker)) list.push({ ticker, type }); });
-        writeJSON('keyn_shortlist', list);
+      if (state.picks.size) {   // picks go on the "Watchlist" list (see partials/keyn-lists.js)
+        const t = new Date().toISOString(), saved = readJSON('keyn_lists');
+        const lists = Array.isArray(saved) ? saved : [];
+        let wl = lists.find(l => l && l.id === 'watchlist');
+        if (!wl) {
+          const old = Array.isArray(saved) ? [] : (readJSON('keyn_shortlist') || []);
+          wl = { id: 'watchlist', name: 'Watchlist', public: false, createdAt: t, updatedAt: t,
+            items: (Array.isArray(old) ? old : []).filter(x => x && x.ticker).map(x => ({ ticker: x.ticker, type: x.type, addedAt: t })) };
+          lists.unshift(wl);
+        }
+        const have = new Set(wl.items.map(i => i.ticker));
+        state.picks.forEach((type, ticker) => { if (!have.has(ticker)) wl.items.push({ ticker, type, addedAt: t }); });
+        wl.updatedAt = t;
+        writeJSON('keyn_lists', lists);
       }
     }
     async function submitSignup(v, p) {
@@ -599,7 +607,7 @@
       const ul = $('su-done-list');
       const syms = [...state.picks.keys()];
       if (!syms.length) {
-        ul.outerHTML = `<p class="su-empty">You're not following any stocks yet. Star any stock to add it to your shortlist.</p>`;
+        ul.outerHTML = `<p class="su-empty">You're not following any stocks yet. Save any stock to a list from its page.</p>`;
         return;
       }
       ul.innerHTML = syms.map((s, i) => {

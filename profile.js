@@ -15,9 +15,16 @@
   }
 
   // ── Header ────────────────────────────────────────────────────────────────
+  const SVG = {
+    edit: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.9l2.5 2.5M3 13l.6-3.1 7.6-7.6a1.3 1.3 0 011.8 0l.7.7a1.3 1.3 0 010 1.8L6.1 12.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    share: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.25L8 2.25l3 3M3.25 8.5v4.25c0 .55.45 1 1 1h7.5c.55 0 1-.45 1-1V8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    more: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg>',
+    medal: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 1.75h5.6L9.4 6.1H6.6z" fill="currentColor" opacity=".55"/><circle cx="8" cy="10" r="4.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 8.1l.6 1.2 1.3.2-.95.9.22 1.3L8 11.1l-1.17.6.22-1.3-.95-.9 1.3-.2z" fill="currentColor"/></svg>',
+    plus: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  };
   function renderHeader() {
-    document.title = `Keyn – ${user.displayName} (@${user.handle})`;
-    $('pf-av').outerHTML = avatar(user, { link: false });
+    document.title = `${user.displayName} (@${user.handle}) | Keyn`;
+    $('pf-av').outerHTML = avatar(user, { link: false, size: 96 });
     $('pf-name').textContent = user.displayName;
     $('pf-handle').textContent = '@' + user.handle;
     $('pf-follows-you').hidden = !user.followsYou;
@@ -25,17 +32,21 @@
     $('pf-followers').textContent = user.followers;
     $('pf-following').textContent = user.following;
     $('pf-ratings-n').textContent = user.ratings;
+    $('pf-articles-n').textContent = user.articles || 0;
     $('pf-joined').textContent = user.joined ? 'Joined ' + new Date(user.joined).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+    const a = user.analyst;
+    if (a && a.ranked) {
+      $('pf-badge').innerHTML = `${SVG.medal}#${a.rank} on Keyn`;
+      $('pf-badge').title = a.userRank ? `#${a.rank} of all analysts, #${a.userRank} among Keyn members` : `#${a.rank} of all analysts`;
+      $('pf-badge').hidden = false;
+    }
     const act = $('pf-act');
+    const shareBtn = `<button class="cm-btn icon" type="button" data-share aria-label="Copy profile link" title="Copy profile link">${SVG.share}</button>`;
     if (user.isMe) {
-      act.innerHTML = `<a class="cm-btn" href="settings.html#profile">Edit profile</a>
-        <button class="cm-btn ghost" type="button" data-share>Share</button><button class="cm-btn ghost" type="button" data-signout>Sign out</button>`;
-      act.querySelector('[data-signout]').addEventListener('click', async () => { await KEYN.auth.signOut(); location.href = '/'; });
+      act.innerHTML = `<a class="cm-btn" href="settings.html#profile">${SVG.edit}Edit profile</a>${shareBtn}`;
     } else {
-      act.innerHTML = `<button class="cm-btn${user.youFollow ? '' : ' ink'}" type="button" data-on="${user.youFollow ? '1' : ''}" id="pf-follow">Follow</button>
-        <button class="cm-btn ghost" type="button" data-share>Share</button>
-        <div class="cm-menu"><button class="cm-btn ghost" type="button" aria-label="More" id="pf-more" style="padding:0 10px">
-          <svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button></div>`;
+      act.innerHTML = `<button class="cm-btn pf-follow" type="button" data-on="${user.youFollow ? '1' : ''}" id="pf-follow">Follow</button>${shareBtn}
+        <div class="cm-menu"><button class="cm-btn icon" type="button" aria-label="More" id="pf-more">${SVG.more}</button></div>`;
       KC.follow($('pf-follow'), user.handle, { onChange: (on, r) => { if (r && r.followers != null) $('pf-followers').textContent = r.followers; } });
       $('pf-more').addEventListener('click', e => {
         e.stopPropagation();
@@ -52,7 +63,7 @@
       const url = location.origin + '/profile.html?u=' + encodeURIComponent(user.handle);
       try { await navigator.clipboard.writeText(url); toast('Profile link copied'); } catch (e) { prompt('Copy this link', url); }
     });
-    document.querySelectorAll('[data-list]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); followList(a.dataset.list); }));
+    document.querySelectorAll('[data-list]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); followList(el.dataset.list); }));
   }
 
   async function block() {
@@ -81,19 +92,24 @@
   // ── Analyst record ────────────────────────────────────────────────────────
   function renderScore() {
     const a = user.analyst;
-    const tile = (label, value, desc) => `<div class="cm-stat"><span class="cm-label">${label}</span><div class="cm-stat-v">${value}</div><div class="cm-stat-d">${desc}</div></div>`;
+    const kpi = (label, value, desc, extra = '') => `<div class="pf-kpi"><span class="cm-label">${label}</span><div class="pf-kpi-v">${value}</div>${extra}<div class="pf-kpi-d">${desc}</div></div>`;
     if (!a || !a.ratings) {
-      $('pf-score').innerHTML = tile('Rank', '–', 'Not ranked yet') + tile('Success rate', '–', 'No scored ratings') +
-        tile('Avg vs S&amp;P 500', '–', 'Per call') + tile('Rating', stars(0), user.isMe ? 'Rate a stock to start your record' : 'No ratings yet');
+      $('pf-rec-sub').innerHTML = user.isMe ? 'Rate a stock to start your record. Every call is scored against the S&amp;P 500.' : 'No ratings yet.';
+      $('pf-kpis').innerHTML = kpi('Accuracy', '–', 'Share of calls that beat the S&amp;P 500') + kpi('Avg vs S&amp;P 500', '–', 'Per call')
+        + kpi('Rank', '–', `Ranked after ${(a && a.minRanked) || 5} scored ratings`) + kpi('Targets hit', '–', 'Price targets reached');
       return;
     }
-    const rank = a.ranked ? `#${a.rank}<small>overall</small>` : '–';
-    const rankD = a.ranked ? (a.userRank ? `#${a.userRank} among Keyn members` : 'Among members and Wall Street') : `${a.scored || 0} of ${a.minRanked} scored ratings to be ranked`;
-    $('pf-score').innerHTML =
-      tile('Rank', rank, rankD) +
-      tile('Success rate', a.successRate != null ? pct(a.successRate, false, 0) : '–', `${a.scored || 0} scored of ${a.ratings} ratings`) +
-      tile('Avg vs S&amp;P 500', `<span class="${tone(a.avgExcess)}">${pct(a.avgExcess)}</span>`, `Avg return per call <b class="${tone(a.avgReturn)}">${pct(a.avgReturn)}</b>`) +
-      tile('Rating', a.stars != null ? stars(a.stars) : stars(0), a.percentile != null ? `Better than ${Math.round(a.percentile)}% of analysts` : (a.targets ? `${a.targetHits} of ${a.targets} price targets hit` : 'Stars come with a ranking'));
+    const right = a.successRate != null && a.scored ? Math.round(a.successRate / 100 * a.scored) : null;
+    $('pf-rec-sub').innerHTML = `${a.stars != null ? stars(a.stars) + ' ' : ''}` + (a.percentile != null
+      ? `Better than <b>${Math.round(a.percentile)}%</b> of analysts on Keyn`
+      : a.ranked ? 'Ranked on the Keyn leaderboard' : `${a.scored || 0} of ${a.minRanked} scored ratings needed to be ranked`);
+    const bar = a.successRate != null ? `<div class="pf-bar"><i style="width:${Math.max(2, Math.min(100, a.successRate))}%"></i></div>` : '';
+    $('pf-kpis').innerHTML =
+      kpi('Accuracy', a.successRate != null ? pct(a.successRate, false, 0) : '–',
+        right != null ? `${right} of ${a.scored} scored calls beat the S&amp;P 500` : 'Calls are scored after 30 days', bar) +
+      kpi('Avg vs S&amp;P 500', `<span class="${tone(a.avgExcess)}">${pct(a.avgExcess)}</span>`, `Avg return per call <b class="${tone(a.avgReturn)}">${pct(a.avgReturn)}</b>`) +
+      kpi('Rank', a.ranked ? `#${a.rank}` : '–', a.ranked ? (a.userRank ? `#${a.userRank} among Keyn members` : 'Members and Wall Street') : 'Not ranked yet') +
+      kpi('Targets hit', a.targets ? `${a.targetHits}<small>/${a.targets}</small>` : '–', a.targets ? 'Price targets reached' : 'No price targets yet');
   }
 
   // ── Calls vs S&P chart ────────────────────────────────────────────────────
@@ -132,8 +148,8 @@
   function rowHTML(r) {
     const o = r.outcome || {};
     const anon = r.by && r.by.anonymous ? ' <span class="cm-pill firm" title="Only you can see this is yours">Anonymous</span>' : '';
-    const note = r.note ? `<div class="cm-hint" style="white-space:normal;max-width:280px;margin-top:3px">${esc(r.note.length > 140 ? r.note.slice(0, 140) + '…' : r.note)}</div>` : '';
-    const th = r.thesisId ? `<div style="margin-top:3px"><a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read thesis</a></div>` : '';
+    const note = r.note ? `<div class="cm-hint" style="margin-top:3px" title="${esc(r.note)}">${esc(r.note.length > 140 ? r.note.slice(0, 140) + '…' : r.note)}</div>` : '';
+    const th = r.thesisId ? `<div style="margin-top:3px"><a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read analysis</a></div>` : '';
     return `<tr><td><a class="sym" href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>${anon}${note}${th}</td>
       <td>${pill(r.rating)}<div class="cm-hint">${horizon(r.horizonDays)}</div></td>
       <td title="${esc(new Date(r.createdAt).toLocaleString())}">${date(r.createdAt)}</td>
@@ -141,7 +157,7 @@
       <td class="${tone(o.return)}">${pct(o.return)}</td><td class="${tone(o.excess)}">${pct(o.excess)}</td><td>${result(r)}</td></tr>`;
   }
   async function loadRatings() {
-    const qs = new URLSearchParams({ user: user.handle, limit: 30 });
+    const qs = new URLSearchParams({ user: user.handle, limit: 15 });
     if (lastId) qs.set('before', lastId);
     let d;
     try { d = await api('/api/ratings?' + qs, { auth: signedIn() }); }
@@ -150,7 +166,7 @@
     tb.insertAdjacentHTML('beforeend', d.ratings.map(rowHTML).join(''));
     if (d.ratings.length) lastId = d.ratings[d.ratings.length - 1].id;
     $('pf-rt').hidden = !tb.children.length;
-    $('pf-rt-more').hidden = d.ratings.length < 30;
+    $('pf-rt-more').hidden = d.ratings.length < 15;
     if (!tb.children.length) {
       $('pf-rt-empty').hidden = false;
       $('pf-rt-empty').innerHTML = user.isMe
@@ -163,50 +179,97 @@
     }
   }
 
-  // ── Portfolio ─────────────────────────────────────────────────────────────
-  async function renderPortfolio(pane) {
-    const pf = user.portfolio;
-    if (!pf || !pf.holdings.length) {
-      pane.innerHTML = `<div class="cm-empty"><b>No holdings yet</b>${user.isMe ? 'Add stocks on your <a href="portfolio.html">portfolio</a> or link a brokerage in <a href="settings.html#kb-settings">Settings</a>.' : ''}</div>`;
-      return;
+  // ── Analysis articles ─────────────────────────────────────────────────────
+  let nextArticle = null;
+  function articleHTML(t) {
+    const o = t.outcome;
+    const tracked = o && o.return != null && o.endDay && o.endDay > String(t.createdAt).slice(0, 10);
+    const perf = tracked
+      ? `<span>Since published <b class="${tone(o.return)}">${pct(o.return)}</b></span>${o.excess != null ? `<span>vs S&amp;P 500 <b class="${tone(o.excess)}">${pct(o.excess)}</b></span>` : ''}`
+      : '<span>Tracking starts at the next close</span>';
+    return `<a class="pf-art" href="thesis.html?id=${encodeURIComponent(t.id)}">
+      <div class="pf-art-top"><span class="pf-sym">${esc(t.symbol)}</span>${pill(t.rating)}${t.priceTarget ? `<span class="pf-art-pt">PT ${money(t.priceTarget)}</span>` : ''}
+        ${t.by && t.by.anonymous ? '<span class="cm-pill firm" title="Only you can see this is yours">Anonymous</span>' : ''}</div>
+      <h3 class="pf-art-t">${esc(t.title || ('$' + t.symbol + ': ' + (t.rating || '').toUpperCase()))}</h3>
+      ${t.excerpt ? `<p class="pf-art-x">${esc(t.excerpt)}</p>` : ''}
+      <div class="pf-art-ft"><span>${date(t.createdAt)}</span>${t.minutes ? `<span>${t.minutes} min read</span>` : ''}${perf}${t.updates ? `<span>${t.updates} update${t.updates === 1 ? '' : 's'}</span>` : ''}</div>
+    </a>`;
+  }
+  async function loadArticles() {
+    const box = $('pf-articles'), more = $('pf-an-more');
+    const qs = new URLSearchParams({ handle: user.handle, limit: 6 });
+    if (nextArticle) qs.set('before', nextArticle);
+    let d;
+    try { d = await api('/api/theses?' + qs, { auth: signedIn() }); }
+    catch (x) { box.innerHTML = `<div class="cm-empty"><b>Couldn't load analysis</b>${esc(errMsg(x))}</div>`; return; }
+    const items = d.theses || [];
+    if (!nextArticle) box.innerHTML = '';
+    if (!items.length && !box.children.length) {
+      box.innerHTML = `<div class="pf-empty">${user.isMe
+        ? '<b>Publish your first analysis</b><span>Make the case for a stock, attach your rating, and it goes on your record.</span><a class="cm-btn ink sm" href="thesis.html">Write analysis</a>'
+        : '<b>No analysis yet</b><span>Articles this member publishes show up here.</span>'}</div>`;
+    } else {
+      if (!box.querySelector('.pf-arts')) box.insertAdjacentHTML('beforeend', '<div class="pf-arts"></div>');
+      box.querySelector('.pf-arts').insertAdjacentHTML('beforeend', items.map(articleHTML).join(''));
     }
-    const note = user.isMe && !pf.public ? `<div class="cm-mine" style="margin:0 0 16px">Only you can see this. <a href="settings.html#privacy" style="color:var(--accent);font-weight:600;text-decoration:none">Show it on your profile</a></div>` : '';
-    pane.innerHTML = note + `<div class="cm-lb-wrap"><table class="cm-rt"><thead><tr><th>Stock</th><th style="width:40%">Weight</th><th>Today</th><th>Total return</th></tr></thead><tbody>
-      ${pf.holdings.map(h => `<tr data-s="${esc(h.symbol)}"><td><a class="sym" href="${stockUrl(h.symbol)}">${esc(h.symbol)}</a></td>
-        <td><div style="display:flex;align-items:center;gap:10px"><span style="flex:1;height:6px;border-radius:99px;background:#f2f4f7;overflow:hidden;min-width:60px">
-          <i style="display:block;height:100%;width:${Math.min(100, h.weight)}%;background:var(--accent)"></i></span><span style="min-width:46px">${h.weight.toFixed(1)}%</span></div></td>
-        <td data-day class="cm-muted">–</td><td class="${tone(h.returnPct)}">${pct(h.returnPct)}</td></tr>`).join('')}</tbody></table></div>
-      ${pf.count > pf.holdings.length ? `<p class="cm-hint" style="margin-top:10px">Top ${pf.holdings.length} of ${pf.count} holdings</p>` : ''}`;
-    try {
-      const syms = pf.holdings.map(h => h.symbol).slice(0, 50);
-      const q = await (await fetch('/api/quotes?symbols=' + encodeURIComponent(syms.join(',')))).json();
-      pane.querySelectorAll('tr[data-s]').forEach(tr => {
-        const v = q[tr.dataset.s] && q[tr.dataset.s].changePct, td = tr.querySelector('[data-day]');
-        if (v != null) { td.textContent = pct(v, true, 2); td.className = tone(v); }
-      });
-    } catch (e) { /* prices are a nice-to-have */ }
+    nextArticle = d.next;
+    more.hidden = !d.next;
+    if (user.isMe && items.length) $('pf-an-act').innerHTML = `<a class="cm-btn sm" href="thesis.html">${SVG.plus}Write analysis</a>`;
   }
 
-  // ── Tabs ──────────────────────────────────────────────────────────────────
-  function wireTabs() {
-    const loaded = {};
-    const show = t => {
-      document.querySelectorAll('#pf-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-      document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
-      const pane = document.querySelector(`[data-pane="${t}"]`);
-      if (!loaded[t]) {
-        loaded[t] = true;
-        if (t === 'posts') KC.feed(pane, { query: { user: user.handle }, composer: user.isMe ? {} : false,
-          empty: user.isMe ? '<b>No posts yet</b>Share an idea with the community.' : '<b>No posts yet</b>' });
-        if (t === 'portfolio') renderPortfolio(pane);
-      }
-      history.replaceState(null, '', location.pathname + location.search + (t === 'ratings' ? '' : '#' + t));
+  // ── Lists ─────────────────────────────────────────────────────────────────
+  // Your own lists come from this browser (freshest); anyone else's from their profile (public only).
+  const SHOW = 6;
+  function listsData() {
+    if (user.isMe && window.KL) {
+      return KL.all().map(l => ({ id: l.id, name: l.name, public: l.public, count: l.items.length, symbols: l.items.map(i => i.ticker), updatedAt: l.updatedAt }))
+        .sort((x, y) => String(y.updatedAt).localeCompare(String(x.updatedAt)));
+    }
+    return user.lists || [];
+  }
+  let quotes = {};
+  async function renderLists() {
+    const box = $('pf-lists'), lists = listsData();
+    $('lists').hidden = !user.isMe && !lists.length;   // someone else's profile: no section without public lists
+    $('pf-ls-act').innerHTML = user.isMe ? `<a class="cm-btn sm" href="portfolio.html#lists">Manage lists</a>` : '';
+    if (!lists.length) {
+      box.innerHTML = `<div class="pf-empty">${user.isMe
+        ? '<b>No lists yet</b><span>Save stocks you\'re researching from any stock page. Make a list public to show it here.</span><a class="cm-btn sm" href="screener.html">Find stocks</a>'
+        : '<b>No public lists</b><span>Lists this member makes public show up here.</span>'}</div>`;
+      return;
+    }
+    const want = [...new Set(lists.flatMap(l => l.symbols.slice(0, SHOW)))].filter(s => !quotes[s]).slice(0, 50);
+    if (want.length) {
+      try { Object.assign(quotes, await (await fetch('/api/quotes?symbols=' + encodeURIComponent(want.join(',')))).json()); }
+      catch (e) { /* the names and changes are a nice-to-have */ }
+    }
+    const row = s => {
+      const q = quotes[s] || {};
+      return `<a class="pf-li" href="${stockUrl(s)}"><span class="pf-li-s">${esc(s)}</span><span class="pf-li-n">${esc(q.name || '')}</span>
+        <span class="pf-li-p">${q.price != null ? money(q.price) : ''}</span><span class="pf-li-c ${tone(q.changePct)}">${q.changePct != null ? pct(q.changePct, true, 2) : ''}</span></a>`;
     };
-    const pfTab = document.querySelector('[data-tab="portfolio"]');
-    pfTab.hidden = !user.portfolio;
-    document.querySelectorAll('#pf-tabs [data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-    const want = location.hash.slice(1);
-    show(['posts', 'portfolio'].includes(want) && !(want === 'portfolio' && pfTab.hidden) ? want : 'ratings');
+    box.innerHTML = `<div class="pf-lists">${lists.map(l => `<div class="pf-list" data-id="${esc(l.id)}">
+      <div class="pf-list-hd"><div style="min-width:0"><div class="pf-list-nm">${esc(l.name)}</div>
+        <div class="pf-list-m">${l.count} stock${l.count === 1 ? '' : 's'}${l.updatedAt ? ' · updated ' + ago(l.updatedAt) + ' ago' : ''}</div></div>
+        ${user.isMe ? `<button type="button" class="pf-vis${l.public ? ' on' : ''}" data-vis title="${l.public ? 'Shown on your profile. Click to make private.' : 'Only you can see this list. Click to show it on your profile.'}">${l.public ? 'Public' : 'Private'}</button>` : ''}</div>
+      <div class="pf-li-rows">${l.symbols.slice(0, SHOW).map(row).join('') || '<p class="pf-hint" style="padding:10px 0">No stocks in this list yet.</p>'}</div>
+      ${l.count > SHOW ? `<button type="button" class="pf-list-more" data-more>Show all ${l.count}</button>` : ''}
+    </div>`).join('')}</div>`;
+    box.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => {
+      const id = b.closest('.pf-list').dataset.id, l = KL.get(id);
+      if (!l) return;
+      KL.setPublic(id, !l.public);
+      toast(l.public ? `"${l.name}" is now private` : `"${l.name}" now shows on your profile`);
+      renderLists();
+    }));
+    box.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', async () => {
+      const card = b.closest('.pf-list'), l = lists.find(x => x.id === card.dataset.id);
+      const rest = l.symbols.slice(SHOW).filter(s => !quotes[s]).slice(0, 50);
+      b.disabled = true;
+      if (rest.length) { try { Object.assign(quotes, await (await fetch('/api/quotes?symbols=' + encodeURIComponent(rest.join(',')))).json()); } catch (e) { /* ignore */ } }
+      card.querySelector('.pf-li-rows').innerHTML = l.symbols.map(row).join('');
+      b.remove();
+    }));
   }
 
   // ── Start ─────────────────────────────────────────────────────────────────
@@ -218,10 +281,10 @@
         if (m) { handle = m.handle; history.replaceState(null, '', 'profile.html?u=' + encodeURIComponent(handle) + location.hash); }
       }
       if (!handle) {
-        if (A.live()) message('Your profile', 'Log in to see your analyst record, ratings and posts, and to follow other investors.',
+        if (A.live()) message('Your profile', 'Log in to see your analyst record, your analysis and your lists.',
           `<a class="cm-btn ink" href="${KC.loginUrl()}">Log in</a><a class="cm-btn" href="signup.html">Create an account</a>`);
         else message('Using Keyn on this device', 'Profiles arrive with accounts. For now your data stays in this browser.',
-          '<a class="cm-btn ink" href="portfolio.html">Open portfolio</a>');
+          '<a class="cm-btn ink" href="community.html">See the leaderboard</a>');
         return;
       }
     }
@@ -232,8 +295,11 @@
       return;
     }
     $('pf').hidden = false;
-    renderHeader(); renderScore(); wireTabs(); loadRatings(); renderTrack();
+    renderHeader(); renderScore(); renderTrack(); loadArticles(); renderLists(); loadRatings();
     $('pf-rt-more').querySelector('button').addEventListener('click', loadRatings);
+    $('pf-an-more').querySelector('button').addEventListener('click', loadArticles);
+    if (user.isMe && window.KL) KL.onChange(() => renderLists());
+    if (location.hash.length > 1) { const t = document.getElementById(location.hash.slice(1)); if (t) setTimeout(() => t.scrollIntoView(), 300); }
   }
   start();
 })();

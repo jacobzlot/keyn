@@ -330,7 +330,7 @@ def api_portal():
     if not r:
         raise ApiError("No billing history yet.", 404)
     s = stripe("POST", "/billing_portal/sessions", {"customer": r["stripe_customer_id"],
-                                                     "return_url": f"{_base_url()}/settings.html#billing"})
+                                                     "return_url": f"{_base_url()}/settings.html#subscription"})
     return ok({"url": s["url"]})
 
 

@@ -17,91 +17,9 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 }
 .hm-card { background: var(--panel); border-radius: 8px; }
 .hm-loading, .hm-empty { color: rgba(16,24,40,0.4); font-size: 15px; padding: 24px 4px; }
-.hm-btn {
-  display: inline-block; font-family: var(--font); font-size: 16px; font-weight: 600;
-  color: #ffffff; background: var(--accent); border-radius: 8px; padding: 8px 18px; text-decoration: none;
-}
 .up { color: var(--green); }
 .dn { color: var(--red); }
 .flat { color: rgba(16,24,40,0.6); }
-
-/* ── Signed-in top row: portfolio (same look as the stock page chart) + holdings ── */
-.hm-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 32px;
-  height: 600px;
-  margin-top: 12px;
-}
-.hm-top-left { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-
-.hm-port { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
-.hm-port-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.hm-port-id { min-width: 0; }
-.hm-me { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); margin-bottom: 14px; max-width: 100%; }
-.hm-me-av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff;
-  font: 700 12px/1 var(--font); overflow: hidden; }
-.hm-me-av img { width: 100%; height: 100%; object-fit: cover; }
-.hm-me-nm { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-me-meta { font-size: 13px; color: #86868b; white-space: nowrap; }
-.hm-me:hover .hm-me-nm { text-decoration: underline; }
-.hm-port-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #86868b; }
-.hm-port-head { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.hm-port-val { font-size: clamp(30px, 2.6vw, 40px); font-weight: 700; color: var(--text); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.hm-port-delta { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; }
-.hm-port-when { font-size: 14px; color: #86868b; margin-top: 8px; min-height: 20px; }
-.hm-port-chart { position: relative; flex: 1; min-height: 0; margin-top: 12px; }
-.hm-port-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
-.hm-port-hover {
-  position: absolute; top: 2px; transform: translateX(-50%);
-  font-size: 13px; color: #86868b; white-space: nowrap; pointer-events: none;
-}
-.hm-port-empty {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; color: rgba(16,24,40,0.6); font-size: 17px;
-}
-.hm-ranges { display: flex; gap: 4px; }
-.hm-range {
-  font-family: var(--font); font-size: 14px; font-weight: 700; color: var(--text); min-width: 44px; height: 36px; padding: 0 10px;
-  background: none; border: none; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s;
-}
-.hm-range:hover:not(.active) { color: var(--accent); }
-.hm-range.active { background: var(--panel); }
-.hm-port-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; margin-top: 14px; }
-.hm-port-stats:empty { display: none; }
-.hm-ps { border-top: 1px solid #e6e8ec; padding-top: 12px; min-width: 0; }
-.hm-ps-l { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #86868b; }
-.hm-ps-v { font-size: 17px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-ps-v small { font-size: 13px; font-weight: 500; margin-left: 4px; }
-.hm-ps-v a { color: var(--accent); text-decoration: none; }
-.hm-ps-v a:hover { text-decoration: underline; }
-
-.hm-ad { display: none; }
-.hm-ad.k-ad-on { display: block; height: 120px; flex-shrink: 0; border-radius: 14px; background: #f8f9fb; }
-
-.hm-stocks { display: flex; flex-direction: column; padding: 18px 18px 18px; min-height: 0; background: #fff;
-  border: 1px solid #e6e8ec; border-radius: 14px; }
-.hm-stocks-hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-.hm-stocks-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-.hm-stocks-all { font-size: 13px; font-weight: 600; color: #86868b; text-decoration: none; }
-.hm-stocks-all:hover { color: var(--accent); }
-.hm-stocks-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(16,24,40,.15) transparent; margin: 0 -8px; }
-.hm-stock-row {
-  display: grid; grid-template-columns: 72px minmax(0, 1fr) 64px; align-items: center; gap: 10px;
-  padding: 8px; border-radius: 10px; cursor: pointer;
-}
-.hm-stock-row:hover { background: #f6f7f9; }
-.hm-stock-tk { font-size: 15px; font-weight: 600; line-height: 1.1; }
-.hm-stock-sh { display: block; font-size: 12px; color: #86868b; margin-top: 2px; }
-.hm-stock-spark { width: 100%; height: 32px; display: block; }
-.hm-stock-pct { font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.hm-stocks-empty { color: rgba(16,24,40,0.5); font-size: 15px; line-height: 1.4; padding: 12px 8px; }
-.hm-add {
-  margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px;
-  font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none;
-  border: 1.5px solid var(--text); border-radius: 8px;
-}
-.hm-add:hover { background: #f3f4f6; }
 
 /* ── Index strip ──────────────────────────────────────────────────────────── */
 .hm-indexes { display: flex; align-items: center; gap: 18px; position: relative; min-width: 0; }
@@ -294,8 +212,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-main { grid-template-columns: minmax(0, 1fr); }
   .hm-news { flex: none; max-height: 640px; }
   .hm-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hm-top { grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
-  .hm-port-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
 }
 @media (max-width: 760px) {
   .hm-dials { grid-template-columns: minmax(0, 1fr); }
@@ -305,13 +221,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-sd-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .hm-sd-groups { grid-template-columns: minmax(0, 1fr); }
   .hm { padding-bottom: 40px; gap: 24px; }
-  .hm-top { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .hm-port { height: auto; flex: none; }
-  .hm-port-chart { height: 260px; flex: none; }
-  .hm-ranges { width: 100%; justify-content: space-between; }
-  .hm-range { flex: 1; min-width: 0; }
-  .hm-ad.k-ad-on { height: 100px; }
-  .hm-stocks-list { max-height: 420px; }
   .hm-h2 { font-size: 21px; }
   .hm-map { height: 420px; }
   .hm-map-legend span { width: 36px; font-size: 11px; }
@@ -329,8 +238,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-map-tab.active { background: #131722; color: #fff; }
 .hm-map-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Signed out (no portfolio row): match the space above the index strip to the space below it */
-.hm-top[hidden] + .hm-indexes { margin-top: 18px; }
+/* Space above the index strip matches the space below it */
+.hm-indexes:first-child { margin-top: 18px; }
 
 /* Trending Stocks: 8 cards in two even rows */
 .hm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -367,12 +276,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-nsk.lead .hm-nsk-body { padding: 0 14px; }
 .hm-nsk.lead .ksk-b { height: 15px; }
 .hm-nsk.lead .hm-nsk-img { width: 100%; height: 170px; margin: 0; border-radius: 0; }
-/* signed-in portfolio card */
-.hm-port-skel { position: absolute; inset: 22px 0 0; pointer-events: none; }
-.hm-port-skel svg { width: 100%; height: 100%; display: block; animation: ksk-pulse 0.9s ease-in-out infinite alternate; }
-.hm-stock-row .ksk-spark { display: block; width: 100%; height: 14px; margin: 10px 0; }
 @media (prefers-reduced-motion: reduce) {
-  .hm-map[aria-busy="true"], .hm-port-skel svg,
+  .hm-map[aria-busy="true"],
   .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-label::before, .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-count::before { animation: none; }
 }
 .hm-mover-tabs .hm-map-tab { white-space: nowrap; }

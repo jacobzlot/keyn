@@ -1,627 +1,474 @@
 /**
- * Keyn thesis page (thesis.html), after keyn-community.js:
- *   thesis.html             pick a stock, or continue a draft
- *   thesis.html?s=NVDA      write: sections, valuation builder, call and target; drafts autosave
- *   thesis.html?id=12       read a posted thesis: tracking vs target and the S&P 500, updates
+ * Analysis articles (thesis.html).
+ *
+ *   thesis.html?s=NVDA   write an article on a stock (or thesis.html, then pick one)
+ *   thesis.html?id=123   read a published article, its tracking and the author's updates
+ *
+ * An article is a title, up to five summary points and a body in light markdown (KC.md renders it),
+ * published together with a Buy / Hold / Sell rating, an optional price target and a time frame.
+ * Drafts autosave: to the account when signed in (one per stock), and always to this device.
+ * Published articles and their ratings are permanent; the author can append dated updates.
  */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const { esc, money, pct, tone, date, pill, label, horizon } = KC;
+  const { esc, money, pct, tone, date, label } = KC;
   const params = new URLSearchParams(location.search);
-  const cleanSym = s => String(s || '').toUpperCase().replace(/^\$/, '').replace(/[^A-Z0-9.\-]/g, '').slice(0, 10);
-  const SECTIONS = ['case', 'business', 'valuation', 'catalysts', 'risks'];
-  const SECTION_NAMES = { case: 'The case', business: 'Business and edge', valuation: 'Valuation', catalysts: 'Catalysts',
-                          risks: 'Risks, and what would prove me wrong' };
-  const SEC_MAX = 4000;
-  const SC = ['bear', 'base', 'bull'];
-  const KEYS = ['years', 'growth', 'margin', 'pe', 'shares'];
-  const KEY_NAMES = { years: 'years', growth: 'revenue growth', margin: 'net margin', pe: 'exit P/E', shares: 'share count change' };
-  const YEARS = { 90: 0.25, 180: 0.5, 365: 1 };
-  const SCORE_LBL = s => s >= 9 ? 'Strong Buy' : s === 8 ? 'Buy' : s >= 4 ? 'Hold' : s === 3 ? 'Sell' : 'Strong Sell';
+  const VALID = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+  const BODY_MIN = 200, SUMMARY_MAX = 5, LOCAL = 'keyn_article_draft:';
+  const words = s => (String(s || '').trim().match(/\S+/g) || []).length;
+  const minutes = n => Math.max(1, Math.round(n / 230));
+  const fmtDay = iso => date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
 
-  // ── Small helpers ──────────────────────────────────────────────────────────
-  const store = {
-    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-    del(k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } },
-  };
-  const LOCAL = s => 'keyn_thesis_draft:' + s;
-  const getJSON = url => fetch(url, { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : null).catch(() => null);
-  /** A plain number from user text ("1,234.5", "25x", "12%"), or null. */
-  const num = v => {
-    const s = String(v == null ? '' : v).replace(/[$,%x×\s]/gi, '');
-    if (s === '' || s === '-' || s === '.') return null;
-    const n = Number(s);
-    return isFinite(n) ? n : null;
-  };
-  /** Millions from user text: plain numbers are millions; K, M, B and T suffixes read as written. */
-  const millions = v => {
-    const m = String(v == null ? '' : v).replace(/[$,\s]/g, '').match(/^(\d*\.?\d+)([kmbt])?$/i);
-    if (!m) return null;
-    const n = parseFloat(m[1]) * { k: 0.001, m: 1, b: 1000, t: 1e6 }[(m[2] || 'm').toLowerCase()];
-    return isFinite(n) && n > 0 ? n : null;
-  };
-  const fmtM = n => n == null ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : n >= 10 ? 1 : 3 });
-  const round = (n, dp = 1) => n == null || !isFinite(n) ? null : +n.toFixed(dp);
-  const big = d => d == null || !isFinite(d) ? '–' : Math.abs(d) >= 1e12 ? '$' + (d / 1e12).toFixed(2) + 'T'
-    : Math.abs(d) >= 1e9 ? '$' + (d / 1e9).toFixed(1) + 'B' : Math.abs(d) >= 1e6 ? '$' + (d / 1e6).toFixed(0) + 'M' : money(d);
-  const agoText = iso => { const a = KC.ago(iso); return a === 'now' ? 'just now' : /^\d/.test(a) ? a + ' ago' : 'on ' + a; };
-  const median = xs => { const v = xs.filter(x => x != null && isFinite(x)).sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+  function showMsg(html) { $('ar-msg').hidden = false; $('ar-msg').innerHTML = html; }
 
-  /** Implied price for one scenario: {revenue, eps, price} or null when an input is missing. */
-  function implied(start, s) {
-    if ([start.revenue, start.shares, s.years, s.growth, s.margin, s.pe].some(v => v == null)) return null;
-    const revenue = start.revenue * Math.pow(1 + s.growth / 100, s.years);
-    const shares = start.shares * Math.pow(1 + (s.shares || 0) / 100, s.years);
-    if (!(shares > 0)) return null;
-    const eps = revenue * s.margin / 100 / shares;
-    return { revenue, eps, price: Math.max(eps * s.pe, 0) };
+  // Article HTML, shared by the reader and the composer's preview
+  function articleHTML(a) {
+    const r = a.rating;
+    const sum = (a.summary || []).filter(Boolean);
+    const tgt = a.priceTarget ? `<span class="ar-tag">Target <b>${money(a.priceTarget)}</b></span>` : '';
+    const hz = a.horizonDays ? `<span class="ar-tag">${esc(KC.horizon(a.horizonDays))}</span>` : '';
+    const by = a.by || {};
+    const who = by.handle ? `<a class="ar-by-nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="ar-by-nm">${esc(by.displayName || 'You')}</span>`;
+    const meta = [a.createdAt ? date(a.createdAt) : 'Draft', a.minutes ? `${a.minutes} min read` : ''].filter(Boolean).join('<i>·</i>');
+    const rec = [by.stars != null ? KC.stars(by.stars) : '', by.successRate != null ? `<span>${pct(by.successRate, false, 0)} accurate</span>` : '',
+      by.rank ? `<span>#${by.rank} ranked</span>` : ''].filter(Boolean).join('');
+    let body;
+    if (a.body != null) body = KC.md(a.body);
+    else body = LEGACY.map(([k, h]) => a.sections && a.sections[k]
+      ? `<h2>${h}</h2><p>${KC.linkify(a.sections[k]).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>` : '').join('') + scenariosHTML(a.scenarios);
+    return `
+      <div class="ar-chips">
+        <a class="ar-sym" href="${KC.stockUrl(a.symbol)}">${esc(a.symbol)}${a.name ? `<span>${esc(a.name)}</span>` : ''}</a>
+        ${r ? `<span class="ar-rating ${esc(r)}">${esc(label(r))}</span>` : ''}${tgt}${hz}
+      </div>
+      <h1 class="ar-h1">${esc(a.title || (a.body == null ? `${label(r)} ${a.symbol}: the case` : 'Untitled'))}</h1>
+      <div class="ar-by">
+        ${KC.avatar(by.handle ? by : { displayName: by.displayName || 'You', handle: by.handle }, { size: 40 })}
+        <div class="ar-by-txt"><div class="ar-by-l1">${who}${rec ? `<span class="ar-by-rec">${rec}</span>` : ''}</div>
+          <div class="ar-by-l2">${meta}</div></div>
+      </div>
+      ${sum.length ? `<div class="ar-summary"><div class="ar-summary-hd">Summary</div><ul>${sum.map(s => `<li>${KC.md(s).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul></div>` : ''}
+      <div class="ar-prose">${body || '<p class="cm-muted">Nothing written yet.</p>'}</div>
+      ${a.priceAt ? `<p class="ar-disc">${esc(by.displayName || 'The author')} rated ${esc(a.symbol)} <b>${esc(label(r))}</b> at ${money(a.priceAt)} on ${date(a.createdAt)}.
+        Ratings on Keyn are permanent and scored against the S&amp;P&nbsp;500. Not investment advice.</p>` : ''}`;
+  }
+  const LEGACY = [['case', 'The case'], ['business', 'Business and edge'], ['valuation', 'Valuation'],
+    ['catalysts', 'Catalysts'], ['risks', 'Risks, and what would prove me wrong']];
+  function scenariosHTML(sc) {
+    if (!sc || !sc.base) return '';
+    const cell = (n, k) => sc[n] && sc[n][k] != null ? sc[n][k] : null;
+    const row = (lbl, k, f) => `<tr><th>${lbl}</th>${['bear', 'base', 'bull'].map(n => `<td>${cell(n, k) == null ? '–' : f(cell(n, k))}</td>`).join('')}</tr>`;
+    return `<h3>Valuation scenarios</h3><div class="ar-table"><table><thead><tr><th></th><th>Bear</th><th>Base</th><th>Bull</th></tr></thead><tbody>
+      ${row('Revenue growth', 'growth', v => v + '% a year')}${row('Net margin', 'margin', v => v + '%')}${row('Exit P/E', 'pe', v => v + 'x')}
+      ${row('Implied price', 'price', money)}${row('vs posting price', 'upside', v => `<span class="${tone(v)}">${pct(v)}</span>`)}</tbody></table></div>`;
   }
 
-  const tid = parseInt(params.get('id'), 10);
-  const sym = cleanSym(params.get('s'));
-  if (tid > 0) readMode(tid);
-  else if (sym) composeMode(sym);
-  else pickMode();
+  // ══════════════════════════════════════════════════════════════════════════
+  // Writing
+  // ══════════════════════════════════════════════════════════════════════════
+  function compose() {
+    $('ar-compose').hidden = false;
+    document.title = 'Keyn – Write analysis';
+    let sym = (params.get('s') || '').toUpperCase().trim();
+    if (!VALID.test(sym)) sym = '';
+    let q = null, mine = null, call = null, dirty = false, saveT = null, savedAt = null, preview = false;
 
-  // ═══ Pick a stock ════════════════════════════════════════════════════════════
-  async function pickMode() {
-    $('th-pick').hidden = false;
-    $('th-pick-form').addEventListener('submit', e => {
-      e.preventDefault();
-      const v = cleanSym($('th-pick-in').value.trim());
-      if (v) location.href = 'thesis.html?s=' + encodeURIComponent(v);
-    });
-    $('th-pick-in').focus();
-    const drafts = new Map();
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('keyn_thesis_draft:')) {
-        const d = store.get(k);
-        if (d) drafts.set(k.slice(18), { symbol: k.slice(18), updatedAt: d.savedAt, call: d.call, excerpt: (d.sections && d.sections.case) || '' });
+    const title = $('ar-title'), bodyIn = $('ar-body'), sumList = $('ar-sum');
+    const grow = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+
+    // ── Summary points ──
+    function sumRow(v = '') {
+      const li = document.createElement('li');
+      li.innerHTML = `<input class="ar-sum-in" maxlength="300" placeholder="A point a reader should take away" value="${esc(v)}">
+        <button type="button" class="ar-sum-x" aria-label="Remove point"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`;
+      li.querySelector('input').addEventListener('input', changed);
+      li.querySelector('input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); if (sumList.children.length < SUMMARY_MAX) { const n = sumRow(); li.after(n); n.querySelector('input').focus(); syncSumAdd(); } }
+        if (e.key === 'Backspace' && !e.target.value && sumList.children.length > 1) { e.preventDefault(); const prev = li.previousElementSibling; li.remove(); if (prev) prev.querySelector('input').focus(); syncSumAdd(); changed(); }
+      });
+      li.querySelector('.ar-sum-x').addEventListener('click', () => { if (sumList.children.length > 1) li.remove(); else li.querySelector('input').value = ''; syncSumAdd(); changed(); });
+      return li;
+    }
+    const syncSumAdd = () => { $('ar-sum-add').hidden = sumList.children.length >= SUMMARY_MAX; };
+    function setSummary(arr) {
+      sumList.innerHTML = '';
+      const a = (arr || []).filter(x => x != null).slice(0, SUMMARY_MAX);
+      while (a.length < 2) a.push('');
+      a.forEach(v => sumList.appendChild(sumRow(v)));
+      syncSumAdd();
+    }
+    const summary = () => [...sumList.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+    $('ar-sum-add').addEventListener('click', () => { const n = sumRow(); sumList.appendChild(n); n.querySelector('input').focus(); syncSumAdd(); });
+
+    // ── Body toolbar ──
+    function wrap(before, after, ph) {
+      const s = bodyIn.selectionStart, e = bodyIn.selectionEnd, v = bodyIn.value, sel = v.slice(s, e) || ph;
+      bodyIn.setRangeText(before + sel + after, s, e, 'end');
+      if (s === e) bodyIn.setSelectionRange(s + before.length, s + before.length + sel.length);
+      bodyIn.focus(); onBody();
+    }
+    function prefix(fn) {
+      const v = bodyIn.value; let s = bodyIn.selectionStart, e = bodyIn.selectionEnd;
+      s = v.lastIndexOf('\n', s - 1) + 1;
+      const endNl = v.indexOf('\n', e); e = endNl === -1 ? v.length : endNl;
+      const lines = v.slice(s, e).split('\n').map(fn);
+      bodyIn.setRangeText(lines.join('\n'), s, e, 'select');
+      bodyIn.focus(); onBody();
+    }
+    const FMT = {
+      h2: () => prefix(l => '## ' + l.replace(/^#{1,6}\s+/, '')),
+      h3: () => prefix(l => '### ' + l.replace(/^#{1,6}\s+/, '')),
+      bold: () => wrap('**', '**', 'bold text'),
+      italic: () => wrap('*', '*', 'italic text'),
+      link: () => { const url = prompt('Link address (https://…)', 'https://'); if (url && /^https?:\/\/\S+$/.test(url)) wrap('[', `](${url})`, 'link text'); },
+      ul: () => prefix(l => /^[-*]\s/.test(l) ? l.replace(/^[-*]\s+/, '') : '- ' + l),
+      ol: () => { let i = 0; prefix(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s+/, '') : `${++i}. ` + l); },
+      quote: () => prefix(l => /^>\s?/.test(l) ? l.replace(/^>\s?/, '') : '> ' + l),
+    };
+    document.querySelectorAll('[data-fmt]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); FMT[b.dataset.fmt](); }));
+    bodyIn.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && FMT[{ b: 'bold', i: 'italic', k: 'link' }[k]]) { e.preventDefault(); FMT[{ b: 'bold', i: 'italic', k: 'link' }[k]](); }
+      // Enter inside a list continues it
+      if (e.key === 'Enter' && !e.shiftKey) {
+        const v = bodyIn.value, s = bodyIn.selectionStart, ls = v.lastIndexOf('\n', s - 1) + 1, line = v.slice(ls, s);
+        const m = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+        if (m) {
+          e.preventDefault();
+          if (!m[3]) { bodyIn.setRangeText('', ls, s, 'end'); onBody(); return; }
+          const next = /\d/.test(m[2]) ? (parseInt(m[2], 10) + 1) + '.' : m[2];
+          bodyIn.setRangeText('\n' + m[1] + next + ' ', s, bodyIn.selectionEnd, 'end'); onBody();
+        }
       }
-    }
-    if (KC.signedIn()) {
-      try { (await KC.api('/api/theses/drafts')).drafts.forEach(d => drafts.set(d.symbol, d)); } catch (e) { /* local ones still show */ }
-    }
-    const list = [...drafts.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    if (!list.length) return;
-    $('th-drafts').innerHTML = list.map(d => `<a href="thesis.html?s=${encodeURIComponent(d.symbol)}">
-      <span class="th-dsym">$${esc(d.symbol)}</span><span class="th-dx">${d.call ? pill(d.call) + ' ' : ''}${esc(d.excerpt || 'No text yet')}</span>
-      <span class="cm-muted">${d.updatedAt ? esc(KC.ago(d.updatedAt)) : ''}</span></a>`).join('');
-    $('th-drafts-card').hidden = false;
-  }
-
-  // ═══ Write a thesis ══════════════════════════════════════════════════════════
-  function composeMode(sym) {
-    document.title = 'Keyn – Thesis for ' + sym;
-    $('th-sym').textContent = ' for $' + sym;
-    $('th-back').href = KC.stockUrl(sym); $('th-back').textContent = 'Back to ' + sym;
-    $('th-q-link').href = KC.stockUrl(sym);
-    $('th-compose').hidden = false;
-
-    const form = $('th-form'), tg = $('th-tg'), hz = $('th-hz'), go = $('th-go'), err = $('th-err');
-    const sec = k => $('th-s-' + k);
-    let call = null, price = null, ratedToday = false, targetManual = false, results = {};
-    let ready = false, dirty = false, posted = false, saveT = null, defaults = null, anonSet = false;
-
-    // build the scenario inputs and output cells
-    document.querySelectorAll('#th-sc tbody tr').forEach(tr => {
-      SC.forEach(s => {
-        const td = document.createElement('td');
-        td.className = s;
-        if (tr.dataset.k) {
-          const k = tr.dataset.k;
-          td.innerHTML = `<input class="cm-input" inputmode="decimal" autocomplete="off" data-sc="${s}" data-k="${k}" aria-label="${s[0].toUpperCase() + s.slice(1)} ${KEY_NAMES[k]}">`;
-        } else td.dataset.out = s;
-        tr.appendChild(td);
-      });
     });
-    const inp = (s, k) => form.querySelector(`input[data-sc="${s}"][data-k="${k}"]`);
+    function onBody() {
+      grow(bodyIn);
+      const n = words(bodyIn.value);
+      $('ar-count').textContent = `${n.toLocaleString()} word${n === 1 ? '' : 's'} · ${minutes(n)} min read`;
+      changed();
+    }
+    bodyIn.addEventListener('input', onBody);
+    title.addEventListener('input', () => { grow(title); changed(); });
+    title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sumList.querySelector('input').focus(); } });
 
-    // ── Reading the form ──
-    const target = () => { const v = num(tg.value); return v == null ? null : v; };
-    const start = () => { const r = millions($('th-rev').value), s = millions($('th-sh').value); return { revenue: r ? r * 1e6 : null, shares: s ? s * 1e6 : null }; };
-    const scenario = s => Object.fromEntries(KEYS.map(k => [k, num(inp(s, k).value)]));
-    const sections = () => Object.fromEntries(SECTIONS.map(k => [k, sec(k).value]));
+    // ── Rating ──
+    function setCall(v) {
+      call = v;
+      document.querySelectorAll('#ar-rate [data-v]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === v)));
+      checkTarget();
+    }
+    document.querySelectorAll('#ar-rate [data-v]').forEach(b => b.addEventListener('click', () => { setCall(b.dataset.v); changed(); }));
+    function checkTarget() {
+      const t = parseFloat($('ar-target').value), note = $('ar-tgt-note');
+      note.className = 'ar-tgt-note cm-hint';
+      if (!q || !isFinite(t)) { note.textContent = q ? `Today ${money(q.price)}.` : ''; return; }
+      const up = (t / q.price - 1) * 100;
+      if (call === 'buy' && t <= q.price) { note.textContent = 'A Buy needs a target above today\'s price.'; note.classList.add('bad'); return; }
+      if (call === 'sell' && t >= q.price) { note.textContent = 'A Sell needs a target below today\'s price.'; note.classList.add('bad'); return; }
+      note.innerHTML = `<span class="${tone(up)}">${pct(up)}</span> from today's ${money(q.price)}.`;
+    }
+    $('ar-target').addEventListener('input', () => { checkTarget(); changed(); });
+    $('ar-horizon').addEventListener('change', changed);
+    $('ar-anon').addEventListener('change', changed);
 
-    function snapshot() {
-      return { v: 1, call, horizon: +hz.value, target: tg.value, targetManual, anonymous: $('th-anon').checked,
-               sections: sections(), start: { revenue: $('th-rev').value, shares: $('th-sh').value },
-               scenarios: Object.fromEntries(SC.map(s => [s, Object.fromEntries(KEYS.map(k => [k, inp(s, k).value]))])),
-               savedAt: new Date().toISOString() };
+    // ── Stock ──
+    const symIn = $('ar-sym-in'), ac = $('ar-ac');
+    let acT = null, acItems = [], acIdx = -1;
+    function acRender() {
+      ac.hidden = !acItems.length;
+      ac.innerHTML = acItems.map((r, i) => `<button type="button" class="ar-ac-row${i === acIdx ? ' on' : ''}" data-i="${i}"><b>${esc(r.symbol)}</b><span>${esc(r.name || '')}</span></button>`).join('');
+      ac.querySelectorAll('[data-i]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); pick(acItems[+b.dataset.i].symbol); }));
     }
-    function apply(d) {
-      if (!d || typeof d !== 'object') return;
-      if (['buy', 'hold', 'sell'].includes(d.call)) setCall(d.call, true);
-      if ([90, 180, 365].includes(+d.horizon)) hz.value = String(d.horizon);
-      SECTIONS.forEach(k => { if (d.sections && typeof d.sections[k] === 'string') sec(k).value = d.sections[k]; });
-      if (d.start) { $('th-rev').value = d.start.revenue || ''; $('th-sh').value = d.start.shares || ''; }
-      SC.forEach(s => KEYS.forEach(k => { const v = d.scenarios && d.scenarios[s] && d.scenarios[s][k]; if (v != null) inp(s, k).value = v; }));
-      if (typeof d.target === 'string') tg.value = d.target;
-      targetManual = !!d.targetManual;
-      if (typeof d.anonymous === 'boolean') { $('th-anon').checked = d.anonymous; anonSet = true; }
-    }
-    const hasNumbers = d => d && ((d.start && (d.start.revenue || d.start.shares)) ||
-      SC.some(s => KEYS.some(k => k !== 'years' && d.scenarios && d.scenarios[s] && String(d.scenarios[s][k] || '') !== '')));
+    symIn.addEventListener('input', () => {
+      clearTimeout(acT);
+      const v = symIn.value.trim();
+      if (!v) { acItems = []; acRender(); return; }
+      acT = setTimeout(async () => {
+        try { acItems = ((await (await fetch('/api/search?q=' + encodeURIComponent(v))).json()).results || []).slice(0, 7); }
+        catch (e) { acItems = []; }
+        acIdx = acItems.length ? 0 : -1; acRender();
+      }, 140);
+    });
+    symIn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (acItems.length) { acIdx = (acIdx + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length; acRender(); } }
+      if (e.key === 'Enter') { e.preventDefault(); const v = acItems[acIdx] ? acItems[acIdx].symbol : symIn.value.trim().toUpperCase(); if (VALID.test(v)) pick(v); }
+      if (e.key === 'Escape') { acItems = []; acRender(); }
+    });
+    symIn.addEventListener('blur', () => setTimeout(() => { acItems = []; acRender(); }, 120));
 
-    // ── Defaults from the stock's data ──
-    function defaultsFrom(st) {
-      if (!st) return null;
-      const f = st.fundamentals || {}, q = st.quote || {};
-      const annual = (st.financials || []).filter(r => r.period_type === 'A').sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
-      const a0 = annual[0] || {}, a1 = annual[1] || {};
-      const revenue = f.revenue_ttm || a0.revenue || null;
-      let margin = f.net_margin != null ? f.net_margin * 100
-        : f.net_income_ttm != null && f.revenue_ttm ? f.net_income_ttm / f.revenue_ttm * 100
-        : a0.net_income != null && a0.revenue ? a0.net_income / a0.revenue * 100 : null;
-      const shares = q.shares_out || f.shares_out || a0.shares_out || null;
-      let growth = f.revenue_growth != null ? f.revenue_growth * 100 : a0.revenue && a1.revenue ? (a0.revenue / a1.revenue - 1) * 100 : null;
-      let shareChg = a0.shares_out && a1.shares_out ? (a0.shares_out / a1.shares_out - 1) * 100 : null;
-      const eps = f.eps_ttm || q.eps_ttm;
-      const pe = q.pe_ttm || (q.price && eps > 0 ? q.price / eps : null);
-      if (margin != null && (margin < -100 || margin > 100)) margin = null;
-      if (growth != null) growth = Math.max(-50, Math.min(150, growth));
-      if (shareChg != null) shareChg = Math.max(-10, Math.min(10, shareChg));
-      const base = { growth: round(growth), margin: round(margin), pe: pe > 0 && pe < 1000 ? round(pe) : null, shares: round(shareChg == null ? 0 : shareChg) };
-      const spread = g => Math.max(5, Math.abs(g) * 0.5);
-      const bear = { growth: growth == null ? null : round(growth - spread(growth)), margin: margin == null ? null : round(margin > 0 ? margin * 0.8 : margin - 5),
-                     pe: base.pe == null ? null : round(base.pe * 0.75), shares: base.shares };
-      const bull = { growth: growth == null ? null : round(growth + spread(growth)), margin: margin == null ? null : round(margin > 0 ? Math.min(margin * 1.15, 95) : margin + 5),
-                     pe: base.pe == null ? null : round(base.pe * 1.25), shares: base.shares };
-      return { revenue: revenue ? revenue / 1e6 : null, shares: shares ? shares / 1e6 : null, margin, growth, pe, eps,
-               scenarios: { bear, base, bull }, any: !!(revenue || shares || margin != null || pe) };
-    }
-    function fillDefaults() {
-      const d = defaults || { scenarios: {} };
-      $('th-rev').value = d.revenue ? fmtM(d.revenue) : '';
-      $('th-sh').value = d.shares ? fmtM(d.shares) : '';
-      SC.forEach(s => ['growth', 'margin', 'pe', 'shares'].forEach(k => {
-        const v = d.scenarios[s] && d.scenarios[s][k];
-        inp(s, k).value = v == null ? '' : String(v);
-      }));
-      setYears(true);
-    }
-    function setYears(force, prev) {
-      const y = YEARS[+hz.value] || 1;
-      SC.forEach(s => { const el = inp(s, 'years'); if (force || el.value === '' || (prev != null && num(el.value) === prev)) el.value = String(y); });
-    }
-    function renderFacts() {
-      const d = defaults;
-      const bits = [];
-      if (price) bits.push(`Today <b>${money(price)}</b>`);
-      if (d && d.pe) bits.push(`P/E <b>${d.pe.toFixed(1)}</b>`);
-      if (d && d.margin != null) bits.push(`Net margin <b>${d.margin.toFixed(1)}%</b>`);
-      if (d && d.growth != null) bits.push(`Revenue growth <b>${pct(d.growth)}</b>`);
-      $('th-facts').innerHTML = bits.map(b => `<span>${b}</span>`).join('') +
-        (d && d.any ? '<span>Bear and bull start as simple spreads around today\'s numbers. Make them yours.</span>'
-          : '<span>We don\'t have this company\'s financials here. Type your own numbers to use the builder.</span>');
+    async function pick(s) {
+      if (s === sym) { acItems = []; acRender(); return; }
+      if (sym) await saveNow();
+      sym = s;
+      history.replaceState(null, '', 'thesis.html?s=' + encodeURIComponent(s));
+      acItems = []; acRender(); symIn.value = '';
+      await loadStock(true);
     }
 
-    // ── Recompute the builder, target and checks ──
-    function recompute() {
-      const st = start();
-      results = {};
-      SC.forEach(s => { results[s] = implied(st, scenario(s)); });
-      const cell = (o, s) => form.querySelector(`tr[data-o="${o}"] td[data-out="${s}"]`);
-      SC.forEach(s => {
-        const r = results[s], up = r && price ? (r.price / price - 1) * 100 : null;
-        cell('revenue', s).textContent = r ? big(r.revenue) : '–';
-        cell('eps', s).textContent = r ? (r.eps < 0 ? '-' : '') + money(Math.abs(r.eps)) : '–';
-        cell('price', s).textContent = r ? money(r.price) : '–';
-        cell('upside', s).innerHTML = up == null ? '–' : `<span class="${tone(up)}">${pct(up)}</span>`;
-      });
-      renderRange();
-      syncTarget();
-      check();
+    function paintStock() {
+      $('ar-kicker-sym').textContent = sym ? '$' + sym : '';
+      $('ar-back').href = sym ? KC.stockUrl(sym) : '/';
+      $('ar-back').querySelector('span').textContent = sym ? 'Back to ' + sym : 'Back';
+      $('ar-stock-pick').hidden = !!sym;
+      const el = $('ar-stock');
+      el.hidden = !sym;
+      if (!sym) return;
+      const chg = q && q.changePct != null ? `<span class="${tone(q.changePct)}">${pct(q.changePct, true, 2)}</span>` : '';
+      el.innerHTML = `<div class="ar-stock-id"><a href="${KC.stockUrl(sym)}" class="ar-stock-sym">${esc(sym)}</a>
+          <span class="ar-stock-nm">${esc(q && q.name && q.name !== sym ? q.name : '')}</span></div>
+        <div class="ar-stock-px"><b>${q ? money(q.price) : '<i class="ksk" style="width:64px"></i>'}</b>${chg}</div>
+        <button type="button" class="cm-btn ghost sm ar-stock-chg" id="ar-stock-chg">Change</button>`;
+      $('ar-stock-chg').addEventListener('click', () => { $('ar-stock-pick').hidden = false; symIn.focus(); });
+      const p = $('ar-prev');
+      p.hidden = !mine;
+      if (mine) p.innerHTML = `Your current rating is <b class="ar-pv ${esc(mine.rating)}">${esc(label(mine.rating))}</b> from ${date(mine.createdAt)}. Publishing posts a new rating that replaces it, so you can reiterate or change your call.`;
     }
-    function renderRange() {
-      const el = $('th-range'), pts = SC.map(s => results[s] && results[s].price).filter(v => v != null);
-      if (!price || pts.length < 2) { el.hidden = true; return; }
-      const lo = Math.min(price, ...pts), hi = Math.max(price, ...pts), span = hi - lo || 1;
-      const x = v => ((v - lo) / span * 100).toFixed(2) + '%';
-      const col = { bear: '#b42318', base: '#101828', bull: '#087a32' };
-      const marks = SC.filter(s => results[s]).map(s => ({ k: s, name: s[0].toUpperCase() + s.slice(1), v: results[s].price }))
-        .concat([{ k: 'now', name: 'Today', v: price }]).sort((a, b) => a.v - b.v);
-      el.innerHTML = '<div class="th-range-bar"><div class="th-range-line"></div>' + marks.map(m =>
-        `<i class="${m.k === 'now' ? 'now' : ''}" style="left:${x(m.v)};--c:${col[m.k] || '#101828'}" title="${m.name} ${money(m.v)}"></i>`).join('') +
-        '</div><div class="th-range-k">' + marks.map(m => `<span class="${m.k}" style="--c:${col[m.k] || '#101828'}">${m.name} <b>${money(m.v)}</b></span>`).join('') + '</div>';
-      el.hidden = false;
-    }
-    function syncTarget() {
-      const b = results.base;
-      if (!targetManual) tg.value = b && b.price > 0 ? b.price.toFixed(2) : '';
-      const ub = $('th-use-base');
-      ub.hidden = !(targetManual && b && b.price > 0 && Math.abs((target() || 0) - b.price) > 0.005);
-      if (!ub.hidden) ub.textContent = `Use base ${money(b.price)}`;
-    }
-    function dirError() {
-      const t = target();
-      if (t == null || !price) return '';
-      if (call === 'buy' && t <= price) return 'A Buy needs a target above today\'s price, or leave it blank.';
-      if (call === 'sell' && t >= price) return 'A Sell needs a target below today\'s price, or leave it blank.';
-      return '';
-    }
-    function check() {
-      const t = target(), s = sections();
-      const up = $('th-up'), de = dirError();
-      up.className = de ? 'th-warn-inline' : (t && price ? tone(t - price) : '');
-      up.textContent = de || (t && price ? pct((t / price - 1) * 100) + ' from today' + (!targetManual && results.base ? ', from your base case' : '') : '');
-      let over = false;
-      SECTIONS.forEach(k => {
-        const n = s[k].length, c = form.querySelector(`[data-count="${k}"]`);
-        c.textContent = n.toLocaleString('en-US') + ' / 4,000'; c.classList.toggle('over', n > SEC_MAX);
-        over = over || n > SEC_MAX;
-      });
-      const why = ratedToday ? `You rated ${sym} today. You can post a new call tomorrow, and your draft is kept.`
-        : !call ? 'Choose Buy, Hold or Sell.' : !s.case.trim() ? 'Write the case.' : over ? 'A section is over 4,000 characters.'
-        : de ? de : !price ? 'Waiting for a live price.' : !$('th-ok').checked ? 'Confirm that it is permanent.' : '';
-      $('th-go-why').textContent = why;
-      go.disabled = !!why;
+
+    async function loadStock(fresh) {
+      q = null; mine = null; paintStock();
+      if (!sym) return;
+      const [qq] = await Promise.all([
+        KC.quote(sym).catch(() => null),
+        KC.signedIn() ? KC.api('/api/ratings?symbol=' + encodeURIComponent(sym)).then(d => { mine = d.mine; }).catch(() => {}) : null,
+      ]);
+      q = qq; paintStock(); checkTarget();
+      if (fresh) await loadDraft();
     }
 
     // ── Drafts ──
-    function setSaved(text, cls) { const el = $('th-saved'); el.textContent = text; el.className = 'th-saved' + (cls ? ' ' + cls : ''); }
-    function changed() {
-      if (!ready || posted) return;
-      dirty = true;
-      clearTimeout(saveT); saveT = setTimeout(save, 1200);
+    const snapshot = () => ({ title: title.value, summary: summary(), body: bodyIn.value, call,
+      target: $('ar-target').value, horizon: $('ar-horizon').value, anonymous: $('ar-anon').checked, savedAt: new Date().toISOString() });
+    const localKey = () => LOCAL + (sym || '_new');
+    function apply(d) {
+      title.value = d.title || ''; bodyIn.value = d.body || '';
+      setSummary(d.summary); setCall(d.call || null);
+      $('ar-target').value = d.target || ''; $('ar-horizon').value = String(d.horizon || 365);
+      if (d.anonymous != null) $('ar-anon').checked = !!d.anonymous;
+      grow(title); onBody(); dirty = false; savedAt = d.savedAt || null; setSaved();
     }
-    async function save() {
-      if (!dirty || posted) return;
-      dirty = false;
-      const snap = snapshot();
-      if (KC.signedIn()) {
-        setSaved('Saving…');
-        try {
-          await KC.api('/api/theses/drafts/' + encodeURIComponent(sym), { method: 'PUT', body: { data: snap } });
-          store.del(LOCAL(sym));
-          setSaved('Draft saved', 'ok');
-          $('th-saved').title = 'Saved to your account at ' + new Date().toLocaleTimeString();
-          $('th-discard').hidden = false;
-          return;
-        } catch (x) {
-          if (x.status !== 401) {
-            store.set(LOCAL(sym), snap);
-            const retry = !x.status || x.status >= 500 || x.status === 429;
-            setSaved(retry ? 'Couldn\'t reach your account. Saved on this device for now.' : KC.errMsg(x), 'err');
-            if (retry) { dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 15000); }
-            return;
-          }
-        }
-      }
-      setSaved(store.set(LOCAL(sym), snap) ? 'Draft saved on this device' : 'Couldn\'t save the draft', store.get(LOCAL(sym)) ? 'ok' : 'err');
-      $('th-discard').hidden = false;
-    }
+    const empty = d => !d || !(d.title || d.body || (d.summary || []).length);
     async function loadDraft() {
-      const local = store.get(LOCAL(sym));
-      let server = null;
-      if (KC.signedIn()) {
-        try {
-          const d = await KC.api('/api/theses/drafts/' + encodeURIComponent(sym));
-          if (d.draft) server = Object.assign({}, d.draft, { savedAt: d.updatedAt || d.draft.savedAt });
-        } catch (e) { /* fall back to this device */ }
+      let local = null, server = null;
+      try { local = JSON.parse(localStorage.getItem(localKey()) || 'null'); } catch (e) { /* ignore */ }
+      if (KC.signedIn() && sym) { try { server = (await KC.api('/api/theses/drafts/' + encodeURIComponent(sym))).draft; } catch (e) { /* offline */ } }
+      // carry an unsaved "no stock yet" draft over to the stock just picked
+      if (empty(local) && empty(server) && sym) {
+        try { const n = JSON.parse(localStorage.getItem(LOCAL + '_new') || 'null'); if (!empty(n)) { local = n; localStorage.removeItem(LOCAL + '_new'); dirty = true; } } catch (e) { /* ignore */ }
       }
-      if (local && (!server || String(local.savedAt) > String(server.savedAt))) return { draft: local, push: KC.signedIn() };
-      return { draft: server, push: false };
+      const pickD = !empty(local) && (empty(server) || String(local.savedAt) > String(server.savedAt)) ? local : server;
+      if (!empty(pickD)) { const d = dirty; apply(pickD); if (d) changed(); }
+      else if (empty(title.value) && !bodyIn.value) setSummary([]);
     }
-    // a draft typed moments before leaving is kept on this device; the next visit sends it on
-    window.addEventListener('pagehide', () => { if (dirty && !posted) store.set(LOCAL(sym), snapshot()); });
-    $('th-discard').addEventListener('click', async () => {
-      if (!confirm('Discard this draft? This can\'t be undone.')) return;
-      posted = true; clearTimeout(saveT);
-      store.del(LOCAL(sym));
-      if (KC.signedIn()) { try { await KC.api('/api/theses/drafts/' + encodeURIComponent(sym), { method: 'DELETE' }); } catch (e) { /* gone or offline */ } }
-      location.reload();
+    function setSaved(state) {
+      const el = $('ar-saved');
+      el.className = 'ar-saved' + (state ? ' ' + state : '');
+      el.textContent = state === 'saving' ? 'Saving…' : state === 'err' ? 'Saved on this device' : savedAt ? `Draft saved ${KC.ago(savedAt) === 'now' ? 'just now' : KC.ago(savedAt) + ' ago'}` : '';
+    }
+    async function saveNow() {
+      clearTimeout(saveT);
+      if (!dirty) return;
+      const snap = snapshot(); dirty = false;
+      try { localStorage.setItem(localKey(), JSON.stringify(snap)); } catch (e) { /* full */ }
+      if (KC.signedIn() && sym) {
+        setSaved('saving');
+        try { await KC.api('/api/theses/drafts/' + encodeURIComponent(sym), { method: 'PUT', body: { data: snap } }); savedAt = snap.savedAt; setSaved(); }
+        catch (e) { setSaved('err'); }
+      } else { savedAt = snap.savedAt; setSaved(); }
+    }
+    function changed() { dirty = true; clearTimeout(saveT); saveT = setTimeout(saveNow, 1200); if (preview) renderPreview(); }
+    setInterval(() => { if (!dirty) setSaved(); }, 30000);
+    window.addEventListener('beforeunload', () => { if (dirty) { try { localStorage.setItem(localKey(), JSON.stringify(snapshot())); } catch (e) { /* ignore */ } } });
+
+    async function loadDrafts() {
+      if (!KC.signedIn()) return;
+      try {
+        const ds = (await KC.api('/api/theses/drafts')).drafts.filter(d => d.symbol !== sym);
+        $('ar-drafts-card').hidden = !ds.length;
+        $('ar-drafts').innerHTML = ds.map(d => `<a class="ar-draft" href="thesis.html?s=${encodeURIComponent(d.symbol)}">
+          <span class="ar-draft-sym">${esc(d.symbol)}</span><span class="ar-draft-t">${esc(d.title || d.excerpt || 'Untitled')}</span>
+          <span class="cm-muted">${esc(KC.ago(d.updatedAt))}</span></a>`).join('');
+      } catch (e) { /* no drafts card */ }
+    }
+
+    // ── Preview ──
+    function current() {
+      const n = words(bodyIn.value);
+      return { symbol: sym || 'TICKER', name: q && q.name !== sym ? q.name : '', rating: call, title: title.value.trim() || 'Untitled',
+        summary: summary(), body: bodyIn.value, priceTarget: parseFloat($('ar-target').value) || null,
+        horizonDays: +$('ar-horizon').value, minutes: n ? minutes(n) : null, by: meBy };
+    }
+    let meBy = { displayName: 'You' };
+    KC.me().then(m => { if (m) { meBy = { handle: m.handle, displayName: m.displayName, avatarUrl: m.avatarUrl }; if (!$('ar-anon').dataset.touched && m.settings) $('ar-anon').checked = !!m.settings.ratingsAnonymous; } });
+    $('ar-anon').addEventListener('change', () => { $('ar-anon').dataset.touched = '1'; });
+    function renderPreview() { $('ar-preview').innerHTML = articleHTML(current()); }
+    $('ar-preview-btn').addEventListener('click', () => {
+      preview = !preview;
+      $('ar-preview-btn').setAttribute('aria-pressed', String(preview));
+      $('ar-preview-btn').textContent = preview ? 'Edit' : 'Preview';
+      $('ar-edit').hidden = preview; $('ar-preview').hidden = !preview;
+      if (preview) renderPreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    // ── Wiring ──
-    function setCall(v, quiet) {
-      call = v;
-      form.querySelectorAll('.cm-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-      check(); if (!quiet) changed();
+    // ── Publish ──
+    function problems() {
+      const out = [];
+      if (!sym) out.push('Choose the stock this is about');
+      if (!call) out.push('Choose Buy, Hold or Sell');
+      if (!title.value.trim()) out.push('Add a title');
+      const n = bodyIn.value.trim().length;
+      if (n < BODY_MIN) out.push(`Write at least ${BODY_MIN} characters (${n} so far)`);
+      const t = parseFloat($('ar-target').value);
+      if ($('ar-target').value.trim() && !isFinite(t)) out.push('The price target must be a number');
+      if (q && isFinite(t) && call === 'buy' && t <= q.price) out.push('A Buy needs a target above today\'s price');
+      if (q && isFinite(t) && call === 'sell' && t >= q.price) out.push('A Sell needs a target below today\'s price');
+      return out;
     }
-    form.querySelectorAll('.cm-seg button').forEach(b => b.addEventListener('click', () => setCall(b.dataset.v)));
-    let prevYears = YEARS[+hz.value];
-    hz.addEventListener('change', () => { setYears(false, prevYears); prevYears = YEARS[+hz.value]; recompute(); changed(); });
-    SECTIONS.forEach(k => sec(k).addEventListener('input', () => {
-      const ta = sec(k); ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 640) + 'px';
-      check(); changed();
-    }));
-    form.querySelectorAll('#th-vb input').forEach(el => el.addEventListener('input', () => { recompute(); changed(); }));
-    tg.addEventListener('input', () => { targetManual = true; syncTarget(); check(); changed(); });
-    $('th-use-base').addEventListener('click', () => { targetManual = false; recompute(); changed(); });
-    $('th-vb-reset').addEventListener('click', () => { fillDefaults(); recompute(); changed(); });
-    $('th-ok').addEventListener('change', check);
-    $('th-anon').addEventListener('change', () => { anonSet = true; changed(); });
-    // Enter in a field must never post a permanent thesis
-    form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
-
-    // ── Load: draft first (so nothing typed is overwritten), then the stock's numbers ──
-    const stockP = getJSON('/api/stock/' + encodeURIComponent(sym));
-    setYears(true);
-    check();
-    (async () => {
-      const timeout = new Promise(res => setTimeout(() => res({ draft: null, push: false }), 5000));
-      const { draft, push } = await Promise.race([loadDraft(), timeout]);
-      if (draft) {
-        apply(draft);
-        setSaved(draft.savedAt ? 'Draft saved ' + agoText(draft.savedAt) : 'Draft restored', 'ok');
-        $('th-discard').hidden = false;
-        SECTIONS.forEach(k => sec(k).dispatchEvent(new Event('input')));
-      }
-      ready = true;
-      if (push) { dirty = true; save(); }
-      recompute();
-      defaults = defaultsFrom(await stockP);
-      if (!hasNumbers(draft)) fillDefaults();
-      renderFacts(); recompute();
-    })();
-
-    KC.me().then(m => { if (m && !anonSet) $('th-anon').checked = !!(m.settings && m.settings.ratingsAnonymous); });
-
-    // ── Sidebar ──
-    let ctx = null;
-    KC.quote(sym).then(q => {
-      if (!q) {
-        stockP.then(st => { err.textContent = st ? 'No live price right now. Try again in a minute.' : `We couldn't find ${sym}. Check the ticker.`; });
+    $('ar-publish-btn').addEventListener('click', async () => {
+      if (!KC.signedIn()) { dirty = true; await saveNow(); KC.needAccount('Log in to publish your analysis'); return; }
+      const bad = problems();
+      if (bad.length) {
+        KC.modal(`<div class="cm-dialog-hd"><div><div class="cm-h3">Almost there</div>
+          <ul class="ar-todo">${bad.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div>${KC.X}</div>
+          <div class="ar-dlg-btns"><button class="cm-btn ink" data-close>Keep writing</button></div>`);
         return;
       }
-      price = q.price;
-      $('th-q-name').textContent = q.name || sym;
-      $('th-q-px').textContent = money(price);
-      $('th-q-ch').innerHTML = `<b class="${tone(q.changePct)}">${pct(q.changePct, true, 2)}</b> <span class="cm-muted">today</span>`;
-      $('th-today').innerHTML = `<b>${money(price)}</b> <span class="cm-muted">per share</span>`;
-      renderFacts(); recompute(); renderContext();
-    }).catch(() => {});
-
-    KC.api('/api/ratings?symbol=' + encodeURIComponent(sym), { auth: KC.signedIn() }).then(d => {
-      const c = d.counts || {};
-      $('th-cons').innerHTML = d.members
-        ? `<span class="cm-cr-verdict ${d.consensus}" style="font-size:22px">${label(d.consensus)}</span>
-           <div style="margin-top:6px">${c.buy} Buy · ${c.hold} Hold · ${c.sell} Sell${d.avgTarget ? ` · avg target <b style="color:var(--text)">${money(d.avgTarget)}</b>` : ''}</div>`
-        : 'No member ratings yet. Yours would be the first.';
-      if (d.mine) {
-        $('th-mine-card').hidden = false;
-        const o = d.mine.outcome;
-        $('th-mine').innerHTML = `${pill(d.mine.rating)} <span class="cm-muted">${date(d.mine.createdAt)}</span>${d.mine.priceTarget ? ` · target <b>${money(d.mine.priceTarget)}</b>` : ''}` +
-          (o ? `<div style="margin-top:6px" class="cm-sub">Since then <b class="${tone(o.return)}">${pct(o.return)}</b> vs S&amp;P 500 <b class="${tone(o.benchReturn)}">${pct(o.benchReturn)}</b></div>` : '') +
-          (d.mine.thesisId ? `<div style="margin-top:8px"><a class="th-link" href="thesis.html?id=${d.mine.thesisId}">Read your thesis</a></div>` : '');
-        if (Date.now() - new Date(d.mine.createdAt) < 864e5) { ratedToday = true; check(); }
-      }
-    }).catch(() => { $('th-cons').textContent = 'Member ratings are unavailable right now.'; });
-
-    Promise.all([stockP, getJSON('/api/score/' + encodeURIComponent(sym)), getJSON(`/api/stock/${encodeURIComponent(sym)}/moat`),
-                 getJSON(`/api/stock/${encodeURIComponent(sym)}/phase`)])
-      .then(([st, score, moat, phase]) => { ctx = { st, score, moat, phase }; renderContext(); });
-
-    function renderContext() {
-      if (!ctx) return;
-      const { st, score, moat, phase } = ctx, rows = [];
-      const add = fn => { try { const r = fn(); if (r) rows.push(r); } catch (e) { /* that piece is optional */ } };
-      add(() => score && score.s ? ['Keyn Score', `${score.s} / 10`, SCORE_LBL(score.s)] : null);
-      add(() => moat && moat.level ? ['Moat', esc(moat.level), moat.score != null ? `${Number(moat.score).toFixed(1)} of 10${moat.compare ? ' vs ' + esc(moat.compare) : ''}` : esc(moat.desc || '')] : null);
-      add(() => phase && phase.name ? ['Phase', esc(phase.name), esc(phase.desc || '')] : null);
-      const q = (st && st.quote) || {}, f = (st && st.fundamentals) || {};
-      add(() => {
-        const pe = q.pe_ttm;
-        if (!(pe > 0)) return null;
-        const peers = median((st.peers || []).map(p => p.pe_ttm).filter(v => v > 0 && v < 1000));
-        return ['P/E', pe.toFixed(1), peers ? `Peers ${peers.toFixed(1)} (median of ${(st.peers || []).filter(p => p.pe_ttm > 0).length})` : 'No peer figure'];
+      const t = parseFloat($('ar-target').value);
+      const m = KC.modal(`<div class="cm-dialog-hd"><div><div class="cm-h3">Publish your analysis?</div>
+          <p class="cm-sub ar-dlg-p">It goes on your profile and the ${esc(sym)} page, and your rating starts counting toward your record from today's price.</p></div>${KC.X}</div>
+        <div class="ar-dlg-sum"><span class="ar-rating ${esc(call)}">${esc(label(call))}</span><b>${esc(sym)}</b>
+          <span>${isFinite(t) ? 'Target ' + money(t) : 'No target'}</span><span>${esc(KC.horizon(+$('ar-horizon').value))}</span>
+          ${$('ar-anon').checked ? '<span>Anonymous</span>' : ''}</div>
+        <label class="cm-check ar-dlg-ok"><input type="checkbox" id="ar-ok"> I understand published analysis and its rating can't be edited or deleted. I can add dated updates.</label>
+        <div class="cm-err" id="ar-pub-err"></div>
+        <div class="ar-dlg-btns"><button class="cm-btn" data-close>Cancel</button><button class="cm-btn ink" id="ar-pub" disabled>Publish</button></div>`);
+      const ok = m.el.querySelector('#ar-ok'), go = m.el.querySelector('#ar-pub'), err = m.el.querySelector('#ar-pub-err');
+      ok.addEventListener('change', () => { go.disabled = !ok.checked; });
+      go.addEventListener('click', async () => {
+        go.disabled = true; go.classList.add('is-busy'); err.textContent = '';
+        try {
+          const th = await KC.api('/api/theses', { method: 'POST', body: {
+            symbol: sym, rating: call, priceTarget: isFinite(t) ? t : null, horizonDays: +$('ar-horizon').value,
+            anonymous: $('ar-anon').checked, confirm: true, title: title.value.trim(), summary: summary(), body: bodyIn.value } });
+          dirty = false; clearTimeout(saveT);
+          try { localStorage.removeItem(localKey()); } catch (e) { /* ignore */ }
+          location.href = 'thesis.html?id=' + encodeURIComponent(th.id);
+        } catch (x) { err.textContent = KC.errMsg(x); go.disabled = false; go.classList.remove('is-busy'); }
       });
-      add(() => {
-        if (f.net_margin == null) return null;
-        const pm = st.peer_margins;
-        return ['Net margin', (f.net_margin * 100).toFixed(1) + '%', pm && pm.net_margin != null ? `${esc(pm.group || 'Peers')} median ${(pm.net_margin * 100).toFixed(1)}%` : 'No peer figure'];
-      });
-      add(() => {
-        const c = st && st.analysts && st.analysts.consensus;
-        if (!c || !c.target_mean) return null;
-        const up = price ? (c.target_mean / price - 1) * 100 : null;
-        return ['Wall Street avg target', money(c.target_mean), `${up != null ? `<span class="${tone(up)}">${pct(up)}</span> from today, ` : ''}${c.analysts ? c.analysts + ' analysts' : 'analyst consensus'}`];
-      });
-      $('th-ctx').innerHTML = rows.length ? rows.map(([l, v, s]) => `<div class="th-ctx-r"><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`).join('')
-        : '<p class="cm-sub" style="font-size:14px">No company data here yet. You can still write and post your thesis.</p>';
-    }
-
-    // ── Post ──
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      if (go.disabled) return;
-      if (!KC.signedIn()) { dirty = true; save(); KC.needAccount('Log in to post your thesis'); return; }
-      const t = target();
-      err.textContent = '';
-      if (tg.value.trim() && t == null) { err.textContent = 'Price target must be a number.'; return; }
-      const de = dirError();
-      if (de) { err.textContent = de; return; }
-      const st = start(), sc = {};
-      SC.forEach(s => { sc[s] = scenario(s); });
-      const anyNum = st.revenue || st.shares || SC.some(s => ['growth', 'margin', 'pe', 'shares'].some(k => sc[s][k] != null));
-      const s = sections();
-      const payload = {
-        symbol: sym, rating: call, priceTarget: t, horizonDays: +hz.value, anonymous: $('th-anon').checked, confirm: true,
-        sections: Object.fromEntries(SECTIONS.map(k => [k, s[k].trim()])),
-        scenarios: anyNum ? Object.assign({ start: { revenue: st.revenue, shares: st.shares, pe: defaults && defaults.pe ? round(defaults.pe, 2) : null,
-                                                     margin: defaults && defaults.margin != null ? round(defaults.margin, 2) : null } }, sc) : null,
-      };
-      go.disabled = true; go.textContent = 'Posting…';
-      try {
-        const th = await KC.api('/api/theses', { method: 'POST', body: payload });
-        posted = true; clearTimeout(saveT); store.del(LOCAL(sym));
-        location.href = 'thesis.html?id=' + encodeURIComponent(th.id);
-      } catch (x) {
-        err.textContent = KC.errMsg(x);
-        go.textContent = 'Post thesis';
-        check();
-      }
     });
+
+    // ── Boot ──
+    setSummary([]);
+    onBody(); dirty = false;
+    paintStock();
+    loadStock(true).then(() => { if (!sym) symIn.focus(); else if (!title.value) title.focus(); });
+    loadDrafts();
   }
 
-  // ═══ Read a posted thesis ════════════════════════════════════════════════════
-  async function readMode(id) {
-    $('th-read').hidden = false;
+  // ══════════════════════════════════════════════════════════════════════════
+  // Reading
+  // ══════════════════════════════════════════════════════════════════════════
+  let chart = null;
+  async function read(id) {
+    $('ar-read').hidden = false;
     let t;
     try { t = await KC.api('/api/theses/' + id, { auth: KC.signedIn() }); }
     catch (x) {
-      $('th-r-msg').hidden = false;
-      $('th-r-msg').innerHTML = x.status === 404 ? '<b>Thesis not found</b>Check the link, or <a href="thesis.html">build your own</a>.'
-        : `<b>Couldn't load this thesis</b>${esc(KC.errMsg(x))}`;
+      $('ar-read').hidden = true;
+      showMsg(x.status === 404 ? '<b>This analysis doesn\'t exist</b>It may have been posted by an account that was closed.' : `<b>Couldn't load this analysis</b>${esc(KC.errMsg(x))}`);
       return;
     }
     const S = t.symbol;
-    document.title = `Keyn – ${label(t.rating)} ${S}: a member thesis`;
-    $('th-back').href = KC.stockUrl(S); $('th-back').textContent = 'Back to ' + S;
-    $('th-r-chip').href = KC.stockUrl(S); $('th-r-chip').textContent = '$' + S;
-    $('th-r-name').textContent = t.name || '';
-    $('th-r-title').innerHTML = `<span class="${esc(t.rating)}">${label(t.rating)}</span> ${esc(S)}` +
-      (t.priceTarget ? `, target ${money(t.priceTarget)}` : '');
-    const by = t.by || {};
-    const nm = by.handle ? `<a class="nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="nm">${esc(by.displayName)}</span>`;
-    $('th-r-by').innerHTML = `${KC.avatar(by, { size: 28 })}${nm}${by.stars != null ? KC.stars(by.stars) : ''}
-      <span>posted ${date(t.createdAt)}</span>${t.mine && by.anonymous ? '<span class="cm-pill firm" title="Only you can see this is yours">Anonymous</span>' : ''}`;
-    const tUp = t.priceTarget ? (t.priceTarget / t.priceAt - 1) * 100 : null;
-    const tr = t.tracking || {};
-    $('th-r-keys').innerHTML = [
-      ['Call', pill(t.rating), horizon(t.horizonDays)],
-      ['Price when posted', money(t.priceAt), date(t.createdAt)],
-      ['Price target', t.priceTarget ? money(t.priceTarget) : '–', tUp != null ? `<span class="${tone(tUp)}">${pct(tUp)}</span> from posting` : 'No target set'],
-      ['Time frame ends', tr.end ? date(tr.end + 'T12:00:00') : '–', tr.replacedOn ? 'Replaced by a newer call' : tr.daysLeft ? `${tr.daysLeft} day${tr.daysLeft === 1 ? '' : 's'} left` : 'Ended'],
-    ].map(([l, v, s]) => `<div class="th-key"><span class="cm-label">${l}</span><b>${v}</b><small>${s}</small></div>`).join('');
-    $('th-r').hidden = false;
-
-    renderTracking(t, null);
-    KC.quote(S).then(q => { if (q) renderTracking(t, q); }).catch(() => {});
-    renderBody(t);
-    renderUpdates(t);
-    renderAuthor(t);
-    $('th-r-stock').href = KC.stockUrl(S); $('th-r-stock').textContent = 'Open ' + S;
-    $('th-r-own').href = 'thesis.html?s=' + encodeURIComponent(S); $('th-r-own').textContent = 'Write your own thesis on ' + S;
-    $('th-r-share').addEventListener('click', async () => {
+    document.title = `${t.title || S + ' analysis'} – Keyn`;
+    $('ar-r-back').href = KC.stockUrl(S);
+    $('ar-r-back').querySelector('span').textContent = 'Back to ' + S;
+    $('ar-r-article').innerHTML = articleHTML(t);
+    $('ar-r-share').addEventListener('click', async () => {
       const url = location.origin + '/thesis.html?id=' + t.id;
+      if (navigator.share) { try { await navigator.share({ title: document.title, url }); return; } catch (e) { /* cancelled: copy instead */ } }
       try { await navigator.clipboard.writeText(url); KC.toast('Link copied'); } catch (e) { prompt('Copy this link', url); }
     });
+    renderAuthor(t);
+    renderUpdates(t);
+    KC.quote(S).then(q => renderTracking(t, q)).catch(() => renderTracking(t, null));
   }
 
-  let chart = null;
   function renderTracking(t, q) {
-    const tr = t.tracking, o = tr && tr.outcome, el = $('th-r-track'), S = t.symbol;
-    // once there is a close since posting, everything reads from closes (what the call is scored on);
-    // before that, the live price stands in
+    const tr = t.tracking, o = tr && tr.outcome, el = $('ar-r-track'), S = t.symbol;
+    el.hidden = false;
     const now = o ? o.endPrice : q && q.price ? q.price : null;
-    const nowLbl = o ? (o.closed ? 'Final close' : 'Last close') : 'Now';
     const ret = o ? o.return : now ? (now / t.priceAt - 1) * 100 : null;
-    const head = `<div class="cm-card-hd" style="margin-bottom:6px"><span class="cm-label">How it's playing out</span>
-      <span class="cm-hint">${o ? (o.closed ? 'Final, ' : 'As of ') + date(o.endDay + 'T12:00:00') + ' close' : ''}</span></div>`;
-    let vs = '';
-    if (o) {
-      vs = `S&amp;P 500 <b class="${tone(o.benchReturn)}">${pct(o.benchReturn)}</b> over the same days.`;
-      if (o.excess != null) vs += ` As a ${label(t.rating)}, that's <b class="${tone(o.excess)}">${o.excess >= 0 ? 'ahead by' : 'behind by'} ${Math.abs(o.excess).toFixed(1)} pts</b>.`;
-    }
-    // price vs target: share of the way from the posting price to the target
-    let tgt = '<p class="cm-sub" style="font-size:14px">No price target was set, so only the return is tracked.</p>';
+    const verdict = o && o.success != null ? `<span class="ar-verdict ${o.success ? 'ok' : 'no'}">${o.closed ? (o.success ? 'Beat the S&P 500' : 'Lagged the S&P 500') : (o.success ? 'Ahead of the S&P 500' : 'Behind the S&P 500')}</span>` : '';
+    const pts = (tr && tr.points) || [];
+    let tgt = '';
     if (t.priceTarget) {
       const p = now != null ? (now - t.priceAt) / (t.priceTarget - t.priceAt) : null;
-      const w = p == null ? 0 : Math.max(0, Math.min(1, p)) * 100;
-      const hit = o && o.targetHit;
-      tgt = `<div><div class="th-prog" role="img" aria-label="${hit ? 'Target hit' : Math.round(w) + '% of the way to the target'}"><i style="width:${hit ? 100 : w}%;--c:${hit || p >= 0 ? 'var(--accent)' : '#f04438'}"></i></div>
-        <div class="th-prog-k"><span>Posted <b>${money(t.priceAt)}</b></span><span>${nowLbl} <b>${money(now)}</b></span><span>Target <b>${money(t.priceTarget)}</b></span></div>
-        <div class="cm-hint" style="margin-top:4px">${hit ? 'The price reached the target inside the time frame.' : p == null ? '' : p < 0 ? 'Moving away from the target so far.' : `${Math.round(p * 100)}% of the way to the target.`}</div></div>`;
+      const hit = o && o.targetHit, w = hit ? 100 : p == null ? 0 : Math.max(0, Math.min(1, p)) * 100;
+      tgt = `<div class="ar-prog"><i style="width:${w}%;${p != null && p < 0 && !hit ? 'background:#f04438' : ''}"></i></div>
+        <div class="ar-prog-k"><span>Posted <b>${money(t.priceAt)}</b></span><span>Target <b>${money(t.priceTarget)}</b></span></div>`;
     }
-    const pts = (tr && tr.points) || [];
-    const chartHTML = pts.length >= 2
-      ? `<div><div class="cm-legend"><span style="--c:${pts[pts.length - 1].v >= 0 ? '#0a9f3c' : '#d92d20'}">${esc(S)}</span><span style="--c:rgba(134,134,139,.9)">S&amp;P 500</span></div>
-         <div class="cm-chart" id="th-r-chart" style="height:220px"></div></div>`
-      : '<p class="th-note">The chart starts after the first market close since this thesis was posted.</p>';
-    const days = tr ? `<div><div class="th-prog"><i style="width:${(tr.daysElapsed / tr.daysTotal * 100).toFixed(1)}%;--c:#475467"></i></div>
-      <div class="th-prog-k"><span><b>${tr.daysElapsed}</b> of ${tr.daysTotal} days</span><span>${tr.replacedOn ? `Replaced by a newer call on ${date(tr.replacedOn + 'T12:00:00')}` : tr.daysLeft ? `<b>${tr.daysLeft}</b> day${tr.daysLeft === 1 ? '' : 's'} left` : 'Time frame ended'}</span><span>Ends ${date(tr.end + 'T12:00:00')}</span></div></div>` : '';
-    el.innerHTML = head + `<div class="th-track-big ${tone(ret)}">${pct(ret)}</div>
-      <div class="cm-chart-sub">${S} since posting${o ? '' : now ? ', at the live price' : ''}. ${vs}</div>
-      <div class="th-track-rows">${tgt}${chartHTML}${days}</div>`;
+    el.innerHTML = `<div class="ar-card-hd"><span class="cm-label">How this call is doing</span>${verdict}</div>
+      <div class="ar-track-n ${tone(ret)}">${pct(ret)}</div>
+      <div class="ar-track-sub">${esc(S)} since ${date(t.createdAt)}${o && o.benchReturn != null ? ` · S&amp;P 500 <span class="${tone(o.benchReturn)}">${pct(o.benchReturn)}</span>` : ''}</div>
+      ${pts.length >= 3 ? '<div class="cm-chart ar-track-chart" id="ar-r-chart"></div>' : '<p class="cm-hint" style="margin:10px 0 4px">The chart starts after the first market close since publishing.</p>'}
+      ${tgt}
+      ${tr ? `<div class="ar-track-days">${tr.replacedOn ? `Replaced by a newer rating on ${fmtDay(tr.replacedOn)}` : tr.daysLeft ? `<b>${tr.daysLeft}</b> of ${tr.daysTotal} days left` : 'Time frame ended'}</div>` : ''}`;
     if (chart) { chart.destroy(); chart = null; }
-    if (pts.length >= 2) {
-      chart = KC.lineChart($('th-r-chart'), { points: pts, label: p => p.posted ? `Posted at ${money(p.p)}`
-        : `${date(p.d + 'T12:00:00')} · ${money(p.p)} · ${S} ${pct(p.v)} · S&P 500 ${pct(p.b)}` });
+    if (pts.length >= 3) chart = KC.lineChart($('ar-r-chart'), { points: pts, label: p => p.posted ? `Posted at ${money(p.p)}` : `${fmtDay(p.d)} · ${money(p.p)} · ${S} ${pct(p.v)} · S&P ${pct(p.b)}` });
+  }
+
+  function renderAuthor(t) {
+    const by = t.by || {}, el = $('ar-r-author');
+    el.hidden = false;
+    if (!by.handle) {
+      el.innerHTML = `<div class="ar-card-hd"><span class="cm-label">About the author</span></div><p class="cm-sub" style="font-size:14px">${esc(by.displayName)}. Anonymous analysis still counts toward the author's record.</p>`;
+      return;
     }
-  }
-
-  function scenariosHTML(sc) {
-    if (!sc || !sc.base) return '';
-    const row = (lbl, f) => `<tr><td>${lbl}</td>${SC.map(s => `<td>${sc[s] ? f(sc[s]) : '–'}</td>`).join('')}</tr>`;
-    const v = (x, suf = '', dp = 1) => x == null ? '–' : (+x).toFixed(dp).replace(/\.0+$/, '') + suf;
-    const st = sc.start || {};
-    return `<div class="th-vb" style="margin-top:14px">
-      <span class="cm-label">Valuation scenarios</span>
-      <table class="th-sc read"><thead><tr><th>Assumption</th><th class="bear">Bear</th><th class="base">Base</th><th class="bull">Bull</th></tr></thead><tbody>
-        ${row('Years', s => v(s.years, '', 2))}${row('Revenue growth a year', s => v(s.growth, '%'))}${row('Net margin at the end', s => v(s.margin, '%'))}
-        ${row('Exit P/E', s => v(s.pe))}${row('Share count change a year', s => v(s.shares, '%'))}
-        <tr class="out px"><td>Implied price</td>${SC.map(s => `<td>${sc[s] && sc[s].price != null ? money(sc[s].price) : '–'}</td>`).join('')}</tr>
-        <tr class="out"><td>vs price when posted</td>${SC.map(s => `<td>${sc[s] && sc[s].upside != null ? `<span class="${tone(sc[s].upside)}">${pct(sc[s].upside)}</span>` : '–'}</td>`).join('')}</tr>
-      </tbody></table>
-      <div class="th-facts">${st.revenue ? `<span>Revenue <b>${big(st.revenue)}</b></span>` : ''}${st.shares ? `<span>Shares <b>${fmtM(st.shares / 1e6)}M</b></span>` : ''}
-        ${st.price ? `<span>Price <b>${money(st.price)}</b></span>` : ''}${st.pe ? `<span>P/E <b>${(+st.pe).toFixed(1)}</b></span>` : ''}${st.margin != null ? `<span>Net margin <b>${(+st.margin).toFixed(1)}%</b></span>` : ''}<span>when posted</span></div>
-    </div>`;
-  }
-
-  function renderBody(t) {
-    const s = t.sections || {};
-    $('th-r-body').innerHTML = SECTIONS.filter(k => s[k] || (k === 'valuation' && t.scenarios)).map(k =>
-      `<section><h2>${SECTION_NAMES[k]}</h2>${s[k] ? `<div class="th-text">${KC.linkify(s[k])}</div>` : ''}${k === 'valuation' ? scenariosHTML(t.scenarios) : ''}</section>`).join('');
+    const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+    el.innerHTML = `<div class="ar-card-hd"><span class="cm-label">About the author</span></div>
+      <div class="ar-au">${KC.avatar(by, { size: 44 })}<div style="min-width:0"><a class="ar-by-nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>
+        <div class="cm-hint">@${esc(by.handle)}</div></div></div>
+      <div class="ar-au-stats">${stat(by.successRate != null ? pct(by.successRate, false, 0) : '–', 'Accuracy')}${stat(by.rank ? '#' + by.rank : '–', 'Rank')}${stat(by.stars != null ? by.stars.toFixed(1) : '–', 'Stars')}</div>
+      <div class="ar-au-btns">${t.mine ? '' : '<button class="cm-btn ink sm" id="ar-follow">Follow</button>'}
+        <a class="cm-btn sm" href="${KC.profileUrl(by.handle)}">View profile</a></div>`;
+    const f = $('ar-follow');
+    if (!f) return;
+    f.disabled = true;
+    KC.api('/api/users/' + encodeURIComponent(by.handle), { auth: KC.signedIn() })
+      .then(u => { f.dataset.on = u.youFollow ? '1' : ''; }).catch(() => {})
+      .then(() => { f.disabled = false; KC.follow(f, by.handle); });
   }
 
   function renderUpdates(t) {
-    const list = $('th-r-upd'), ups = (t.updates || []).slice().reverse();
-    const draw = () => {
-      $('th-r-upd-n').textContent = ups.length ? `${ups.length} update${ups.length === 1 ? '' : 's'}` : '';
-      list.innerHTML = ups.length ? ups.map(u => {
-        const ch = u.priceAt ? (u.priceAt / t.priceAt - 1) * 100 : null;
-        return `<div class="th-upd"><div style="min-width:0"><div class="th-upd-hd"><b>${date(u.createdAt)}</b>
-          ${u.priceAt ? `<span>${esc(t.symbol)} ${money(u.priceAt)} <span class="${tone(ch)}">(${pct(ch)} since posting)</span></span>` : ''}</div>
-          <div class="th-text">${KC.linkify(u.body)}</div></div></div>`;
-      }).join('') : `<p class="cm-sub" style="font-size:14px">${t.mine ? 'No updates yet. Add one when results, news or your view change.' : 'No updates from the author yet.'}</p>`;
-    };
-    draw();
-    if (!t.mine) return;
-    const f = $('th-r-upd-form'), ta = $('th-r-upd-in'), n = $('th-r-upd-count'), e = $('th-r-upd-err');
-    const max = (t.limits && t.limits.update) || 1000;
-    f.hidden = false;
-    ta.addEventListener('input', () => { n.textContent = ta.value.length + ' / ' + max; n.classList.toggle('over', ta.value.length > max); });
-    f.addEventListener('submit', ev => {
-      ev.preventDefault();
-      const body = ta.value.trim();
-      e.textContent = '';
-      if (!body) { e.textContent = 'Write the update first.'; return; }
-      if (body.length > max) { e.textContent = `Updates are up to ${max} characters.`; return; }
-      const m = KC.modal(`<div class="cm-dialog-hd"><div><div class="cm-h3">Post this update?</div>
-          <p class="cm-sub" style="margin-top:6px;font-size:14.5px;line-height:1.5">Updates are dated and permanent. They can't be edited or deleted.</p></div>${KC.X}</div>
-        <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="cm-btn" data-close>Cancel</button>
-        <button type="button" class="cm-btn ink" data-yes>Post update</button></div>`);
-      m.el.querySelector('[data-yes]').addEventListener('click', async () => {
-        m.close();
-        $('th-r-upd-go').disabled = true;
+    const el = $('ar-r-updates'), ups = t.updates || [];
+    if (!ups.length && !t.mine) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="ar-up-hd"><h2>Updates</h2>${t.mine ? '<button class="cm-btn sm" id="ar-up-add">Add an update</button>' : ''}</div>
+      ${ups.length ? ups.map(u => `<div class="ar-up"><div class="ar-up-d">${date(u.createdAt)}${u.priceAt ? ` · ${esc(t.symbol)} at ${money(u.priceAt)}` : ''}</div>
+        <div class="ar-up-b">${KC.linkify(u.body).replace(/\n/g, '<br>')}</div></div>`).join('')
+        : '<p class="cm-hint">Add dated notes as the story plays out: earnings, news, or why you still hold your view.</p>'}`;
+    const add = $('ar-up-add');
+    if (!add) return;
+    add.addEventListener('click', () => {
+      const m = KC.modal(`<div class="cm-dialog-hd"><div><div class="cm-h3">Add an update</div>
+          <p class="cm-sub ar-dlg-p">Updates are dated and permanent.</p></div>${KC.X}</div>
+        <textarea class="cm-textarea" id="ar-up-in" maxlength="${(t.limits && t.limits.update) || 1000}" rows="5" placeholder="What changed?"></textarea>
+        <div class="cm-err" id="ar-up-err"></div>
+        <div class="ar-dlg-btns"><button class="cm-btn" data-close>Cancel</button><button class="cm-btn ink" id="ar-up-go">Post update</button></div>`);
+      m.el.querySelector('#ar-up-go').addEventListener('click', async e => {
+        const b = m.el.querySelector('#ar-up-in').value.trim(), err = m.el.querySelector('#ar-up-err');
+        if (!b) { err.textContent = 'Write something first.'; return; }
+        e.target.disabled = true;
         try {
-          const u = await KC.api(`/api/theses/${t.id}/updates`, { method: 'POST', body: { body, confirm: true } });
-          ups.unshift(u); ta.value = ''; ta.dispatchEvent(new Event('input')); draw();
-          KC.toast('Update posted');
-        } catch (x) { e.textContent = KC.errMsg(x); }
-        $('th-r-upd-go').disabled = false;
+          const u = await KC.api(`/api/theses/${t.id}/updates`, { method: 'POST', body: { body: b, confirm: true } });
+          t.updates = (t.updates || []).concat([u]); m.close(); renderUpdates(t); KC.toast('Update posted');
+        } catch (x) { err.textContent = KC.errMsg(x); e.target.disabled = false; }
       });
     });
   }
 
-  function renderAuthor(t) {
-    const by = t.by || {}, el = $('th-r-author');
-    if (!by.handle) {
-      el.innerHTML = `<div style="display:flex;gap:12px;align-items:center">${KC.avatar(by, { size: 44 })}<div><b>${esc(by.displayName)}</b>
-        <div class="cm-sub" style="font-size:13.5px;margin-top:2px">${by.displayName === 'Former member' ? 'This member closed their account. Their theses stay on the record.' : 'Posted anonymously. It still counts toward the author\'s score.'}</div></div></div>`;
-      return;
-    }
-    const meta = [by.stars != null ? KC.stars(by.stars) : '', by.successRate != null ? `${pct(by.successRate, false, 0)} success` : '', by.rank ? `#${by.rank} ranked` : '']
-      .filter(Boolean).join(' <span class="cm-muted">·</span> ');
-    el.innerHTML = `<div class="cm-label" style="margin-bottom:10px">Author</div>
-      <div style="display:flex;gap:12px;align-items:center">${KC.avatar(by, { size: 44 })}<div style="min-width:0">
-        <a class="cm-call-nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>
-        <div class="cm-call-meta">@${esc(by.handle)}${meta ? ' · ' + meta : ''}</div></div></div>
-      <a class="cm-btn sm" style="margin-top:14px" href="${KC.profileUrl(by.handle)}">View profile and track record</a>`;
-  }
+  // ── Route ──
+  const id = parseInt(params.get('id'), 10);
+  if (id) read(id); else compose();
 })();

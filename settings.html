@@ -16,87 +16,105 @@
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="cm cm-page" style="max-width:1080px">
-  <h1 class="cm-h1">Settings</h1>
+<main class="cm cm-page st-page">
+  <header class="st-head">
+    <h1 class="st-h1">Settings</h1>
+    <p class="st-lead">Your profile, subscription and account security.</p>
+  </header>
 
   <!-- Not signed in to an account -->
   <div id="st-out" hidden>
-    <section class="cm-set-sec" style="margin-top:28px">
-      <h2 id="st-out-h">Log in to manage your account</h2>
-      <p class="cm-lede" id="st-out-p">Your profile, privacy, plan, linked brokerages and security settings are here once you log in.</p>
-      <div class="cm-save" id="st-out-act"><a class="cm-btn ink" href="login.html?next=%2Fsettings.html">Log in</a><a class="cm-btn" href="signup.html">Create an account</a></div>
+    <section class="st-card">
+      <div class="st-card-hd"><h2 id="st-out-h">Log in to manage your account</h2>
+        <p id="st-out-p">Your profile, subscription, linked brokerages and security settings are here once you log in.</p></div>
+      <div class="st-card-bd"><div class="cm-save" id="st-out-act" style="margin-top:0"><a class="cm-btn ink" href="login.html?next=%2Fsettings.html">Log in</a><a class="cm-btn" href="signup.html">Create an account</a></div></div>
     </section>
-    <section class="cm-set-sec" style="margin-top:20px">
-      <h2>This device</h2>
-      <p class="cm-lede">Without an account, your portfolio, cash balance and shortlist are stored in this browser only.</p>
-      <div class="cm-save"><button class="cm-btn" id="st-clear" type="button">Clear data on this device</button><span class="cm-ok" id="st-clear-msg"></span></div>
+    <section class="st-card" style="margin-top:20px">
+      <div class="st-card-hd"><h2>This device</h2>
+        <p>Without an account, your portfolio, cash balance and lists are stored in this browser only.</p></div>
+      <div class="st-card-bd"><div class="cm-save" style="margin-top:0"><button class="cm-btn" id="st-clear" type="button">Clear data on this device</button><span class="cm-ok" id="st-clear-msg"></span></div></div>
     </section>
   </div>
 
   <!-- Signed in -->
-  <div class="cm-set" id="st-in" hidden>
-    <nav class="cm-set-nav" aria-label="Settings sections">
-      <a href="#profile">Profile</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#billing">Plan</a>
-      <a href="#kb-settings" id="st-nav-brokers" hidden>Brokerages</a>
-      <a href="#security">Security</a>
-      <a href="#delete" class="danger">Delete account</a>
+  <div class="st-wrap" id="st-in" hidden>
+    <nav class="st-nav" aria-label="Settings sections">
+      <div class="st-who"><span id="st-who-av"></span><div style="min-width:0"><div class="st-who-nm" id="st-who-nm"></div><div class="st-who-em" id="st-who-em"></div></div></div>
+      <a href="#profile"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.75 13.5c.6-2.4 2.7-4 5.25-4s4.65 1.6 5.25 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Profile</a>
+      <a href="#privacy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Privacy</a>
+      <a href="#subscription"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 6.5h12.5M4.5 10h2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Subscription</a>
+      <a href="#kb-settings" id="st-nav-brokers" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.25L8 2.75l6 3.5M3.5 6.75v5M6.5 6.75v5M9.5 6.75v5M12.5 6.75v5M2 13.25h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Brokerages</a>
+      <a href="#security"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.25 7V5a2.75 2.75 0 015.5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Security</a>
+      <span class="st-nav-sep"></span>
+      <a href="#delete" class="danger"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.6c.05.7.6 1.15 1.25 1.15h4.3c.65 0 1.2-.45 1.25-1.15l.6-8.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Delete account</a>
     </nav>
-    <div class="cm-set-body">
+    <div class="st-body">
 
-      <section class="cm-set-sec" id="profile">
-        <h2>Profile</h2>
-        <p class="cm-lede">How you appear on posts, ratings and the leaderboard. <a href="#" id="st-view" class="cm-sub" style="font-weight:600">View your profile</a></p>
+      <section class="st-card" id="profile">
+        <div class="st-card-hd"><h2>Profile</h2><p>How you appear on your analysis, ratings and the leaderboard.</p>
+          <a class="cm-btn sm st-hd-act" href="#" id="st-view">View profile</a></div>
         <form id="st-profile" novalidate>
-          <div class="cm-form-grid">
-            <div class="cm-field"><label for="st-name">Name</label><input id="st-name" class="cm-input" maxlength="60" autocomplete="name"></div>
-            <div class="cm-field"><label for="st-handle">Username</label><div class="cm-at"><input id="st-handle" class="cm-input" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off"></div>
-              <span class="cm-hint" id="st-handle-hint">3 to 20 letters, numbers or _</span></div>
-            <div class="cm-field full"><label for="st-bio">Bio</label><textarea id="st-bio" class="cm-textarea" maxlength="280" rows="3" placeholder="What you invest in and how you think about it."></textarea>
-              <span class="cm-hint" id="st-bio-n">0 / 280</span></div>
+          <div class="st-card-bd">
+            <div class="st-field-row"><div class="st-lbl"><label for="st-name">Name</label><span>Shown on everything you publish.</span></div>
+              <div><input id="st-name" class="cm-input" maxlength="60" autocomplete="name"></div></div>
+            <div class="st-field-row"><div class="st-lbl"><label for="st-handle">Username</label><span>Others find and mention you as @<b id="st-handle-pv"></b></span></div>
+              <div><div class="cm-at"><input id="st-handle" class="cm-input" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off"></div>
+              <span class="cm-hint" id="st-handle-hint">3 to 20 letters, numbers or _</span></div></div>
+            <div class="st-field-row"><div class="st-lbl"><label for="st-bio">Bio</label><span>What you invest in and how you think about it.</span></div>
+              <div><textarea id="st-bio" class="cm-textarea" maxlength="280" rows="3" placeholder="e.g. Long-term owner of compounders. Writing up what I buy and why."></textarea>
+              <span class="cm-hint" id="st-bio-n">0 / 280</span></div></div>
           </div>
-          <div class="cm-save"><button class="cm-btn ink" type="submit" id="st-save" disabled>Save changes</button><span class="cm-err" id="st-profile-err"></span><span class="cm-ok" id="st-profile-ok"></span></div>
+          <div class="st-card-ft"><span class="cm-err" id="st-profile-err"></span><span class="cm-ok" id="st-profile-ok"></span>
+            <button class="cm-btn ink" type="submit" id="st-save" disabled>Save changes</button></div>
         </form>
       </section>
 
-      <section class="cm-set-sec" id="privacy">
-        <h2>Privacy</h2>
-        <div class="cm-rows">
-          <div class="cm-row"><div><div class="cm-row-t">Rate anonymously by default</div>
-            <div class="cm-row-d">New ratings hide your name. They still count toward your score, and like every rating they can't be edited or deleted. You can change this on each rating.</div></div>
-            <label class="cm-switch"><input type="checkbox" id="st-anon" aria-label="Rate anonymously by default"><i></i></label></div>
-          <div class="cm-row"><div><div class="cm-row-t">Show my portfolio on my profile</div>
-            <div class="cm-row-d">Others see which stocks you hold, their weights and returns. Never share counts or dollar amounts.</div></div>
-            <label class="cm-switch"><input type="checkbox" id="st-public" aria-label="Show my portfolio on my profile"><i></i></label></div>
+      <section class="st-card" id="privacy">
+        <div class="st-card-hd"><h2>Privacy</h2><p>Every rating is public and permanent. You choose whether your name is on it.</p></div>
+        <div class="st-card-bd">
+          <div class="cm-rows" style="margin-top:0">
+            <div class="cm-row"><div><div class="cm-row-t">Rate anonymously by default</div>
+              <div class="cm-row-d">New ratings hide your name. They still count toward your score and, like every rating, can't be edited or deleted. You can change this on each rating.</div></div>
+              <label class="cm-switch"><input type="checkbox" id="st-anon" aria-label="Rate anonymously by default"><i></i></label></div>
+            <div class="cm-row"><div><div class="cm-row-t">Public lists</div>
+              <div class="cm-row-d">Lists are private until you make them public. Public lists show on your profile.</div></div>
+              <div class="cm-row-r"><a class="cm-btn sm" href="portfolio.html#lists">Manage lists</a></div></div>
+          </div>
         </div>
       </section>
 
-      <section class="cm-set-sec" id="billing">
-        <h2>Plan</h2>
-        <div class="cm-plan">
-          <div><div class="cm-plan-nm" id="st-plan">Free</div><div class="cm-plan-d" id="st-plan-d"></div></div>
-          <div class="cm-row-r" id="st-plan-act"></div>
+      <section class="st-card" id="subscription">
+        <span id="billing" class="st-anchor"></span>
+        <div class="st-card-hd"><h2>Subscription</h2><p>Your plan and billing.</p></div>
+        <div class="st-card-bd">
+          <div class="st-plan" id="st-plan-card">
+            <div class="st-plan-top">
+              <div><div class="st-plan-k">Current plan</div><div class="st-plan-nm" id="st-plan">Free</div><div class="st-plan-d" id="st-plan-d"></div></div>
+              <div class="st-plan-act" id="st-plan-act"></div>
+            </div>
+            <ul class="st-plan-incl" id="st-plan-incl"></ul>
+          </div>
+          <form class="st-redeem" id="st-redeem" novalidate>
+            <div class="st-lbl"><label for="st-code">Redeem a code</label><span>Promo and gift codes add time to your plan.</span></div>
+            <div class="st-redeem-in"><input class="cm-input" id="st-code" placeholder="Enter code" autocomplete="off" spellcheck="false">
+              <button class="cm-btn" type="submit">Redeem</button></div>
+          </form>
+          <p class="cm-err" id="st-redeem-err" style="margin-top:8px"></p><p class="cm-ok" id="st-redeem-ok" style="margin-top:8px"></p>
         </div>
-        <form class="cm-redeem" id="st-redeem" novalidate>
-          <input class="cm-input" id="st-code" placeholder="Have a code?" autocomplete="off" spellcheck="false" aria-label="Code">
-          <button class="cm-btn" type="submit">Redeem</button>
-        </form>
-        <p class="cm-err" id="st-redeem-err" style="margin-top:8px"></p><p class="cm-ok" id="st-redeem-ok" style="margin-top:8px"></p>
       </section>
 
-      <section class="cm-set-sec kb-card" id="kb-settings" hidden></section>
+      <section class="cm-set-sec kb-card st-card st-kb" id="kb-settings" hidden></section>
 
-      <section class="cm-set-sec" id="security">
-        <h2>Security</h2>
-        <div class="cm-rows">
+      <section class="st-card" id="security">
+        <div class="st-card-hd"><h2>Security</h2><p>Sign-in details and two-step verification.</p></div>
+        <div class="st-card-bd">
+        <div class="cm-rows" style="margin-top:0">
           <div class="cm-row"><div><div class="cm-row-t">Email</div><div class="cm-row-d" id="st-email"></div></div>
             <div class="cm-row-r"><button class="cm-btn sm" type="button" data-open="email">Change</button></div></div>
           <form class="cm-row stack" id="st-email-form" hidden novalidate>
             <div class="cm-field" style="max-width:420px"><label for="st-email-new">New email</label><input id="st-email-new" class="cm-input" type="email" autocomplete="email"></div>
             <div class="cm-save" style="margin-top:0"><button class="cm-btn ink sm" type="submit">Send confirmation</button><button class="cm-btn ghost sm" type="button" data-cancel>Cancel</button><span class="cm-err"></span><span class="cm-ok"></span></div>
           </form>
-
           <div class="cm-row"><div><div class="cm-row-t">Password</div><div class="cm-row-d">Use at least 8 characters.</div></div>
             <div class="cm-row-r"><button class="cm-btn sm" type="button" data-open="password">Change</button></div></div>
           <form class="cm-row stack" id="st-password-form" hidden novalidate>
@@ -106,7 +124,6 @@
             </div>
             <div class="cm-save" style="margin-top:0"><button class="cm-btn ink sm" type="submit">Update password</button><button class="cm-btn ghost sm" type="button" data-cancel>Cancel</button><span class="cm-err"></span><span class="cm-ok"></span></div>
           </form>
-
           <div class="cm-row"><div><div class="cm-row-t">Two-step verification <span class="cm-status" id="st-mfa-status" style="margin-left:6px">Off</span></div>
             <div class="cm-row-d">Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) when you log in.</div></div>
             <div class="cm-row-r" id="st-mfa-act"></div></div>
@@ -125,18 +142,19 @@
               </div>
             </div>
           </div>
-
           <div class="cm-row"><div><div class="cm-row-t">Sign out everywhere</div><div class="cm-row-d">Ends your Keyn sessions on every device, including this one.</div></div>
             <div class="cm-row-r"><button class="cm-btn sm" type="button" id="st-out-all">Sign out everywhere</button></div></div>
         </div>
+        </div>
       </section>
 
-      <section class="cm-set-sec danger" id="delete">
-        <h2>Delete account</h2>
-        <p class="cm-lede">Removes your profile, posts, follows, synced portfolio and linked brokerages, and cancels any subscription. Your ratings and published theses stay on the public record as "Former member", because ratings are permanent.</p>
-        <div class="cm-save"><button class="cm-btn" type="button" id="st-delete" style="border-color:#d92d20;color:#d92d20">Delete my account</button></div>
+      <section class="st-card st-danger" id="delete">
+        <div class="st-card-hd"><h2>Delete account</h2>
+          <p>Removes your profile, follows, lists, synced portfolio and linked brokerages, and cancels any subscription. Your ratings and published analysis stay on the public record as "Former member", because ratings are permanent.</p></div>
+        <div class="st-card-ft"><button class="cm-btn danger" type="button" id="st-delete">Delete my account</button></div>
       </section>
-      <p class="cm-sub" style="font-size:13.5px;margin-top:8px"><a href="terms.html" style="color:inherit">Terms</a> · <a href="privacy.html" style="color:inherit">Privacy</a> · <a href="mailto:support@keyninvest.com" style="color:inherit">support@keyninvest.com</a></p>
+
+      <p class="st-foot"><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="mailto:support@keyninvest.com">support@keyninvest.com</a></p>
     </div>
   </div>
 </main>

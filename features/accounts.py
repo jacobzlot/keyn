@@ -44,7 +44,7 @@ HANDLE_RE = re.compile(r"^[a-z][a-z0-9_]{2,19}$")
 RESERVED = {"admin", "administrator", "keyn", "support", "help", "api", "root", "staff", "team", "mod",
             "moderator", "official", "security", "billing", "settings", "profile", "login", "signup",
             "me", "null", "undefined", "anonymous", "deleted", "system", "wallstreet", "everyone"}
-SYNC_KEYS = {"keyn_portfolio", "keyn_cash", "keyn_shortlist", "keyn_goals"}
+SYNC_KEYS = {"keyn_portfolio", "keyn_cash", "keyn_shortlist", "keyn_lists", "keyn_goals"}
 MAX_STATE_BYTES = 512 * 1024
 RECENT_LOGIN_S = 15 * 60
 
@@ -288,6 +288,35 @@ CONFIG_EXTRAS = []
 # Other modules may adjust a synced value before it's saved: fn(user_id, key, value, conn) -> value
 # (brokers keeps linked brokerage holdings in keyn_portfolio server-controlled).
 STATE_FILTERS = []
+
+LIST_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+LIST_SYM = re.compile(r"^[A-Z0-9.^=-]{1,12}$")
+
+
+def clean_lists(value):
+    """keyn_lists as the browser saves it, cut to a known shape: these names show on public profiles."""
+    out, seen = [], set()
+    for l in value if isinstance(value, list) else []:
+        if not isinstance(l, dict) or len(out) >= 50:
+            continue
+        lid = str(l.get("id") or "")
+        name = re.sub(r"\s+", " ", str(l.get("name") or "")).strip()[:60]
+        if not LIST_ID.match(lid) or lid in seen or not name:
+            continue
+        seen.add(lid)
+        items, have = [], set()
+        for i in l.get("items") if isinstance(l.get("items"), list) else []:
+            sym = str((i or {}).get("ticker") or "").upper().strip() if isinstance(i, dict) else ""
+            if LIST_SYM.match(sym) and sym not in have and len(items) < 250:
+                have.add(sym)
+                items.append({"ticker": sym, "type": "etf" if i.get("type") == "etf" else "stock",
+                              "addedAt": str(i.get("addedAt") or "")[:40]})
+        out.append({"id": lid, "name": name, "public": l.get("public") is True, "items": items,
+                    "createdAt": str(l.get("createdAt") or "")[:40], "updatedAt": str(l.get("updatedAt") or "")[:40]})
+    return out
+
+
+STATE_FILTERS.append(lambda uid, key, value, conn: clean_lists(value) if key == "keyn_lists" and value is not None else value)
 
 
 def me_payload(user):

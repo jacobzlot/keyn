@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Keyn – Build a thesis</title>
+<title>Keyn – Analysis</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/content/favicon-32.png" />
 <link rel="apple-touch-icon" href="/content/apple-touch-icon.png" />
@@ -16,170 +16,131 @@
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="cm cm-page th-page">
-  <a class="cm-btn ghost sm" id="th-back" href="/" style="margin-left:-10px">Back</a>
+<main class="cm ar">
 
-  <!-- ── No stock yet: pick one, or continue a draft ── -->
-  <section id="th-pick" hidden>
-    <h1 class="cm-h1" style="margin-top:12px">Build a thesis</h1>
-    <p class="cm-lede">Write down why you would buy or sell a stock, the price you expect and what would prove you wrong. Then track how it plays out against the S&amp;P 500.</p>
-    <form class="cm-set-sec" id="th-pick-form" style="margin-top:24px;max-width:560px" novalidate>
-      <div class="cm-field"><label for="th-pick-in">Which stock?</label>
-        <div style="display:flex;gap:8px"><input id="th-pick-in" class="cm-input" placeholder="Ticker, e.g. AAPL" autocomplete="off" spellcheck="false" style="text-transform:uppercase"><button class="cm-btn ink">Continue</button></div></div>
-    </form>
-    <div class="cm-set-sec" id="th-drafts-card" hidden style="margin-top:16px;max-width:560px">
-      <div class="cm-label">Your drafts</div>
-      <div class="th-drafts" id="th-drafts"></div>
+  <!-- ══ Writing an article ══════════════════════════════════════════════════ -->
+  <section class="ar-compose" id="ar-compose" hidden>
+    <div class="ar-bar">
+      <a class="cm-btn ghost sm ar-back" id="ar-back" href="/">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Back</span></a>
+      <span class="ar-saved" id="ar-saved" aria-live="polite"></span>
+      <div class="ar-bar-r">
+        <button class="cm-btn sm" type="button" id="ar-preview-btn" aria-pressed="false">Preview</button>
+        <button class="cm-btn ink sm" type="button" id="ar-publish-btn">Publish</button>
+      </div>
     </div>
-  </section>
 
-  <!-- ── Writing ── -->
-  <section id="th-compose" hidden>
-    <h1 class="cm-h1" style="margin-top:12px">Build a thesis<span id="th-sym"></span></h1>
-    <p class="cm-lede">Make the case, put numbers on it and commit to a call. Your thesis is public and permanent, scored against the S&amp;P 500 from today's price, and you can add dated updates as it plays out.</p>
-    <div class="th-draftbar"><span class="th-saved" id="th-saved" aria-live="polite">Not saved yet</span>
-      <button type="button" class="cm-btn ghost sm" id="th-discard" hidden>Discard draft</button></div>
+    <div class="ar-grid">
+      <div class="ar-main">
+        <div class="ar-kicker"><span>New analysis</span><span id="ar-kicker-sym"></span></div>
 
-    <div class="th-grid">
-      <form class="th-stack" id="th-form" novalidate>
-        <div class="th-step">
-          <div class="th-step-hd"><div><h2>Your call</h2><p>Buy, Hold or Sell, over the time frame you are willing to be judged on.</p></div></div>
-          <div class="th-row2">
-            <div class="cm-field"><span class="cm-label">Call</span>
-              <div class="cm-seg rate" role="group" aria-label="Your call" style="width:100%">
-                <button type="button" data-v="buy" aria-pressed="false">Buy</button><button type="button" data-v="hold" aria-pressed="false">Hold</button><button type="button" data-v="sell" aria-pressed="false">Sell</button></div></div>
-            <div class="cm-field"><label for="th-hz">Time frame</label>
-              <select id="th-hz" class="cm-select"><option value="90">3 months</option><option value="180">6 months</option><option value="365" selected>12 months</option></select></div>
+        <!-- editor -->
+        <div id="ar-edit">
+          <textarea class="ar-title-in" id="ar-title" rows="1" maxlength="160" placeholder="Title" aria-label="Title"></textarea>
+
+          <div class="ar-sum-ed">
+            <div class="ar-sum-hd"><span class="cm-label">Summary</span><span class="cm-hint">2 to 5 short points a reader can skim</span></div>
+            <ol class="ar-sum-list" id="ar-sum"></ol>
+            <button class="ar-sum-add" type="button" id="ar-sum-add">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Add a point</button>
           </div>
-        </div>
 
-        <div class="th-step" id="th-sections">
-          <div class="th-step-hd"><div><h2>The thesis</h2><p>Only the case is required. Each section holds up to 4,000 characters.</p></div></div>
-          <div class="cm-field th-sec"><div class="th-sec-hd"><label for="th-s-case">The case</label><span class="th-count" data-count="case">0 / 4000</span></div>
-            <textarea id="th-s-case" data-sec="case" class="cm-textarea" rows="6" placeholder="Why this stock, and why now? What does the market have wrong?"></textarea>
-            <span class="cm-hint">The first 1,000 characters also go with your rating in feeds.</span></div>
-          <div class="cm-field th-sec"><div class="th-sec-hd"><label for="th-s-business">Business and edge<em>optional</em></label><span class="th-count" data-count="business">0 / 4000</span></div>
-            <textarea id="th-s-business" data-sec="business" class="cm-textarea" rows="4" placeholder="What the company does, how it makes money and what keeps competitors out."></textarea></div>
-          <div class="cm-field th-sec"><div class="th-sec-hd"><label for="th-s-valuation">Valuation<em>optional</em></label><span class="th-count" data-count="valuation">0 / 4000</span></div>
-            <textarea id="th-s-valuation" data-sec="valuation" class="cm-textarea" rows="4" placeholder="What it is worth and why. The builder below turns your assumptions into a price."></textarea>
-
-            <div class="th-vb" id="th-vb">
-              <div class="th-vb-hd"><span class="cm-label">Valuation builder</span>
-                <button type="button" class="th-link" id="th-vb-reset">Reset to the stock's numbers</button></div>
-              <div class="th-start">
-                <div class="cm-field"><label for="th-rev">Revenue, last 12 months</label>
-                  <div class="th-unit"><input id="th-rev" class="cm-input" inputmode="decimal" autocomplete="off" placeholder="e.g. 130,500"><span>$M</span></div></div>
-                <div class="cm-field"><label for="th-sh">Shares outstanding</label>
-                  <div class="th-unit"><input id="th-sh" class="cm-input" inputmode="decimal" autocomplete="off" placeholder="e.g. 24,400"><span>M</span></div></div>
-              </div>
-              <div class="th-facts" id="th-facts"></div>
-              <table class="th-sc" id="th-sc">
-                <thead><tr><th>Assumption</th><th class="bear">Bear</th><th class="base">Base</th><th class="bull">Bull</th></tr></thead>
-                <tbody>
-                  <tr data-k="years"><td>Years<small>from your time frame</small></td></tr>
-                  <tr data-k="growth"><td>Revenue growth<small>% a year</small></td></tr>
-                  <tr data-k="margin"><td>Net margin<small>% at the end</small></td></tr>
-                  <tr data-k="pe"><td>Exit P/E<small>price ÷ earnings</small></td></tr>
-                  <tr data-k="shares"><td>Share count change<small>% a year, buybacks negative</small></td></tr>
-                  <tr class="out" data-o="revenue"><td>Revenue at the end</td></tr>
-                  <tr class="out" data-o="eps"><td>Earnings per share</td></tr>
-                  <tr class="out px" data-o="price"><td>Implied price</td></tr>
-                  <tr class="out" data-o="upside"><td>vs today</td></tr>
-                </tbody>
-              </table>
-              <div class="th-range" id="th-range" hidden></div>
-              <div class="th-formula">Implied price = <code>revenue × (1 + growth)<sup>years</sup> × net margin ÷ (shares × (1 + change)<sup>years</sup>) × exit P/E</code>. Base fills your price target.</div>
+          <div class="ar-body-ed">
+            <div class="ar-tools" role="toolbar" aria-label="Formatting">
+              <button type="button" data-fmt="h2" title="Heading">H2</button>
+              <button type="button" data-fmt="h3" title="Subheading">H3</button>
+              <span class="ar-tools-sep"></span>
+              <button type="button" data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+              <button type="button" data-fmt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+              <button type="button" data-fmt="link" title="Link (Ctrl+K)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a2.6 2.6 0 003.7 0l2.1-2.1a2.6 2.6 0 00-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 00-3.7 0L3.4 8.9a2.6 2.6 0 003.7 3.7l.9-.9"/></svg></button>
+              <span class="ar-tools-sep"></span>
+              <button type="button" data-fmt="ul" title="Bulleted list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h7M6 8h7M6 12h7"/><circle cx="3" cy="4" r=".8"/><circle cx="3" cy="8" r=".8"/><circle cx="3" cy="12" r=".8"/></svg></button>
+              <button type="button" data-fmt="ol" title="Numbered list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4h6M7 8h6M7 12h6"/><text x="1.6" y="5.6" font-size="4.6" stroke="none" fill="currentColor">1</text><text x="1.6" y="9.6" font-size="4.6" stroke="none" fill="currentColor">2</text><text x="1.6" y="13.6" font-size="4.6" stroke="none" fill="currentColor">3</text></svg></button>
+              <button type="button" data-fmt="quote" title="Quote"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5v9M6.5 5h6.5M6.5 8h6.5M6.5 11h4"/></svg></button>
+              <span class="ar-tools-r" id="ar-count">0 words</span>
             </div>
+            <textarea class="ar-body-in" id="ar-body" placeholder="Make your case. What does the business do, why is it mispriced, what will change the market's mind, and what would prove you wrong? Tag other stocks with $TICKER." aria-label="Article"></textarea>
           </div>
-          <div class="cm-field th-sec"><div class="th-sec-hd"><label for="th-s-catalysts">Catalysts<em>optional</em></label><span class="th-count" data-count="catalysts">0 / 4000</span></div>
-            <textarea id="th-s-catalysts" data-sec="catalysts" class="cm-textarea" rows="3" placeholder="What could move the price inside your time frame: earnings, launches, buybacks, a rate cut."></textarea></div>
-          <div class="cm-field th-sec"><div class="th-sec-hd"><label for="th-s-risks">Risks, and what would prove me wrong<em>optional</em></label><span class="th-count" data-count="risks">0 / 4000</span></div>
-            <textarea id="th-s-risks" data-sec="risks" class="cm-textarea" rows="4" placeholder="The signs you would watch for, e.g. two quarters of slowing revenue growth."></textarea></div>
         </div>
 
-        <div class="th-step">
-          <div class="th-step-hd"><div><h2>Price target and posting</h2><p>Your target is scored alongside your call.</p></div></div>
-          <div class="th-row2">
-            <div class="cm-field"><label for="th-tg">Price target <span class="cm-muted" style="font-weight:500">(optional)</span></label>
-              <input id="th-tg" class="cm-input" inputmode="decimal" placeholder="$0.00" autocomplete="off">
-              <div class="th-target-hint"><span id="th-up"></span><button type="button" class="th-link" id="th-use-base" hidden></button></div></div>
-            <div class="cm-field"><span class="cm-label">Today</span><div style="font-size:15px;padding-top:9px" id="th-today">–</div></div>
-          </div>
-          <label class="cm-check"><input type="checkbox" id="th-anon"> <span>Post anonymously<br><span class="cm-hint">Your name is hidden. It still counts toward your score and still can't be changed.</span></span></label>
-          <div class="cm-warn"><svg viewBox="0 0 18 18"><path d="M9 2.2l7.2 12.6H1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 7v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="12.9" r=".9" fill="currentColor"/></svg>
-            <div><b>Theses are permanent.</b> Once posted, this thesis and its rating can't be edited or deleted. You can add dated updates. Public theses also appear in the community feed.</div></div>
-          <label class="cm-check"><input type="checkbox" id="th-ok"> <span>I understand this thesis and rating are permanent</span></label>
-          <p class="cm-err" id="th-err" aria-live="polite"></p>
-          <div class="cm-save" style="margin-top:0;flex-wrap:wrap"><button class="cm-btn ink" id="th-go" disabled>Post thesis</button><span class="cm-hint" id="th-go-why"></span></div>
-        </div>
-      </form>
+        <!-- preview -->
+        <article class="ar-article ar-preview" id="ar-preview" hidden></article>
+      </div>
 
-      <aside class="cm-side">
-        <div class="cm-card">
-          <div class="cm-label" id="th-q-name">&nbsp;</div>
-          <div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="cm-stat-v" id="th-q-px">–</span><span id="th-q-ch"></span></div>
-          <a class="cm-btn sm" id="th-q-link" style="margin-top:14px">Open stock page</a>
+      <aside class="ar-rail">
+        <div class="ar-card" id="ar-stock-card">
+          <div class="ar-card-hd"><span class="cm-label">Stock</span></div>
+          <div class="ar-stock-pick" id="ar-stock-pick">
+            <input class="cm-input" id="ar-sym-in" placeholder="Search a ticker or company" autocomplete="off" spellcheck="false" aria-label="Stock" />
+            <div class="ar-ac" id="ar-ac" hidden></div>
+          </div>
+          <div class="ar-stock" id="ar-stock" hidden></div>
         </div>
-        <div class="cm-card" id="th-ctx-card">
-          <div class="cm-card-hd" style="margin-bottom:6px"><span class="cm-label">The numbers</span></div>
-          <div class="th-ctx" id="th-ctx"><span class="cm-skel" style="width:70%"></span></div>
+
+        <div class="ar-card">
+          <div class="ar-card-hd"><span class="cm-label">Your rating</span></div>
+          <div class="ar-rate" role="radiogroup" aria-label="Rating" id="ar-rate">
+            <button type="button" role="radio" aria-checked="false" data-v="buy">Buy</button>
+            <button type="button" role="radio" aria-checked="false" data-v="hold">Hold</button>
+            <button type="button" role="radio" aria-checked="false" data-v="sell">Sell</button>
+          </div>
+          <p class="ar-prev" id="ar-prev" hidden></p>
+          <div class="ar-row2">
+            <div class="cm-field"><label for="ar-target">Price target <span class="cm-muted">optional</span></label>
+              <div class="ar-money"><span>$</span><input class="cm-input" id="ar-target" inputmode="decimal" placeholder="0.00" /></div></div>
+            <div class="cm-field"><label for="ar-horizon">Time frame</label>
+              <select class="cm-select" id="ar-horizon"><option value="90">3 months</option><option value="180">6 months</option><option value="365" selected>12 months</option></select></div>
+          </div>
+          <p class="ar-tgt-note cm-hint" id="ar-tgt-note"></p>
+          <label class="ar-switch-row"><span><b>Publish anonymously</b><span class="cm-hint">Your name is hidden. It still counts toward your record.</span></span>
+            <span class="cm-switch"><input type="checkbox" id="ar-anon" /><i></i></span></label>
         </div>
-        <div class="cm-card">
-          <div class="cm-card-hd" style="margin-bottom:4px"><span class="cm-label">Keyn members say</span></div>
-          <div id="th-cons" class="cm-sub" style="font-size:14px">–</div>
+
+        <div class="ar-card ar-howto">
+          <div class="ar-card-hd"><span class="cm-label">How it's scored</span></div>
+          <p>Your rating is measured from today's price against the S&amp;P&nbsp;500 over its time frame. A Buy succeeds when the stock beats the index, a Sell when it lags. Every result goes on your public record.</p>
         </div>
-        <div class="cm-card" id="th-mine-card" hidden>
-          <div class="cm-card-hd" style="margin-bottom:4px"><span class="cm-label">Your last call</span></div>
-          <div id="th-mine" style="font-size:14px"></div>
+
+        <div class="ar-card" id="ar-drafts-card" hidden>
+          <div class="ar-card-hd"><span class="cm-label">Your drafts</span></div>
+          <div class="ar-drafts" id="ar-drafts"></div>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- ── Reading a posted thesis ── -->
-  <section id="th-read" hidden>
-    <div id="th-r-msg" class="cm-empty" hidden></div>
-    <div id="th-r" hidden>
-      <header class="th-hero">
-        <div class="th-eyebrow"><span class="cm-label">Thesis</span><a class="cm-chip" id="th-r-chip"></a><span class="cm-sub" id="th-r-name" style="font-size:14px"></span></div>
-        <h1 class="th-title" id="th-r-title"></h1>
-        <div class="th-by" id="th-r-by"></div>
-      </header>
-      <div class="th-keys" id="th-r-keys" style="margin-top:20px"></div>
-      <div class="th-grid">
-        <div class="th-stack">
-          <div class="cm-card" id="th-r-track"></div>
-          <article class="cm-card th-body" id="th-r-body"></article>
-          <div class="cm-card" id="th-r-upd-card">
-            <div class="cm-card-hd"><span class="cm-label">Updates</span><span class="cm-hint" id="th-r-upd-n"></span></div>
-            <div id="th-r-upd"></div>
-            <form id="th-r-upd-form" class="cm-form" hidden style="margin-top:14px" novalidate>
-              <div class="cm-field"><label for="th-r-upd-in">Add an update</label>
-                <textarea id="th-r-upd-in" class="cm-textarea" rows="3" placeholder="What changed? Results, news, or why the thesis still holds."></textarea>
-                <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="cm-hint">Updates are dated and permanent, like the thesis. Up to 3 a day.</span><span class="th-count" id="th-r-upd-count">0 / 1000</span></div></div>
-              <p class="cm-err" id="th-r-upd-err" aria-live="polite"></p>
-              <div><button class="cm-btn ink sm" id="th-r-upd-go">Post update</button></div>
-            </form>
-          </div>
-        </div>
-        <aside class="cm-side">
-          <div class="cm-card" id="th-r-author"></div>
-          <div class="cm-card">
-            <div class="cm-label">Share</div>
-            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-              <button type="button" class="cm-btn sm ink" id="th-r-share">Copy link</button>
-              <a class="cm-btn sm" id="th-r-stock">Open stock page</a>
-            </div>
-            <a class="cm-btn ghost sm" id="th-r-own" style="margin:12px 0 0 -10px">Write your own thesis</a>
-          </div>
-        </aside>
+  <!-- ══ Reading an article ══════════════════════════════════════════════════ -->
+  <section class="ar-read" id="ar-read" hidden>
+    <div class="ar-bar">
+      <a class="cm-btn ghost sm ar-back" id="ar-r-back" href="/">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Back</span></a>
+      <div class="ar-bar-r">
+        <button class="cm-btn sm" type="button" id="ar-r-share">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.2L8 2.2l3 3M3.5 8.5v4a1 1 0 001 1h7a1 1 0 001-1v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Share</button>
       </div>
     </div>
+    <div class="ar-grid">
+      <div class="ar-main">
+        <article class="ar-article" id="ar-r-article">
+          <div class="ar-skel" aria-hidden="true"><i class="ksk" style="width:120px"></i><i class="ksk" style="width:86%;height:34px;margin-top:18px"></i><i class="ksk" style="width:60%;height:34px"></i><i class="ksk" style="width:240px;margin-top:22px"></i></div>
+        </article>
+        <section class="ar-updates" id="ar-r-updates" hidden></section>
+      </div>
+      <aside class="ar-rail">
+        <div class="ar-card" id="ar-r-track" hidden></div>
+        <div class="ar-card" id="ar-r-author" hidden></div>
+      </aside>
+    </div>
   </section>
+
+  <div class="cm-empty" id="ar-msg" hidden></div>
 </main>
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
-<script>KEYN.initPage('');</script>
+<script>KEYN.initPage('thesis');</script>
 <script src="partials/keyn-community.js"></script>
 <script src="thesis.js"></script>
 </body>

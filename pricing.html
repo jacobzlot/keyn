@@ -85,13 +85,13 @@
   const q = new URLSearchParams(location.search);
   const TICK = '<svg viewBox="0 0 18 18"><path d="M4 9.5l3.2 3L14 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const FREE = ['Stock pages with Keyn Score, moat and phase', '5 years of financials, earnings and metrics',
-    'Insider and institutional ownership summaries', 'Screener with ready-made screens and a shortlist',
-    'Portfolio tracking', 'Rate stocks, write theses and climb the leaderboard', 'Community posts and following'];
+    'Insider and institutional ownership summaries', 'Screener with ready-made screens and lists',
+    'Portfolio tracking', 'Rate stocks, publish analysis and climb the leaderboard', 'Follow members and comment on stocks'];
   const PRO = ['Everything in Free', 'Technical analysis', 'Full financial history, every year we have',
     'Full insider and fund tables, changes over time and filters',
     'Advanced screener: saved screens, extra filters and new-match alerts',
     'Portfolio analytics: sector exposure, return vs the S&amp;P 500, dividends and risk',
-    'Laboratory: raw data tables and filters', 'Link Robinhood, Schwab, Fidelity and more, read-only', 'No ads'];
+    'Link Robinhood, Schwab, Fidelity and more, read-only', 'No ads'];
   $('pr-free').innerHTML = FREE.map(t => `<li>${TICK}<span>${t}</span></li>`).join('');
   $('pr-pro').innerHTML = PRO.map(t => `<li>${TICK}<span>${t}</span></li>`).join('');
 

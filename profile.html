@@ -15,7 +15,7 @@
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="cm cm-page" style="max-width:1080px">
+<main class="cm cm-page pf-page">
 
   <!-- Loading / not found / signed out -->
   <section class="cm-set-sec" id="pf-msg" hidden style="margin-top:12px">
@@ -25,60 +25,66 @@
   </section>
 
   <div id="pf" hidden>
-    <header class="cm-prof">
+    <header class="pf-hero">
       <span id="pf-av"></span>
-      <div style="min-width:0">
-        <h1 class="cm-prof-nm" id="pf-name"></h1>
-        <div class="cm-prof-hd"><span id="pf-handle"></span><span id="pf-follows-you" class="cm-pill firm" style="margin-left:8px" hidden>Follows you</span></div>
-        <p class="cm-prof-bio" id="pf-bio" hidden></p>
-        <div class="cm-prof-meta">
+      <div class="pf-id">
+        <div class="pf-nm-row"><h1 class="pf-nm" id="pf-name"></h1><span class="pf-badge" id="pf-badge" hidden></span></div>
+        <div class="pf-sub"><span id="pf-handle"></span><span class="pf-dot">·</span><span id="pf-joined"></span><span id="pf-follows-you" class="pf-fy" hidden>Follows you</span></div>
+        <p class="pf-bio" id="pf-bio" hidden></p>
+        <div class="pf-meta">
           <a href="#" data-list="followers"><b id="pf-followers">0</b> followers</a>
           <a href="#" data-list="following"><b id="pf-following">0</b> following</a>
-          <span><b id="pf-ratings-n">0</b> ratings</span>
-          <span id="pf-joined"></span>
+          <a href="#ratings"><b id="pf-ratings-n">0</b> ratings</a>
+          <a href="#analysis"><b id="pf-articles-n">0</b> articles</a>
         </div>
       </div>
-      <div class="cm-prof-act" id="pf-act"></div>
+      <div class="pf-act" id="pf-act"></div>
     </header>
 
-    <!-- Analyst score -->
-    <section class="cm-sec">
-      <div class="cm-sec-hd"><h2 class="cm-h3">Analyst record</h2><a class="cm-sub" style="font-size:14px;font-weight:600;text-decoration:none" href="community.html#leaderboard">Leaderboard</a></div>
-      <div class="cm-score" id="pf-score"></div>
+    <!-- Analyst record -->
+    <section class="pf-card pf-rec" id="record">
+      <div class="pf-card-hd">
+        <div><h2 class="pf-h2">Analyst record</h2><p class="pf-hint" id="pf-rec-sub"></p></div>
+        <a class="cm-btn ghost sm" href="community.html">Leaderboard
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      </div>
+      <div class="pf-kpis" id="pf-kpis"></div>
+      <div class="pf-track" id="pf-track-card">
+        <div class="pf-track-hd">
+          <div>
+            <div class="cm-label">Following their calls</div>
+            <div class="pf-track-big" id="pf-track-big">–</div>
+            <div class="pf-hint" id="pf-track-sub"></div>
+          </div>
+          <div class="cm-legend"><span style="--c:#0a9f3c" id="pf-leg-a">Their calls</span><span style="--c:rgba(134,134,139,.9)">S&amp;P 500</span></div>
+        </div>
+        <div class="cm-chart pf-chart" id="pf-chart"></div>
+        <p class="pf-fine">An equal-weight mix of their open calls: Buy owns the stock, Sell shorts it, Hold sits out. Each call runs until its time frame ends or a newer call on the same stock replaces it.</p>
+      </div>
     </section>
 
-    <!-- Calls vs S&P 500 -->
-    <section class="cm-sec cm-card" id="pf-track-card" style="padding:22px 24px 16px">
-      <div class="cm-chart-hd">
-        <div>
-          <div class="cm-label">Following their calls</div>
-          <div class="cm-chart-big" id="pf-track-big" style="margin-top:8px">–</div>
-          <div class="cm-chart-sub" id="pf-track-sub"></div>
-        </div>
-        <div class="cm-legend"><span style="--c:#0a9f3c" id="pf-leg-a">Their calls</span><span style="--c:rgba(134,134,139,.9)">S&amp;P 500</span></div>
-      </div>
-      <div class="cm-chart" id="pf-chart"></div>
-      <p class="cm-hint" style="margin-top:10px">An equal-weight mix of their open calls: Buy owns the stock, Sell shorts it, Hold sits out. Each call runs until its time frame ends or a newer call on the same stock replaces it.</p>
+    <!-- Analysis articles -->
+    <section class="pf-sec" id="analysis">
+      <div class="pf-sec-hd"><h2 class="pf-h2">Analysis</h2><div id="pf-an-act"></div></div>
+      <div id="pf-articles"><span class="cm-skel" style="width:100%;height:96px"></span></div>
+      <div class="cm-more" id="pf-an-more" hidden><button class="cm-btn sm" type="button">Show more</button></div>
     </section>
 
-    <!-- Tabs -->
-    <section class="cm-sec">
-      <div class="cm-tabs" role="tablist" id="pf-tabs">
-        <button class="cm-tab" role="tab" data-tab="ratings" aria-selected="true">Ratings</button>
-        <button class="cm-tab" role="tab" data-tab="posts" aria-selected="false">Posts</button>
-        <button class="cm-tab" role="tab" data-tab="portfolio" aria-selected="false" hidden>Portfolio</button>
-      </div>
-      <div style="margin-top:18px">
-        <div data-pane="ratings"><div class="cm-lb-wrap"><table class="cm-rt" id="pf-rt" hidden>
-          <thead><tr><th>Stock</th><th>Call</th><th>Posted</th><th>Price then</th><th>Target</th><th>Return</th><th>vs S&amp;P 500</th><th>Result</th></tr></thead>
-          <tbody></tbody></table></div>
-          <div id="pf-rt-empty" class="cm-empty" hidden></div>
-          <p class="cm-hint" id="pf-anon" style="margin-top:12px" hidden></p>
-          <div class="cm-more" id="pf-rt-more" hidden><button class="cm-btn sm" type="button">Show more</button></div>
-        </div>
-        <div data-pane="posts" hidden></div>
-        <div data-pane="portfolio" hidden></div>
-      </div>
+    <!-- Lists -->
+    <section class="pf-sec" id="lists">
+      <div class="pf-sec-hd"><h2 class="pf-h2">Lists</h2><div id="pf-ls-act"></div></div>
+      <div id="pf-lists"></div>
+    </section>
+
+    <!-- Ratings -->
+    <section class="pf-sec" id="ratings">
+      <div class="pf-sec-hd"><h2 class="pf-h2">Ratings</h2><span class="pf-hint">Permanent and scored against the S&amp;P 500</span></div>
+      <div class="pf-tbl"><table class="cm-rt pf-rt" id="pf-rt" hidden>
+        <thead><tr><th>Stock</th><th>Call</th><th>Posted</th><th class="pf-hide-sm">Price then</th><th class="pf-hide-sm">Target</th><th>Return</th><th>vs S&amp;P 500</th><th>Result</th></tr></thead>
+        <tbody></tbody></table></div>
+      <div id="pf-rt-empty" class="cm-empty" hidden></div>
+      <p class="pf-hint" id="pf-anon" style="margin-top:12px" hidden></p>
+      <div class="cm-more" id="pf-rt-more" hidden><button class="cm-btn sm" type="button">Show more ratings</button></div>
     </section>
   </div>
 </main>
@@ -86,6 +92,7 @@
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('profile');</script>
 <script src="partials/keyn-community.js"></script>
+<script src="partials/keyn-lists.js"></script>
 <script src="profile.js"></script>
 </body>
 </html>
