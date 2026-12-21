@@ -1,4 +1,4 @@
-/* Keyn – settings.js: profile, privacy, plan, security and account deletion (settings.html) */
+/* Keyn – settings.js: profile, privacy, subscription, security and account deletion (settings.html) */
 (function () {
   'use strict';
   const A = window.KEYNAccount, $ = id => document.getElementById(id);
@@ -27,19 +27,19 @@
     $('st-out').hidden = false;
     if (!A.live()) {
       $('st-out-h').textContent = 'Accounts open soon';
-      $('st-out-p').textContent = 'Profiles, plans, linked brokerages and two-step verification arrive with accounts.';
+      $('st-out-p').textContent = 'Profiles, subscriptions, linked brokerages and two-step verification arrive with accounts.';
       $('st-out-act').hidden = true;
     }
     $('st-clear').addEventListener('click', () => {
-      if (!confirm('Remove your portfolio, cash balance and shortlist from this browser?')) return;
-      ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_goals'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+      if (!confirm('Remove your portfolio, cash balance and lists from this browser?')) return;
+      ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_lists', 'keyn_goals'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
       $('st-clear-msg').textContent = 'Cleared.';
     });
   }
 
   // ── Nav highlight ─────────────────────────────────────────────────────────
   function wireNav() {
-    const links = [...document.querySelectorAll('.cm-set-nav a')];
+    const links = [...document.querySelectorAll('.st-nav a[href^="#"]')];
     const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
     const io = new IntersectionObserver(es => {
       es.forEach(e => {
@@ -61,6 +61,10 @@
     $('st-bio').value = me.bio || '';
     $('st-bio-n').textContent = (me.bio || '').length + ' / 280';
     $('st-view').href = KC.profileUrl(me.handle);
+    $('st-handle-pv').textContent = me.handle;
+    $('st-who-av').outerHTML = KC.avatar(me, { link: false, size: 36 }).replace('class="cm-av"', 'class="cm-av" id="st-who-av"');
+    $('st-who-nm').textContent = me.displayName || me.handle;
+    $('st-who-em').textContent = me.email || '@' + me.handle;
   }
   function wireProfile() {
     const form = $('st-profile'), save = $('st-save');
@@ -80,6 +84,7 @@
       const h = val().handle, hint = $('st-handle-hint');
       clearTimeout(t);
       hint.className = 'cm-hint';
+      $('st-handle-pv').textContent = h || me.handle;
       if (h === me.handle) { hint.textContent = '3 to 20 letters, numbers or _'; return; }
       if (!/^[a-z][a-z0-9_]{2,19}$/.test(h)) { hint.textContent = 'Start with a letter. 3 to 20 letters, numbers or _'; hint.className = 'cm-err'; return; }
       hint.textContent = 'Checking…';
@@ -111,7 +116,7 @@
 
   // ── Privacy ───────────────────────────────────────────────────────────────
   function wirePrivacy() {
-    const pairs = [['st-anon', 'ratingsAnonymous'], ['st-public', 'portfolioPublic']];
+    const pairs = [['st-anon', 'ratingsAnonymous']];
     pairs.forEach(([id, key]) => {
       const el = $(id);
       el.checked = !!(me.settings && me.settings[key]);
@@ -124,7 +129,12 @@
     });
   }
 
-  // ── Plan ──────────────────────────────────────────────────────────────────
+  // ── Subscription ──────────────────────────────────────────────────────────
+  const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const INCLUDES = {
+    free: ['Keyn Score, financials and ownership on every stock', 'Screener and lists', 'Rate stocks and publish analysis', 'The leaderboard'],
+    pro: ['Technical analysis', 'Full financial and ownership history', 'Portfolio analytics and brokerage linking', 'No ads'],
+  };
   async function renderPlan() {
     const cfg = await A.config(), b = me.billing || { plan: 'free' };
     const paywall = cfg.billing && cfg.billing.paywall, billingLive = cfg.billing && cfg.billing.live;
@@ -139,9 +149,12 @@
     else if (b.cancelAtPeriodEnd) d = `Ends ${b.endsAt ? date(b.endsAt) : 'at the end of this period'}`;
     else d = b.endsAt ? `Renews ${date(b.endsAt)}` : 'Active';
     $('st-plan-d').textContent = d;
+    $('st-plan-card').classList.toggle('pro', pro);
+    $('st-plan-incl').innerHTML = INCLUDES[pro ? 'pro' : 'free'].map(t => `<li>${TICK}${esc(t)}</li>`).join('');
     const act = [];
-    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn green sm" href="pricing.html">See Keyn Unlocked</a>');
-    if (b.hasCustomer && billingLive) act.push('<button class="cm-btn sm" type="button" id="st-portal">Manage billing</button>');
+    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn green" href="pricing.html">Upgrade to Keyn Unlocked</a>');
+    else if (!pro) act.push('<a class="cm-btn" href="pricing.html">Compare plans</a>');
+    if (b.hasCustomer && billingLive) act.push('<button class="cm-btn" type="button" id="st-portal">Manage billing</button>');
     $('st-plan-act').innerHTML = act.join('');
     const p = $('st-portal');
     if (p) p.addEventListener('click', async () => {
@@ -299,11 +312,11 @@
     $('st-delete').addEventListener('click', () => {
       const m = modal(`<div class="cm-dialog-hd"><div class="cm-h3">Delete your Keyn account?</div>${X}</div>
         <form class="cm-form" novalidate>
-          <p class="cm-sub" style="font-size:14.5px;line-height:1.5">This can't be undone. Your profile, posts, follows, synced portfolio and linked brokerages are removed and any subscription is canceled. Your ratings stay public as "Former member".</p>
+          <p class="cm-sub" style="font-size:14.5px;line-height:1.5">This can't be undone. Your profile, follows, lists, synced portfolio and linked brokerages are removed and any subscription is canceled. Your ratings and analysis stay public as "Former member".</p>
           <div class="cm-field"><label for="st-del-c">Type DELETE to confirm</label><input id="st-del-c" class="cm-input" autocomplete="off" spellcheck="false"></div>
           <p class="cm-err" data-err></p>
           <div class="cm-save" style="justify-content:flex-end;margin-top:0"><button type="button" class="cm-btn" data-close>Cancel</button>
-            <button class="cm-btn" style="background:#d92d20;border-color:#d92d20;color:#fff" data-go disabled>Delete account</button></div>
+            <button class="cm-btn danger solid" data-go disabled>Delete account</button></div>
         </form>`);
       const inp = m.el.querySelector('#st-del-c'), go = m.el.querySelector('[data-go]');
       inp.addEventListener('input', () => { go.disabled = inp.value.trim() !== 'DELETE'; });
@@ -332,6 +345,7 @@
     $('st-in').hidden = false;
     fillProfile(); wireProfile(); wirePrivacy(); renderPlan(); wireRedeem(); wireDelete(); wireNav();
     try { wireSecurity(await A.client()); } catch (e) { $('security').hidden = true; }
+    if (location.hash === '#billing' || location.hash === '#plan') history.replaceState(null, '', '#subscription');   // older links
     if (location.hash) { const t = document.querySelector(location.hash); if (t) setTimeout(() => t.scrollIntoView(), 50); }
   }
   start();

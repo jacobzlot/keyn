@@ -20,7 +20,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
 import business_score
 import phase_score
@@ -478,8 +478,14 @@ def markets():
     return resp
 
 
+# Pages that were retired: old links land somewhere useful instead of a 404
+RETIRED = {"laboratory.html": "/screener.html"}
+
+
 @app.route("/<path:path>")
 def static_files(path):
+    if path in RETIRED:
+        return redirect(RETIRED[path], 301)
     parts = path.split("/")
     if (any(p.startswith(".") for p in parts) or path in BLOCKED
             or os.path.splitext(path)[1].lower() not in STATIC_EXT):

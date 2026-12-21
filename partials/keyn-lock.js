@@ -28,8 +28,6 @@
       'Save your screens to your account, use the extra filters and get told when a new stock matches.'],
     portfolio_analytics: ['Portfolio analytics are part of Keyn Unlocked',
       'See your sector exposure, your return against the S&P 500, dividend income and how much risk you carry.'],
-    lab: ['The Laboratory is part of Keyn Unlocked',
-      'Raw tables for every company we cover, with filters across statements, prices, analysts, insiders and funds.'],
     broker_link: ['Brokerage linking is part of Keyn Unlocked',
       'Connect Robinhood, Schwab, Fidelity and more, read-only, and see your real holdings here.'],
   };

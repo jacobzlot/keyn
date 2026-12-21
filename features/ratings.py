@@ -441,27 +441,51 @@ def api_ratings():
 
 @bp.route("/api/leaderboard")
 def api_leaderboard():
-    """?kind=all|members|firms&offset=0"""
+    """?kind=all|members|firms|following&offset=0. "following": the members the viewer follows plus the
+    viewer, ranked or not (unranked ones last). Member rows carry the viewer's follow state."""
     require_db()
     kind = request.args.get("kind", "all")
     offset = max(0, int(request.args.get("offset") or 0))
-    where = {"members": "s.kind = 'user'", "firms": "s.kind = 'firm'"}.get(kind, "true")
-    rs = rows(f"""SELECT s.*, p.handle, p.display_name, p.avatar_url, p.ratings_anonymous AS anonymous,
-                         p.deleted_at, p.id AS user_id
-                  FROM analyst_scores s LEFT JOIN profiles p ON s.kind = 'user' AND p.id::text = s.entity
-                  WHERE s.rank IS NOT NULL AND {where}
-                  ORDER BY s.rank LIMIT 50 OFFSET %s""", (offset,))
     viewer = _viewer()
+    base = """SELECT s.*, p.handle, p.display_name, p.avatar_url, p.ratings_anonymous AS anonymous,
+                     p.deleted_at, p.id AS user_id
+              FROM analyst_scores s LEFT JOIN profiles p ON s.kind = 'user' AND p.id::text = s.entity"""
+    if kind == "following":
+        if not viewer:
+            raise ApiError("Sign in to see the people you follow.", 401)
+        # from profiles, so people who haven't rated yet still show
+        base = """SELECT s.*, 'user' AS kind, p.handle, p.display_name, p.avatar_url, p.ratings_anonymous AS anonymous,
+                         p.deleted_at, p.id AS user_id
+                  FROM profiles p LEFT JOIN analyst_scores s ON s.kind = 'user' AND s.entity = p.id::text"""
+        where = """p.deleted_at IS NULL AND (p.id = %(v)s OR p.id IN (SELECT followee_id FROM follows WHERE follower_id = %(v)s))"""
+        order = "s.rank NULLS LAST, s.score DESC NULLS LAST, s.ratings DESC NULLS LAST, p.display_name"
+    else:
+        where = "s.rank IS NOT NULL AND " + {"members": "s.kind = 'user'", "firms": "s.kind = 'firm'"}.get(kind, "true")
+        order = "s.rank"
+    args = {"v": str(viewer) if viewer else None, "off": offset}
+    rs = rows(f"{base} WHERE {where} ORDER BY {order} LIMIT 50 OFFSET %(off)s", args)
+    followed = set()
+    if viewer:
+        ids = [r["user_id"] for r in rs if r["user_id"]]
+        if ids:
+            followed = {str(r["followee_id"]) for r in rows(
+                "SELECT followee_id FROM follows WHERE follower_id = %s AND followee_id = ANY(%s)", (viewer, ids))}
     out = []
     for r in rs:
-        who = _who(r, viewer) if r["kind"] == "user" else {"anonymous": False, "handle": None, "displayName": r["entity"]}
+        if r["kind"] == "user":
+            who = _who(r, viewer)
+            if not who["anonymous"]:
+                who.update(youFollow=str(r["user_id"]) in followed, isMe=str(r["user_id"]) == str(viewer))
+        else:
+            who = {"anonymous": False, "handle": None, "displayName": r["entity"]}
         out.append({"kind": "member" if r["kind"] == "user" else "firm", "by": who, **scorecard(r)})
     me = None
     if viewer:
         m = one("SELECT * FROM analyst_scores WHERE kind = 'user' AND entity = %s", (str(viewer),))
         me = scorecard(m)
-    total = one(f"SELECT count(*) AS n FROM analyst_scores s WHERE s.rank IS NOT NULL AND {where}")["n"]
-    return ok({"rows": out, "total": total, "me": me, "minRanked": MIN_RANKED})
+    total = one(f"SELECT count(*) AS n FROM ({base} WHERE {where}) t", args)["n"]
+    ranked_total = one("SELECT count(*) AS n FROM analyst_scores WHERE rank IS NOT NULL")["n"]
+    return ok({"rows": out, "total": total, "rankedTotal": ranked_total, "me": me, "minRanked": MIN_RANKED})
 
 
 def analyst_card(user_id):

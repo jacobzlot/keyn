@@ -19,7 +19,6 @@ PLAN_NAMES = {"free": "Free", "pro": "Keyn Unlocked"}   # "pro" is the stored pl
 
 FEATURES = {
     "no_ads":              "pro",   # ad-free pages
-    "lab":                 "pro",   # Laboratory raw data tables (on screen only; no bulk downloads)
     "broker_link":         "pro",   # link Robinhood, Schwab, ... (each linked user costs us per month)
     "technicals":          "pro",   # the stock page's Technicals view and its chart data
     "full_history":        "pro",   # financials, earnings and metrics older than FREE_HISTORY_YEARS

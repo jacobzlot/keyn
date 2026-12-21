@@ -1,5 +1,10 @@
 """
-Theses: the full case behind a member's rating, and how it plays out.
+Analysis: a member's written case for a rating, published like an article, and how it plays out.
+
+- An article is a title, up to SUMMARY_MAX summary bullets and a free-form body (light markdown,
+  rendered by the browser after escaping). It posts together with its rating (POST /api/theses).
+  Older theses were fixed sections (the case, business, valuation, catalysts, risks); they still
+  read back through "sections". The API keeps the name "theses".
 
 - A thesis posts together with a rating (POST /api/theses), in one transaction, through the same
   validation and rules as /api/ratings: one call per stock per day, the daily cap, the Buy/Sell
@@ -29,6 +34,11 @@ bp = Blueprint("theses", __name__)
 
 SECTION_MAX = 4000
 NOTE_MAX = 1000                       # the rating's note (ratings.validate_rating)
+TITLE_MAX = 160
+SUMMARY_MAX = 5                       # bullets
+BULLET_MAX = 300
+BODY_MIN = 200                        # an article, not a one-liner (ratings carry short notes)
+BODY_MAX = 40000
 SECTIONS = (("case", "the_case", "The case"), ("business", "business", "Business and edge"),
             ("valuation", "valuation", "Valuation"), ("catalysts", "catalysts", "Catalysts"),
             ("risks", "risks", "Risks"))
@@ -41,7 +51,7 @@ UPDATE_MAX = 1000
 UPDATES_PER_THESIS_DAY = 3
 UPDATES_PER_USER_DAY = 20
 UPDATES_PER_THESIS = 100
-DRAFT_MAX_BYTES = 48 * 1024
+DRAFT_MAX_BYTES = 128 * 1024          # an article body is up to BODY_MAX characters
 DRAFTS_PER_USER = 50
 DRAFT_SAVES_PER_HOUR = 900
 
@@ -71,6 +81,32 @@ def summary(case, limit=NOTE_MAX):
     if sp > limit * 0.6:
         cut = cut[:sp]
     return cut.rstrip(" ,;:.-\n") + "…"
+
+
+def _article(d):
+    """Title, summary bullets and body of a new article, cleaned. Raises ApiError when not publishable."""
+    title = text(d.get("title"), TITLE_MAX, "Title", required=True)
+    raw = d.get("summary") if isinstance(d.get("summary"), list) else []
+    bullets = [b for b in (text(x, BULLET_MAX, "Summary point") for x in raw[:SUMMARY_MAX + 5]) if b]
+    if len(bullets) > SUMMARY_MAX:
+        raise ApiError(f"Keep the summary to {SUMMARY_MAX} points")
+    b = text(d.get("body"), BODY_MAX, "Article", required=True, multiline=True)
+    if len(b) < BODY_MIN:
+        raise ApiError(f"Write at least {BODY_MIN} characters (you have {len(b)}).")
+    return {"title": title, "summary": bullets, "body": b}
+
+
+def _plain_text(md):
+    """Body without markdown marks, for excerpts and the rating note."""
+    import re
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", md or "")
+    s = re.sub(r"^\s{0,3}(#{1,6}|>|[-*]|\d+\.)\s+", "", s, flags=re.M)
+    s = re.sub(r"(\*\*|__|\*|_|`)", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def reading_minutes(md):
+    return max(1, round(len((md or "").split()) / 230))
 
 
 def _sections(d):
@@ -197,6 +233,8 @@ def tracking(r, today=None):
 # ── Shapes ──────────────────────────────────────────────────────────────────
 LIST_SQL = """
     SELECT th.id AS tid, th.rating_id, th.the_case, th.scenarios IS NOT NULL AS has_valuation,
+           th.title, th.summary, left(th.body, 2000) AS body_head,
+           coalesce(array_length(regexp_split_to_array(trim(th.body), '\\s+'), 1), 0) AS words,
            th.created_at AS thesis_at,
            (SELECT count(*) FROM thesis_updates u WHERE u.thesis_id = th.id) AS update_count,
            (SELECT max(u.created_at) FROM thesis_updates u WHERE u.thesis_id = th.id) AS last_update
@@ -211,7 +249,10 @@ def _list_items(items, viewer):
     for x in items:
         rj = ratings.rating_json(rs[x["rating_id"]], viewer)
         rj.pop("note", None)
-        rj.update(id=x["tid"], ratingId=x["rating_id"], thesisId=x["tid"], excerpt=_excerpt(x["the_case"]),
+        first = (x["summary"] or [None])[0]
+        rj.update(id=x["tid"], ratingId=x["rating_id"], thesisId=x["tid"], title=x["title"],
+                  excerpt=_excerpt(x["the_case"] if x["the_case"] is not None else (first or _plain_text(x["body_head"]))),
+                  minutes=max(1, round(x["words"] / 230)) if x["words"] else None,
                   hasValuation=x["has_valuation"], updates=x["update_count"],
                   lastUpdate=x["last_update"].isoformat() if x["last_update"] else None)
         out.append(rj)
@@ -231,6 +272,8 @@ def thesis_payload(tid, viewer):
     out.pop("note", None)
     name = one("SELECT name FROM tickers WHERE symbol = %s", (r["symbol"],))
     out.update(id=th["id"], ratingId=r["id"], thesisId=th["id"], name=name["name"] if name else None,
+               title=th["title"], summary=th["summary"] or [], body=th["body"],
+               minutes=reading_minutes(th["body"]) if th["body"] else None,
                sections={k: th[col] or "" for k, col, _ in SECTIONS}, scenarios=th["scenarios"],
                updates=[update_json(u) for u in rows(
                    "SELECT * FROM thesis_updates WHERE thesis_id = %s ORDER BY id", (th["id"],))],
@@ -246,19 +289,32 @@ def thesis_payload(tid, viewer):
 @bp.route("/api/theses", methods=["POST"])
 @login_required
 def api_thesis_create():
-    """Body: the /api/ratings fields (symbol, rating, priceTarget, horizonDays, anonymous, confirm)
-    plus sections {case, business, valuation, catalysts, risks} and scenarios {start, bear, base, bull}."""
+    """Body: the /api/ratings fields (symbol, rating, priceTarget, horizonDays, anonymous, confirm) plus
+    the article {title, summary: [..], body}. (Older clients may still send sections {case, business,
+    valuation, catalysts, risks} and scenarios {start, bear, base, bull}.)"""
     user, d = current_user(), body()
-    secs = _sections(d.get("sections"))
-    v = ratings.validate_rating(user, {**d, "note": summary(secs["case"])})
-    sc = _scenarios(d.get("scenarios"), v["price"])
+    if "body" in d or "title" in d:
+        art = _article(d)
+        note = summary(" ".join(art["summary"]) or _plain_text(art["body"]))
+        v = ratings.validate_rating(user, {**d, "note": note})
+        cols = {"title": art["title"], "summary": json.dumps(art["summary"]) if art["summary"] else None,
+                "body": art["body"], "the_case": None, "business": None, "valuation": None, "catalysts": None,
+                "risks": None, "scenarios": None}
+    else:
+        secs = _sections(d.get("sections"))
+        v = ratings.validate_rating(user, {**d, "note": summary(secs["case"])})
+        sc = _scenarios(d.get("scenarios"), v["price"])
+        cols = {"title": None, "summary": None, "body": None, "the_case": secs["case"], "business": secs["business"],
+                "valuation": secs["valuation"], "catalysts": secs["catalysts"], "risks": secs["risks"],
+                "scenarios": json.dumps(sc) if sc else None}
     with db.pool().connection() as conn:
         with conn.transaction():
             rid = ratings.insert_rating(conn, user, v)
-            tid = conn.execute("""INSERT INTO theses (rating_id, the_case, business, valuation, catalysts, risks, scenarios)
-                                  VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING id""",
-                               (rid, secs["case"], secs["business"], secs["valuation"], secs["catalysts"],
-                                secs["risks"], json.dumps(sc) if sc else None)).fetchone()[0]
+            tid = conn.execute("""INSERT INTO theses (rating_id, title, summary, body, the_case, business, valuation,
+                                                      catalysts, risks, scenarios)
+                                  VALUES (%s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING id""",
+                               (rid, cols["title"], cols["summary"], cols["body"], cols["the_case"], cols["business"],
+                                cols["valuation"], cols["catalysts"], cols["risks"], cols["scenarios"])).fetchone()[0]
             conn.execute("DELETE FROM thesis_drafts WHERE user_id = %s AND symbol = %s", (user["id"], v["symbol"]))
     ratings.after_rating(user)
     return ok(thesis_payload(tid, user["id"]), 201)
@@ -335,12 +391,13 @@ def api_thesis_update(tid):
 @bp.route("/api/theses/drafts")
 @login_required
 def api_drafts():
-    rs = rows("""SELECT symbol, updated_at, data->>'call' AS call, left(data #>> '{sections,case}', 200) AS excerpt
+    rs = rows("""SELECT symbol, updated_at, data->>'call' AS call, left(data->>'title', 160) AS title,
+                        left(coalesce(data->>'body', data #>> '{sections,case}'), 200) AS excerpt
                  FROM thesis_drafts WHERE user_id = %s ORDER BY updated_at DESC LIMIT %s""",
               (current_user()["id"], DRAFTS_PER_USER))
     return ok({"drafts": [{"symbol": r["symbol"], "updatedAt": r["updated_at"].isoformat(),
                            "call": r["call"] if r["call"] in ("buy", "hold", "sell") else None,
-                           "excerpt": r["excerpt"] or ""} for r in rs]})
+                           "title": r["title"] or "", "excerpt": r["excerpt"] or ""} for r in rs]})
 
 
 @bp.route("/api/theses/drafts/<sym>", methods=["GET", "PUT", "DELETE"])

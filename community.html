@@ -15,126 +15,72 @@
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="cm cm-page">
-  <div class="cm-sec-hd" style="margin-bottom:0">
-    <div>
-      <h1 class="cm-h1">Community</h1>
-      <p class="cm-lede">Ideas from Keyn investors, and a public record of every call. Ratings can't be edited or deleted, so the leaderboard shows who is actually right.</p>
-    </div>
-    <div class="cm-tabs" role="tablist" id="cm-view">
-      <button class="cm-tab" role="tab" data-view="feed" aria-selected="true">Feed</button>
-      <button class="cm-tab" role="tab" data-view="leaderboard" aria-selected="false">Leaderboard</button>
-    </div>
-  </div>
+<main class="cm cm-page lb">
 
-  <div class="cm-grid" style="margin-top:28px">
-    <div style="min-width:0">
-      <!-- Feed -->
-      <div data-v="feed">
-        <div class="cm-tabs" role="tablist" id="cm-feed-tabs" style="margin-bottom:14px">
-          <button class="cm-tab" role="tab" data-feed="all" aria-selected="true">Everyone</button>
-          <button class="cm-tab" role="tab" data-feed="following" aria-selected="false">Following</button>
-        </div>
-        <div id="cm-single" hidden style="margin-bottom:10px"><a class="cm-btn ghost sm" href="community.html" style="margin-left:-10px">Back to the feed</a></div>
-        <div id="cm-feed"></div>
-      </div>
+  <!-- A single shared post (community.html?post=ID) -->
+  <section id="lb-post" hidden>
+    <a class="cm-btn ghost sm" href="community.html" style="margin-left:-10px">Back to the community</a>
+    <div id="lb-post-body" style="max-width:720px;margin-top:12px"></div>
+  </section>
 
-      <!-- Leaderboard -->
-      <div data-v="leaderboard" id="leaderboard" hidden>
-        <div class="cm-sec-hd">
-          <div class="cm-tabs" role="tablist" id="cm-lb-tabs">
-            <button class="cm-tab" role="tab" data-kind="all" aria-selected="true">Everyone</button>
-            <button class="cm-tab" role="tab" data-kind="members" aria-selected="false">Keyn members</button>
-            <button class="cm-tab" role="tab" data-kind="firms" aria-selected="false">Wall Street</button>
-          </div>
-        </div>
-        <div id="cm-lb"></div>
-        <p class="cm-hint" style="margin-top:16px;line-height:1.5">Each call is measured from the price when it was posted against the S&amp;P 500 over the same time, for its full time frame (3, 6 or 12 months) or until a newer call on the same stock replaces it. A Buy succeeds when it beats the index, a Sell when the stock lags it. Calls count once they are 30 days old. Rankings start at 5 scored calls, and the score favors analysts with more of them. Wall Street firms are scored the same way from their published rating changes.</p>
+  <section id="lb-board">
+    <header class="lb-hero">
+      <div>
+        <div class="lb-eyebrow">Community</div>
+        <h1 class="lb-h1">Who's actually right</h1>
+        <p class="lb-lede">Every rating on Keyn is permanent and scored against the S&amp;P&nbsp;500. Members and Wall Street firms on one board, ranked by results.</p>
       </div>
+      <div class="lb-hero-cta">
+        <a class="cm-btn ink lg" href="thesis.html">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.6 3.9l3.5 3.5M4 16l.9-3.9 8.6-8.6a1.5 1.5 0 012.1 0l1 1a1.5 1.5 0 010 2.1l-8.6 8.6L4 16z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          Write analysis</a>
+        <a class="cm-btn lg" href="#how">How scoring works</a>
+      </div>
+    </header>
+
+    <div class="lb-you" id="lb-you" hidden></div>
+
+    <div class="lb-toolbar">
+      <div class="cm-tabs" role="tablist" id="lb-tabs" aria-label="Leaderboard">
+        <button class="cm-tab" role="tab" data-kind="all" aria-selected="true">Everyone</button>
+        <button class="cm-tab" role="tab" data-kind="following" aria-selected="false">Following</button>
+        <button class="cm-tab" role="tab" data-kind="members" aria-selected="false">Keyn members</button>
+        <button class="cm-tab" role="tab" data-kind="firms" aria-selected="false">Wall Street</button>
+      </div>
+      <div class="lb-count" id="lb-count"></div>
     </div>
 
-    <aside class="cm-side">
-      <div class="cm-card">
-        <div class="cm-card-hd"><span class="cm-label">Top analysts</span><a href="#leaderboard" class="cm-sub" data-go-lb style="font-size:13px;font-weight:600;text-decoration:none">See all</a></div>
-        <div id="cm-top"></div>
+    <div class="lb-podium" id="lb-podium"></div>
+
+    <div class="lb-table" role="table" aria-label="Leaderboard">
+      <div class="lb-row lb-head" role="row">
+        <span role="columnheader" class="lb-c-rank">#</span>
+        <span role="columnheader">Analyst</span>
+        <span role="columnheader" class="lb-c-num" title="Share of scored Buy and Sell ratings that beat (Buy) or lagged (Sell) the S&amp;P 500">Accuracy</span>
+        <span role="columnheader" class="lb-c-num" title="Average return per scored rating above the S&amp;P 500, signed so a Sell scores when the stock lags">Avg vs S&amp;P</span>
+        <span role="columnheader" class="lb-c-num lb-hide-sm" title="Scored ratings of all ratings">Ratings</span>
+        <span role="columnheader" class="lb-c-stars lb-hide-md">Rating</span>
+        <span role="columnheader" class="lb-c-act"></span>
       </div>
-      <div class="cm-card">
-        <div class="cm-card-hd"><span class="cm-label">Members to follow</span></div>
-        <div id="cm-people"></div>
+      <div id="lb-rows"></div>
+    </div>
+    <div class="lb-more"><button class="cm-btn" id="lb-more" hidden>Show more</button></div>
+
+    <section class="lb-how" id="how">
+      <h2 class="cm-h3">How scoring works</h2>
+      <div class="lb-how-grid">
+        <div><b>Permanent calls</b><p>A rating can't be edited or deleted. Changing your mind means posting a new rating, which closes the old one.</p></div>
+        <div><b>Measured against the S&amp;P 500</b><p>From the price when it was posted, over its 3, 6 or 12 month time frame. A Buy succeeds when the stock beats the index; a Sell when it lags.</p></div>
+        <div><b>Ranked on results</b><p>Calls count once they're 30 days old. Ranking starts at 5 scored calls and favors analysts with more of them, so a few lucky calls can't top the board.</p></div>
+        <div><b>Wall Street included</b><p>Firms are scored the same way from their published upgrades, downgrades and reiterations.</p></div>
       </div>
-      <div class="k-ad-slot" data-ad="community" data-ad-format="rectangle" aria-label="Advertisement"></div>
-      <div class="cm-card" id="cm-you" hidden>
-        <div class="cm-card-hd"><span class="cm-label">Your record</span><a class="cm-sub" id="cm-you-link" style="font-size:13px;font-weight:600;text-decoration:none">Profile</a></div>
-        <div id="cm-you-body" class="cm-sub" style="font-size:14px;line-height:1.5"></div>
-      </div>
-    </aside>
-  </div>
+    </section>
+  </section>
 </main>
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('community');</script>
 <script src="partials/keyn-community.js"></script>
-<script src="partials/keyn-ads.js"></script>
-<script>
-(function () {
-  'use strict';
-  const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
-  const post = parseInt(q.get('post'), 10) || null;
-  let feedTab = 'all', lb = null;
-
-  function feed() {
-    if (post) {
-      $('cm-feed-tabs').hidden = true; $('cm-single').hidden = false;
-      return KC.feed($('cm-feed'), { query: { post }, empty: '<b>That post is gone</b>' });
-    }
-    if (feedTab === 'following' && KC.needAccount('Log in to see posts from people you follow')) { setFeed('all'); return; }
-    KC.feed($('cm-feed'), {
-      query: feedTab === 'following' ? { feed: 'following' } : {},
-      composer: { placeholder: 'What are you watching? Tag stocks with $TICKER.' },
-      empty: feedTab === 'following' ? '<b>Nothing here yet</b>Follow members to see their posts and ratings here.' : undefined,
-    });
-  }
-  function setFeed(t) {
-    feedTab = t;
-    document.querySelectorAll('#cm-feed-tabs [data-feed]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.feed === t)));
-  }
-  document.querySelectorAll('#cm-feed-tabs [data-feed]').forEach(b => b.addEventListener('click', () => { if (b.dataset.feed === feedTab) return; setFeed(b.dataset.feed); feed(); }));
-
-  function view(v) {
-    document.querySelectorAll('#cm-view [data-view]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v)));
-    document.querySelectorAll('[data-v]').forEach(el => { el.hidden = el.dataset.v !== v; });
-    if (v === 'leaderboard' && !lb) lb = KC.leaderboard($('cm-lb'), { kind: 'all' });
-    history.replaceState(null, '', location.pathname + location.search + (v === 'leaderboard' ? '#leaderboard' : ''));
-  }
-  document.querySelectorAll('#cm-view [data-view]').forEach(b => b.addEventListener('click', () => view(b.dataset.view)));
-  document.querySelector('[data-go-lb]').addEventListener('click', e => { e.preventDefault(); view('leaderboard'); window.scrollTo({ top: 0, behavior: 'smooth' }); });
-  document.querySelectorAll('#cm-lb-tabs [data-kind]').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('#cm-lb-tabs [data-kind]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-    lb.setKind(b.dataset.kind);
-  }));
-
-  async function you() {
-    const m = await KC.me();
-    if (!m) return;
-    $('cm-you').hidden = false;
-    $('cm-you-link').href = KC.profileUrl(m.handle);
-    try {
-      const u = await KC.api('/api/users/' + encodeURIComponent(m.handle));
-      const a = u.analyst;
-      $('cm-you-body').innerHTML = !a || !a.ratings
-        ? 'No ratings yet. Open any stock and rate it to start your record.'
-        : a.ranked
-          ? `Ranked <b style="color:var(--text)">#${a.rank}</b>${a.userRank ? ` (#${a.userRank} among members)` : ''} · ${KC.pct(a.successRate, false, 0)} success · <span class="${KC.tone(a.avgExcess)}">${KC.pct(a.avgExcess)}</span> vs S&amp;P per call`
-          : `${a.ratings} rating${a.ratings === 1 ? '' : 's'}, ${a.scored || 0} scored. Ranking starts at ${a.minRanked} scored calls.`;
-    } catch (e) { $('cm-you').hidden = true; }
-  }
-
-  view(location.hash === '#leaderboard' ? 'leaderboard' : 'feed');
-  feed();
-  KC.leaderboard($('cm-top'), { mini: true });
-  KC.people($('cm-people'));
-  you();
-})();
-</script>
+<script src="community.js"></script>
 </body>
 </html>

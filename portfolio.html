@@ -10,195 +10,106 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/community.css" />
 <link rel="stylesheet" href="css/portfolio.css" />
 <link rel="stylesheet" href="css/keyn-brokers.css" />
 <link rel="stylesheet" href="css/portfolio-analytics.css" />
-<script src="yahoo.js"></script>
 </head>
 <body>
-<div class="layout">
-  <div class="right-pane">
-    <div id="keyn-topbar-host"></div>
-    <div class="pp-content">
-      <div class="pp-chart-section">
-        <div class="pp-chart-top">
-          <div class="pp-val-block">
-            <div class="pp-total-label">Total Portfolio Value</div>
-            <div class="pp-total-val" id="pp-total-val">$0.00</div>
-            <div class="pp-day-delta" id="pp-day-delta">–</div>
-          </div>
-          <div class="pp-time-tabs">
-            <span class="pp-tab active" data-range="1D">1D</span>
-            <span class="pp-tab" data-range="1W">1W</span>
-            <span class="pp-tab" data-range="1M">1M</span>
-            <span class="pp-tab" data-range="YTD">YTD</span>
-            <span class="pp-tab" data-range="1Y">1Y</span>
-            <span class="pp-tab" data-range="ALL">ALL</span>
-          </div>
-        </div>
-        <div class="pp-canvas-area" id="pp-canvas-area">
-          <canvas id="pp-canvas"></canvas>
-          <div class="pp-chart-skel" id="pp-chart-skel" hidden aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 78 C30 70 45 84 70 72 S110 58 135 66 170 80 195 60 235 34 260 44 300 30 325 22 370 28 400 12 V100 H0Z"/></svg></div>
-          <div class="pp-empty-state" id="pp-empty-state">
-            <div class="pp-empty-ring">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="rgba(10,127,84,0.6)" stroke-width="1.5">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-              </svg>
-            </div>
-            <div class="pp-empty-msg">Your portfolio is empty.<br/>Add your first position to get started.</div>
-            <button class="pp-empty-cta" id="pp-empty-btn">+ Add Stock</button>
-          </div>
-        </div>
-        <div class="pp-stats">
-          <div class="pp-stat-cell pp-stat-hide-md">
-            <div class="pp-stat-lbl">Amount Invested</div>
-            <div class="pp-stat-num" id="stat-invested">$0.00</div>
-          </div>
-          <div class="pp-stat-cell">
-            <div class="pp-stat-lbl">Market Value</div>
-            <div class="pp-stat-num" id="stat-mktval">$0.00</div>
-          </div>
-          <div class="pp-stat-cell pp-stat-hide-md">
-            <div class="pp-stat-lbl">Total Return</div>
-            <div class="pp-stat-num" id="stat-return">–</div>
-          </div>
-          <div class="pp-stat-cell">
-            <div class="pp-stat-lbl">Day's P&L</div>
-            <div class="pp-stat-num" id="stat-daypnl">–</div>
-          </div>
-          <div class="pp-stat-cell">
-            <div class="pp-stat-lbl">Positions</div>
-            <div class="pp-stat-num" id="stat-count">0</div>
-          </div>
-          <div class="pp-stat-cell pp-stat-hide-sm">
-            <div class="pp-stat-lbl">Cash / BP</div>
-            <div class="pp-stat-num" id="stat-cash">$0.00</div>
-          </div>
-        </div>
-      </div>
-      <div class="pp-positions">
-        <div class="pp-pos-hdr">
-          <div>
-            <div class="pp-pos-title">Positions</div>
-            <div class="pp-pos-meta" id="pos-meta">No holdings</div>
-          </div>
-          <div class="pp-hdr-right" id="pp-add-btn" title="Add position" style="cursor:pointer;">
-            <svg width="36" height="36" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <g transform="translate(2,2)" fill="#7bbda4" fill-rule="nonzero">
-                <path d="M14.6602,0.0001 C18.0602,0.0001 20.0002,1.9201 20.0002,5.3301 L20.0002,5.3301 L20.0002,14.6701 C20.0002,18.0601 18.0702,20.0001 14.6702,20.0001 L14.6702,20.0001 L5.3302,20.0001 C1.9202,20.0001 0.0002,18.0601 0.0002,14.6701 L0.0002,14.6701 L0.0002,5.3301 C0.0002,1.9201 1.9202,0.0001 5.3302,0.0001 L5.3302,0.0001 Z M9.9902,5.5101 C9.5302,5.5101 9.1602,5.8801 9.1602,6.3401 L9.1602,6.3401 L9.1602,9.1601 L6.3302,9.1601 C6.1102,9.1601 5.9002,9.2501 5.7402,9.4001 C5.5902,9.5601 5.5002,9.7691 5.5002,9.9901 C5.5002,10.4501 5.8702,10.8201 6.3302,10.8301 L6.3302,10.8301 L9.1602,10.8301 L9.1602,13.6601 C9.1602,14.1201 9.5302,14.4901 9.9902,14.4901 C10.4502,14.4901 10.8202,14.1201 10.8202,13.6601 L10.8202,13.6601 L10.8202,10.8301 L13.6602,10.8301 C14.1202,10.8201 14.4902,10.4501 14.4902,9.9901 C14.4902,9.5301 14.1202,9.1601 13.6602,9.1601 L13.6602,9.1601 L10.8202,9.1601 L10.8202,6.3401 C10.8202,5.8801 10.4502,5.5101 9.9902,5.5101 Z"/>
-              </g>
-            </svg>
-          </div>
-        </div>
-        <div class="pp-col-hdr">
-          <span class="pp-col-lbl">Stock</span>
-          <span class="pp-col-lbl">Chart</span>
-          <span class="pp-col-lbl">Today</span>
-        </div>
-        <div class="pp-list" id="pp-list">
-          <div class="pp-list-empty" id="pp-list-empty">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-              <rect x="3" y="3" width="18" height="18" rx="2"/>
-              <line x1="9" y1="9" x2="15" y2="9"/>
-              <line x1="9" y1="12" x2="15" y2="12"/>
-              <line x1="9" y1="15" x2="12" y2="15"/>
-            </svg>
-            <div>No positions yet.<br/>Click <strong>+</strong> to add a stock.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+<div id="keyn-topbar-host"></div>
+<main class="cm cm-page pt">
 
-<section class="pa" id="pa" aria-labelledby="pa-title" hidden>
-  <div class="pa-head">
+  <header class="pt-head">
     <div>
-      <h2 class="pa-title" id="pa-title">Analytics</h2>
-      <p class="pa-sub" id="pa-sub">Sector exposure, return against the S&amp;P 500, dividends and risk.</p>
+      <h1 class="pt-h1">Portfolio</h1>
+      <p class="pt-lead">What you own and what you're watching, in one place.</p>
     </div>
-    <div class="pa-asof" id="pa-asof"></div>
-  </div>
-  <div id="pa-body"></div>
-</section>
+    <div class="cm-tabs pt-tabs" role="tablist" aria-label="Portfolio views">
+      <button class="cm-tab" role="tab" id="pt-tab-holdings" data-view="holdings" aria-selected="true" aria-controls="pt-holdings">Holdings</button>
+      <button class="cm-tab" role="tab" id="pt-tab-lists" data-view="lists" aria-selected="false" aria-controls="pt-lists">Lists<span class="cm-count" id="pt-lists-n"></span></button>
+    </div>
+  </header>
 
-<div class="pp-overlay" id="pp-overlay">
-  <div class="pp-modal">
-    <div class="pp-modal-hdr">
-      <div>
-        <div class="pp-modal-title" id="modal-title">Add Position</div>
-        <div class="pp-modal-sub" id="modal-sub">Enter your stock details below</div>
+  <!-- ── Holdings ──────────────────────────────────────────────────────── -->
+  <section id="pt-holdings" role="tabpanel" aria-labelledby="pt-tab-holdings">
+    <div class="pt-sum" id="pt-sum">
+      <div class="pt-sum-main">
+        <div class="cm-label">Total value</div>
+        <div class="pt-total" id="pt-total">$0.00</div>
+        <div class="pt-delta" id="pt-delta"></div>
       </div>
-      <button class="pp-modal-close" id="modal-close-btn">&#x2715;</button>
-    </div>
-
-    <!-- Mode toggle – only visible in Add mode -->
-    <div class="pp-mode-toggle" id="modal-mode-toggle">
-      <button class="pp-mode-btn active" id="mode-stock-btn">Stock</button>
-      <button class="pp-mode-btn" id="mode-cash-btn">Cash</button>
-    </div>
-
-    <!-- Stock fields -->
-    <div class="pp-fields" id="fields-stock">
-      <div class="pp-field">
-        <label class="pp-field-lbl">Ticker Symbol</label>
-        <input class="pp-field-inp" id="f-ticker" type="text" placeholder="e.g. AAPL" autocomplete="off" spellcheck="false" />
+      <div class="pt-kpis">
+        <div class="pt-kpi"><span class="cm-label">Today</span><b id="pt-k-day">–</b><span id="pt-k-day-p"></span></div>
+        <div class="pt-kpi"><span class="cm-label">Total return</span><b id="pt-k-ret">–</b><span id="pt-k-ret-p"></span></div>
+        <div class="pt-kpi"><span class="cm-label">Invested</span><b id="pt-k-inv">–</b><span id="pt-k-n"></span></div>
+        <button class="pt-kpi pt-kpi-btn" type="button" id="pt-cash" title="Edit cash balance"><span class="cm-label">Cash</span><b id="pt-k-cash">$0.00</b><span>Edit</span></button>
       </div>
-      <div class="pp-field-row">
-        <div class="pp-field">
-          <label class="pp-field-lbl">Shares Owned</label>
-          <input class="pp-field-inp" id="f-shares" type="number" placeholder="e.g. 10" min="0.001" step="any" />
+    </div>
+
+    <div class="pt-card">
+      <div class="pp-pos-hdr pt-card-hd">
+        <div><h2 class="pt-h2">Holdings</h2><p class="pt-sub" id="pt-meta">No holdings yet</p></div>
+        <button class="cm-btn ink" type="button" id="pp-add-btn">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Add holding</button>
+      </div>
+      <div class="pt-tbl-wrap" id="pp-list">
+        <table class="pt-tbl" id="pt-tbl" hidden>
+          <thead><tr>
+            <th data-sort="ticker">Holding</th>
+            <th data-sort="price" class="r">Price</th>
+            <th data-sort="day" class="r">Today</th>
+            <th data-sort="shares" class="r pt-hide-md">Shares</th>
+            <th data-sort="cost" class="r pt-hide-md">Avg cost</th>
+            <th data-sort="value" class="r">Value</th>
+            <th data-sort="ret" class="r">Total return</th>
+            <th data-sort="weight" class="pt-hide-sm">Weight</th>
+            <th data-sort="score" class="r pt-hide-sm" title="Keyn Score, 1 to 10">Score</th>
+            <th aria-label="Actions"></th>
+          </tr></thead>
+          <tbody id="pt-rows"></tbody>
+        </table>
+        <div class="pt-empty" id="pt-empty" hidden>
+          <div class="pt-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2.5L20 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <b>Track what you own</b>
+          <span>Add your holdings to see your value, returns and how you compare with the S&amp;P 500.</span>
+          <button class="cm-btn ink" type="button" id="pp-empty-btn">Add a holding</button>
         </div>
-        <div class="pp-field">
-          <label class="pp-field-lbl">Avg Cost / Share</label>
-          <input class="pp-field-inp" id="f-avg" type="number" placeholder="e.g. 150.00" min="0.01" step="any" />
+      </div>
+    </div>
+
+    <section class="pa" id="pa" aria-labelledby="pa-title" hidden>
+      <div class="pa-head">
+        <div>
+          <h2 class="pa-title" id="pa-title">Analytics</h2>
+          <p class="pa-sub" id="pa-sub">Sector exposure, return against the S&amp;P 500, dividends and risk.</p>
         </div>
+        <div class="pa-asof" id="pa-asof"></div>
       </div>
-      <div class="pp-field">
-        <label class="pp-field-lbl">Date of Purchase</label>
-        <input class="pp-field-inp" id="f-date" type="text" placeholder="MM/DD/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" />
-        <div class="pp-field-hint">Sets the start of the ALL chart view for your portfolio</div>
-      </div>
+      <div id="pa-body"></div>
+    </section>
+  </section>
 
-      <!-- Sell section – only visible in Edit mode -->
-      <div class="pp-sell-section" id="sell-section">
-        <div class="pp-sell-divider">Record a Sale</div>
-        <div class="pp-field-row">
-          <div class="pp-field">
-            <label class="pp-field-lbl">Shares to Sell</label>
-            <input class="pp-field-inp" id="f-sell-shares" type="number" placeholder="e.g. 5" min="0.001" step="any" />
-          </div>
-          <div class="pp-field">
-            <label class="pp-field-lbl">Sale Price / Share</label>
-            <input class="pp-field-inp" id="f-sell-price" type="number" placeholder="e.g. 18.50" min="0.01" step="any" />
-          </div>
-        </div>
-        <div class="pp-field-hint">Proceeds are added to your Cash / BP balance</div>
-      </div>
+  <!-- ── Lists ─────────────────────────────────────────────────────────── -->
+  <section id="pt-lists" role="tabpanel" aria-labelledby="pt-tab-lists" hidden>
+    <div class="pl">
+      <aside class="pl-side">
+        <div class="pl-side-hd"><span class="cm-label">Your lists</span>
+          <button class="cm-btn sm" type="button" id="pl-new">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New list</button></div>
+        <nav class="pl-nav" id="pl-nav" aria-label="Your lists"></nav>
+      </aside>
+      <div class="pt-card pl-main" id="pl-main"></div>
     </div>
-
-    <!-- Cash fields -->
-    <div class="pp-fields" id="fields-cash" style="display:none;">
-      <div class="pp-field">
-        <label class="pp-field-lbl">Amount</label>
-        <input class="pp-field-inp" id="f-cash-amt" type="number" placeholder="e.g. 5000.00" min="0.01" step="any" />
-        <div class="pp-field-hint">Adds to your available buying power balance</div>
-      </div>
-    </div>
-
-    <div class="pp-modal-err" id="modal-err"></div>
-    <div class="pp-modal-btns">
-      <button class="pp-btn-cancel" id="modal-cancel-btn">Cancel</button>
-      <button class="pp-btn-delete" id="modal-delete-btn">Delete</button>
-      <button class="pp-btn-submit" id="modal-submit-btn">Add to Portfolio</button>
-    </div>
-  </div>
-</div>
+  </section>
+</main>
 
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-lock.js"></script>
 <script src="partials/keyn-partials.js"></script>
-<script src="partials/keyn-portfolio.js"></script>
+<script>KEYN.initPage('portfolio');</script>
+<script src="partials/keyn-community.js"></script>
+<script src="partials/keyn-lists.js"></script>
+<script src="portfolio.js"></script>
 <script src="partials/keyn-brokers.js"></script>
 <script src="partials/keyn-portfolio-analytics.js"></script>
 </body>

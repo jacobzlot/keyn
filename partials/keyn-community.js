@@ -3,7 +3,7 @@
  *
  *   KC.feed(el, { query, composer, empty })   posts list with paging, likes, replies, edit/delete/report
  *   KC.rate(symbol, { onDone })               the permanent Buy / Hold / Sell dialog
- *   KC.stockRatings(el, symbol)               consensus card for the stock page's Ratings tab, with member theses
+ *   KC.stockRatings(el, symbol)               consensus card for the stock page's Ratings tab, with member analysis
  *   KC.leaderboard(el, { kind, mini })        analyst rankings
  *   KC.people(el)                             members to follow
  *   KC.follow(btn, handle)                    wires a follow button
@@ -73,6 +73,48 @@
     });
   }
 
+  /** Article body (light markdown) → HTML. Everything is escaped first; only these come back:
+   *  ## / ### headings, paragraphs, - and 1. lists, > quotes, **bold**, *italic*, [text](https://…),
+   *  bare https links and $TICKER. */
+  function md(src) {
+    const inline = t => {
+      const keep = [];
+      const hold = h => '\u0000' + (keep.push(h) - 1) + '\u0000';
+      let s = esc(t).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g,
+        (m, txt, url) => hold(`<a class="ext" href="${url}" target="_blank" rel="nofollow ugc noopener noreferrer">${txt}</a>`));
+      s = s.replace(/(https?:\/\/[^\s<\u0000]+[^\s<.,;:!?)\]'"\u0000])/g,
+        url => hold(`<a class="ext" href="${url}" target="_blank" rel="nofollow ugc noopener noreferrer">${url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}${url.length > 56 ? '…' : ''}</a>`));
+      s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+           .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>')
+           .replace(/(^|[^\w&])\$([A-Za-z][A-Za-z0-9.\-]{0,9})\b/g, (m, pre, sym) => `${pre}<a href="${stockUrl(sym.toUpperCase())}">$${sym.toUpperCase()}</a>`);
+      return s.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[+i]);
+    };
+    const out = [], lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+    let para = [], list = null, quote = [];
+    const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
+    const flushList = () => { if (list) { out.push(`<${list.tag}>${list.items.map(i => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; } };
+    const flushQuote = () => { if (quote.length) { out.push(`<blockquote>${quote.map(inline).join('<br>')}</blockquote>`); quote = []; } };
+    const flush = () => { flushPara(); flushList(); flushQuote(); };
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      let m;
+      if (!line.trim()) { flush(); continue; }
+      if ((m = line.match(/^\s{0,3}(#{2,3})\s+(.+)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
+      if ((m = line.match(/^\s{0,3}#\s+(.+)$/))) { flush(); out.push(`<h2>${inline(m[1])}</h2>`); continue; }
+      if ((m = line.match(/^\s{0,3}>\s?(.*)$/))) { flushPara(); flushList(); quote.push(m[1]); continue; }
+      if ((m = line.match(/^\s{0,3}[-*•]\s+(.+)$/)) || (m = line.match(/^\s{0,3}(\d{1,3})[.)]\s+(.+)$/))) {
+        const tag = m.length === 3 ? 'ol' : 'ul', item = m[m.length - 1];
+        flushPara(); flushQuote();
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+        list.items.push(item); continue;
+      }
+      if (/^\s{0,3}(-{3,}|\*{3,})$/.test(line)) { flush(); out.push('<hr>'); continue; }
+      flushList(); flushQuote(); para.push(line.trim());
+    }
+    flush();
+    return out.join('');
+  }
+
   // ── Toast, modal, account gate ───────────────────────────────────────────
   let toastT = null;
   function toast(msg) {
@@ -135,7 +177,7 @@
     const r = p.rating;
     const rated = r ? `<div class="cm-rated">${pill(r.rating)} <span>on <a class="cm-chip" href="${stockUrl(r.symbol)}">$${esc(r.symbol)}</a></span>
         <span>at <b>${money(r.priceAt)}</b></span>${r.priceTarget ? `<span>target <b>${money(r.priceTarget)}</b></span>` : ''}
-        <span>${horizon(r.horizonDays)}</span>${r.thesisId ? `<a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read thesis</a>` : ''}</div>` : '';
+        <span>${horizon(r.horizonDays)}</span>${r.thesisId ? `<a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read analysis</a>` : ''}</div>` : '';
     const sent = p.sentiment ? `<span class="cm-pill ${p.sentiment}">${p.sentiment === 'bullish' ? 'Bullish' : 'Bearish'}</span>` : '';
     const sym = p.symbol && opts.showSymbol !== false && !r ? `<span class="dot">·</span><a class="cm-chip" href="${stockUrl(p.symbol)}">$${esc(p.symbol)}</a>` : '';
     const body = p.body ? `<div class="cm-post-body">${linkify(p.body)}</div>` : '';
@@ -477,15 +519,17 @@
       <div class="cm-call-r">${pill(r.rating)}<span class="cm-muted">${r.priceTarget ? 'PT ' + money(r.priceTarget) : 'No target'}</span></div></div>`;
   }
 
-  /** A posted thesis in a list: author, call, target and the start of the case. */
+  /** A published analysis article in a list: title, author, call, target and the start of it. */
   function thesisRow(t) {
     const by = t.by || {};
     const nm = by.handle ? `<a class="cm-call-nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-call-nm">${esc(by.displayName)}</span>`;
-    const meta = [ago(t.createdAt) + ' ago', t.updates ? `${t.updates} update${t.updates === 1 ? '' : 's'}` : ''].filter(Boolean).join(' <span class="cm-muted">·</span> ');
-    return `<div class="cm-call cm-th-row">${avatar(by, { size: 32 })}<div style="min-width:0">${nm}<div class="cm-call-meta">${meta}</div>
-      <div class="cm-th-x">${esc(t.excerpt)}</div></div>
+    const meta = [ago(t.createdAt) + ' ago', t.minutes ? t.minutes + ' min read' : '', t.updates ? `${t.updates} update${t.updates === 1 ? '' : 's'}` : ''].filter(Boolean).join(' <span class="cm-muted">·</span> ');
+    const url = 'thesis.html?id=' + encodeURIComponent(t.id);
+    return `<div class="cm-call cm-th-row">${avatar(by, { size: 32 })}<div style="min-width:0">
+      ${t.title ? `<a class="cm-th-t" href="${url}">${esc(t.title)}</a>` : ''}<div class="cm-call-meta">${nm} <span class="cm-muted">·</span> ${meta}</div>
+      ${t.excerpt ? `<div class="cm-th-x">${esc(t.excerpt)}</div>` : ''}</div>
       <div class="cm-call-r">${pill(t.rating)}<span class="cm-muted">${t.priceTarget ? 'PT ' + money(t.priceTarget) : 'No target'}</span>
-        <a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(t.id)}">Read thesis</a></div></div>`;
+        <a class="cm-th-read" href="${url}">Read</a></div></div>`;
   }
 
   function stockRatings(el, symbol) {
@@ -518,13 +562,13 @@
           ${mine}
           <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
             <button type="button" class="cm-btn ink" data-rate${today ? ' disabled title="You can rate this stock again tomorrow"' : ''}>${d.mine ? 'Post a new rating' : 'Rate ' + esc(symbol)}</button>
-            <a class="cm-btn" href="thesis.html?s=${encodeURIComponent(symbol)}">Write a full thesis</a>
+            <a class="cm-btn" href="thesis.html?s=${encodeURIComponent(symbol)}">Write analysis</a>
           </div>
         </div>
         <div>
           <div class="cm-label" style="margin-bottom:6px">Top-ranked calls</div>
           ${(d.top || []).length ? `<div class="cm-calls">${d.top.slice(0, 6).map(callRow).join('')}</div>
-            <a class="cm-btn ghost sm" style="margin:8px 0 0 -10px" href="community.html#leaderboard">See the leaderboard</a>` :
+            <a class="cm-btn ghost sm" style="margin:8px 0 0 -10px" href="community.html">See the leaderboard</a>` :
             '<p class="cm-sub" style="font-size:14px;padding-top:6px">Calls from ranked members show here.</p>'}
         </div></div>
         <div class="cm-th-list" data-theses hidden></div>`;
@@ -534,7 +578,7 @@
       api('/api/theses?limit=5&symbol=' + encodeURIComponent(symbol), { auth: signedIn() }).then(t => {
         const items = (t && t.theses) || [];
         if (!items.length) return;
-        tl.innerHTML = `<div class="cm-label" style="margin-bottom:6px">Member theses</div><div class="cm-calls">${items.map(thesisRow).join('')}</div>`;
+        tl.innerHTML = `<div class="cm-label" style="margin-bottom:6px">Analysis from members</div><div class="cm-calls">${items.map(thesisRow).join('')}</div>`;
         tl.hidden = false;
       }).catch(() => { /* the ratings card stands on its own */ });
     }
@@ -718,7 +762,7 @@
   }
 
   window.KC = {
-    esc, money, pct, tone, date, ago, horizon, label, avatar, stars, pill, linkify, toast, modal, X,
+    esc, money, pct, tone, date, ago, horizon, label, avatar, stars, pill, linkify, md, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
     feed, rate, stockRatings, leaderboard, people, follow, callRow, thesisRow, postHTML, quote, lineChart,
   };

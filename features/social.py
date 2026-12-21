@@ -292,7 +292,9 @@ def api_user(handle):
     counts = one("""SELECT (SELECT count(*) FROM follows WHERE followee_id = %(id)s) AS followers,
                            (SELECT count(*) FROM follows WHERE follower_id = %(id)s) AS following,
                            (SELECT count(*) FROM posts WHERE user_id = %(id)s AND deleted_at IS NULL AND hidden_at IS NULL) AS posts,
-                           (SELECT count(*) FROM ratings WHERE user_id = %(id)s) AS ratings""", {"id": p["id"]})
+                           (SELECT count(*) FROM ratings WHERE user_id = %(id)s) AS ratings,
+                           (SELECT count(*) FROM theses th JOIN ratings r ON r.id = th.rating_id
+                             WHERE r.user_id = %(id)s AND NOT r.anonymous) AS articles""", {"id": p["id"]})
     vid = viewer["id"] if viewer else None
     rel = {"isMe": bool(vid and str(vid) == str(p["id"])), "youFollow": False, "followsYou": False, "blocked": False}
     if vid and not rel["isMe"]:
@@ -308,39 +310,22 @@ def api_user(handle):
     return ok(out)
 
 
-# Other modules add to public profiles (e.g. a public portfolio): fn(profile_row, viewer) -> dict
+# Other modules add to public profiles: fn(profile_row, viewer) -> dict
 PROFILE_EXTRAS = []
 
 
-def _public_portfolio(p, viewer):
-    """Holdings as weights and returns only (never share counts or dollar amounts).
-    Shown when the member made it public, and always to the member."""
+def _lists(p, viewer):
+    """Named stock lists: the public ones, or all of them on your own profile."""
     own = bool(viewer and str(viewer["id"]) == str(p["id"]))
-    if not (p["portfolio_public"] or own):
-        return {}
-    r = one("SELECT value FROM user_state WHERE user_id = %s AND key = 'keyn_portfolio'", (p["id"],))
-    items = []
-    for x in (r["value"] if r and isinstance(r["value"], list) else []):
-        if not isinstance(x, dict):
-            continue
-        sym = str(x.get("ticker") or "").upper().strip()[:12]
-        try:
-            shares = float(x.get("shares") or 0)
-            cost = float(x.get("avgPrice") or 0)
-            px = float(x.get("currentPrice") or cost or 0)
-        except (TypeError, ValueError):
-            continue
-        if sym and shares > 0 and px > 0:
-            items.append((sym, shares * px, (px / cost - 1) * 100 if cost > 0 else None))
-    total = sum(v for _, v, _ in items) or 1
-    items.sort(key=lambda t: -t[1])
-    return {"portfolio": {"public": bool(p["portfolio_public"]), "count": len(items),
-                          "holdings": [{"symbol": s, "weight": round(v / total * 100, 1),
-                                        "returnPct": round(ret, 1) if ret is not None else None}
-                                       for s, v, ret in items[:30]]}}
+    r = one("SELECT value FROM user_state WHERE user_id = %s AND key = 'keyn_lists'", (p["id"],))
+    lists = [l for l in accounts.clean_lists(r["value"] if r else None) if own or l["public"]]
+    lists.sort(key=lambda l: l["updatedAt"], reverse=True)
+    return {"lists": [{"id": l["id"], "name": l["name"], "public": l["public"], "count": len(l["items"]),
+                       "symbols": [i["ticker"] for i in l["items"][:40]], "updatedAt": l["updatedAt"] or None}
+                      for l in lists]}
 
 
-PROFILE_EXTRAS.append(_public_portfolio)
+PROFILE_EXTRAS.append(_lists)
 
 
 @bp.route("/api/users/<handle>/follow", methods=["POST", "DELETE"])

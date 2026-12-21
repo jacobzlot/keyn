@@ -204,7 +204,7 @@
     renderEarnings();
     renderAnalystInsights();
     renderOvFinancials();
-    initShortlist();
+    initActions();
     if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
     updateTabs();
     loadExtras();
@@ -2960,33 +2960,57 @@
     } else showMiniTip(wrap, null);
   }
 
-  // ── Shortlist toggle (same localStorage list the dashboard reads) ─────────
-  function initShortlist() {
-    const btn = $('sk-shortlist-btn');
-    const read = () => {
-      try {
-        const v = JSON.parse(localStorage.getItem('keyn_shortlist') || 'null');
-        if (Array.isArray(v) && v.length) return v.filter(s => s && s.ticker);
-      } catch (e) { /* ignore */ }
-      return ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'META', 'SPY', 'QQQ']
-        .map(t => ({ ticker: t, type: t === 'SPY' || t === 'QQQ' ? 'etf' : 'stock' }));
+  // ── Title-row actions: Rate, Write analysis, Save to a list, Share ────────
+  // KC (partials/keyn-community.js) loads after this file: use it once the page has parsed.
+  const whenKC = fn => (window.KC ? fn() : document.addEventListener('DOMContentLoaded', () => window.KC && fn(), { once: true }));
+  let actionsReady = false;
+  function initActions() {
+    if (actionsReady) return;
+    actionsReady = true;
+    const listBtn = $('sk-list-btn'), rateBtn = $('sk-rate-btn');
+    const type = () => (stock && stock.is_etf ? 'etf' : 'stock');
+    $('sk-rate-btn').hidden = $('sk-thesis-btn').hidden = isKeyn;
+    $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
+    $('sk-rate-lbl').textContent = `Rate ${SYM}`;
+
+    const paintList = () => {
+      const n = window.KL ? KL.containing(SYM).length : 0;
+      listBtn.classList.toggle('on', n > 0);
+      listBtn.querySelector('.sk-list-lbl').textContent = n ? (n === 1 ? 'Saved' : `In ${n} lists`) : 'Save';
+      listBtn.title = n ? 'Saved to your lists' : `Save ${SYM} to a list`;
     };
-    const paint = () => {
-      const on = read().some(s => s.ticker === SYM);
-      btn.classList.toggle('on', on);
-      btn.querySelector('.sk-star').textContent = on ? '★' : '☆';
-      btn.querySelector('.sk-shortlist-lbl').textContent = on ? 'On Shortlist' : 'Add to Shortlist';
-    };
-    btn.addEventListener('click', () => {
-      let list = read();
-      list = list.some(s => s.ticker === SYM)
-        ? list.filter(s => s.ticker !== SYM)
-        : list.concat([{ ticker: SYM, type: stock && stock.is_etf ? 'etf' : 'stock' }]);
-      try { localStorage.setItem('keyn_shortlist', JSON.stringify(list)); } catch (e) { /* ignore */ }
-      paint();
+    listBtn.addEventListener('click', () => window.KL && KL.picker(listBtn, { ticker: SYM, type: type(), onChange: paintList }));
+    if (window.KL) KL.onChange(paintList);
+    paintList();
+
+    $('sk-share-btn').addEventListener('click', async () => {
+      const url = `${location.origin}/stock.html?s=${encodeURIComponent(SYM)}`;
+      const title = `${(stock && stock.name) || SYM} (${SYM}) on Keyn`;
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title, url }); } catch (e) { /* closed */ } return; }
+      try { await navigator.clipboard.writeText(url); if (window.KC) KC.toast('Link copied'); }
+      catch (e) { prompt('Copy this link', url); }
     });
-    btn.hidden = false;
-    paint();
+
+    // your latest call on this stock, shown next to the button
+    function paintMine(mine) {
+      const chip = $('sk-mycall');
+      if (!mine) { chip.hidden = true; rateBtn.disabled = false; rateBtn.title = ''; $('sk-rate-lbl').textContent = `Rate ${SYM}`; return; }
+      const o = mine.outcome, today = Date.now() - new Date(mine.createdAt) < 86400e3;
+      chip.innerHTML = `<span class="sk-mc-k">Your call</span>${KC.pill(mine.rating)}`
+        + (o && o.excess != null ? `<span class="sk-mc-v ${KC.tone(o.excess)}">${KC.pct(o.excess)} vs S&amp;P</span>` : `<span class="sk-mc-v">${KC.ago(mine.createdAt)} ago</span>`);
+      chip.title = `You rated ${SYM} ${KC.label(mine.rating)} on ${KC.date(mine.createdAt)}`;
+      chip.hidden = false;
+      $('sk-rate-lbl').textContent = 'Rate again';
+      rateBtn.disabled = today;
+      rateBtn.title = today ? 'You can post a new rating on this stock tomorrow' : 'Post a new call. Your earlier ratings stay on the record.';
+    }
+    const loadMine = () => {
+      if (isKeyn || !KC.signedIn()) return;
+      KC.api('/api/ratings?symbol=' + encodeURIComponent(SYM) + '&limit=1').then(d => paintMine(d && d.mine)).catch(() => {});
+    };
+    rateBtn.addEventListener('click', () => whenKC(() => KC.rate(SYM, { onDone: r => { if (r) loadMine(); } })));
+    $('sk-actions').hidden = false;
+    whenKC(loadMine);
   }
   // ── Boot (last, so every const above is initialised) ──────────────────────
   // The first round of data is in (or failed): take down the placeholders that were not filled
@@ -3008,8 +3032,6 @@
     }
     document.title = `Keyn | ${SYM}`;
     const h1 = document.querySelector('.sk-title');
-    $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
-    $('sk-thesis-btn').hidden = isKeyn;
     $('sk-symbol').textContent = (CUR || '') + SYM;
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 

@@ -11,7 +11,7 @@
  *   <script src="partials/keyn-partials.js"></script>
  *   <script>KEYN.initPage('portfolio');</script>
  *
- * Page IDs: dashboard | screener | portfolio | laboratory | community | settings | profile
+ * Page IDs: dashboard | screener | portfolio | community | settings | profile | thesis
  *           | login | signup | stock
  *
  * Signed-in state: with accounts live (keyn-account.js, Supabase Auth) "signed in" means a
@@ -47,28 +47,86 @@
   if (auth.signedIn() !== hasCookie) setCookie(auth.signedIn());
 
   // ── Nav links ─────────────────────────────────────────────────────────────
+  // Profile, Settings and Sign out live in the avatar menu (signed in).
   const NAV_SIGNED_IN = [
-    { id: 'screener',   label: 'Screener',   href: 'screener.html'   },
-    { id: 'portfolio',  label: 'Portfolio',  href: 'portfolio.html'  },
-    { id: 'laboratory', label: 'Laboratory', href: 'laboratory.html' },
-    { id: 'community',  label: 'Community',  href: 'community.html'  },
-    { id: 'settings',   label: 'Settings',   href: 'settings.html'   },
-    { id: 'profile',    label: 'Profile',    href: 'profile.html'    },
+    { id: 'dashboard', label: 'Markets',   href: '/'               },
+    { id: 'screener',  label: 'Screener',  href: 'screener.html'   },
+    { id: 'portfolio', label: 'Portfolio', href: 'portfolio.html'  },
+    { id: 'community', label: 'Community', href: 'community.html'  },
   ];
   const NAV_SIGNED_OUT = [
-    { id: 'dashboard', label: 'Markets', href: '/markets' },
-    { id: 'screener', label: 'Screener', href: 'screener.html' },
-    { id: 'login',  label: 'Login',   href: 'login.html'  },
-    { id: 'signup', label: 'Sign Up', href: 'signup.html', cls: 'kh-cta' },
+    { id: 'dashboard', label: 'Markets',   href: '/markets'       },
+    { id: 'screener',  label: 'Screener',  href: 'screener.html'  },
+    { id: 'community', label: 'Community', href: 'community.html' },
+    { id: 'login',  label: 'Log in',  href: 'login.html',  cls: 'kh-login' },
+    { id: 'signup', label: 'Sign up', href: 'signup.html', cls: 'kh-cta' },
   ];
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  // Who is signed in, cached so the avatar paints before /api/me answers
+  const ME_KEY = 'keyn_me_lite';
+  const AV_COLORS = ['#0a7f54', '#2563eb', '#7c3aed', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];   // same as keyn-community.js
+  function meLite() { try { return JSON.parse(localStorage.getItem(ME_KEY) || 'null'); } catch (e) { return null; } }
+  function initialsOf(m) {
+    const n = String((m && (m.displayName || m.handle)) || '').trim();
+    if (!n) return '';
+    const p = n.split(/\s+/);
+    return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
+  }
+  function avatarHTML(m) {
+    if (m && m.avatarUrl) return `<img src="${esc(m.avatarUrl)}" alt="" referrerpolicy="no-referrer" />`;
+    const ini = initialsOf(m);
+    if (!ini) return '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7.2" r="3.4" fill="currentColor"/><path d="M3.6 17c.9-3.2 3.4-5 6.4-5s5.5 1.8 6.4 5" fill="currentColor"/></svg>';
+    return esc(ini);
+  }
+  function avatarBg(m) {
+    if (!m || m.avatarUrl || !initialsOf(m)) return '';
+    let h = 0; for (const c of String(m.handle || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return ` style="background:${AV_COLORS[h % AV_COLORS.length]};color:#fff"`;
+  }
+  const ICON = {
+    profile: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.25"/><path d="M3.75 16.5c.8-2.9 3.2-4.5 6.25-4.5s5.45 1.6 6.25 4.5"/></svg>',
+    lists: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5h10M6 10h10M6 15.5h10"/><circle cx="3" cy="4.5" r=".6"/><circle cx="3" cy="10" r=".6"/><circle cx="3" cy="15.5" r=".6"/></svg>',
+    write: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.6 3.9l3.5 3.5M4 16l.9-3.9 8.6-8.6a1.5 1.5 0 012.1 0l1 1a1.5 1.5 0 010 2.1l-8.6 8.6L4 16z"/></svg>',
+    settings: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M17.5 10h-2M4.5 10h-2M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4M15.3 15.3l-1.4-1.4M6.1 6.1L4.7 4.7"/></svg>',
+    sub: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="4.75" width="14.5" height="10.5" rx="2"/><path d="M2.75 8.25h14.5"/></svg>',
+    out: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.75H5.25a1.5 1.5 0 00-1.5 1.5v9.5a1.5 1.5 0 001.5 1.5H8M12.5 13.5L16 10l-3.5-3.5M16 10H7.5"/></svg>',
+  };
+
+  function accountMenu(activeId) {
+    const m = meLite();
+    const who = m && m.handle
+      ? `<div class="kh-acct-who"><span class="kh-av kh-av-lg"${avatarBg(m)}>${avatarHTML(m)}</span><span class="kh-acct-id"><b>${esc(m.displayName || m.handle)}</b><span>@${esc(m.handle)}</span></span></div>`
+      : '';
+    const item = (href, icon, label, id) =>
+      `<a class="kh-mi${id === activeId ? ' active' : ''}" role="menuitem" href="${href}">${ICON[icon]}<span>${label}</span></a>`;
+    return `
+      <div class="kh-acct" id="kh-acct">
+        <button class="kh-av-btn" id="kh-av-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+          <span class="kh-av"${avatarBg(m)}>${avatarHTML(m)}</span>
+          <svg class="kh-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>
+        </button>
+        <div class="kh-menu" id="kh-menu" role="menu" hidden>
+          ${who}
+          ${item(m && m.handle ? 'profile.html?u=' + encodeURIComponent(m.handle) : 'profile.html', 'profile', 'Your profile', 'profile')}
+          ${item('portfolio.html#lists', 'lists', 'Your lists', '')}
+          ${item('thesis.html', 'write', 'Write analysis', 'thesis')}
+          <div class="kh-mi-sep"></div>
+          ${item('settings.html', 'settings', 'Settings', 'settings')}
+          ${item('settings.html#subscription', 'sub', 'Subscription', '')}
+          <div class="kh-mi-sep"></div>
+          <button class="kh-mi" role="menuitem" type="button" id="kh-signout">${ICON.out}<span>Log out</span></button>
+        </div>
+      </div>`;
+  }
+
   // ── HTML builder ──────────────────────────────────────────────────────────
   function buildHeader(activeId) {
-    const items = auth.signedIn() ? NAV_SIGNED_IN : NAV_SIGNED_OUT;
+    const signed = auth.signedIn();
+    const items = signed ? NAV_SIGNED_IN : NAV_SIGNED_OUT;
     const links = items.map(it =>
       `<a class="kh-link${it.cls ? ' ' + it.cls : ''}${it.id === activeId ? ' active' : ''}" href="${it.href}"` +
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
@@ -79,17 +137,60 @@
           <div class="search-container" id="search-container">
             <div class="search-input-row">
               <img class="search-icon" src="svg/Search.svg" alt="" />
-              <input class="search-input" id="search-input" type="text" placeholder="Search"
+              <input class="search-input" id="search-input" type="text" placeholder="Search stocks, ETFs and indexes"
                      autocomplete="off" aria-label="Search stocks and indexes" />
             </div>
             <div class="search-dropdown" id="search-dropdown"></div>
           </div>
         </div>
-        <button class="kh-menu-btn" id="kh-menu-btn" aria-label="Menu" aria-expanded="false">
-          <span></span><span></span><span></span>
-        </button>
-        <nav class="kh-nav" id="kh-nav">${links}</nav>
+        <div class="kh-right">
+          <button class="kh-menu-btn" id="kh-menu-btn" aria-label="Menu" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <nav class="kh-nav" id="kh-nav">${links}</nav>
+          ${signed ? accountMenu(activeId) : ''}
+        </div>
       </div></header>`;
+  }
+
+  // Avatar menu: open/close, keyboard, sign out; refresh the cached identity from /api/me
+  function initAccount() {
+    const btn = document.getElementById('kh-av-btn'), menu = document.getElementById('kh-menu');
+    if (!btn || !menu) return;
+    const set = open => {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { const f = menu.querySelector('.kh-mi'); if (f) f.focus({ preventScroll: true }); }
+    };
+    btn.addEventListener('click', e => { e.stopPropagation(); set(menu.hidden); });
+    document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#kh-acct')) set(false); });
+    document.addEventListener('keydown', e => {
+      if (menu.hidden) return;
+      if (e.key === 'Escape') { set(false); btn.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const its = [...menu.querySelectorAll('.kh-mi')], i = its.indexOf(document.activeElement);
+        its[(i + (e.key === 'ArrowDown' ? 1 : its.length - 1)) % its.length].focus();
+      }
+    });
+    document.getElementById('kh-signout').addEventListener('click', async () => {
+      try { localStorage.removeItem(ME_KEY); } catch (e) { /* ignore */ }
+      await auth.signOut();
+      location.href = '/';
+    });
+    const A = ACC();
+    if (A && A.hasSession()) {
+      A.me().then(m => {
+        if (!m) return;
+        const lite = { handle: m.handle, displayName: m.displayName, avatarUrl: m.avatarUrl || null };
+        const before = JSON.stringify(meLite());
+        try { localStorage.setItem(ME_KEY, JSON.stringify(lite)); } catch (e) { /* ignore */ }
+        if (before !== JSON.stringify(lite)) {
+          const acct = document.getElementById('kh-acct');
+          if (acct) { acct.outerHTML = accountMenu(document.body.dataset.khActive || ''); initAccount(); }
+        }
+      }).catch(() => { /* keep the cached avatar */ });
+    }
   }
 
   // Sticky header: publish its height (--kh-h) so other sticky bars sit below it,
@@ -444,8 +545,10 @@
       const host = document.getElementById('keyn-topbar-host');
       if (host) host.outerHTML = buildHeader(activeId);
 
+      document.body.dataset.khActive = activeId || '';
       initSticky();
       initMenu();
+      initAccount();
       initSearch();
       initTickerLinks();
     },

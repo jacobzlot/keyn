@@ -1,8 +1,8 @@
 /**
  * Keyn home page (home.html).
  *
- *   Signed in  → portfolio chart, holdings list (localStorage keyn_portfolio), ad slot
- *   Everyone   → index strip (/api/regions + /api/quotes)
+ * The same market view for everyone (portfolios live on the Portfolio tab):
+ *   index strip (/api/regions + /api/quotes)
  *                Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
  *                Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
  *                Trending news (/api/trending/news)
@@ -17,14 +17,12 @@
   const $ = id => document.getElementById(id);
   // one grey placeholder bar (skeleton), w wide: stands in for a value that is still loading
   const bar = (w, h) => `<i class="ksk" style="width:${w}${h ? ';height:' + h : ''}"></i>`;
-  const signedIn = window.KEYN && KEYN.auth.signedIn();
 
   // ── Formatting ────────────────────────────────────────────────────────────
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dirOf = v => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'dn');
   const fmtPct = v => (v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%');
-  const fmtMoney = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function fmtPrice(v) {
     if (v == null) return '–';
     if (Math.abs(v) >= 10000) return v.toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -104,278 +102,6 @@
     tip.style.top = Math.max(8, y) + 'px';
   }
   const hideTip = () => { tip.hidden = true; };
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // Portfolio + holdings (signed in)
-  // ══════════════════════════════════════════════════════════════════════════
-  function initPortfolio() {
-    $('hm-top').hidden = false;
-    let positions = [];
-    const load = () => { try { positions = JSON.parse(localStorage.getItem('keyn_portfolio') || '[]'); } catch (e) { positions = []; } };
-    load();
-
-    const RANGES = {
-      '1D': { interval: '5m', range: '1d' }, '1W': { interval: '60m', range: '5d' },
-      '1M': { interval: '1d', range: '1mo' }, 'YTD': { interval: '1d', range: 'ytd' },
-      '1Y': { interval: '1d', range: '1y' }, 'ALL': { interval: '1wk', range: 'max' },
-    };
-    const cache = {};       // `${ticker}:${range}` → { ts[], prices[], prevClose }
-    let range = '1D', series = null;
-    const canvas = $('hm-port-canvas'), hover = $('hm-port-hover');
-
-    async function fetchChart(ticker, rg) {
-      const key = ticker + ':' + rg;
-      if (cache[key]) return cache[key];
-      const p = RANGES[rg];
-      const d = await getJSON(`/api/chart?symbol=${encodeURIComponent(ticker)}&interval=${p.interval}&range=${p.range}`);
-      const res = d?.chart?.result?.[0];
-      if (!res) return null;
-      const ts = res.timestamp || [], cl = res.indicators?.quote?.[0]?.close || [];
-      const out = { ts: [], prices: [], tz: res.meta?.exchangeTimezoneName || 'America/New_York',
-        prevClose: res.meta?.regularMarketPreviousClose ?? res.meta?.chartPreviousClose,
-        price: res.meta?.regularMarketPrice };
-      ts.forEach((t, i) => { if (cl[i] != null) { out.ts.push(t); out.prices.push(cl[i]); } });
-      return (cache[key] = out);
-    }
-
-    // Total value at each timestamp of the longest series (last known price per position)
-    function buildSeries(rg) {
-      const data = positions.map(p => ({ p, d: cache[p.ticker + ':' + rg] }));
-      let ref = null;
-      data.forEach(x => { if (x.d && x.d.prices.length >= 2 && (!ref || x.d.ts.length > ref.d.ts.length)) ref = x; });
-      if (!ref) return null;
-      const ts = ref.d.ts, vals = new Array(ts.length).fill(0);
-      let prevTotal = 0;
-      data.forEach(({ p, d }) => {
-        const fallback = p.currentPrice || p.avgPrice || 0;
-        prevTotal += ((d && d.prevClose) || p.prevClose || fallback) * p.shares;
-        if (!d || !d.prices.length) { for (let i = 0; i < ts.length; i++) vals[i] += fallback * p.shares; return; }
-        let j = 0;
-        for (let i = 0; i < ts.length; i++) {
-          while (j + 1 < d.ts.length && d.ts[j + 1] <= ts[i]) j++;
-          vals[i] += (d.ts[j] <= ts[i] || j > 0 ? d.prices[j] : d.prices[0]) * p.shares;
-        }
-      });
-      return { ts, vals, tz: ref.d.tz, ref: rg === '1D' ? prevTotal : vals[0] };
-    }
-
-    const WHEN = { '1D': 'Today', '1W': 'Past week', '1M': 'Past month', 'YTD': 'Year to date', '1Y': 'Past year', 'ALL': 'All time' };
-    function setHeader(val, refVal, when) {
-      $('hm-port-val').textContent = fmtMoney(val);
-      const abs = val - refVal, pct = refVal ? abs / refVal * 100 : 0, sign = abs > 0 ? '+' : abs < 0 ? '−' : '';
-      const el = $('hm-port-delta');
-      el.className = 'hm-port-delta ' + dirOf(abs ? pct || abs : 0);
-      el.innerHTML = `<span>${sign}${fmtMoney(abs)}</span><span>${sign}${Math.abs(pct).toFixed(2)}%</span>`;
-      $('hm-port-when').textContent = when || WHEN[range];
-    }
-
-    function fmtWhen(t, tz) {
-      const d = new Date(t * 1000);
-      const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: tz });
-      if (range === '1Y' || range === 'ALL' || range === 'YTD' || range === '1M') return date;
-      return date + '  ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
-    }
-
-    function smoothPath(ctx, xs, ys) {
-      const n = xs.length;
-      ctx.moveTo(xs[0], ys[0]);
-      if (n < 3) { for (let i = 1; i < n; i++) ctx.lineTo(xs[i], ys[i]); return; }
-      const d = [], m = new Array(n);
-      for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-6));
-      m[0] = d[0]; m[n - 1] = d[n - 2];
-      for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
-      for (let i = 0; i < n - 1; i++) {
-        if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
-        const a = m[i] / d[i], b = m[i + 1] / d[i], q = a * a + b * b;
-        if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
-      }
-      for (let i = 0; i < n - 1; i++) {
-        const h = (xs[i + 1] - xs[i]) / 3;
-        ctx.bezierCurveTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1]);
-      }
-    }
-
-    // Same look as the stock page chart
-    function draw(hi) {
-      const { ctx, w, h } = prepCanvas(canvas);
-      ctx.clearRect(0, 0, w, h);
-      if (!series) return;
-      const { vals, ref } = series, n = vals.length;
-      if (n < 2) return;
-      const lo = Math.min(...vals, ref), top = Math.max(...vals, ref), span = top - lo || 1;
-      const PT = 28, PB = 8, BG = '#ffffff';
-      const xs = vals.map((v, i) => 2 + (i / (n - 1)) * (w - 4));
-      const y = v => PT + (1 - (v - lo) / span) * (h - PT - PB);
-      const ys = vals.map(y);
-      const up = vals[n - 1] >= ref, color = up ? GREEN : RED;
-      ctx.strokeStyle = 'rgba(134,134,139,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([1, 3]);
-      ctx.beginPath(); ctx.moveTo(0, Math.round(y(ref)) + 0.5); ctx.lineTo(w, Math.round(y(ref)) + 0.5); ctx.stroke();
-      ctx.setLineDash([]);
-      const g = ctx.createLinearGradient(0, Math.min(...ys), 0, h);
-      g.addColorStop(0, up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)'); g.addColorStop(1, 'rgba(16,24,40,0)');
-      ctx.save();
-      if (hi != null && hi < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hi], h); ctx.clip(); }
-      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.lineTo(xs[n - 1], h); ctx.lineTo(xs[0], h); ctx.closePath();
-      ctx.fillStyle = g; ctx.fill();
-      ctx.restore();
-      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = color;
-      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
-      if (hi != null && hi < n - 1) {     // grey out the part after the cursor
-        ctx.save(); ctx.beginPath(); ctx.rect(xs[hi], 0, w - xs[hi], h); ctx.clip();
-        ctx.strokeStyle = BG; ctx.lineWidth = 4; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
-        ctx.strokeStyle = 'rgba(134,134,139,0.55)'; ctx.lineWidth = 3; ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
-        ctx.restore();
-      }
-      const fade = Math.min(48, w * 0.06);
-      let eg = ctx.createLinearGradient(0, 0, fade, 0); eg.addColorStop(0, BG); eg.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = eg; ctx.fillRect(0, 0, fade, h);
-      eg = ctx.createLinearGradient(w - fade, 0, w, 0); eg.addColorStop(0, 'rgba(255,255,255,0)'); eg.addColorStop(1, BG);
-      ctx.fillStyle = eg; ctx.fillRect(w - fade, 0, fade, h);
-      if (hi != null) {
-        ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(Math.round(xs[hi]) + 0.5, PT - 6); ctx.lineTo(Math.round(xs[hi]) + 0.5, h); ctx.stroke();
-        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[hi], ys[hi], 5, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-
-    async function render() {
-      const empty = !positions.length;
-      $('hm-port-empty').hidden = !empty;
-      $('hm-ranges').style.visibility = empty ? 'hidden' : '';
-      if (empty) { series = null; $('hm-port-skel').hidden = true; draw(); setHeader(0, 0); return; }
-      const cur = positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice || 0) * p.shares, 0);
-      if (!series) {   // first load: last known value, with placeholders for the change and the chart
-        $('hm-port-val').textContent = fmtMoney(cur);
-        $('hm-port-delta').className = 'hm-port-delta';
-        $('hm-port-delta').innerHTML = bar('150px');
-        $('hm-port-skel').hidden = false;
-      }
-      const rg = range;
-      await Promise.allSettled(positions.map(p => fetchChart(p.ticker, rg)));
-      if (rg !== range) return;
-      $('hm-port-skel').hidden = true;
-      series = buildSeries(rg);
-      if (!series) setHeader(cur, cur);
-      if (series) setHeader(series.vals[series.vals.length - 1], series.ref);
-      draw();
-      renderStats(series ? series.vals[series.vals.length - 1] : cur);
-    }
-
-    // Key numbers under the chart, in the stock page's "Key stats" style
-    let analyst = null;
-    function renderStats(value) {
-      const box = $('hm-port-stats');
-      if (!positions.length) { box.innerHTML = ''; return; }
-      const cost = positions.reduce((s, p) => s + (+p.avgPrice || 0) * (+p.shares || 0), 0);
-      const gain = value - cost, gp = cost ? gain / cost * 100 : null;
-      let cash = 0;
-      try { cash = Number(JSON.parse(localStorage.getItem('keyn_cash') || '0')) || 0; } catch (e) { cash = 0; }
-      const n = new Set(positions.map(p => p.ticker)).size;
-      const sign = v => v > 0 ? '+' : v < 0 ? '−' : '';
-      const stat = (l, v) => `<div class="hm-ps"><div class="hm-ps-l">${l}</div><div class="hm-ps-v">${v}</div></div>`;
-      let rec = '<a href="community.html#leaderboard">Rate a stock</a>';
-      if (analyst && analyst.ranked) rec = `#${analyst.rank}<small class="${dirOf(analyst.avgExcess)}">${sign(analyst.avgExcess)}${Math.abs(analyst.avgExcess).toFixed(1)}% vs S&amp;P</small>`;
-      else if (analyst && analyst.ratings) rec = `${analyst.ratings} rating${analyst.ratings === 1 ? '' : 's'}<small style="color:#86868b">${analyst.scored || 0} scored</small>`;
-      box.innerHTML =
-        stat('Total return', cost ? `<span class="${dirOf(gain)}">${sign(gain)}${fmtMoney(gain)}</span><small class="${dirOf(gp)}">${fmtPct(gp)}</small>` : '–') +
-        stat('Cash', fmtMoney(cash)) +
-        stat('Holdings', `${n} stock${n === 1 ? '' : 's'}`) +
-        stat('Analyst rank', rec);
-    }
-
-    // Who's signed in: avatar, name and analyst record, linking to the profile
-    async function renderMe() {
-      const A = window.KEYNAccount;
-      if (!A || !A.hasSession()) return;
-      const me = await A.me().catch(() => null);
-      if (!me) return;
-      try { const u = await getJSON('/api/users/' + encodeURIComponent(me.handle)); analyst = u && u.analyst; } catch (e) { analyst = null; }
-      const COLORS = ['#0a7f54', '#2563eb', '#7c3aed', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];
-      let hsh = 0; for (const c of me.handle) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
-      const words = String(me.displayName || me.handle).replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/);
-      const ini = ((words[0] || '?')[0] + (words.length > 1 ? words[words.length - 1][0] : (words[0] || '')[1] || '')).toUpperCase();
-      const av = me.avatarUrl && /^https:\/\//.test(me.avatarUrl) ? `<img src="${esc(me.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : esc(ini);
-      const el = $('hm-me');
-      el.href = 'profile.html?u=' + encodeURIComponent(me.handle);
-      el.innerHTML = `<span class="hm-me-av" style="background:${COLORS[hsh % COLORS.length]}">${av}</span>
-        <span style="min-width:0"><span class="hm-me-nm">${esc(me.displayName || '@' + me.handle)}</span>
-        <span class="hm-me-meta">${me.displayName ? '@' + esc(me.handle) : ''}${me.plan && me.plan !== 'free' ? (me.displayName ? ' · ' : '') + 'Unlocked' : ''}</span></span>`;
-      el.hidden = false;
-      renderStats(series ? series.vals[series.vals.length - 1] : positions.reduce((s, p) => s + (p.currentPrice || p.avgPrice || 0) * p.shares, 0));
-    }
-    renderMe();
-
-    canvas.addEventListener('mousemove', e => {
-      if (!series) return;
-      const r = canvas.getBoundingClientRect();
-      const i = Math.max(0, Math.min(series.vals.length - 1,
-        Math.round((e.clientX - r.left) / r.width * (series.vals.length - 1))));
-      draw(i);
-      setHeader(series.vals[i], series.ref, fmtWhen(series.ts[i], series.tz));
-      hover.hidden = false;
-      hover.textContent = fmtWhen(series.ts[i], series.tz);
-      const px = 2 + (i / (series.vals.length - 1)) * (r.width - 4);
-      hover.style.left = Math.max(70, Math.min(r.width - 70, px)) + 'px';
-    });
-    canvas.addEventListener('mouseleave', () => {
-      hover.hidden = true;
-      if (series) { draw(); setHeader(series.vals[series.vals.length - 1], series.ref); }
-    });
-    document.querySelectorAll('#hm-ranges .hm-range').forEach(b => b.addEventListener('click', () => {
-      range = b.dataset.range;
-      document.querySelectorAll('#hm-ranges .hm-range').forEach(x => x.classList.toggle('active', x === b));
-      render();
-    }));
-    new ResizeObserver(() => draw()).observe(canvas.parentElement);
-
-    // Holdings list: one row per ticker (lots merged), 1D sparkline vs previous close
-    async function renderStocks() {
-      const list = $('hm-stocks-list');
-      const byTicker = {};
-      positions.forEach(p => {
-        const t = byTicker[p.ticker] || (byTicker[p.ticker] = { ticker: p.ticker, shares: 0 });
-        t.shares += +p.shares || 0;
-      });
-      const rows = Object.values(byTicker);
-      if (!rows.length) {
-        list.innerHTML = '<div class="hm-stocks-empty">Track your holdings here. Add a stock to get started.</div>';
-        return;
-      }
-      const who = r => `<div><div class="hm-stock-tk">${esc(r.ticker)}</div><span class="hm-stock-sh">${fmtShares(r.shares)} share${r.shares === 1 ? '' : 's'}</span></div>`;
-      if (!list.querySelector('canvas')) {   // first load: the holdings, with placeholders for chart and change
-        list.innerHTML = rows.map(r => `<div class="hm-stock-row" data-ticker="${esc(r.ticker)}">${who(r)}
-          <i class="ksk ksk-spark"></i><div class="hm-stock-pct">${bar('44px')}</div></div>`).join('');
-      }
-      await Promise.allSettled(rows.map(r => fetchChart(r.ticker, '1D')));
-      list.innerHTML = rows.map((r, i) => {
-        const d = cache[r.ticker + ':1D'];
-        const pct = d && d.prevClose && d.prices.length ? (d.prices[d.prices.length - 1] / d.prevClose - 1) * 100 : null;
-        return `<div class="hm-stock-row" data-ticker="${esc(r.ticker)}">${who(r)}
-          <canvas class="hm-stock-spark" data-i="${i}"></canvas>
-          <div class="hm-stock-pct ${dirOf(pct)}">${fmtPct(pct)}</div></div>`;
-      }).join('');
-      list.querySelectorAll('canvas').forEach(c => {
-        const d = cache[rows[+c.dataset.i].ticker + ':1D'];
-        if (!d) return;
-        const up = d.prices[d.prices.length - 1] >= (d.prevClose ?? d.prices[0]);
-        drawSpark(c, d.prices, d.prevClose, up ? GREEN : RED);
-      });
-    }
-
-    function refresh() {
-      positions.forEach(p => { delete cache[p.ticker + ':1D']; });
-      if (range === '1D') render();
-      renderStocks();
-    }
-    render();
-    renderStocks();
-    setInterval(() => { if (!document.hidden && positions.length) refresh(); }, 60000);
-    window.addEventListener('storage', e => {
-      if (e.key !== 'keyn_portfolio') return;
-      load(); Object.keys(cache).forEach(k => delete cache[k]); series = null;
-      render(); renderStocks();
-    });
-  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // Index strip with region picker
@@ -845,7 +571,6 @@
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────────
-  if (signedIn) initPortfolio();
   initIndexes();
   initMarketMap();
   initSentiment();
