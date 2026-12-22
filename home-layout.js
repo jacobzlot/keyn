@@ -38,10 +38,10 @@
   // Next to the sentiment dials: your own stocks if you have any, else a list of ideas
   const standard = () => [
     { id: 'map', t: 'map', w: 2 }, { id: 'news', t: 'news', w: 1 },
-    { id: 'earnings', t: 'earnings', w: 3 },
     { id: 'sentiment', t: 'sentiment', w: 2 },
     H.mine.any() ? { id: 'mine', t: 'mine', w: 1 } : { id: 'idea', t: H.ideasOpen() ? 'idea-keyn' : 'idea-street', w: 1 },
     { id: 'stocks', t: 'stocks', w: 3 },
+    { id: 'earnings', t: 'earnings', w: 3 },
   ];
 
   let draft = null;              // the blocks being edited, in Customize mode
@@ -331,10 +331,27 @@
       ${full ? `<p class="hb-add-full">Your page has ${MAX_BLOCKS} blocks, the most it can hold. Remove one to add another.</p>` : ''}
       ${['Your stocks', 'Stock ideas', 'Market'].filter(g => groups[g]).map(g => `<h3>${g}</h3><div class="hb-add-grid">${groups[g].map(([t, d]) => {
         const on = have.has(t), off = full || (on && !d.many);
-        return `<button type="button" class="hb-card" data-add="${t}"${off ? ' disabled' : ''}><span class="hb-art">${d.art}</span>
-          <span class="hb-card-n">${esc(d.name)}${on ? '<em>On your page</em>' : ''}</span><span class="hb-card-d">${esc(d.desc)}</span></button>`;
+        return `<button type="button" class="hb-card" data-add="${t}"${off ? ' disabled' : ''}>
+          <span class="hb-card-n">${esc(d.name)}${on ? '<em>On your page</em>' : ''}${off ? '' : ICON.plus}</span><span class="hb-card-d">${esc(d.desc)}</span>
+          <span class="hb-peek" data-peek="${t}" aria-hidden="true">${'<span><i class="ksk" style="width:44px"></i><i class="ksk" style="width:52px"></i></span>'.repeat(3)}</span></button>`;
       }).join('')}</div>`).join('')}`;
     dialog.showModal();
+    if (mid.matches) dialog.querySelectorAll('[data-peek]').forEach(peek);     // on phones the cards are text only
+  }
+  // What the block would show right now, in place of a picture of it
+  const peeks = {};              // type -> its rows, kept for the visit
+  async function peek(el) {
+    const t = el.dataset.peek;
+    try {
+      const rows = await (peeks[t] = peeks[t] || types[t].peek());
+      if (!rows.length) throw new Error('empty');
+      el.innerHTML = typeof rows === 'string' ? `<span class="note">${esc(rows)}</span>`
+        : rows.map(([a, b, cls]) => `<span><b>${esc(a)}</b>${b ? `<em class="${cls}">${esc(b)}</em>` : ''}</span>`).join('');
+      el.classList.toggle('text', typeof rows !== 'string' && !rows[0][1]);
+    } catch (e) {                // nothing to preview: the name and description do
+      delete peeks[t];
+      el.remove();
+    }
   }
   function add(t) {
     const id = types[t].many ? t + '-' + Math.random().toString(36).slice(2, 8) : t;
@@ -362,6 +379,7 @@
     if (!draft) redraw();
   });
   H.mine.onChange(() => {
+    delete peeks.mine;
     if (!draft && !saved.blocks) draw();         // the standard page depends on whether you have stocks
     live.forEach(n => n.api.mine && n.api.mine());
   });

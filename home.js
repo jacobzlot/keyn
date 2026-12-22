@@ -65,7 +65,8 @@
   }
 
   // ── Blocks ────────────────────────────────────────────────────────────────
-  // define(type, { name, desc, group, w: starting width 1-3, art: small SVG for the Add dialog,
+  // define(type, { name, desc, group, w: starting width 1-3,
+  //   peek(): what the block shows right now, for the Add dialog: promise of up to 3 [text, value, 'up' | 'dn' | '']
   //   html(): markup while loading, mount(el, ctx): called once, when the block nears the screen.
   //     It may return { mine(): the visitor's stocks changed, opts(): its settings changed elsewhere }
   //   opts: default settings, many: true if it can be added more than once })
@@ -627,18 +628,19 @@
 
   // ── Boot ──────────────────────────────────────────────────────────────────
   initIndexes();
-  const art = inner => `<svg viewBox="0 0 120 64" aria-hidden="true">${inner}</svg>`;
   const define = window.KEYNHome.define;
-  define('map', { name: 'Market Map', desc: 'The whole market at a glance: stocks, ETFs, futures and crypto, sized by value.', group: 'Market', w: 2,
+  define('map', { name: 'Market Map', desc: 'Stocks, ETFs, futures and crypto at a glance, sized by value.', group: 'Market', w: 2,
     html: tpl('tpl-map'), mount: initMarketMap,
-    art: art('<path fill="#1f6a34" d="M4 4h44v34H4z"/><path fill="#6e242e" d="M50 4h28v20H50z"/><path fill="#2bc740" d="M50 26h28v12H50z"/><path fill="#d6262e" d="M4 40h26v20H4z"/><path fill="#20963a" d="M32 40h46v20H32z"/><path fill="#3a404e" d="M80 4h36v24H80z"/><path fill="#1f6a34" d="M80 30h20v30H80z"/><path fill="#a6202a" d="M102 30h14v30h-14z"/>') });
+    peek: () => getJSON('/api/marketmap?set=sp500').then(d => d.items.slice().sort((a, b) => b.mc - a.mc).slice(0, 3).map(i => [i.lb || i.s, fmtPct(i.ch), dirOf(i.ch)])) });
   define('sentiment', { name: 'Market Sentiment', desc: 'How bullish the market is, short and long term, and why.', group: 'Market', w: 2,
     html: tpl('tpl-sentiment'), mount: initSentiment,
-    art: art('<g fill="none" stroke-width="7" stroke-linecap="round"><path stroke="#f0857a" d="M34 48a26 26 0 0 1 9-19"/><path stroke="#b4b8c0" d="M51 24a26 26 0 0 1 18 0"/><path stroke="#0a9f3c" d="M77 29a26 26 0 0 1 9 19"/></g><path stroke="#131722" stroke-width="3" stroke-linecap="round" d="M60 49l13-15"/>') });
+    peek: () => getJSON('/api/sentiment').then(d => DIALS.filter(x => d[x.key] && d[x.key].score != null)
+      .map(x => { const z = bandOf(d[x.key].score); return [x.name, BAND_NAMES[z], z > 2 ? 'up' : z < 2 ? 'dn' : '']; })) });
   define('news', { name: 'Trending News', desc: 'Headlines, with the ones about your stocks first.', group: 'Market', w: 1,
     html: tpl('tpl-news'), mount: initNews,
-    art: art('<rect x="8" y="8" width="34" height="22" rx="4" fill="#cdb6f8"/><g fill="#d5d9e0"><rect x="50" y="10" width="60" height="6" rx="3"/><rect x="50" y="21" width="42" height="6" rx="3"/><rect x="8" y="38" width="102" height="6" rx="3"/><rect x="8" y="50" width="72" height="6" rx="3"/></g>') });
+    peek: () => fetchNews().then(d => (d.news || []).slice(0, 3).map(n => [n.title, '', ''])) });
   define('stocks', { name: 'Trending Stocks', desc: 'Top gainers and losers, most searched stocks and recent IPOs.', group: 'Market', w: 3,
     html: tpl('tpl-stocks'), mount: initMovers,
-    art: art('<g fill="#eceef1"><rect x="6" y="8" width="52" height="22" rx="5"/><rect x="62" y="8" width="52" height="22" rx="5"/><rect x="6" y="34" width="52" height="22" rx="5"/><rect x="62" y="34" width="52" height="22" rx="5"/></g><g fill="#0a9f3c"><rect x="38" y="16" width="14" height="6" rx="3"/><rect x="94" y="16" width="14" height="6" rx="3"/><rect x="38" y="42" width="14" height="6" rx="3"/></g><rect x="94" y="42" width="14" height="6" rx="3" fill="#d92d20"/>') });
+    peek: () => getJSON('/api/screener?id=day_gainers&count=8').then(d => (d?.finance?.result?.[0]?.quotes || []).slice(0, 3)
+      .map(q => [q.symbol, fmtPct(q.regularMarketChangePercent), dirOf(q.regularMarketChangePercent)])) });
 })();

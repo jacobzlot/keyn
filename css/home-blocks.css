@@ -171,19 +171,26 @@ a.kc .kc-tk { display: flex; align-items: center; }
 .hb-add h3 { margin: 14px 0 10px; font-size: 13px; font-weight: 600; color: rgba(16,24,40,.55); }
 .hb-add-full { font-size: 14px; color: var(--muted); }
 .hb-add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.hb-card { display: flex; flex-direction: column; text-align: left; border: 1px solid #e5e7eb; border-radius: 13px; background: #fff; padding: 0 0 14px; font: inherit; color: inherit; cursor: pointer; overflow: hidden; transition: border-color .15s ease, box-shadow .15s ease; }
+.hb-card { display: flex; flex-direction: column; text-align: left; border: 1px solid #e5e7eb; border-radius: 13px; background: #fff; padding: 14px; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .hb-card:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 4px 16px rgba(16,24,40,.08); }
-.hb-card:disabled { cursor: default; }
-.hb-card:disabled .hb-art, .hb-card:disabled .hb-card-d { opacity: .45; }
-.hb-art { display: grid; place-items: center; height: 92px; background: #f8f9fb; }
-.hb-art svg { height: 64px; }
-.hb-card-n { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 0; font-size: 14px; font-weight: 600; }
-.hb-card-n em { font-style: normal; font-size: 11px; font-weight: 500; color: rgba(16,24,40,.5); white-space: nowrap; }
-.hb-card-d { padding: 4px 14px 0; font-size: 12.5px; line-height: 1.4; color: rgba(16,24,40,.6); }
+.hb-card:disabled { cursor: default; background: #fafbfc; }
+.hb-card:disabled .hb-card-n { color: rgba(16,24,40,.6); }
+.hb-card-n { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.hb-card-n em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 500; letter-spacing: 0; color: rgba(16,24,40,.5); white-space: nowrap; }
+.hb-card-n svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #98a2b3; stroke-width: 1.7; stroke-linecap: round; }
+.hb-card:hover .hb-card-n svg { stroke: var(--accent); }
+.hb-card-d { padding: 4px 0 12px; font-size: 12.5px; line-height: 1.45; color: rgba(16,24,40,.6); }
+/* the top of what the block shows right now */
+.hb-peek { margin-top: auto; min-height: 80px; display: flex; flex-direction: column; border-top: 1px solid #eef0f3; padding-top: 8px; font-size: 12.5px; }
+.hb-peek > span { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 24px; }
+.hb-peek b { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-peek em { flex: none; font-style: normal; font-weight: 500; color: rgba(16,24,40,.6); font-variant-numeric: tabular-nums; }
+.hb-peek em.up { color: var(--green); }
+.hb-peek em.dn { color: var(--red); }
+.hb-peek.text b { font-weight: 400; color: rgba(16,24,40,.75); }
+.hb-peek .note { color: rgba(16,24,40,.5); }
 @media (max-width: 760px) {
   .hb-add { padding: 0 16px 20px; } .hb-add-hd { margin: 0 -16px; padding: 16px 12px 10px 16px; }
   .hb-add-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .hb-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); padding: 0; }
-  .hb-art { grid-row: 1 / 3; height: 100%; min-height: 84px; } .hb-art svg { height: 48px; }
-  .hb-card-n { padding-top: 13px; } .hb-card-d { padding-bottom: 13px; }
+  .hb-peek { display: none; } .hb-card-d { padding-bottom: 0; }
 }

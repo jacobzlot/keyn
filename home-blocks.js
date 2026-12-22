@@ -5,7 +5,6 @@
 (function () {
   'use strict';
   const H = window.KEYNHome, { define, esc, dirOf, fmtPct, fmtPrice, getJSON, every } = H;
-  const art = inner => `<svg viewBox="0 0 120 64" aria-hidden="true">${inner}</svg>`;
   const stockUrl = s => 'stock.html?s=' + encodeURIComponent(s);
   const empty = html => `<div class="hm-empty">${html}</div>`;
   const signed = v => (v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(Math.abs(v) < 0.0995 ? 1 : 0) + '%');
@@ -200,11 +199,15 @@
   define('earnings', {
     name: 'Earnings Calendar', desc: 'Who reports this week and how it went, with your stocks first.', group: 'Your stocks', w: 3,
     opts: { scope: 'all' }, mount: mountEarnings,
+    peek: () => getJSON('/api/calendar/earnings').then(d => {
+      const rows = d.rows.filter(r => !r.of), next = rows.filter(r => !r.done && r.d >= d.today);
+      return next.length ? next.slice(0, 3).map(r => [r.s, r.d === d.today ? 'Today' : fmtDay(r.d, { weekday: 'long' }), ''])
+        : rows.filter(r => r.r).slice(0, 3).map(r => [r.s, r.r === 'beat' ? 'Beat' : r.r === 'miss' ? 'Missed' : 'Met', r.r === 'beat' ? 'up' : r.r === 'miss' ? 'dn' : '']);
+    }),
     html: () => `<div class="hm-block"><div class="hm-block-head"><h2 class="hm-h2">Earnings Calendar</h2>
       ${tabs([['all', 'All stocks'], ['mine', 'My stocks']], 'all', 'Stocks')}
       <div class="he-nav"><div class="he-bars"></div><button type="button" class="he-prev" aria-label="Week before" disabled>${arrow('M7.5 3l-3 3 3 3')}</button><span class="he-label">&nbsp;</span><button type="button" class="he-next" aria-label="Week after" disabled>${arrow('M4.5 3l3 3-3 3')}</button></div></div>
       <div class="he" aria-busy="true"><div class="he-days"></div><div class="he-cols">${['', '', '', '', ''].map((_, i) => `<div class="he-day${i ? '' : ' sel'}"><div class="he-dh"><i class="ksk" style="width:64px"></i></div>${skelRows(4)}</div>`).join('')}</div></div></div>`,
-    art: art('<g fill="#eceef1"><rect x="6" y="6" width="19" height="52" rx="4"/><rect x="28.5" y="6" width="19" height="52" rx="4"/><rect x="73.5" y="6" width="19" height="52" rx="4"/><rect x="96" y="6" width="19" height="52" rx="4"/></g><rect x="51" y="6" width="19" height="52" rx="4" fill="#cdb6f8"/><g fill="#0a9f3c"><rect x="10" y="16" width="11" height="6" rx="3"/><rect x="32.5" y="26" width="11" height="6" rx="3"/></g><rect x="32.5" y="16" width="11" height="6" rx="3" fill="#d92d20"/><g fill="#7a2fe6"><rect x="55" y="16" width="11" height="6" rx="3"/><rect x="55" y="26" width="11" height="6" rx="3"/></g><g fill="#c3c8d0"><rect x="77.5" y="16" width="11" height="6" rx="3"/><rect x="100" y="16" width="11" height="6" rx="3"/><rect x="100" y="26" width="11" height="6" rx="3"/></g>'),
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -255,8 +258,10 @@
   define('mine', {
     name: 'Your Stocks Today', desc: 'Your portfolio and lists, biggest moves first, with coming earnings marked.', group: 'Your stocks', w: 1,
     opts: { source: '' }, mount: mountMine,
+    peek: () => (mine.any() ? window.KEYN.loadCards([...mine.all().keys()]).then(d => Object.values(d).filter(c => c.changePct != null)
+      .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 3).map(c => [c.symbol, fmtPct(c.changePct), dirOf(c.changePct)]))
+      : Promise.resolve('Follows your portfolio and lists')),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2">Your Stocks Today</h2><div class="hb-set"></div><div class="hb-note"></div></div><div class="hb-rows">${skelRows(6)}</div></div>`,
-    art: art('<g fill="#eceef1"><rect x="14" y="6" width="92" height="15" rx="5"/><rect x="14" y="24.5" width="92" height="15" rx="5"/><rect x="14" y="43" width="92" height="15" rx="5"/></g><g fill="#7a2fe6"><circle cx="24" cy="13.5" r="3"/><circle cx="24" cy="32" r="3"/><circle cx="24" cy="50.5" r="3"/></g><g fill="#0a9f3c"><rect x="80" y="10.5" width="18" height="6" rx="3"/><rect x="84" y="47.5" width="14" height="6" rx="3"/></g><rect x="82" y="29" width="16" height="6" rx="3" fill="#d92d20"/>'),
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -264,20 +269,13 @@
   // ══════════════════════════════════════════════════════════════════════════
   const SECTORS = ['Basic Materials', 'Communication Services', 'Consumer Cyclical', 'Consumer Defensive', 'Energy', 'Financial', 'Healthcare', 'Industrials', 'Real Estate', 'Technology', 'Utilities'];
   const SIZES = [['', 'Any size'], ['large', 'Large, $10B+'], ['mid', 'Mid, $2–10B'], ['small', 'Small, under $2B']];
-  const spark = (d, dot) => art(`<path d="M8 54h104" stroke="#e5e7eb" stroke-width="2"/><path d="${d}" fill="none" stroke="#7a2fe6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>${dot || ''}`);
   const IDEAS = {
-    keyn: ['Top Rated by Keyn', 'The highest Keyn Ratings right now.', r => [r.keyn + '/10', ''],
-      art('<g fill="#cdb6f8"><rect x="14" y="38" width="14" height="18" rx="3"/><rect x="34" y="30" width="14" height="26" rx="3"/><rect x="54" y="22" width="14" height="34" rx="3"/></g><g fill="#7a2fe6"><rect x="74" y="14" width="14" height="42" rx="3"/><rect x="94" y="8" width="14" height="48" rx="3"/></g>')],
-    street: ['Analyst Favorites', 'Strong Buys from 10+ analysts, by the upside to their price target.', r => [signed(r.upside), 'to target'],
-      spark('M10 46L36 38L58 42L78 28', '<path d="M78 28L108 10" stroke="#7a2fe6" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/><circle cx="108" cy="10" r="4" fill="#7a2fe6"/>')],
-    sale: ['Quality on Sale', 'Rated 8 or more by Keyn, yet 20%+ below their one-year high.', r => [signed(r.off_high), 'from high'],
-      spark('M10 14L34 10L56 24L78 22L108 44', '<circle cx="108" cy="44" r="4" fill="#0a9f3c"/>')],
-    insiders: ['Insiders Are Buying', 'Three or more insiders bought shares in the last 90 days.', r => [big(r.ins_buy_90), r.ins_buyers_90 + ' buyers'],
-      art('<g fill="#cdb6f8"><circle cx="36" cy="24" r="9"/><path d="M20 54a16 16 0 0 1 32 0z"/><circle cx="84" cy="24" r="9"/><path d="M68 54a16 16 0 0 1 32 0z"/></g><circle cx="60" cy="20" r="10" fill="#7a2fe6"/><path d="M42 56a18 18 0 0 1 36 0z" fill="#7a2fe6"/>')],
-    dividend: ['Reliable Dividends', 'Yields of 2.5% or more, paid 10+ years in a row and covered by profit.', r => [(r.div_yield * 100).toFixed(1) + '%', r.div_years + ' yrs paid'],
-      art('<g fill="#cdb6f8"><ellipse cx="32" cy="50" rx="16" ry="6"/><ellipse cx="60" cy="50" rx="16" ry="6"/><ellipse cx="60" cy="40" rx="16" ry="6"/></g><g fill="#7a2fe6"><ellipse cx="88" cy="50" rx="16" ry="6"/><ellipse cx="88" cy="40" rx="16" ry="6"/><ellipse cx="88" cy="30" rx="16" ry="6"/><ellipse cx="88" cy="20" rx="16" ry="6"/></g>')],
-    trend: ['Strongest Trends', 'Strong Buys on Keyn’s Technical Rating, by three-month gain.', r => [signed(r.perf_3m), '3 months'],
-      spark('M10 48L30 40L46 44L66 26L82 30L108 10', '<circle cx="108" cy="10" r="4" fill="#0a9f3c"/>')],
+    keyn: ['Top Rated by Keyn', 'The highest Keyn Ratings right now.', r => [r.keyn + '/10', '']],
+    street: ['Analyst Favorites', 'Strong Buys from 10+ analysts, by the upside to their price target.', r => [signed(r.upside), 'to target']],
+    sale: ['Quality on Sale', 'Rated 8 or more by Keyn, yet 20%+ below their one-year high.', r => [signed(r.off_high), 'from high']],
+    insiders: ['Insiders Are Buying', 'Three or more insiders bought shares in the last 90 days.', r => [big(r.ins_buy_90), r.ins_buyers_90 + ' buyers']],
+    dividend: ['Reliable Dividends', 'Yields of 2.5% or more, paid 10+ years in a row and covered by profit.', r => [(r.div_yield * 100).toFixed(1) + '%', r.div_years + ' yrs paid']],
+    trend: ['Strongest Trends', 'Strong Buys on Keyn’s Technical Rating, by three-month gain.', r => [signed(r.perf_3m), '3 months']],
   };
   // Lists built on the advanced screener follow its plan (features/home.py checks it)
   const paid = () => { try { return JSON.parse(localStorage.getItem('keyn_cfg')).billing.paid.includes('advanced_screener'); } catch (e) { return false; } };
@@ -317,8 +315,9 @@
       return { opts: () => { choices(); load(); } };
     };
   }
-  Object.entries(IDEAS).forEach(([k, [name, desc, , drawing]]) => define('idea-' + k, {
-    name, desc, group: 'Stock ideas', w: 1, many: true, opts: { sector: '', size: 'large' }, mount: mountIdea(k), art: drawing,
+  Object.entries(IDEAS).forEach(([k, [name, desc, show]]) => define('idea-' + k, {
+    name, desc, group: 'Stock ideas', w: 1, many: true, opts: { sector: '', size: 'large' }, mount: mountIdea(k),
+    peek: () => getWarm(`/api/ideas?set=${k}&sector=&size=large`).then(d => { if (d.locked) return 'Part of Keyn Unlocked'; return d.rows.slice(0, 3).map(r => [r.symbol, show(r)[0], '']); }),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2" title="${esc(desc)}">${esc(name)}</h2><div class="hb-set"></div></div><div class="hb-rows">${skelRows(6)}</div></div>`,
   }));
 
@@ -349,7 +348,7 @@
   define('moves', {
     name: 'Analyst Moves', desc: 'This week’s upgrades and downgrades, with old and new price targets.', group: 'Market', w: 1,
     opts: { scope: 'all' }, mount: mountMoves,
+    peek: () => getJSON('/api/analyst-moves').then(d => d.rows.slice(0, 3).map(r => [r.s, r.up ? 'Upgrade' : 'Downgrade', r.up ? 'up' : 'dn'])),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2">Analyst Moves</h2>${tabs([['all', 'All'], ['mine', 'My stocks']], 'all', 'Stocks')}</div><div class="hb-rows">${skelRows(6)}</div></div>`,
-    art: art('<g fill="#eceef1"><rect x="10" y="8" width="100" height="22" rx="6"/><rect x="10" y="34" width="100" height="22" rx="6"/></g><path fill="#0a9f3c" d="M24 13l8 12H16z"/><path fill="#d92d20" d="M24 51l8-12H16z"/><g fill="#c3c8d0"><rect x="42" y="16" width="34" height="6" rx="3"/><rect x="42" y="42" width="26" height="6" rx="3"/></g><rect x="86" y="16" width="16" height="6" rx="3" fill="#0a9f3c"/><rect x="86" y="42" width="16" height="6" rx="3" fill="#d92d20"/>'),
   });
 })();
