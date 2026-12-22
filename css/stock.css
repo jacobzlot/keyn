@@ -1133,6 +1133,12 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-sc-km i { height: 6px; border-radius: 3px; background: rgba(16,24,40,.08); }
 .sk-sc-km i.on { background: var(--kr); }
 .sk-sc-kd { font-size: 13.5px; line-height: 1.45; color: #475467; }
+.sk-sc-kn { display: flex; align-items: baseline; gap: 0; margin-top: -4px; font-size: 13px; color: #475467; font-variant-numeric: tabular-nums; }
+.sk-sc-kn b { font-weight: 700; color: #101828; }
+.sk-sc-kn small { margin-left: 1px; font-size: 12.5px; color: #98a2b3; }
+.sk-sc-kn em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: #667085; }
+.sk-sc-kn em.up { color: #079455; }
+.sk-sc-kn em.dn { color: #d92d20; }
 .sk-sc-kf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; white-space: nowrap; margin-top: auto; padding-top: 4px; font-size: 12.5px; color: #667085; }
 .sk-sc-more { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--kr-ink); white-space: nowrap; }
 .sk-sc-k:hover .sk-sc-go { transform: translateX(3px); }

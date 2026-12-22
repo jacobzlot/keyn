@@ -197,14 +197,21 @@ class PIT:
 
 # ── per-stock panel ─────────────────────────────────────────────────────────
 # FREQ=W builds a weekly panel (formation date: each week's last trading day) for research on
-# how fresh the rating needs to be; horizons are then in weeks (1 month = 4, 12 months = 52)
+# how fresh the rating needs to be; horizons are then in weeks (1 month = 4, 12 months = 52).
+# FREQ=D builds a daily one (every trading day; horizons in trading days), for research on how
+# much the score moves from one day to the next; set FIRST (and UNTIL) to keep it to a few months.
 WEEKLY = os.environ.get("FREQ") == "W"
-STEP = {1: 4, 3: 13, 6: 26, 12: 52} if WEEKLY else {1: 1, 3: 3, 6: 6, 12: 12}
+DAILY = os.environ.get("FREQ") == "D"
+UNTIL = os.environ.get("UNTIL", "9999")   # last formation date (research)
+STEP = ({1: 4, 3: 13, 6: 26, 12: 52} if WEEKLY else {1: 21, 3: 63, 6: 126, 12: 252} if DAILY
+        else {1: 1, 3: 3, 6: 6, 12: 12})
 
 
 def month_ends(ts):
     """Indices of the last trading day of each month (each week with FREQ=W)."""
     d = pd.to_datetime(ts, unit="s")
+    if DAILY:
+        return np.arange(len(ts))
     if WEEKLY:
         key = (d - pd.to_timedelta(d.dayofweek, unit="D")).normalize().asi8
     else:
@@ -240,7 +247,7 @@ def _spy_month_ends():
     """Last SPY trading day of each month (the panel's formation dates)."""
     if not _SPY_ME:
         d = sorted(_spy())
-        key = (lambda x: x.isocalendar()[:2]) if WEEKLY else (lambda x: (x.year, x.month))
+        key = (lambda x: x) if DAILY else (lambda x: x.isocalendar()[:2]) if WEEKLY else (lambda x: (x.year, x.month))
         _SPY_ME.extend(x for x, y in zip(d, d[1:] + [None]) if y is None or key(y) != key(x))
     return _SPY_ME
 
@@ -445,7 +452,7 @@ def _build_one(tick, meta):
     for k, i in enumerate(me):
         t = days[i]
         is_live = k == len(me) - 1 and dl is None  # latest month: score every stock, not just the training universe
-        if str(t) < FIRST or (k < STEP[12] and not is_live):
+        if str(t) < FIRST or str(t) > UNTIL or (k < STEP[12] and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
         sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i)
