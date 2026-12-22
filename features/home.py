@@ -36,7 +36,6 @@ ET = ZoneInfo("America/New_York")
 SYM_RE = re.compile(r"^[A-Z0-9.^=-]{1,12}$")
 TTL = 1800
 WEEKS_BACK, WEEKS_AHEAD = 4, 9
-NOTABLE_CAP = 2e9            # the week bars count companies worth this much or more
 MAX_LAG = 91                 # days from a quarter's end to its report; more and the report is about a later quarter
 
 
@@ -219,17 +218,12 @@ def api_earnings():
     weeks = [this + dt.timedelta(weeks=i) for i in range(-WEEKS_BACK, WEEKS_AHEAD + 1)]
     if week not in weeks:
         raise ApiError("That week is outside the calendar", 404)
-    count = dict.fromkeys(weeks, 0)
-    for e in ev["events"]:
-        w = monday(e["on"])
-        if w in count and e["c"] >= NOTABLE_CAP and "of" not in e:
-            count[w] += 1
     days = [week + dt.timedelta(days=i) for i in range(5)]
     closed = {**holidays(week.year), **holidays(days[-1].year)}
     return public({
         "today": today.isoformat(), "week": week.isoformat(), "thisWeek": this.isoformat(),
         "days": [{"d": d.isoformat(), **({"closed": closed[d]} if d in closed else {})} for d in days],
-        "weeks": [{"w": w.isoformat(), "n": n} for w, n in count.items()],
+        "weeks": [{"w": w.isoformat()} for w in weeks],
         "rows": [_row(e) for e in ev["events"] if days[0] <= e["on"] <= days[-1]],
     }, 600)
 

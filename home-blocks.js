@@ -71,20 +71,33 @@
   const WHY = { holding: 'In your portfolio', list: 'On your list', rated: 'You rated it' };
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Earnings Calendar: one week, day by day, your stocks first. Past days show how it went.
+  // Earnings Calendar: a week in five days. A report is its ticker and one sign: when it comes, or how it went.
+  // Everything else about it is in the tooltip, as on the Market Map. A day with more than fits opens to full width.
   // ══════════════════════════════════════════════════════════════════════════
-  const SESSIONS = [['am', 'Before open'], ['pm', 'After close'], ['', 'Time not announced'], ['guess', 'Date not confirmed']];
-  const SUN = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>';
-  const MOON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.4 5.4 0 0 1 6.4 3a5.4 5.4 0 1 0 6.6 6.6z"/></svg>';
-  const DAY_ROWS = 6;
+  const icon = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+  const SIGNS = {                      // in the order the key under the calendar lists them
+    beat: [icon('M3.5 8.5l3 3 6-7'), 'Beat'], met: [icon('M4 6.2h8M4 9.8h8'), 'Met'], miss: [icon('M4.5 4.5l7 7M11.5 4.5l-7 7'), 'Missed'],
+    am: [icon('M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.2 3.2l.9.9M11.9 11.9l.9.9M12.8 3.2l-.9.9M4.1 11.9l-.9.9'), 'Before open'],
+    pm: [icon('M13 9.6A5.4 5.4 0 0 1 6.4 3a5.4 5.4 0 1 0 6.6 6.6z'), 'After close'],
+    guess: ['', 'Date not confirmed'], none: ['', 'No result yet'], mine: ['', 'Your stocks'],
+  };
+  const signOf = r => (r.done ? r.r || 'none' : r.guess ? 'guess' : r.t || '');
+  const LARGE = 2e9;                   // smaller companies wait behind "+12", unless they are yours or the day is quiet
+  const WEEKDAY = { weekday: 'long', month: 'long', day: 'numeric' };
 
   function mountEarnings(el, ctx) {
-    const box = el.querySelector('.he'), cols = box.querySelector('.he-cols'), strip = box.querySelector('.he-days');
+    const box = el.querySelector('.he'), key = el.querySelector('.he-key'), now = el.querySelector('.he-now');
     const weeks = {};                 // week -> its answer
-    const open = new Set();           // days showing everything
-    let week = null, cur = null, sel = null, ask = 0;
+    let week = null, cur = null, shown = [], open = null, ask = 0;
     const scope = () => ctx.opts().scope;
     pressTab(el, scope());
+
+    // Tiles in a row of a day, and the most rows. Narrow, the days are below each other (.he-tiles: 82px and 6px gap)
+    function room() {
+      const w = box.clientWidth;
+      return w >= 1100 ? [2, 5] : w >= 640 ? [1, 5] : [Math.max(1, Math.floor((w - 62) / 88)), 3];
+    }
+    let [across, down] = room();
 
     // a company with several share classes is one entry, unless the class you own is another one
     function rows() {
@@ -93,77 +106,61 @@
         .filter(r => scope() === 'all' || own.has(r.s))
         .sort((a, b) => own.has(b.s) - own.has(a.s) || b.c - a.c);
     }
-    function result(r) {
-      if (!r.done) return r.e == null ? ['', 'No estimate', ''] : [usd(r.e), 'EPS est.', ''];
-      // the figures follow within a day or two; some small companies' never do
-      if (!r.r) return ['Reported', r.a != null ? usd(r.a) : r.d >= fmtISO(cur.today, -3) ? 'Result to come' : '', 'wait'];
-      return [r.r === 'beat' ? 'Beat' : r.r === 'miss' ? 'Missed' : 'Met', [r.a == null ? '' : usd(r.a), r.x ? signed(r.x) : ''].filter(Boolean).join(' · '), r.r === 'beat' ? 'up' : r.r === 'miss' ? 'dn' : ''];
-    }
-    function tip(r) {
-      const own = mine.all().get(r.s);
-      return [r.n, own && WHY[own], r.done && r.a != null && r.e != null ? `EPS ${usd(r.a)} against ${usd(r.e)} expected` : '', r.real ? `${r.done ? 'Reported' : 'Reports'} ${fmtDay(r.real, { weekday: 'long', month: 'short', day: 'numeric' })}` : ''].filter(Boolean).join('\n');
-    }
-    function entry(r) {
-      const [v, k, cls] = result(r), own = mine.all().has(r.s);
-      return `<a class="he-row${own ? ' mine' : ''}" href="${stockUrl(r.s)}" data-ticker="${esc(r.s)}" title="${esc(tip(r))}">
-        <span class="he-id"><b>${esc(r.s)}</b><span>${esc(r.n)}</span></span><span class="he-v ${cls}">${v ? `<b>${v}</b>` : ''}<span>${k}</span></span></a>`;
+    function tile(r) {
+      const sign = signOf(r), own = scope() === 'all' && mine.all().has(r.s);      // among everyone's, yours stand out
+      const said = [r.n, sign && SIGNS[sign][1], own && SIGNS.mine[1]].filter(Boolean).join(', ');
+      return `<a class="he-tile ${sign}${own ? ' mine' : ''}" href="${stockUrl(r.s)}" data-ticker="${esc(r.s)}" data-i="${shown.push(r) - 1}" aria-label="${esc(r.s + ', ' + said)}">${esc(r.s)}${sign ? SIGNS[sign][0] : ''}</a>`;
     }
     function dayHTML(d, list) {
-      if (!list.length) return `<div class="he-none">${d.closed ? 'Market closed<br>' + esc(d.closed) : scope() === 'mine' ? 'None of yours' : 'No reports'}</div>`;
-      const shown = open.has(d.d) ? list : list.slice(0, DAY_ROWS), more = list.length - shown.length;
-      const part = r => (r.guess ? 'guess' : r.t || '');
-      return SESSIONS.map(([k, label]) => {
-        const g = shown.filter(r => part(r) === k);
-        // "Time not announced" says nothing about a report that is out
-        return g.length ? `<div class="he-when">${k === 'am' ? SUN : k === 'pm' ? MOON : ''}${k === '' && g.every(r => r.done) ? 'Reported' : label}</div>${g.map(entry).join('')}` : '';
-      }).join('') + (more || open.has(d.d) && list.length > DAY_ROWS ? `<button type="button" class="he-more" data-more="${d.d}">${more ? `Show ${more} more` : 'Show fewer'}</button>` : '');
+      const own = mine.all(), all = open === d.d;
+      const want = Math.max(down === 3 ? 3 : 4, list.filter(r => r.c >= LARGE || own.has(r.s)).length + 1);
+      const tiles = across * Math.min(down, Math.ceil(want / across));       // full rows, the last tile being "+12"
+      const more = all || list.length <= tiles ? 0 : list.length - tiles + 1;
+      return `<div class="he-day${d.d === cur.today ? ' today' : ''}${all ? ' open' : ''}${d.closed ? ' closed' : ''}">
+        <button type="button" class="he-date" data-day="${d.d}" aria-expanded="${all}" aria-label="${fmtDay(d.d, WEEKDAY)}, ${list.length} ${list.length === 1 ? 'report' : 'reports'}"${list.length ? '' : ' disabled'}>
+          <span>${fmtDay(d.d, { weekday: 'short' })}</span><b>${day(d.d).getDate()}</b></button>
+        <div class="he-tiles">${d.closed ? `<p>${esc(d.closed)}</p>` : ''}${list.slice(0, list.length - more).map(tile).join('')}${more ? `<button type="button" class="he-tile he-more" data-day="${d.d}" aria-label="Show ${more} more">+${more}</button>` : ''}</div></div>`;
     }
     function draw() {
-      const list = rows(), by = {};
+      const list = rows(), by = {}, last = cur.days[4].d;
       list.forEach(r => (by[r.d] = by[r.d] || []).push(r));
-      if (!sel || !cur.days.some(d => d.d === sel)) {
-        const today = cur.days.find(d => d.d === cur.today);
-        sel = (today || cur.days.find(d => by[d.d]) || cur.days[0]).d;
-      }
-      const count = d => (by[d.d] || []).length;
-      strip.innerHTML = cur.days.map(d => `<button type="button" data-day="${d.d}" class="${d.d === cur.today ? 'today' : ''}" aria-pressed="${d.d === sel}">
-        <span>${fmtDay(d.d, { weekday: 'short' })}</span><b>${day(d.d).getDate()}</b><i>${count(d) || ''}</i></button>`).join('');
-      cols.innerHTML = cur.days.map(d => `<div class="he-day${d.d === cur.today ? ' today' : ''}${d.d === sel ? ' sel' : ''}${d.closed ? ' closed' : ''}">
-        <div class="he-dh"><b>${fmtDay(d.d, { weekday: 'short' })}</b><span>${d.d === cur.today ? 'Today' : fmtDay(d.d)}</span>${count(d) ? `<i>${count(d)}</i>` : ''}</div>${dayHTML(d, by[d.d] || [])}</div>`).join('');
-      const last = cur.days[4].d, sameMonth = last.slice(0, 7) === cur.week.slice(0, 7);
-      el.querySelector('.he-label').textContent = fmtDay(cur.week) + ' – ' + (sameMonth ? day(last).getDate() : fmtDay(last));
+      if (!by[open]) open = null;
+      H.hideTip();
+      shown = [];
+      el.querySelector('.he-label').textContent = fmtDay(cur.week) + ' – ' + (last.slice(0, 7) === cur.week.slice(0, 7) ? day(last).getDate() : fmtDay(last));
+      now.hidden = cur.week === cur.thisWeek;
       box.removeAttribute('aria-busy');
-      if (scope() === 'mine' && !list.length) nextUp();
+      box.style.setProperty('--days', open ? cur.days.map(d => (d.d === open ? 'minmax(0, 1fr)' : '64px')).join(' ') : '');
+      box.classList.toggle('one', !!open);
+      if (scope() === 'mine' && !list.length) { key.innerHTML = ''; return nextUp(); }
+      box.innerHTML = cur.days.map(d => dayHTML(d, by[d.d] || [])).join('');
+      const own = mine.all(), used = new Set(shown.map(signOf));
+      if (scope() === 'all' && shown.some(r => own.has(r.s))) used.add('mine');
+      key.innerHTML = Object.entries(SIGNS).filter(([k]) => used.has(k)).map(([k, [svg, label]]) => `<span><i class="he-tile ${k}">${svg}</i>${label}</span>`).join('');
     }
     // None of your stocks this week: say when the next one is, instead of five empty days
     async function nextUp() {
       const own = [...mine.all().keys()], id = ask;
-      if (!own.length) {
-        strip.innerHTML = '';
-        cols.innerHTML = empty('Your stocks’ reports show here once you add them to your <a href="portfolio.html">portfolio</a> or a list.');
-        return;
-      }
+      if (!own.length) { box.innerHTML = empty('Add stocks to your <a href="portfolio.html">portfolio</a> to see them here.'); return; }
+      box.innerHTML = empty('No reports from your stocks.');
       try {
         const d = await getJSON('/api/calendar/earnings?symbols=' + encodeURIComponent(own.slice(0, 100).join(',')));
-        if (id !== ask || scope() !== 'mine') return;
+        if (id !== ask || scope() !== 'mine' || !box.querySelector('.hm-empty')) return;
         const n = d.next.find(r => r.d > cur.days[4].d), there = n && cur.weeks.filter(w => w.w <= n.d).pop();
-        const jump = there && n.d <= fmtISO(there.w, 6);
-        strip.innerHTML = '';
-        cols.innerHTML = empty('None of your stocks report this week.' + (n ? ` Next: <a href="${stockUrl(n.s)}" data-ticker="${esc(n.s)}">${esc(n.s)}</a>, ${n.guess ? 'around ' : ''}${fmtDay(n.d)}.${jump ? ` <button type="button" class="he-jump" data-week="${there.w}">Go to that week</button>` : ''}` : ''));
+        if (there && Date.parse(n.d) - Date.parse(there.w) < 7 * 864e5)
+          box.firstElementChild.insertAdjacentHTML('beforeend', `<button type="button" class="hm-map-tab active" data-week="${there.w}">Next: ${esc(n.s)}, ${fmtDay(n.d)}</button>`);
       } catch (e) { console.warn('[home] next earnings:', e.message); }
     }
-    const fmtISO = (d, plus) => new Date(Date.parse(d + 'T12:00:00Z') + plus * 864e5).toISOString().slice(0, 10);
-
-    // The season at a glance: a bar per week, as tall as the number of larger companies reporting
-    function drawWeeks() {
-      const top = Math.max(1, ...cur.weeks.map(w => w.n)), i = cur.weeks.findIndex(w => w.w === cur.week);
-      el.querySelector('.he-bars').innerHTML = cur.weeks.map(w => `<button type="button" data-week="${w.w}" class="${w.w === cur.thisWeek ? 'now' : ''}" aria-current="${w.w === cur.week}"
-        title="Week of ${fmtDay(w.w)}: ${w.n} larger ${w.n === 1 ? 'company' : 'companies'}" aria-label="Week of ${fmtDay(w.w)}, ${w.n} larger ${w.n === 1 ? 'company' : 'companies'}"><i style="height:${Math.max(3, Math.round(w.n / top * 24))}px"></i></button>`).join('');
-      const go = (cls, w) => { const b = el.querySelector(cls); b.disabled = !w; b.dataset.week = w ? w.w : ''; };
-      go('.he-prev', cur.weeks[i - 1]); go('.he-next', cur.weeks[i + 1]);
+    function tip(r) {
+      const own = mine.all().get(r.s), sign = signOf(r), on = fmtDay(r.real || r.d, { weekday: 'short', month: 'short', day: 'numeric' });
+      const line = (k, v) => (v == null ? '' : `<div class="hm-tip-row"><span>${k}</span><b>${usd(v)}</b></div>`);
+      return `<div class="hm-tip-tk">${esc(r.s)}${r.done ? ` <span class="${{ beat: 'up', miss: 'dn' }[sign] || 'hm-tip-muted'}">${SIGNS[sign][1]}</span>` : ''}</div><div>${esc(r.n)}</div>
+        <div class="hm-tip-muted" style="margin-bottom:6px">${[r.guess ? `Around ${on}, not confirmed` : on + (r.t ? ', ' + SIGNS[r.t][1].toLowerCase() : ''), own && WHY[own]].filter(Boolean).join('<br>')}</div>
+        ${line('EPS', r.a)}${line('Expected EPS', r.e)}`;
     }
+
     async function load(w, quiet) {
-      const id = ++ask;
+      const id = ++ask, go = (cls, x) => { const b = el.querySelector(cls); b.disabled = !x; b.dataset.week = x ? x.w : ''; };
       if (weeks[w || ''] && !quiet) cur = weeks[w || ''];
       else {
         if (!quiet) box.setAttribute('aria-busy', 'true');
@@ -177,32 +174,55 @@
           if (id !== ask) return;
           console.warn('[home] earnings:', e.message);
           box.removeAttribute('aria-busy');
-          if (!cur) { strip.innerHTML = ''; cols.innerHTML = empty('The earnings calendar is unavailable right now.'); }
+          if (!cur) box.innerHTML = empty('The earnings calendar is unavailable right now.');
           return;
         }
       }
       week = w;
-      draw(); drawWeeks();
+      draw();
+      const i = cur.weeks.findIndex(x => x.w === cur.week);
+      go('.he-prev', cur.weeks[i - 1]); go('.he-next', cur.weeks[i + 1]);
+      now.dataset.week = cur.thisWeek;
+    }
+    function openDay(d) {
+      open = d;
+      draw();
+      ctx.fit(!!open);
     }
     el.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.tab) { ctx.set({ scope: b.dataset.tab }); pressTab(el, b.dataset.tab); if (cur) draw(); }
-      else if (b.dataset.day) { sel = b.dataset.day; draw(); strip.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); }
-      else if (b.dataset.more) { const d = b.dataset.more; if (!open.delete(d)) open.add(d); draw(); ctx.fit(cur.days.some(x => open.has(x.d))); }
-      else if (b.dataset.week) { sel = null; load(b.dataset.week === cur.thisWeek ? null : b.dataset.week); }
+      if (b.dataset.tab) { ctx.set({ scope: b.dataset.tab }); pressTab(el, b.dataset.tab); if (cur) openDay(null); }
+      else if (b.dataset.day) {
+        const d = b.dataset.day;
+        openDay(open === d ? null : d);
+        box.querySelector(`.he-date[data-day="${d}"]`).focus({ preventScroll: true });
+      } else if (b.dataset.week) {
+        if (open) openDay(null);
+        load(b.dataset.week === cur.thisWeek ? null : b.dataset.week);
+      }
     });
+    box.addEventListener('mousemove', e => {
+      const t = e.target.closest('[data-i]');
+      if (t) H.showTip(tip(shown[+t.dataset.i]), e); else H.hideTip();
+    });
+    box.addEventListener('mouseleave', H.hideTip);
+    new ResizeObserver(() => {
+      const [a, d] = room();
+      if (a !== across || d !== down) { across = a; down = d; if (cur) draw(); }
+    }).observe(box);
     every(1800000, () => load(week, !!cur), el);
     return { mine: () => cur && draw(), opts: () => { pressTab(el, scope()); if (cur) draw(); } };
   }
   const arrow = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
   define('earnings', {
-    name: 'Earnings Calendar', desc: 'Who reports this week and how it went, with your stocks first.', group: 'Your stocks', w: 12, h: () => 530, min: 280,
+    name: 'Earnings Calendar', desc: 'Who reports this week and how it went, with your stocks first.', group: 'Your stocks', w: 12, h: () => 408, min: 280,
     opts: { scope: 'all' }, mount: mountEarnings,
     html: () => `<div class="hm-block"><div class="hm-block-head"><h2 class="hm-h2">Earnings Calendar</h2>
-      ${tabs([['all', 'All stocks'], ['mine', 'My stocks']], 'all', 'Stocks')}
-      <div class="he-nav"><div class="he-bars"></div><button type="button" class="he-prev" aria-label="Week before" disabled>${arrow('M7.5 3l-3 3 3 3')}</button><span class="he-label">&nbsp;</span><button type="button" class="he-next" aria-label="Week after" disabled>${arrow('M4.5 3l3 3-3 3')}</button></div></div>
-      <div class="he" data-scroll aria-busy="true"><div class="he-days"></div><div class="he-cols">${['', '', '', '', ''].map((_, i) => `<div class="he-day${i ? '' : ' sel'}"><div class="he-dh"><i class="ksk" style="width:64px"></i></div>${skelRows(4)}</div>`).join('')}</div></div></div>`,
+      ${tabs([['all', 'All'], ['mine', 'My stocks']], 'all', 'Stocks')}
+      <div class="he-nav"><button type="button" class="he-now hm-map-tab" hidden>This week</button><button type="button" class="he-prev" aria-label="Week before" disabled>${arrow('M7.5 3l-3 3 3 3')}</button><span class="he-label" aria-live="polite">&nbsp;</span><button type="button" class="he-next" aria-label="Week after" disabled>${arrow('M4.5 3l3 3-3 3')}</button></div></div>
+      <div class="he" data-scroll aria-busy="true">${[6, 8, 7, 8, 4].map(n => `<div class="he-day" aria-hidden="true"><div class="he-date"><i class="ksk" style="width:44px"></i></div><div class="he-tiles">${'<i class="he-tile ksk"></i>'.repeat(n)}</div></div>`).join('')}</div>
+      <div class="he-key"></div></div>`,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
