@@ -1350,7 +1350,7 @@
     const shade = z => {
       if (z.unmapped) return '#e4e7ec';
       const t = z.share / max, m = (a, b) => Math.round(a + (b - a) * t);
-      return `rgb(${m(190, 7)},${m(232, 94)},${m(214, 64)})`;
+      return `rgb(${m(215, 90)},${m(192, 28)},${m(252, 184)})`;
     };
     // countries grouped per zone (one hover target each), grey where there is no sales data
     const groups = {};
