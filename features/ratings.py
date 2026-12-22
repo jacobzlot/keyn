@@ -18,6 +18,7 @@ Scoring (nightly, plus right after a member rates)
 - Ranking score = average excess return x n / (n + SHRINK): a few lucky calls can't top the board.
   Ranked once an analyst has MIN_RANKED scored calls. Stars 1-5 come from the percentile.
 - Wall Street firms (analyst_actions: upgrades, downgrades, reiterations) are scored the same way.
+- A call from before the stored closes begin has no start price, so it is listed but not scored.
 """
 import datetime
 import re
@@ -29,12 +30,15 @@ import db
 
 from features.accounts import current_user, login_required
 from features.common import ApiError, body, ok, one, rate_limit, require_db, rows, text
+from forecast import _split_factor
+from statements import parse_splits
 
 bp = Blueprint("ratings", __name__)
 
 QUOTE = None                 # set by features.register: app._quote(sym) -> {"price": ...}
 BENCH = "SPY"
 MIN_AGE_DAYS = 30
+START_GAP = datetime.timedelta(days=5)   # a call can wait this long for its first close (long weekends)
 MIN_RANKED = 5
 SHRINK = 10
 RATINGS_PER_DAY = 20
@@ -90,9 +94,17 @@ def load_series(conn, symbols, since):
     return {s: Series(r) for s, r in out.items()}
 
 
+def load_splits(conn, symbols):
+    """{symbol: [(date, ratio)]} for the symbols that have split."""
+    return {sym: parse_splits(js) for sym, js in conn.execute(
+        "SELECT symbol, splits FROM price_long WHERE symbol = ANY(%s) AND splits <> '[]'", (list(set(symbols)),))}
+
+
 def measure(r, s, bench, today, closed_by_day=None):
     """Outcome of one rating dict (rating, created_at, horizon_days, price_at|None, price_target).
-    price_at None = start at the close of the posting day (Wall Street actions)."""
+    price_at None = start at the close of the posting day (Wall Street actions).
+    price_target must be in the same shares as the closes (score_firms converts it).
+    None when it can't be measured, including a call from before the closes of the stock or SPY begin."""
     d0 = r["created_at"].date() if hasattr(r["created_at"], "date") else r["created_at"]
     limit = min(d0 + datetime.timedelta(days=r["horizon_days"]), today)
     closed = limit < today
@@ -104,6 +116,8 @@ def measure(r, s, bench, today, closed_by_day=None):
     i1, b1 = s.idx_on_or_before(limit), bench.idx_on_or_before(limit)
     if None in (i0, b0, i1, b1) or i1 < i0 or b1 < b0:
         return None
+    if d0 < max(s.days[0], bench.days[0]) - START_GAP:
+        return None      # else it would be measured from the first stored close, months after the call
     if r.get("price_at"):
         # posting price -> that day's close (same day, no adjustment needed), then adjusted closes
         ret = (s.adj[i1] / s.adj[i0]) * (s.raw[i0] / r["price_at"]) - 1
@@ -195,6 +209,11 @@ def score_firms(conn, today=None):
                           "horizon_days": 365, "price_at": None, "created_at": at})
     if not items:
         return {}
+    # Yahoo leaves targets from before a split as published, while the stored closes are split-adjusted
+    splits = load_splits(conn, [i["symbol"] for i in items])
+    for i in items:
+        if i["price_target"]:
+            i["price_target"] /= _split_factor(i["created_at"].date(), splits.get(i["symbol"], ()))
     since = min(i["created_at"] for i in items).date() - datetime.timedelta(days=7)
     series = load_series(conn, [i["symbol"] for i in items] + [BENCH], since)
     nxt = _closers(items, lambda i: i["firm"])
