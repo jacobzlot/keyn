@@ -63,6 +63,47 @@
 .kh .search-result-row { height: 20px; }
 .kh .sr-ticker, .kh .sr-name, .kh .sr-pct { font-size: 12px; }
 
+/* Empty dropdown: recent, for you, most active, markets, screens. Taller than the results, so it scrolls
+   inside the open container when the window is short. */
+.kh .search-container.open { max-height: min(660px, calc(100vh - 72px)); }
+.kh .search-container.open .search-dropdown { max-height: calc(min(660px, 100vh - 72px) - 34px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.kh .sr-why { flex: none; max-width: 40%; margin: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 11px/1 var(--font); color: rgba(16,24,40,0.5); }
+.ksd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ksd-head .search-section-label { margin-bottom: 4px; }
+.ksd-more { font: 600 11px/1 var(--font); color: var(--accent); text-decoration: none; background: none; border: 0; padding: 6px 0 2px; cursor: pointer; white-space: nowrap; }
+.ksd-more:hover { text-decoration: underline; }
+.ksd-tabs { display: inline-flex; gap: 2px; padding: 2px; margin-top: 4px; border-radius: 7px; background: #f2f4f7; }
+.ksd-tabs button { font: 600 11px/1 var(--font); color: rgba(16,24,40,0.55); background: none; border: 0; border-radius: 5px; padding: 4px 9px; cursor: pointer; }
+.ksd-tabs button[aria-selected="true"] { background: #fff; color: #101828; box-shadow: 0 1px 2px rgba(16,24,40,0.12); }
+.ksd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ksd-chips.ksd-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px; }
+.ksd-chips.ksd-scroll::-webkit-scrollbar { display: none; }
+.ksd-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid rgba(16,24,40,0.14); background: #fff; color: #344054; font: 500 12px/1 var(--font); text-decoration: none; white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.ksd-chip:hover { background: #f5f3ff; border-color: rgba(var(--accent-rgb), 0.45); color: #101828; }
+.ksd-chip svg { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ksd-chip b { font-weight: 600; color: #101828; }
+.ksd-chip span.up { color: rgb(10,143,69); } .ksd-chip span.dn { color: rgb(217,45,32); }
+.ksd-tk span { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ksd-chip-add { border-style: dashed; color: rgba(16,24,40,0.7); }
+.ksd-chip-add svg { stroke: currentColor; }
+.ksd-empty { font: 12px/1.4 var(--font); color: rgba(16,24,40,0.5); padding: 2px 0; }
+.ksd-chips.ksd-scroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.ksd-chips.ksd-mkt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ksd-mt { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(16,24,40,0.12);
+  background: #fff; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
+.ksd-mt:hover { background: #f5f3ff; border-color: rgba(var(--accent-rgb), 0.45); }
+.ksd-mt span { font: 500 11px/1 var(--font); color: rgba(16,24,40,0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksd-mt b { font: 600 12.5px/1 var(--font); color: #101828; font-variant-numeric: tabular-nums; }
+.ksd-mt b.up { color: rgb(10,143,69); } .ksd-mt b.dn { color: rgb(217,45,32); }
+@media (max-width: 520px) {   /* narrow: a "For you" row shows why it's there in place of the company name */
+  .kh .search-result-row:has(.sr-why) .sr-name { display: none; }
+  .kh .sr-why { flex: 1; max-width: none; margin-left: 0; font-size: 12px; }
+  .ksd-mt { padding: 7px 6px; }
+}
+
 .kh-nav {
   display: flex;
   justify-content: flex-end;
