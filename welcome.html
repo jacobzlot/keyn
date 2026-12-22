@@ -159,7 +159,7 @@
           <article class="wl-cc wl-reveal">
             <div class="wl-cc-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" /></svg></div>
             <h3>Ratings and risk</h3>
-            <ul><li>Valuation, growth and profit grades</li><li>Failure risk</li><li>The Keyn Score, explained</li></ul>
+            <ul><li>Valuation, growth and profit grades</li><li>Failure risk</li><li>Every grade against sector peers</li></ul>
           </article>
         </div>
 
@@ -219,74 +219,16 @@
           <div class="wl-screen" id="wl-screen">
             <div class="wl-screen-bar">
               <div class="wl-chips" id="wl-chips">
-                <span class="wl-chip" data-f="score">Keyn Score ≥ 8</span>
+                <span class="wl-chip" data-f="big">Over $500B</span>
                 <span class="wl-chip" data-f="cheap">Under $300</span>
                 <span class="wl-chip" data-f="up">Up today</span>
               </div>
               <span class="wl-screen-count" id="wl-screen-count">–</span>
             </div>
-            <div class="wl-screen-head"><span>Company</span><span>Price</span><span>Today</span><span>Score</span></div>
+            <div class="wl-screen-head"><span>Company</span><span>Price</span><span>Today</span><span>Mkt cap</span></div>
             <div class="wl-screen-rows" id="wl-screen-rows"></div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- Keyn Score -->
-    <section class="wl-sec wl-score" id="score">
-      <div class="wl-wrap">
-        <div class="wl-sec-head wl-reveal">
-          <span class="wl-eyebrow">Plus: the Keyn Score</span>
-          <h2 class="wl-h2">All that data. <span class="wl-muted">Summed up in one number.</span></h2>
-          <p class="wl-sub">When you want the short version, every stock also gets a score from 1 to 10. It scores every data point against the stock's sector peers, sums them up by section, and weighs the sections that have mattered most for returns. Every stock page shows what pushed it up or down.</p>
-        </div>
-
-        <div class="wl-score-grid">
-          <div class="wl-panel wl-chart-panel wl-reveal" id="wl-beat">
-            <div class="wl-panel-top">
-              <div>
-                <div class="wl-label" id="wl-beat-lbl">Share of stocks that beat the S&amp;P 500</div>
-                <div class="wl-panel-title" id="wl-beat-title">Over the next 12 months, by Keyn Score</div>
-              </div>
-              <div class="wl-legend"><i class="wl-legend-line"></i><span id="wl-base-lbl">All stocks</span></div>
-            </div>
-            <div class="wl-bars" id="wl-bars" role="img" aria-label="Beat rate by Keyn Score">
-              <div class="wl-base" id="wl-base"></div>
-            </div>
-            <div class="wl-bars-x" id="wl-bars-x"></div>
-            <p class="wl-fine" id="wl-beat-note">Backtest, not live results. Tests include companies that later went bust. Past results do not guarantee future returns.</p>
-          </div>
-
-          <div class="wl-score-side">
-            <div class="wl-panel wl-dial-panel wl-reveal">
-              <div class="wl-dial" id="wl-dial" aria-hidden="true">
-                <svg viewBox="0 0 120 120">
-                  <circle class="wl-dial-track" cx="60" cy="60" r="50" />
-                  <circle class="wl-dial-fill" id="wl-dial-fill" cx="60" cy="60" r="50" />
-                </svg>
-                <div class="wl-dial-num"><span id="wl-dial-n">1</span><small>/10</small></div>
-              </div>
-              <div class="wl-dial-copy">
-                <div class="wl-dial-label" id="wl-dial-label">Strong Sell</div>
-                <p id="wl-dial-text">Bottom 17% of US stocks</p>
-              </div>
-            </div>
-            <div class="wl-panel wl-factors wl-reveal">
-              <div class="wl-label">What goes into it</div>
-              <ul class="wl-factor-list" id="wl-factor-list">
-                <li>Valuation</li>
-                <li>Profitability</li>
-                <li>Momentum</li>
-                <li>Capital Allocation</li>
-                <li>Financial Health</li>
-                <li>Growth</li>
-                <li>Estimate Revisions</li>
-              </ul>
-              <p class="wl-fine">Every stock page shows how much each section pushed its score up or down.</p>
-            </div>
-          </div>
-        </div>
-
       </div>
     </section>
 
@@ -321,7 +263,7 @@
           <article class="wl-tcard wl-reveal">
             <div class="wl-ticon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg></div>
             <h3>Refreshed every night</h3>
-            <p>Scores, failure risk and factor breakdowns update after every market close.</p>
+            <p>Prices, financials, estimates and grades update after every market close.</p>
           </article>
           <article class="wl-tcard wl-reveal">
             <div class="wl-ticon"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></div>
@@ -331,7 +273,7 @@
           <article class="wl-tcard wl-reveal">
             <div class="wl-ticon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M8.5 12.5l2.3 2.3 4.7-5" /></svg></div>
             <h3>Free to explore</h3>
-            <p>Look up any score, run the screener and follow the index – no account needed.</p>
+            <p>Look up any stock, run the screener and see the market – no account needed.</p>
           </article>
         </div>
       </div>
@@ -343,16 +285,16 @@
       <div class="wl-wrap wl-split">
         <div class="wl-split-copy wl-reveal">
           <span class="wl-eyebrow wl-eyebrow-ink">Portfolio</span>
-          <h2 class="wl-h2">See how your stocks score.</h2>
-          <p class="wl-sub">Add your holdings and Keyn shows each one's score, your weighted portfolio score, and how you're doing against the S&amp;P 500.</p>
+          <h2 class="wl-h2">Your portfolio, at a glance.</h2>
+          <p class="wl-sub">Add your holdings and Keyn tracks each one with the full research behind it, your day's move, and how you're doing against the S&amp;P 500.</p>
           <a class="wl-btn wl-btn-ink wl-btn-lg wl-btn-arrow" href="signup.html">Track your portfolio <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></a>
         </div>
         <div class="wl-split-art wl-reveal">
           <div class="wl-pf" id="wl-pf">
             <div class="wl-pf-top">
               <div>
-                <div class="wl-label">Portfolio score</div>
-                <div class="wl-pf-score"><span id="wl-pf-score">–</span><small>/10</small></div>
+                <div class="wl-label">Portfolio today</div>
+                <div class="wl-pf-score"><span id="wl-pf-score">–</span></div>
               </div>
               <span class="wl-pf-tag">Illustrative</span>
             </div>
@@ -389,7 +331,6 @@
             <a href="screener.html">Screener</a>
             <a href="/markets">Markets</a>
             <a href="#data">What you get</a>
-            <a href="#score">How scores work</a>
           </div>
           <div>
             <h4>Account</h4>
@@ -406,7 +347,7 @@
           </div>
         </nav>
       </div>
-      <p class="wl-disclaimer">Keyn is a research tool, not investment advice. Scores are statistical estimates and can be wrong; any stock can lose money. Past results do not guarantee future returns. Market data may be delayed.</p>
+      <p class="wl-disclaimer">Keyn is a research tool, not investment advice. Ratings and estimates can be wrong; any stock can lose money. Past results do not guarantee future returns. Market data may be delayed.</p>
       <div class="wl-foot-bottom">
         <span>© <span id="wl-year">2026</span> Keyn</span>
       </div>

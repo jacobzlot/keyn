@@ -699,7 +699,7 @@ def api_cards():
                 chg = (price / sp["prevClose"] - 1) * 100 if sp.get("prevClose") else None
             out[s] = {"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
                       "price": price, "changePct": chg,
-                      "prevClose": sp.get("prevClose"),
+                      "prevClose": sp.get("prevClose"), "marketCap": q.get("marketCap"),
                       "score": (scores.get(s) or {}).get("s")}
         return out
     try:
