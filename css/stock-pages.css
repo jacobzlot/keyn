@@ -14,7 +14,7 @@ html.tx-dark {
 /* Header: the answer, one sentence, the figures */
 .pg-hd { display: grid; gap: 22px; }
 .pg-v b { font-size: clamp(24px, 2.1vw, 32px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
-.pg-v p { margin: 8px 0 0; max-width: 72ch; font-size: 16px; line-height: 1.5; color: var(--pg-mute); }
+.pg-v p { margin: 8px 0 0; max-width: 72ch; font-size: 16px; line-height: 1.5; color: var(--pg-mute); text-wrap: balance; }
 .pg-v .t5, .pg-v .t4 { color: var(--pg-t4); }
 .pg-v .t2 { color: var(--pg-t2); }
 .pg-v .t1 { color: var(--pg-t1); }
@@ -86,6 +86,50 @@ html.tx-dark {
 .pg-wr.h .pg-wb::before { display: none; }
 .pg-wr.h .pg-wb i { position: static; font-style: normal; }
 .pg-wn { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+
+/* Forecast */
+:root { --pg-rb: #0a9f3c; --pg-rh: #98a2b3; --pg-rs: #d92d20; }
+.pg-rb { fill: var(--pg-rb); background: var(--pg-rb); }
+.pg-rh { fill: var(--pg-rh); background: var(--pg-rh); }
+.pg-rs { fill: var(--pg-rs); background: var(--pg-rs); }
+.pg-ts em { font-style: normal; font-weight: 600; }
+.pg-price { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.pg-pdot { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
+.pg-cone { fill: var(--pg-b1); opacity: .08; }
+.pg-now { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 4; }
+.pg-to { stroke: var(--pg-b1); stroke-width: 1; opacity: .45; }
+.pg-to.a { stroke-width: 2; stroke-dasharray: 6 5; opacity: 1; }
+.pg-end { fill: var(--pg-b1); opacity: .6; }
+.pg-end.a { opacity: 1; stroke: var(--bg); stroke-width: 2; }
+.pg-ev { font-size: 14px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.pg-ev.a { font-weight: 700; }
+.pg-ev .up { fill: var(--green); } .pg-ev .dn { fill: var(--red); }
+.pg-key.ln { height: 3px; border-radius: 2px; width: 16px; background: var(--text); }
+.pg-key.av { background: var(--pg-b1); }
+.pg-key.cone { background: rgba(122,47,230,.16); }
+.pg-key.rd { border-radius: 50%; }
+.pg-split { display: flex; gap: 12px 36px; margin-bottom: 14px; }
+.pg-split div { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 2px 7px; }
+.pg-split span { grid-column: 1 / -1; display: inline-flex; align-items: center; font-size: 13px; color: var(--pg-mute); }
+.pg-split b { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pg-split small { font-size: 14px; color: var(--pg-mute); }
+.pg-two.one { grid-template-columns: minmax(0, 620px); }
+#pg-fc-dots { min-height: 0; }
+.pg-fd { stroke: var(--bg); stroke-width: 1.5; }
+.pg-fd.on { stroke: var(--text); stroke-width: 2; }
+.pg-firms td { vertical-align: top; white-space: normal; padding-top: 13px; padding-bottom: 13px; font-size: 14.5px; }
+.pg-firms td small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 400; color: var(--pg-mute); }
+.pg-firms td small i { font-style: normal; font-weight: 600; color: var(--pg-t2); }
+.sk-table.pg-firms td:first-child { color: var(--text); }
+.sk-table.pg-firms td:nth-child(2), .sk-table.pg-firms th:nth-child(2) { text-align: left; }
+.pg-firms td.up, .pg-firms small.up { color: var(--green); font-weight: 600; }
+.pg-firms td.dn, .pg-firms small.dn { color: var(--red); font-weight: 600; }
+.pg-firms .pg-on { display: none; }
+.pg-did { display: block; }
+.pg-did::first-letter { text-transform: uppercase; }
+.pg-rate { font-weight: 700; }
+.pg-rate.buy { color: var(--pg-t4); } .pg-rate.sell { color: var(--pg-t1); }
+#pg-fc-firms > .sk-read-more { margin-top: 14px; }
 
 /* Crashes */
 .pg-crash { display: grid; gap: 18px; max-width: 860px; }
@@ -171,6 +215,10 @@ html.tx-dark .pg-chain td.itm { background: rgba(162,123,240,.13); }
   .pg-wr.h .pg-wb { grid-row: 1; }
   .pg-cr { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .pg-om, .pg-chain .g6 { display: none; }
+  .pg-firms .pg-on { display: block; }
+  .pg-firms td, .pg-firms th { padding-left: 6px; padding-right: 6px; }
+  .pg-firms td { font-size: 14px; }
+  .pg-split { gap: 12px 24px; }
   .pg-chain .g3 { display: table-row; }
   .pg-chain td, .pg-chain th { padding: 9px 5px; }
   .pg-fl a { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
