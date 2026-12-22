@@ -926,7 +926,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-mv-big.lv2, .sk-mv-big.lv3 { color: var(--accent); }
 .sk-mv-big.lv0, .sk-mv-big.muted { color: #667085; }
 .sk-mv-big svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.sk-mv-big.d-widening { color: var(--accent); }
+.sk-mv-big.d-widening { color: var(--green); }
 .sk-mv-big.d-narrowing { color: #b54708; }
 .sk-mv-sc { font-size: 15px; font-weight: 600; color: #a3a8b2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sk-mv-sc b { font-size: 22px; color: #101828; }
@@ -1000,7 +1000,7 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-mr { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.45; color: #344054; padding: 12px 0; }
 .sk-mr + .sk-mr { border-top: 1px solid #f0f1f4; }
 .sk-mr svg { flex: none; width: 22px; height: 22px; fill: none; stroke: #b54708; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-top: -1px; }
-.sk-mr.ok svg { stroke: var(--accent); }
+.sk-mr.ok svg { stroke: var(--green); }
 @media (max-width: 760px) {
   .sk-mh-top { gap: 16px; }
   .sk-mh-score { padding-right: 16px; }

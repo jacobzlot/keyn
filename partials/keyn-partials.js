@@ -68,7 +68,7 @@
 
   // Who is signed in, cached so the avatar paints before /api/me answers
   const ME_KEY = 'keyn_me_lite';
-  const AV_COLORS = ['#0a7f54', '#2563eb', '#7c3aed', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];   // same as keyn-community.js
+  const AV_COLORS = ['#7a2fe6', '#2563eb', '#4338ca', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];   // same as keyn-community.js
   function meLite() { try { return JSON.parse(localStorage.getItem(ME_KEY) || 'null'); } catch (e) { return null; } }
   function initialsOf(m) {
     const n = String((m && (m.displayName || m.handle)) || '').trim();
@@ -132,7 +132,7 @@
       `${it.id === activeId ? ' aria-current="page"' : ''}>${esc(it.label)}</a>`).join('');
     return `
       <header class="kh" id="kh"><div class="kh-inner">
-        <a class="kh-logo" href="${signed ? '/' : '/markets'}" aria-label="Keyn markets"><img src="content/brand/svg/keyn-logo-color-dark-text.svg" alt="" class="kh-logo-img" /></a>
+        <a class="kh-logo" href="${signed ? '/' : '/markets'}" aria-label="Keyn markets"><img src="content/brand/webp/keyn-logo.webp" alt="" width="346" height="180" class="kh-logo-img" /></a>
         <div class="search-wrap kh-search" id="search-wrap">
           <div class="search-container" id="search-container">
             <div class="search-input-row">

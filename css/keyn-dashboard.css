@@ -3,11 +3,11 @@
   :root {
     --bg: #ffffff;
     --panel: #f3f4f6;
-    --accent: #0a7f54;          /* brand green: deeper shade of the logo green, readable as text on white */
-    --accent-rgb: 10,127,84;      /* same colour, for rgba(var(--accent-rgb), a) tints */
-    --accent-dark: #075e40;     /* hover / text on accent tints */
-    --accent-soft: #9dccbb;     /* muted bars next to an accent bar */
-    --green: #0a9f3c;
+    --accent: #7a2fe6;          /* brand violet: deeper shade of the logo violet, 6.2:1 on white */
+    --accent-rgb: 122,47,230;     /* same colour, for rgba(var(--accent-rgb), a) tints */
+    --accent-dark: #5a1cb8;     /* hover / text on accent tints */
+    --accent-soft: #cdb6f8;     /* muted bars next to an accent bar */
+    --green: #0a9f3c;           /* gains and good ratings only, never the brand */
     --red: #d92d20;
     --dark-green: #0a7a30;
     --dark-red: #A80D0D;
@@ -164,7 +164,7 @@
   .avatar {
     width: 48px; height: 48px;
     border-radius: 28px;
-    background: linear-gradient(to bottom, var(--accent), #6fd9b0);
+    background: linear-gradient(to bottom, var(--accent), #e984f2);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -649,8 +649,8 @@
   }
   .time-tab:hover { color: rgba(16,24,40,0.75); }
   .time-tab.active {
-    color: var(--green);
-    border-bottom: 1.5px solid var(--green);
+    color: var(--accent);
+    border-bottom: 1.5px solid var(--accent);
   }
   /* portfolio-btn replaced by .port-open-btn inside .blue-panel */
 

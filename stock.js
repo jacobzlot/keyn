@@ -157,7 +157,6 @@
 
   // ── Technicals mode: the page turns dark and technicals.js replaces the chart and tabs ──
   let txOn = false;
-  const LOGO_SRC = { false: 'content/brand/svg/keyn-logo-color-dark-text.svg', true: 'content/brand/svg/keyn-logo-color-white-text.svg' };
   function setTech(on, intro) {
     if (!window.KeynTech || isKeyn || on === txOn) return;
     txOn = on;
@@ -167,8 +166,6 @@
     html.classList.toggle('tx-dark', on);
     requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('tx-snap')));
     $('tx-switch').setAttribute('aria-checked', String(on));
-    const logo = document.querySelector('.kh-logo-img');
-    if (logo) logo.src = LOGO_SRC[on];
     const u = new URL(location.href);
     if (on) u.searchParams.set('view', 'technicals'); else u.searchParams.delete('view');
     history.replaceState(null, '', u.pathname + u.search + u.hash);
@@ -1224,11 +1221,11 @@
     const s = big(v, false);
     return CUR_SIGN[c] ? CUR_SIGN[c] + s : `${s} ${c}`;
   }
-  // shades of Keyn green (#0a7f54): biggest line darkest, smallest lightest
+  // shades of Keyn violet (#7a2fe6): biggest line darkest, smallest lightest
   function bizShade(i, n) {
-    if (n < 2) return '#0a7f54';
+    if (n < 2) return '#7a2fe6';
     const t = i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t);
-    return `rgb(${m(7, 160)},${m(94, 222)},${m(64, 196)})`;
+    return `rgb(${m(90, 215)},${m(28, 192)},${m(184, 252)})`;
   }
 
   function bizGrowth(g) {
@@ -1529,9 +1526,9 @@
     const sx = p === 3 ? 4.5 : 2.5, px = p === 5 ? 3.5 : 4.5;
     $('sk-ph-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Company life cycle, ${esc(d.name)}">
       <defs>
-        <linearGradient id="sk-ph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.2"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0.02"/></linearGradient>
+        <linearGradient id="sk-ph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2fe6" stop-opacity="0.2"/><stop offset="1" stop-color="#7a2fe6" stop-opacity="0.02"/></linearGradient>
         <linearGradient id="sk-ph-base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101828" stop-opacity="0.035"/><stop offset="1" stop-color="#101828" stop-opacity="0"/></linearGradient>
-        <linearGradient id="sk-ph-col" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0.06"/></linearGradient>
+        <linearGradient id="sk-ph-col" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2fe6" stop-opacity="0"/><stop offset="1" stop-color="#7a2fe6" stop-opacity="0.06"/></linearGradient>
       </defs>
       <path d="${line(sales)}L${W},${B}L0,${B}Z" fill="url(#sk-ph-base)"/>
       <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="sk-ph-zero"/>
@@ -1772,7 +1769,7 @@
     }
     renderSnap();
   }
-  const KMARK = '<svg viewBox="0 0 132 204" aria-hidden="true"><path fill-rule="evenodd" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93ZM51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z"/></svg>';
+  const KMARK = '<svg viewBox="0 0 132 204" aria-hidden="true"><path fill-rule="evenodd" d="M41.27 9.94A13.88 13.88 0 0 1 60.59 9.88L91.72 39.86A14.61 14.61 0 0 1 91.83 60.81L66.42 85.78A9.15 9.15 0 0 0 63.68 92.31L63.71 128.03A3.84 3.84 0 0 0 70.22 130.78L105.55 96.46A12.42 12.42 0 0 1 120.74 94.8L120.73 94.79A11.36 11.36 0 0 1 122.67 112.59L88.98 145.38A5.4 5.4 0 0 0 88.88 153.03L113.77 178.55A11.13 11.13 0 0 1 113.63 194.23L113.64 194.23A13.05 13.05 0 0 1 95.16 194.1L70.89 169.44A4.04 4.04 0 0 0 63.97 172.24L63.89 185.1A12.88 12.88 0 0 1 49.56 197.82L49.56 197.82A13.02 13.02 0 0 1 38.01 184.94L37.61 91.71A10.05 10.05 0 0 0 34.7 84.69L9.88 59.59A13.58 13.58 0 0 1 10.07 40.31ZM48.73 35.75A3.49 3.49 0 0 1 53.64 35.72L65.79 47.65A2.94 2.94 0 0 1 65.78 51.84L53.77 63.6A3.64 3.64 0 0 1 48.7 63.63L36.96 52.36A3.32 3.32 0 0 1 36.9 47.63Z"/></svg>';
   const ARROW = '<svg class="sk-sc-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>';
   const keynLine = s => s >= 8 ? 'Top 17% of US stocks on value, profitability and momentum vs. its sector.'
     : s <= 3 ? 'Bottom 17% of US stocks on value, profitability and momentum vs. its sector.' : 'Middle of the pack on value, profitability and momentum vs. its sector.';
@@ -1902,7 +1899,7 @@
     const xl = ticks.filter((_, k) => k % every === every - 1 || every === 1).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${mon(h[i][0])}</text>`).join('');
     const last = h[n - 1];
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Technical rating over the past year">
-      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.14"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2fe6" stop-opacity="0.14"/><stop offset="1" stop-color="#7a2fe6" stop-opacity="0"/></linearGradient></defs>
       ${bands}
       <line x1="0" x2="${W - R + 8}" y1="${B}" y2="${B}" class="sk-tc-gl base"/>
       <path d="${line}L${X(n - 1)},${B}L${X(0)},${B}Z" fill="url(#sk-tc-area)"/>
@@ -2143,7 +2140,7 @@
     if (yInd != null && Math.abs(yMe - yInd) < gap) { const m = (yMe + yInd) / 2, up = yMe <= yInd ? -1 : 1; yMe = m + up * gap / 2; yInd = m - up * gap / 2; }
     const name = SYM;
     $('sk-moat-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.measure)} by year">
-      <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a7f54" stop-opacity="0.16"/><stop offset="1" stop-color="#0a7f54" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="sk-moat-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2fe6" stop-opacity="0.16"/><stop offset="1" stop-color="#7a2fe6" stop-opacity="0"/></linearGradient></defs>
       ${grid}
       ${ind.length > 1 ? `<path d="${path(ind, 'ind')}" class="sk-moat-ind"/>` : ''}
       <path d="${path(pts, 'ret')}L${X(idx(last))},${Y(Math.max(lo, 0))}L${X(idx(pts[0]))},${Y(Math.max(lo, 0))}Z" fill="url(#sk-moat-area)"/>
@@ -2392,12 +2389,12 @@
     ctx.textAlign = 'center';
     pts.forEach((p, i) => {
       const xx = x(i);
-      ctx.fillStyle = p.next ? 'rgba(10,127,84,0.9)' : 'rgba(16,24,40,0.45)';
+      ctx.fillStyle = p.next ? 'rgba(122,47,230,0.9)' : 'rgba(16,24,40,0.45)';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(p.lbl, xx, H - 22);
       if (p.next) { ctx.fillStyle = 'rgba(16,24,40,0.3)'; ctx.fillText('Upcoming', xx, H - 6); }
       if (p.est != null) {
-        ctx.strokeStyle = p.next ? '#0a7f54' : 'rgba(16,24,40,0.55)';
+        ctx.strokeStyle = p.next ? '#7a2fe6' : 'rgba(16,24,40,0.55)';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(xx, y(p.est), 9, 0, Math.PI * 2); ctx.stroke();
         ctx.lineWidth = 1;
@@ -2413,7 +2410,7 @@
         ctx.font = '11px Inter, sans-serif';
       } else if (p.est != null) {
         ctx.font = '600 12px Inter, sans-serif';
-        ctx.fillStyle = '#0a7f54';
+        ctx.fillStyle = '#7a2fe6';
         ctx.fillText(epsFmt(p.est), xx, y(p.est) - 16);
         ctx.font = '11px Inter, sans-serif';
       }

@@ -152,7 +152,7 @@
     $('st-plan-card').classList.toggle('pro', pro);
     $('st-plan-incl').innerHTML = INCLUDES[pro ? 'pro' : 'free'].map(t => `<li>${TICK}${esc(t)}</li>`).join('');
     const act = [];
-    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn green" href="pricing.html">Upgrade to Keyn Unlocked</a>');
+    if (!pro && (paywall || billingLive)) act.push('<a class="cm-btn brand" href="pricing.html">Upgrade to Keyn Unlocked</a>');
     else if (!pro) act.push('<a class="cm-btn" href="pricing.html">Compare plans</a>');
     if (b.hasCustomer && billingLive) act.push('<button class="cm-btn" type="button" id="st-portal">Manage billing</button>');
     $('st-plan-act').innerHTML = act.join('');

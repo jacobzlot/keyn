@@ -22,15 +22,15 @@ Subject: `Confirm your Keyn account`
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;">
 <tr><td style="padding:32px 32px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#0a7f54;">Keyn</div>
-<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#111816;">Confirm your email</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#3d4744;">Thanks for signing up. Confirm that this is your email address to finish creating your Keyn account.</p>
-<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#0a7f54;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Confirm email</a>
-<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6b7572;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#0a7f54;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#7a2fe6;">Keyn</div>
+<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#14101c;">Confirm your email</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#433f4d;">Thanks for signing up. Confirm that this is your email address to finish creating your Keyn account.</p>
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7a2fe6;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Confirm email</a>
+<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6f6a7a;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#7a2fe6;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
 </td></tr>
-<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8a9390;">
+<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8e8a98;">
 If you didn't create a Keyn account, you can ignore this email.<br>
-Keyn · <a href="https://keyninvest.com" style="color:#8a9390;">keyninvest.com</a> · support@keyninvest.com
+Keyn · <a href="https://keyninvest.com" style="color:#8e8a98;">keyninvest.com</a> · support@keyninvest.com
 </td></tr>
 </table>
 </td></tr>
@@ -51,15 +51,15 @@ Subject: `Reset your Keyn password`
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;">
 <tr><td style="padding:32px 32px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#0a7f54;">Keyn</div>
-<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#111816;">Reset your password</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#3d4744;">We got a request to reset the password for {{ .Email }}. Choose a new one with the button below.</p>
-<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#0a7f54;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Choose a new password</a>
-<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6b7572;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#0a7f54;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#7a2fe6;">Keyn</div>
+<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#14101c;">Reset your password</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#433f4d;">We got a request to reset the password for {{ .Email }}. Choose a new one with the button below.</p>
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7a2fe6;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Choose a new password</a>
+<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6f6a7a;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#7a2fe6;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
 </td></tr>
-<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8a9390;">
+<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8e8a98;">
 If you didn't ask for this, ignore this email. Your password stays the same.<br>
-Keyn · <a href="https://keyninvest.com" style="color:#8a9390;">keyninvest.com</a> · support@keyninvest.com
+Keyn · <a href="https://keyninvest.com" style="color:#8e8a98;">keyninvest.com</a> · support@keyninvest.com
 </td></tr>
 </table>
 </td></tr>
@@ -83,15 +83,15 @@ happens once both links are clicked.
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;">
 <tr><td style="padding:32px 32px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#0a7f54;">Keyn</div>
-<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#111816;">Confirm your email change</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#3d4744;">You asked to change the email on your Keyn account from {{ .Email }} to {{ .NewEmail }}. Confirm to finish the change.</p>
-<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#0a7f54;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Confirm change</a>
-<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6b7572;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#0a7f54;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;color:#7a2fe6;">Keyn</div>
+<h1 style="margin:24px 0 12px;font-size:20px;line-height:1.3;font-weight:600;color:#14101c;">Confirm your email change</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#433f4d;">You asked to change the email on your Keyn account from {{ .Email }} to {{ .NewEmail }}. Confirm to finish the change.</p>
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7a2fe6;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Confirm change</a>
+<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#6f6a7a;">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#7a2fe6;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
 </td></tr>
-<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8a9390;">
+<tr><td style="padding:24px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8e8a98;">
 If you didn't ask for this, don't click the link, and change your password in Keyn Settings.<br>
-Keyn · <a href="https://keyninvest.com" style="color:#8a9390;">keyninvest.com</a> · support@keyninvest.com
+Keyn · <a href="https://keyninvest.com" style="color:#8e8a98;">keyninvest.com</a> · support@keyninvest.com
 </td></tr>
 </table>
 </td></tr>

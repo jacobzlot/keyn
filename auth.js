@@ -131,7 +131,8 @@
     if (window.keynField) {
       keynField($('au-field'), {
         gap: 16, len: 8, radius: 180, ink: 'rgba(11,15,20,0.2)',
-        shape: { d: keynField.MARK.d, w: keynField.MARK.w, h: keynField.MARK.h, cx: 0.5, cy: 0.47, size: 0.52, color: '#0d9263', minH: 420 },
+        shape: { d: keynField.MARK.d, w: keynField.MARK.w, h: keynField.MARK.h, cx: 0.5, cy: 0.47, size: 0.52, minH: 420,
+          color: (u, v) => `hsl(${Math.round(292 - 42 * v + 10 * (0.5 - u))} 82% 58%)` },   // orchid at the head to violet-blue at the foot, like the logo
       });
     }
 
@@ -259,7 +260,7 @@
         if (!d || !d.index) return;
         const v = d.index.slice(-90), lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1;
         const path = v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * 200).toFixed(1) + ' ' + (3 + (1 - (y - lo) / sp) * 32).toFixed(1)).join('');
-        const c = v[v.length - 1] >= v[0] ? '#0d9263' : '#d92d20';
+        const c = v[v.length - 1] >= v[0] ? '#0a8f45' : '#d92d20';
         fi.querySelector('svg.spark').innerHTML = `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
       });
     });
@@ -313,8 +314,8 @@
       <rect class="d" x="24" y="70" width="190" height="130" rx="16" pathLength="1" style="--d:0s"/>
       <path class="d" d="M28 78l91 66 91-66" pathLength="1" style="--d:.25s"/>
       <g transform="translate(232 22) scale(1.05)">
-        <path class="d g" pathLength="1" style="--d:.5s" d="M40.93 13.07A10 10 0 0 1 55.07 13.07L82.93 40.93A10 10 0 0 1 82.93 55.07L58.46 79.54A5 5 0 0 0 57 83.07L57 131.93A5 5 0 0 0 65.54 135.46L98.66 102.34A8 8 0 0 1 104.31 100L105.69 100A8 8 0 0 1 111.34 113.66L72.54 152.46A5 5 0 0 0 72.54 159.54L97.34 184.34A8 8 0 0 1 91.69 198L90.31 198A8 8 0 0 1 84.66 195.66L65.54 176.54A5 5 0 0 0 57 180.07L57 189A9 9 0 0 1 48 198L48 198A9 9 0 0 1 39 189L39 83.07A5 5 0 0 0 37.54 79.54L13.07 55.07A10 10 0 0 1 13.07 40.93Z" transform="scale(.98)"/>
-        <path class="d g" pathLength="1" style="--d:.8s" d="M51.54 33.54A5 5 0 0 0 44.46 33.54L33.54 44.46A5 5 0 0 0 33.54 51.54L44.46 62.46A5 5 0 0 0 51.54 62.46L62.46 51.54A5 5 0 0 0 62.46 44.46Z" transform="scale(.98)"/>
+        <path class="d g" pathLength="1" style="--d:.5s" d="M41.27 9.94A13.88 13.88 0 0 1 60.59 9.88L91.72 39.86A14.61 14.61 0 0 1 91.83 60.81L66.42 85.78A9.15 9.15 0 0 0 63.68 92.31L63.71 128.03A3.84 3.84 0 0 0 70.22 130.78L105.55 96.46A12.42 12.42 0 0 1 120.74 94.8L120.73 94.79A11.36 11.36 0 0 1 122.67 112.59L88.98 145.38A5.4 5.4 0 0 0 88.88 153.03L113.77 178.55A11.13 11.13 0 0 1 113.63 194.23L113.64 194.23A13.05 13.05 0 0 1 95.16 194.1L70.89 169.44A4.04 4.04 0 0 0 63.97 172.24L63.89 185.1A12.88 12.88 0 0 1 49.56 197.82L49.56 197.82A13.02 13.02 0 0 1 38.01 184.94L37.61 91.71A10.05 10.05 0 0 0 34.7 84.69L9.88 59.59A13.58 13.58 0 0 1 10.07 40.31Z" transform="scale(.98)"/>
+        <path class="d g" pathLength="1" style="--d:.8s" d="M48.73 35.75A3.49 3.49 0 0 1 53.64 35.72L65.79 47.65A2.94 2.94 0 0 1 65.78 51.84L53.77 63.6A3.64 3.64 0 0 1 48.7 63.63L36.96 52.36A3.32 3.32 0 0 1 36.9 47.63Z" transform="scale(.98)"/>
       </g>
       <path class="d l" d="M10 236h220" pathLength="1" style="--d:.4s"/>
     </svg>`,

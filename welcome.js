@@ -20,7 +20,7 @@
   const scoreLabel = s => s >= 9 ? 'Strong Buy' : s >= 8 ? 'Buy' : s >= 4 ? 'Hold' : s >= 3 ? 'Sell' : 'Strong Sell';
   const scoreVerdict = s => s >= 8 ? 'Top 17% of US stocks' : s <= 3 ? 'Bottom 17% of US stocks' : 'Middle of the pack';
   const scoreTier = s => s >= 8 ? 'hi' : s <= 3 ? 'lo' : 'mid';
-  const scoreColor = s => s >= 9 ? '#0d9263' : s >= 8 ? '#12d18e' : s >= 4 ? '#98a2b3' : s >= 3 ? '#f04438' : '#d92d20';
+  const scoreColor = s => s >= 9 ? '#0a8f45' : s >= 8 ? '#17b26a' : s >= 4 ? '#98a2b3' : s >= 3 ? '#f04438' : '#d92d20';
 
   async function getJSON(url, ms = 12000) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
@@ -191,7 +191,7 @@
       const closes = r && r.indicators && r.indicators.quote && r.indicators.quote[0].close;
       if (!closes) return;
       const v = closes.filter(x => x != null);
-      const color = v[v.length - 1] >= v[0] ? '#0d9263' : '#d92d20';
+      const color = v[v.length - 1] >= v[0] ? '#0a8f45' : '#d92d20';
       const box = els[i].querySelector('[data-spark]');
       box.innerHTML = sparkSVG(closes, color);
       if (els[i].dataset.animated) { delete els[i].dataset.animated; animateCard(els[i]); }
@@ -359,7 +359,7 @@
     }
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     const top = Math.max(0.5, ...keys.map(k => br[k] || 0)) * 1.08;
-    const ramp = s => s <= 3 ? ['#fda29b', '#f04438'] : s <= 7 ? ['#d0d5dd', '#98a2b3'] : s === 8 ? ['#76e4bd', '#12d18e'] : ['#12d18e', '#0d9263'];
+    const ramp = s => s <= 3 ? ['#fda29b', '#f04438'] : s <= 7 ? ['#d0d5dd', '#98a2b3'] : s === 8 ? ['#6ce9a6', '#17b26a'] : ['#17b26a', '#0a8f45'];
     bars.insertAdjacentHTML('beforeend', keys.map((k, i) => {
       const v = br[k], [c1, c2] = ramp(+k);
       return `<div class="wl-bar" data-s="${k}" style="--h:${((v || 0) / top * 100).toFixed(1)}%;--d:${(i * 0.06).toFixed(2)}s;--c1:${c1};--c2:${c2}"
@@ -390,7 +390,7 @@
       fill.style.stroke = scoreColor(n);
       num.textContent = n;
       lab.textContent = scoreLabel(n);
-      lab.style.color = n >= 8 ? '#0a7f54' : n <= 3 ? '#b42318' : '';
+      lab.style.color = n >= 8 ? '#087a32' : n <= 3 ? '#b42318' : '';
       txt.textContent = scoreVerdict(n);
       // light up a rotating handful of factors, as if the score were being weighed
       factors.forEach((f, i) => f.classList.toggle('is-hot', ((i * 3 + n) % factors.length) < Math.max(2, Math.round(n / 2))));
@@ -520,7 +520,7 @@
     if (p == null || !isFinite(p)) return ['#e4e7ec', true];
     const k = Math.max(-1, Math.min(1, p / 3));
     const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-    const grey = [208, 213, 221], green = [13, 146, 99], red = [217, 45, 32];
+    const grey = [208, 213, 221], green = [10, 143, 69], red = [217, 45, 32];
     const c = k >= 0 ? mix(grey, green, Math.pow(k, 0.7)) : mix(grey, red, Math.pow(-k, 0.7));
     return [`rgb(${c.join(',')})`, Math.abs(k) < 0.2];
   }
@@ -604,7 +604,7 @@
       : Math.min(1, Math.max(0, (v - 0.42) * 3)) * Math.min(1, (1 - v) * 4),
   });
   field($('wl-final-field'), { gap: 28, mask: (u, v) => { const dx = u - 0.5, dy = v - 0.5; return Math.min(1, Math.max(0, Math.sqrt(dx * dx + dy * dy) * 2.4 - 0.25)); } });
-  field($('wl-green-field'), { gap: 30, ink: 'rgba(11,15,20,0.16)', hi: '#ffffff', hiAlpha: 1, mask: u => Math.min(1, Math.max(0.15, (u - 0.1) * 1.4)) });
+  field($('wl-pf-field'), { gap: 30, ink: 'rgba(11,15,20,0.16)', hi: '#ffffff', hiAlpha: 1, mask: u => Math.min(1, Math.max(0.15, (u - 0.1) * 1.4)) });
   initSearch();
   initDial();
   initCounters();

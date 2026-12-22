@@ -30,7 +30,7 @@
 /* ── Buttons ──────────────────────────────────────────────────────────────────
    One system for every page: soft 1px rings and a hairline shadow instead of heavy outlines.
    .cm-btn          secondary (white)       .cm-btn.ink     primary (near-black)
-   .cm-btn.green    brand action            .cm-btn.ghost   quiet text button
+   .cm-btn.brand    brand action            .cm-btn.ghost   quiet text button
    .cm-btn.danger   destructive             .cm-btn.icon    square icon-only
    sizes: .sm (30px)  default (36px)  .lg (44px)  ·  .block for full width
    ─────────────────────────────────────────────────────────────────────────── */
@@ -45,9 +45,9 @@
 .cm-btn.ink { --b-bg: linear-gradient(180deg, #1d2430 0%, #0b0f14 100%); --b-fg: #fff; --b-ring: #0b0f14;
   --b-sh: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(16,24,40,.24); background: var(--b-bg); }
 .cm-btn.ink:hover { --b-bg: linear-gradient(180deg, #2a3340 0%, #151b23 100%); --b-ring: #151b23; }
-.cm-btn.green { --b-bg: linear-gradient(180deg, #0d8f60 0%, #0a7f54 100%); --b-fg: #fff; --b-ring: #08704a;
-  --b-sh: inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(8,112,74,.3); background: var(--b-bg); }
-.cm-btn.green:hover { --b-bg: linear-gradient(180deg, #0a8257 0%, #076b46 100%); }
+.cm-btn.brand { --b-bg: linear-gradient(180deg, #8a42f0 0%, #7a2fe6 100%); --b-fg: #fff; --b-ring: #6524c4;
+  --b-sh: inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(101,36,196,.3); background: var(--b-bg); }
+.cm-btn.brand:hover { --b-bg: linear-gradient(180deg, #7a34e0 0%, #6320bd 100%); }
 .cm-btn.ghost { --b-bg: transparent; --b-fg: #475467; --b-ring: transparent; --b-sh: 0 0 #0000; padding: 0 10px; }
 .cm-btn.ghost:hover { --b-bg: rgba(16,24,40,.05); --b-fg: #0b0f14; --b-ring: transparent; }
 .cm-btn.danger { --b-fg: #b42318; --b-ring: rgba(217,45,32,.28); }
@@ -315,10 +315,10 @@
 .cm-at::before { content: "@"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--cm-faint); font-size: 15px; pointer-events: none; }
 .cm-at .cm-input { padding-left: 28px; }
 .cm-save { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
-.cm-ok { font-size: 13.5px; color: #0a8f45; }
+.cm-ok { font-size: 13.5px; color: var(--accent); }
 .cm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .cm-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d0d5dd; }
-.cm-status.on { color: #0a8f45; } .cm-status.on::before { background: #12b76a; }
+.cm-status.on { color: var(--accent); } .cm-status.on::before { background: var(--accent); }
 .cm-plan { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: 12px; background: #f8f9fb; border: 1px solid var(--cm-line-2); margin-top: 16px; flex-wrap: wrap; }
 .cm-plan-nm { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
 .cm-plan-d { font-size: 13.5px; color: var(--cm-sub); margin-top: 3px; }
@@ -478,7 +478,7 @@ a.lb-pod:hover { box-shadow: 0 0 0 1px #d0d5dd, 0 8px 24px -8px rgba(16,24,40,.1
 .pf-kpi-d { font-size: 12.5px; color: var(--cm-sub); line-height: 1.4; }
 .pf-kpi-d b { font-weight: 650; }
 .pf-bar { height: 5px; border-radius: 99px; background: #e6e8ec; overflow: hidden; margin: 2px 0 2px; max-width: 160px; }
-.pf-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #12b76a, #0a8f45); }
+.pf-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #a56afa, var(--accent)); }
 .pf-track { padding: 22px 24px 20px; margin-top: 6px; }
 .pf-track-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .pf-track-big { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -584,7 +584,7 @@ a.lb-pod:hover { box-shadow: 0 0 0 1px #d0d5dd, 0 8px 24px -8px rgba(16,24,40,.1
 .st-card .cm-input, .st-card .cm-textarea { border-radius: 9px; font-size: 14.5px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
 
 .st-plan { margin-top: 14px; border-radius: 14px; padding: 18px 20px; background: linear-gradient(180deg, #fbfcfd, #f5f7f9); box-shadow: inset 0 0 0 1px #e9ecf0; }
-.st-plan.pro { background: radial-gradient(120% 140% at 100% 0%, rgba(var(--accent-rgb), .12), transparent 55%), linear-gradient(180deg, #f7fcfa, #eef8f3); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .22); }
+.st-plan.pro { background: radial-gradient(120% 140% at 100% 0%, rgba(var(--accent-rgb), .12), transparent 55%), linear-gradient(180deg, #fbf9ff, #f4eefe); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .22); }
 .st-plan-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .st-plan-k { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #86868b; }
 .st-plan-nm { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; color: var(--cm-ink); margin-top: 4px; }

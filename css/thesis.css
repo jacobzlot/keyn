@@ -14,7 +14,7 @@
 .ar-back svg { width: 15px; height: 15px; }
 .ar-bar-r { margin-left: auto; display: flex; gap: 8px; }
 .ar-saved { font-size: 12.5px; color: var(--cm-faint); display: inline-flex; align-items: center; gap: 6px; }
-.ar-saved:not(:empty)::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #12b76a; }
+.ar-saved:not(:empty)::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .ar-saved.saving::before { background: #f79009; }
 .ar-saved.err::before { background: #98a2b3; }
 
@@ -133,7 +133,7 @@ a.ar-by-nm:hover { text-decoration: underline; }
 .ar-by-rec { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--cm-sub); }
 .ar-by-l2 { font-size: 13px; color: var(--cm-faint); display: flex; gap: 8px; }
 .ar-by-l2 i { font-style: normal; }
-.ar-summary { margin-top: 26px; padding: 18px 22px 18px; border-radius: 14px; background: #f6faf8; box-shadow: inset 0 0 0 1px #dcefe6; }
+.ar-summary { margin-top: 26px; padding: 18px 22px 18px; border-radius: 14px; background: #f8f4ff; box-shadow: inset 0 0 0 1px #ece1fe; }
 .ar-summary-hd { font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
 .ar-summary ul { list-style: none; display: grid; gap: 8px; }
 .ar-summary li { position: relative; padding-left: 18px; font-size: 15.5px; line-height: 1.55; color: #1d2939; }
