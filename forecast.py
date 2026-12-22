@@ -23,6 +23,17 @@ def _split_factor(day, splits):
     return f
 
 
+def all_splits(long_splits, profile):
+    """[(date, ratio)] ascending. price_long has every split but a stock can wait days for its first row
+    and a month for a refresh; the company profile knows the latest one sooner."""
+    from statements import parse_splits, ratio_of
+    out = parse_splits(long_splits)
+    day, x = (profile or {}).get("split_date"), ratio_of((profile or {}).get("split_factor"))
+    if day and x and x != 1 and not any(abs((d - day).days) <= 7 for d, _ in out):
+        out.append((day, x))
+    return sorted(out)
+
+
 def clean_actions(acts, days, closes, splits):
     """analyst_actions rows -> [{firm, day, grade, was, action, target, prior}] oldest first, targets in
     today's shares. days / closes: split-adjusted daily closes, ascending."""
@@ -46,6 +57,8 @@ def clean_actions(acts, days, closes, splits):
             prior = before["target"]
         elif a["pt_prior"] and tgt and not any(d <= day < d + datetime.timedelta(days=VALID_DAYS) for d, _ in splits):
             prior = a["pt_prior"] / _split_factor(day, splits)
+            if px and not SANE[0] <= prior / px <= SANE[1]:
+                prior = None
         else:
             prior = None
         row = {"firm": firm, "day": day, "at": a["graded_at"], "grade": a["to_grade"], "was": a["from_grade"],
@@ -110,7 +123,6 @@ def load(q, sym, today=None):
     """q(sql, params) -> list of dict rows. None when no firm has made a call on the stock in three years."""
     from features.ratings import grade_to_rating
     from screener_data import TOP_STARS
-    from statements import parse_splits
     today = today or datetime.date.today()
     acts = q("""SELECT firm, graded_at, action, from_grade, to_grade, pt_prior, pt_current
                 FROM analyst_actions WHERE symbol = %s ORDER BY graded_at""", (sym,))
@@ -120,7 +132,8 @@ def load(q, sym, today=None):
               AND day >= CURRENT_DATE - 740 ORDER BY day""", (sym,))
     days, closes = [r["day"] for r in px], [r["close"] for r in px]
     ls = q("SELECT splits FROM price_long WHERE symbol = %s", (sym,))
-    splits = parse_splits(ls[0]["splits"]) if ls else []
+    pr = q("SELECT split_date, split_factor FROM company_profile WHERE symbol = %s", (sym,))
+    splits = all_splits(ls[0]["splits"] if ls else None, pr[0] if pr else None)
     rows = clean_actions(acts, days, closes, splits)
     names = sorted({r["firm"] for r in rows})
     scores = {r["entity"]: r for r in q("""SELECT entity, stars, success_rate, avg_excess, scored FROM analyst_scores
