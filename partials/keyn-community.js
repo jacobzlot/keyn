@@ -532,7 +532,7 @@
         <a class="cm-th-read" href="${url}">Read</a></div></div>`;
   }
 
-  function stockRatings(el, symbol) {
+  function stockRatings(el, symbol, { theses = true } = {}) {
     el.classList.add('cm');
     symbol = String(symbol).toUpperCase();
     async function load() {
@@ -575,6 +575,7 @@
       const b = el.querySelector('[data-rate]');
       if (b) b.addEventListener('click', () => rate(symbol, { onDone: load }));
       const tl = el.querySelector('[data-theses]');
+      if (!theses) return;   // the stock page lists them on their own page
       api('/api/theses?limit=5&symbol=' + encodeURIComponent(symbol), { auth: signedIn() }).then(t => {
         const items = (t && t.theses) || [];
         if (!items.length) return;
