@@ -1,11 +1,12 @@
 /**
  * Keyn home page (home.html).
  *
- * The same market view for everyone (portfolios live on the Portfolio tab):
+ * The same market view for everyone, except the order of the news (portfolios live on the Portfolio tab):
  *   index strip (/api/regions + /api/quotes)
  *                Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
  *                Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
- *                Trending news (/api/trending/news)
+ *                Trending news (/api/trending/news; signed in, /api/me/trending/news puts
+ *                stories about the member's portfolio, rated and listed stocks first)
  *                Trending stocks: gainers, losers, most searched, IPOs
  *
  * Every ticker on the page carries data-ticker, so keyn-partials.js opens its
@@ -486,11 +487,20 @@
     const m = url && url.match(/\/resizefill_w\d+_h\d+\/(https?:.+)$/);
     try { return m ? decodeURIComponent(m[1]) : url; } catch (e) { return url; }
   }
+  const whyMine = m => ({ holding: 'In your portfolio', rated: 'You rated ' + esc(m.symbol), list: 'On your list' })[m.why];
+  async function fetchNews() {
+    const A = window.KEYNAccount;
+    if (A && A.hasSession()) {
+      try { return await getJSON('/api/me/trending/news'); }
+      catch (e) { console.warn('[home] your news:', e.message); }   // the market headlines still work
+    }
+    return getJSON('/api/trending/news');
+  }
   function initNews() {
     const box = $('hm-news');
     every(600000, async () => {
       try {
-        const d = await getJSON('/api/trending/news');
+        const d = await fetchNews();
         const news = d.news || [];
         if (!news.length) throw new Error('empty');
         box.innerHTML = news.map((n, i) => {
@@ -502,7 +512,7 @@
             .map(t => `<span class="hm-chip" data-ticker="${esc(t)}">${esc(t)}</span>`).join('');
           return `<a class="hm-story${lead ? ' lead' : ''}" href="${esc(n.link)}" target="_blank" rel="noopener">
             <div class="hm-story-body"><div class="hm-story-title">${esc(n.title)}</div>
-            <div class="hm-story-meta"><span>${esc(n.publisher || '')}</span>${n.time ? `<span>${timeAgo(n.time)}</span>` : ''}</div>
+            <div class="hm-story-meta"><span>${esc(n.publisher || '')}</span>${n.time ? `<span>${timeAgo(n.time)}</span>` : ''}${n.mine ? `<span class="hm-story-why">${whyMine(n.mine)}</span>` : ''}</div>
             ${chips ? `<div class="hm-chips">${chips}</div>` : ''}</div>${img}</a>`;
         }).join('');
       } catch (e) {
