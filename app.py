@@ -450,7 +450,7 @@ REGIONS = {
     },
     "globe_am": {
         "label": "Americas",
-        "flag":  "svg/americas.svg",
+        "flag":  "svg/americas.svg?v=2",
         "tickers": [
             {"symbol": "^GSPC",     "name": "SPX"},
             {"symbol": "^BVSP",     "name": "BVSP"},

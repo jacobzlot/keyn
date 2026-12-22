@@ -23,16 +23,18 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 
 /* ── Index strip ──────────────────────────────────────────────────────────── */
 .hm-indexes { display: flex; align-items: center; gap: 18px; position: relative; min-width: 0; }
-.hm-flag { background: none; border: none; cursor: pointer; padding: 0; flex-shrink: 0; }
+/* region picker: the header's account button and menu (.kh-av-btn, .kh-menu, .kh-mi), opening to the right */
+.hm-region { position: relative; flex-shrink: 0; margin-left: -2px; }   /* the button has 2px padding: line the flag up with the page */
 .hm-flag img { width: 30px; height: 30px; display: block; border-radius: 50%; }
-.hm-region-picker {
-  position: absolute; left: 44px; top: 50%; transform: translateY(-50%); z-index: 50;
-  display: flex; gap: 8px; padding: 8px 12px; background: #ffffff; border-radius: 14px;
-  border: 1px solid rgba(var(--accent-rgb), 0.12); box-shadow: 0 8px 32px rgba(16,24,40,0.21);
-}
-.hm-region-picker button { background: none; border: none; cursor: pointer; padding: 2px; border-radius: 50%; }
-.hm-region-picker button.active { box-shadow: 0 0 0 2px var(--accent); }
-.hm-region-picker img { width: 28px; height: 28px; display: block; border-radius: 50%; }
+.hm-flag .kh-caret { transition: transform .15s ease; }
+.hm-flag[aria-expanded="true"] .kh-caret { transform: rotate(180deg); }
+.hm-region-picker { left: 2px; right: auto; width: 224px; z-index: 50; transform-origin: top left;
+  animation: none; transition: opacity .14s ease-out, transform .14s ease-out, visibility .14s; }
+/* closed: kept in the layout but invisible and unfocusable, so it can fade out as well as in */
+.hm-region-picker[hidden] { display: block; visibility: hidden; opacity: 0; transform: translateY(-4px) scale(.98); }
+.hm-region-picker .kh-mi img { width: 22px; height: 22px; flex: none; border-radius: 50%; }
+.hm-region-picker .kh-mi svg { margin-left: auto; width: 15px; height: 15px; stroke: var(--accent); stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) { .hm-region-picker, .hm-flag .kh-caret { transition: none; } }
 .hm-index-viewport {
   flex: 1; min-width: 0; overflow: hidden;
   mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);

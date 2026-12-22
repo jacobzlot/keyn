@@ -108,7 +108,7 @@
   // Index strip with region picker
   // ══════════════════════════════════════════════════════════════════════════
   function initIndexes() {
-    const track = $('hm-index-track'), picker = $('hm-region-picker'), flag = $('hm-flag-img');
+    const track = $('hm-index-track'), picker = $('hm-region-picker'), btn = $('hm-flag'), flag = $('hm-flag-img');
     let regions = {}, active = 'us';
 
     function card(t, q, pending) {
@@ -142,29 +142,54 @@
         if (track.classList.contains('loading')) build(reg.tickers, {});   // show dashes, not bars that never fill
       }
     }
+    const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
     function buildPicker() {
-      picker.innerHTML = Object.entries(regions).filter(([k]) => k !== 'edit')
-        .sort(([a], [b]) => (a === 'us' ? -1 : b === 'us' ? 1 : 0))
-        .map(([k, r]) => `<button data-k="${esc(k)}" class="${k === active ? 'active' : ''}" title="${esc(r.label)}"><img src="${esc(r.flag)}" alt="${esc(r.label)}"></button>`).join('');
+      const row = ([k, r]) => `<button type="button" role="menuitemradio" aria-checked="${k === active}" tabindex="-1" data-k="${esc(k)}" class="kh-mi${k === active ? ' active' : ''}">
+        <img src="${esc(r.flag)}" alt="">${esc(r.label)}${k === active ? CHECK : ''}</button>`;
+      const list = Object.entries(regions).filter(([k]) => k !== 'edit')
+        .sort(([a], [b]) => (a === 'us' ? -1 : b === 'us' ? 1 : 0));
+      const world = ([k]) => k.startsWith('globe_');   // continents, below the single markets
+      picker.innerHTML = list.filter(x => !world(x)).map(row).join('') + '<div class="kh-mi-sep" role="separator"></div>' + list.filter(world).map(row).join('');
     }
-    $('hm-flag').addEventListener('click', e => { e.stopPropagation(); picker.hidden = !picker.hidden; });
-    picker.addEventListener('click', e => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      e.stopPropagation();
-      active = b.dataset.k;
-      flag.src = regions[active].flag; flag.alt = regions[active].label;
-      picker.hidden = true;
+    function setRegion(k) {
+      active = k;
+      flag.src = regions[k].flag;
+      btn.setAttribute('aria-label', 'Market region: ' + regions[k].label);
       buildPicker();
+    }
+    function toggle(open) {
+      picker.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    }
+    btn.addEventListener('click', e => {
+      toggle(picker.hidden);
+      if (!picker.hidden && e.detail === 0) picker.querySelector('.active')?.focus();   // opened from the keyboard
+    });
+    picker.addEventListener('click', e => {
+      const b = e.target.closest('[data-k]');
+      if (!b) return;
+      toggle(false);
+      btn.focus({ preventScroll: true });
+      if (b.dataset.k === active) return;
+      setRegion(b.dataset.k);
       load(active);
     });
-    document.addEventListener('click', () => { picker.hidden = true; });
+    // capture: the header's account button stops its clicks from bubbling
+    document.addEventListener('click', e => { if (!picker.hidden && !e.target.closest('.hm-region')) toggle(false); }, true);
+    document.addEventListener('keydown', e => {
+      if (picker.hidden) return;
+      if (e.key === 'Escape') { toggle(false); btn.focus(); }
+      if (e.key === 'Tab') toggle(false);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const its = [...picker.querySelectorAll('.kh-mi')], i = its.indexOf(document.activeElement);
+        its[e.key === 'ArrowDown' ? (i + 1) % its.length : i <= 0 ? its.length - 1 : i - 1].focus();
+      }
+    });
 
     getJSON('/api/regions').then(d => {
       regions = d.regions || {};
-      active = d.default && regions[d.default] ? d.default : 'us';
-      if (regions[active]) { flag.src = regions[active].flag; flag.alt = regions[active].label; }
-      buildPicker();
+      setRegion(d.default && regions[d.default] ? d.default : 'us');
       every(60000, () => load(active));
     }).catch(e => { console.warn('[home] regions:', e.message); track.innerHTML = ''; });
   }

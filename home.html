@@ -19,10 +19,13 @@
 
   <!-- ── Index strip ─────────────────────────────────────────────────────── -->
   <section class="hm-indexes" aria-label="Market indexes">
-    <button class="hm-flag" id="hm-flag" aria-label="Change region">
-      <img id="hm-flag-img" src="svg/usa.svg" alt="United States" />
-    </button>
-    <div class="hm-region-picker" id="hm-region-picker" hidden></div>
+    <div class="hm-region">
+      <button type="button" class="kh-av-btn hm-flag" id="hm-flag" aria-label="Market region: United States" aria-haspopup="menu" aria-expanded="false" aria-controls="hm-region-picker">
+        <img id="hm-flag-img" src="svg/usa.svg" alt="" />
+        <svg class="kh-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>
+      </button>
+      <div class="kh-menu hm-region-picker" id="hm-region-picker" role="menu" aria-label="Market region" hidden></div>
+    </div>
     <div class="hm-index-viewport">
       <div class="hm-index-track loading" id="hm-index-track">
         <div class="hm-idx" aria-hidden="true"><span class="hm-idx-name"><i class="ksk" style="width:38px"></i></span><span class="hm-idx-pct"><i class="ksk" style="width:54px"></i></span><span class="hm-idx-chg"><i class="ksk" style="width:44px"></i></span><span class="hm-idx-price"><i class="ksk" style="width:50px"></i></span></div>
