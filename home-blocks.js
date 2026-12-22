@@ -322,7 +322,7 @@
   }));
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Analyst Moves: this week's upgrades and downgrades
+  // Analyst Moves: the latest upgrades and downgrades
   // ══════════════════════════════════════════════════════════════════════════
   function mountMoves(el, ctx) {
     const list = el.querySelector('.hb-rows');
@@ -331,9 +331,9 @@
     function draw() {
       const own = mine.all(), only = ctx.opts().scope === 'mine';
       const rows = all.filter(r => !only || own.has(r.s)).slice(0, 24);
-      list.innerHTML = rows.map(r => line({ s: r.s, sub: `${r.firm}: ${r.from && r.from !== r.to ? r.from + ' → ' : ''}${r.to || ''}`, tip: `${r.n}\n${r.firm}, ${new Date(r.at * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
-        tag: `<em class="${r.up ? 'up' : 'dn'}">${r.up ? 'Upgrade' : 'Downgrade'}</em>` }, r.pt ? '$' + fmtPrice(r.pt).replace(/\.00$/, '') : '–', r.pt && r.was && r.was !== r.pt ? 'was $' + fmtPrice(r.was).replace(/\.00$/, '') : r.pt ? 'target' : 'no target')).join('')
-        || empty(!only ? 'No upgrades or downgrades this week.' : own.size ? 'No analyst changed their rating on your stocks this week.' : 'Add stocks to your <a href="portfolio.html">portfolio</a> or a list to follow them here.');
+      list.innerHTML = rows.map(r => line({ s: r.s, sub: `${r.firm}: ${r.from && r.from !== r.to ? r.from + ' → ' : ''}${r.to || ''}`, tip: `${r.n}\n${r.firm}, ${new Date(r.at * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`,
+        tag: `<em class="${r.up ? 'up' : 'dn'}">${r.up ? 'Upgrade' : 'Downgrade'}</em><em class="on">${new Date(r.at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}</em>` }, r.pt ? '$' + fmtPrice(r.pt).replace(/\.00$/, '') : '–', r.pt && r.was && r.was !== r.pt ? 'was $' + fmtPrice(r.was).replace(/\.00$/, '') : r.pt ? 'target' : 'no target')).join('')
+        || empty(!only ? 'No upgrades or downgrades in the last 30 days.' : own.size ? 'No analyst changed their rating on your stocks in the last 30 days.' : 'Add stocks to your <a href="portfolio.html">portfolio</a> or a list to follow them here.');
     }
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-tab]');
@@ -346,7 +346,7 @@
     return { mine: () => all && draw(), opts: () => { pressTab(el, ctx.opts().scope); if (all) draw(); } };
   }
   define('moves', {
-    name: 'Analyst Moves', desc: 'This week’s upgrades and downgrades, with old and new price targets.', group: 'Market', w: 1,
+    name: 'Analyst Moves', desc: 'The latest upgrades and downgrades, with old and new price targets.', group: 'Market', w: 1,
     opts: { scope: 'all' }, mount: mountMoves,
     peek: () => getJSON('/api/analyst-moves').then(d => d.rows.slice(0, 3).map(r => [r.s, r.up ? 'Upgrade' : 'Downgrade', r.up ? 'up' : 'dn'])),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2">Analyst Moves</h2>${tabs([['all', 'All'], ['mine', 'My stocks']], 'all', 'Stocks')}</div><div class="hb-rows">${skelRows(6)}</div></div>`,

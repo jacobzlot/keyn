@@ -6,7 +6,7 @@ Data for the blocks of the home page (home.html). The market map, sentiment and 
                                                answer; the page picks out the visitor's own stocks.
   GET /api/calendar/earnings?symbols=A,B       the next report of each of these stocks
   GET /api/ideas?set=keyn&sector=&size=        a short ranked list of stocks (IDEAS)
-  GET /api/analyst-moves                       the week's rating upgrades and downgrades
+  GET /api/analyst-moves                       the latest rating upgrades and downgrades
   GET /api/me/rated                            stocks the member rated, still inside the rating's horizon
 
 Report dates come from Yahoo (nightly, jobs/prices.py) and the SEC's 8-K filings (jobs/sec_events.py),
@@ -294,6 +294,7 @@ def api_ideas():
 
 # ── Analyst moves ───────────────────────────────────────────────────────────
 def _load_moves():
+    # a month, not a week: Yahoo's feed of rating changes can stand still for weeks
     return [{"s": r["symbol"], "n": short_name(r["name"]), "c": r["market_cap"], "firm": r["firm"], "up": r["action"] == "up",
              "from": r["from_grade"] or None, "to": r["to_grade"] or None, "pt": r["pt_current"] or None,
              "was": r["pt_prior"] or None, "at": int(r["graded_at"].timestamp())}
@@ -301,9 +302,9 @@ def _load_moves():
         SELECT a.symbol, t.name, q.market_cap, btrim(a.firm) AS firm, a.action, a.from_grade, a.to_grade,
                a.pt_prior, a.pt_current, a.graded_at
         FROM analyst_actions a JOIN tickers t USING (symbol) JOIN quotes q USING (symbol)
-        WHERE a.action IN ('up', 'down') AND a.graded_at > now() - interval '7 days' AND a.graded_at <= now()
+        WHERE a.action IN ('up', 'down') AND a.graded_at > now() - interval '30 days' AND a.graded_at <= now()
           AND t.active AND NOT t.is_etf AND q.market_cap >= 300e6
-        ORDER BY (a.graded_at AT TIME ZONE 'America/New_York')::date DESC, q.market_cap DESC LIMIT 300""")]
+        ORDER BY (a.graded_at AT TIME ZONE 'America/New_York')::date DESC, q.market_cap DESC LIMIT 800""")]
 
 
 @bp.route("/api/analyst-moves")
