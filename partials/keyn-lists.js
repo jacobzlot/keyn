@@ -120,7 +120,7 @@
 .kl-row:hover,.kl-row:focus-visible{background:#f4f5f7;outline:none}
 .kl-box{width:18px;height:18px;border-radius:5px;flex:none;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px #c5cad3;color:#fff;transition:background .12s,box-shadow .12s}
 .kl-box svg{width:12px;height:12px;opacity:0}
-.kl-row[aria-checked=true] .kl-box{background:var(--accent,#0a7f54);box-shadow:none}
+.kl-row[aria-checked=true] .kl-box{background:var(--accent,#7a2fe6);box-shadow:none}
 .kl-row[aria-checked=true] .kl-box svg{opacity:1}
 .kl-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kl-meta{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#98a2b3;font-variant-numeric:tabular-nums}
@@ -128,11 +128,11 @@
 .kl-sep{height:1px;background:#eef0f3;margin:6px 4px}
 .kl-new{display:flex;gap:6px;padding:4px}
 .kl-new input{flex:1;min-width:0;height:34px;border:0;border-radius:8px;padding:0 10px;font-weight:500;font-size:13.5px;color:#0b0f14;box-shadow:inset 0 0 0 1px #d0d5dd;outline:none}
-.kl-new input:focus{box-shadow:inset 0 0 0 1.5px var(--accent,#0a7f54),0 0 0 3px rgba(10,127,84,.12)}
+.kl-new input:focus{box-shadow:inset 0 0 0 1.5px var(--accent,#7a2fe6),0 0 0 3px rgba(122,47,230,.12)}
 .kl-new button{height:34px;padding:0 12px;border:0;border-radius:8px;font-weight:600;font-size:13px;color:#fff;cursor:pointer;background:linear-gradient(180deg,#1d2430,#0b0f14)}
 .kl-new button:disabled{opacity:.4;cursor:default}
-.kl-add{display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;border:0;background:none;border-radius:9px;cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent,#0a7f54)}
-.kl-add:hover{background:rgba(10,127,84,.06)}
+.kl-add{display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;border:0;background:none;border-radius:9px;cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent,#7a2fe6)}
+.kl-add:hover{background:rgba(122,47,230,.06)}
 .kl-add svg{width:14px;height:14px}
 .kl-err{color:#b42318;font-size:12px;padding:2px 10px 4px;min-height:0}
 .kl-err:empty{display:none}

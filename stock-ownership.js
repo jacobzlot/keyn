@@ -123,7 +123,7 @@
        <div class="sk-table-wrap"><table class="sk-table sk-inst-table" id="so-inst-table"></table></div><div class="so-more" id="so-inst-more"></div>`;
     if (hist.length > 1) {
       bars($('so-inst-chart'), hist, { up: h => h.shares || 0, label: h => qLabel(h.period),
-        tip: h => `<b>${qLabel(h.period)}</b><br>${short(h.shares)} shares, ${big(h.value)}<br>${num(h.holders)} holders${h.ownership_pct != null ? `, ${h.ownership_pct.toFixed(1)}% of shares out` : ''}`, upColor: '#0a7f54' });
+        tip: h => `<b>${qLabel(h.period)}</b><br>${short(h.shares)} shares, ${big(h.value)}<br>${num(h.holders)} holders${h.ownership_pct != null ? `, ${h.ownership_pct.toFixed(1)}% of shares out` : ''}`, upColor: '#7a2fe6' });
     }
     const draw = () => {
       const needle = q.trim().toLowerCase();

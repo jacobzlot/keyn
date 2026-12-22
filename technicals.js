@@ -29,7 +29,7 @@
   const COL = {
     up: '#3dbb6a', dn: '#f0705f', sma20: '#60a5fa', sma50: '#f5b546', sma200: '#c084fc', band: '#94a3b8',
     text: '#f2f4f7', muted: '#98a2b3', faint: '#667085', grid: 'rgba(255,255,255,0.06)', line: '#c7cbd3',
-    accent: '#34b883', spy: '#98a2b3', bg: '#0b0d11', vwap: '#22d3ee',
+    accent: '#b794ff', spy: '#98a2b3', bg: '#0b0d11', vwap: '#22d3ee',
   };
 
   // Chart studies. Defaults are what a desk analyst keeps on: 50/200-day, levels, volume, RSI, MACD.
@@ -275,7 +275,7 @@
             d.flip = t;
             for (let k = 0; k < d.len; k++) if (Math.random() < 0.3) d.ch[k] = digit();
           }
-          ctx.fillStyle = `rgba(52,184,131,${d.a})`;
+          ctx.fillStyle = `rgba(183,148,255,${d.a})`;
           for (let k = 0; k < d.len; k++) {
             const y = head - (k + 1) * LH;
             if (y > -LH && y < H) ctx.fillText(d.ch[k], L.x, y);

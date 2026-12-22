@@ -88,7 +88,7 @@
   const css = document.createElement('style');
   css.textContent = `
 .kl{box-sizing:border-box;max-width:560px;margin:8px auto;padding:32px 28px;text-align:center;background:#fff;border:1px solid #e6e8ec;border-radius:14px;font-family:inherit;color:#101828}
-.kl>svg{width:44px;height:44px;padding:11px;box-sizing:border-box;border-radius:12px;background:rgba(10,127,84,.09);fill:none;stroke:#0a7f54;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.kl>svg{width:44px;height:44px;padding:11px;box-sizing:border-box;border-radius:12px;background:rgba(122,47,230,.09);fill:none;stroke:#7a2fe6;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .kl h3{margin:14px 0 0;font-size:18px;font-weight:700;letter-spacing:-.2px;line-height:1.3}
 .kl p{margin:8px auto 0;max-width:440px;font-size:14px;line-height:1.55;color:#667085}
 .kl-a{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
@@ -103,7 +103,7 @@
 .kl-compact .kl-btn{height:34px;font-size:13px}
 .kl-over{margin:0 auto}
 .kl-dark{background:#111418;border-color:rgba(255,255,255,.12);color:#f2f4f7}
-.kl-dark>svg{background:rgba(61,187,106,.14);stroke:#3dbb6a}
+.kl-dark>svg{background:rgba(183,148,255,.16);stroke:#b794ff}
 .kl-dark p{color:#98a2b3}
 .kl-dark .kl-btn{background:transparent;border-color:rgba(255,255,255,.22);color:#f2f4f7}
 .kl-dark .kl-btn:hover{background:rgba(255,255,255,.06)}

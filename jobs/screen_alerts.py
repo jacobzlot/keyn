@@ -190,7 +190,7 @@ def message(items, site=""):
         if link:
             text.append(f"  {link}")
         text.append("")
-        lis = "".join(f'<li style="margin:4px 0"><b>{a(f"{site}/stock.html?s={sym}", sym, "#0a7f54")}</b> '
+        lis = "".join(f'<li style="margin:4px 0"><b>{a(f"{site}/stock.html?s={sym}", sym, "#7a2fe6")}</b> '
                       f'<span style="color:#667085">{e(name or "")}</span></li>' for sym, name in stocks)
         head = a(link, sname, "#101828")
         parts.append(f'<h3 style="margin:20px 0 6px;font-size:16px">{head}</h3>'
