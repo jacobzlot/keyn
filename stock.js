@@ -1680,14 +1680,16 @@
   };
   // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
   const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
+  // no text without the stock's own measure; without the S&P 500's, just no comparison
+  const vsSpy = (v, spy, f, what) => Number.isFinite(v) ? `${f(v)} ${what}${Number.isFinite(spy) ? ` (S&P 500 ${f(spy)})` : ''}` : '';
   const TECH_PARTS = {
-    trend: ['Trend', r => `${sgnPct(r.trend200)} vs its 200-day average (S&P 500 ${sgnPct(r.spy_trend200)})`,
+    trend: ['Trend', r => vsSpy(r.trend200, r.spy_trend200, sgnPct, 'vs its 200-day average'),
       'Price vs its 200-day average, the 50-day vs the 200-day average, and whether the 200-day average is rising, each compared with the S&P 500’s.'],
-    momentum: ['Momentum', r => `${sgnPct(r.r6)} over 6 months (S&P 500 ${sgnPct(r.spy_r6)})`,
+    momentum: ['Momentum', r => vsSpy(r.r6, r.spy_r6, sgnPct, 'over 6 months'),
       '3-, 6- and 12-month returns, each compared with the S&P 500’s.'],
-    high: ['Near its high', r => `${Math.round(r.high * 100)}% of its 52-week high (S&P 500 ${Math.round(r.spy_high * 100)}%)`,
+    high: ['Near its high', r => vsSpy(r.high, r.spy_high, v => `${Math.round(v * 100)}%`, 'of its 52-week high'),
       'Price compared with its highest close of the past year, against the S&P 500’s.'],
-    risk: ['Risk', r => `Moves ${Math.round(r.vol * 100)}% a year`,
+    risk: ['Risk', r => Number.isFinite(r.vol) ? `Moves ${Math.round(r.vol * 100)}% a year` : '',
       'Only the most volatile fifth of stocks (swinging more than about 66% a year) lose points here; calmer stocks are not rewarded for it.'],
   };
 
@@ -1875,10 +1877,14 @@
     if (!t) return;
     $('sk-tr-asof').textContent = `Updated ${date(t.as_of)}`;
     $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
-      const p = t.parts[k], v = t.raw[k];
-      if (p == null || v == null) return '';
-      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b><span class="sk-tx-v">${fmt(v)}</span>
-        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">Beats <b>${Math.round(p * 100)}%</b> of stocks</span></div>`;
+      const p = t.parts && t.parts[k];
+      if (p == null || !t.raw) return '';
+      const txt = fmt(t.raw);
+      // risk only ever takes points away (technical.py), so it isn't a rank against other stocks
+      const rank = k === 'risk' ? (p >= 0.999 ? 'No deduction' : `Docked <b>${Math.round((1 - p) * 100)}%</b>`)
+        : `Beats <b>${Math.round(p * 100)}%</b> of stocks`;
+      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>${txt ? `<span class="sk-tx-v">${txt}</span>` : ''}
+        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">${rank}</span></div>`;
     }).join('');
     const b = t.backtest || {}, br = b.beat_6m || {};
     $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
