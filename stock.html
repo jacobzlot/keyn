@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/stock.css" />
+<link rel="stylesheet" href="css/stock-pages.css" />
 <link rel="stylesheet" href="css/community.css" />
 <link rel="stylesheet" href="css/technicals.css" />
 </head>
@@ -24,7 +25,7 @@
       <header class="sk-hero" id="sk-hero">
         <div class="sk-hero-id">
           <h1 class="sk-title"><span class="sk-name" id="sk-name"><i class="ksk" style="width:230px"></i></span> <span class="sk-symbol" id="sk-symbol"></span></h1>
-          <a class="sk-kr" id="sk-kr" href="#ratings" data-goto="ratings" hidden></a>
+          <a class="sk-kr" id="sk-kr" href="#score" data-goto="score" hidden></a>
         </div>
         <div class="sk-cta" id="sk-actions" hidden>
           <div class="sk-call" id="sk-call">
@@ -34,7 +35,7 @@
               <button type="button" class="sk-cb hold" data-v="hold"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Hold</button>
               <button type="button" class="sk-cb sell" data-v="sell"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 5.5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Sell</button>
             </div>
-            <a class="sk-call-sub" id="sk-call-sub" href="#ratings"></a>
+            <a class="sk-call-sub" id="sk-call-sub" href="#calls"></a>
           </div>
           <div class="sk-cta-more">
             <button class="sk-act sk-list-btn" id="sk-list-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
@@ -63,22 +64,6 @@
               </div>
               <div class="sk-sub-line" id="sk-sub-line"><i class="ksk" style="width:56px"></i></div>
             </div>
-            <div class="sk-pr-ctl">
-            <button type="button" class="tx-switch" id="tx-switch" role="switch" aria-checked="false" hidden title="Candlesticks, indicators, levels and the technical rating">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5V4M4.5 10.5v4M11.5 2.5V6M11.5 11v2.5"/><rect x="2.5" y="4" width="4" height="6.5" rx="1"/><rect x="9.5" y="6" width="4" height="5" rx="1"/></svg>Technicals<span class="tx-knob"></span>
-            </button>
-            <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
-              <button type="button" class="sk-range active" data-range="1D">1D</button>
-              <button type="button" class="sk-range" data-range="5D">5D</button>
-              <button type="button" class="sk-range" data-range="1M">1M</button>
-              <button type="button" class="sk-range" data-range="3M">3M</button>
-              <button type="button" class="sk-range" data-range="6M">6M</button>
-              <button type="button" class="sk-range" data-range="YTD">YTD</button>
-              <button type="button" class="sk-range" data-range="1Y">1Y</button>
-              <button type="button" class="sk-range" data-range="5Y">5Y</button>
-              <button type="button" class="sk-range" data-range="ALL">ALL</button>
-            </div>
-            </div>
           </div>
           <div class="sk-tags" id="sk-tags" hidden></div>
           <div class="sk-tags sk-skel" aria-hidden="true"><i class="ksk" style="width:66px;height:25px;border-radius:6px"></i><i class="ksk" style="width:190px;height:25px;border-radius:6px"></i><i class="ksk" style="width:140px;height:25px;border-radius:6px"></i></div>
@@ -86,33 +71,21 @@
           <!-- Not-found / no-data notice -->
           <section class="sk-card sk-notice" id="sk-notice" hidden></section>
 
-          <div class="sk-chart-wrap" id="sk-chart-wrap">
-            <canvas id="sk-chart"></canvas>
-            <div class="sk-chart-label" id="sk-chart-label" hidden></div>
-            <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
-            <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
-          </div>
-          <!-- Technicals mode (technicals.js): replaces the chart and the tabs below -->
-          <div class="tx" id="tx"></div>
-
-
       <!-- ── Section tabs (sticky) ─────────────────────────────────────── -->
-      <nav class="sk-nav sk-loading" id="sk-nav">
+      <div class="sk-nav-mark" id="sk-nav-mark" aria-hidden="true"></div>
+      <nav class="sk-nav sk-loading" id="sk-nav" aria-label="Sections">
         <div class="sk-nav-in">
           <div class="sk-nav-tabs" id="sk-nav-tabs">
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
             <button type="button" class="sk-nav-tab" data-tab="trades" hidden>Trades</button>
-            <button type="button" class="sk-nav-tab" data-tab="ratings">Ratings</button>
             <button type="button" class="sk-nav-tab" data-tab="business">Business</button>
-            <button type="button" class="sk-nav-tab" data-tab="moat">Moat</button>
-            <button type="button" class="sk-nav-tab" data-tab="phase">Phase</button>
             <button type="button" class="sk-nav-tab" data-tab="financials">Financials</button>
-            <button type="button" class="sk-nav-tab" data-tab="earnings">Earnings</button>
-            <button type="button" class="sk-nav-tab" data-tab="analysts">Analysts</button>
+            <button type="button" class="sk-nav-tab" data-tab="growth">Growth</button>
+            <button type="button" class="sk-nav-tab" data-tab="valuation">Valuation</button>
             <button type="button" class="sk-nav-tab" data-tab="ownership">Ownership</button>
-            <button type="button" class="sk-nav-tab" data-tab="insiders">Insiders</button>
+            <button type="button" class="sk-nav-tab" data-tab="technicals">Technicals</button>
             <button type="button" class="sk-nav-tab" data-tab="news">News</button>
-            <button type="button" class="sk-nav-tab" data-tab="comments">Comments</button>
+            <button type="button" class="sk-nav-tab" data-tab="community">Community</button>
           </div>
           <div class="sk-nav-mini" id="sk-nav-mini"></div>
         </div>
@@ -120,13 +93,33 @@
       <script>/* before first paint: the tabs this stock had last visit (stock.js settles them once data is in) */
         (function () { try {
           var q = new URLSearchParams(location.search), s = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
-          var keep = s === '^KEYN' ? ['overview', 'trades', 'comments'] : (localStorage.getItem('keyn-tabs:' + s) || '').split(',');
+          var keep = s === '^KEYN' ? ['overview', 'trades'] : (localStorage.getItem('keyn-tabs2:' + s) || '').split(',');
           if (keep.length < 2) return;
           document.querySelectorAll('#sk-nav-tabs .sk-nav-tab').forEach(function (b) { b.hidden = keep.indexOf(b.dataset.tab) < 0; });
         } catch (e) {} })();
       </script>
+      <div class="sk-subnav" id="sk-subnav" role="group" aria-label="Pages in this section" hidden></div>
 
-      <!-- ══ OVERVIEW ══════════════════════════════════════════════════════ -->
+      <!-- Price chart (Overview); its ranges also drive the Technicals chart -->
+        <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
+          <button type="button" class="sk-range active" data-range="1D">1D</button>
+          <button type="button" class="sk-range" data-range="5D">5D</button>
+          <button type="button" class="sk-range" data-range="1M">1M</button>
+          <button type="button" class="sk-range" data-range="3M">3M</button>
+          <button type="button" class="sk-range" data-range="6M">6M</button>
+          <button type="button" class="sk-range" data-range="YTD">YTD</button>
+          <button type="button" class="sk-range" data-range="1Y">1Y</button>
+          <button type="button" class="sk-range" data-range="5Y">5Y</button>
+          <button type="button" class="sk-range" data-range="ALL">ALL</button>
+        </div>
+          <div class="sk-chart-wrap" id="sk-chart-wrap">
+            <canvas id="sk-chart"></canvas>
+            <div class="sk-chart-label" id="sk-chart-label" hidden></div>
+            <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
+            <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
+          </div>
+
+      <!-- ══ OVERVIEW -->
       <div class="sk-tab" data-tab="overview">
         <!-- Scorecard: Keyn's rating, then six plain readings of the business (each opens its tab) -->
         <section class="sk-sc" id="sk-snap" hidden></section>
@@ -148,6 +141,37 @@
         </section>
         <section class="sk-sec sk-about sk-skel" aria-hidden="true"><h2 class="sk-sec-title">About</h2><div class="sk-about-grid"><p class="sk-about-text"><i class="ksk ksk-b" style="width:100%"></i><i class="ksk ksk-b" style="width:97%"></i><i class="ksk ksk-b" style="width:99%"></i><i class="ksk ksk-b" style="width:94%"></i><i class="ksk ksk-b" style="width:58%"></i></p><div class="sk-facts"><div class="sk-fact"><b><i class="ksk" style="width:34px"></i></b><span><i class="ksk" style="width:90px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:78px"></i></b><span><i class="ksk" style="width:60px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:96px"></i></b><span><i class="ksk" style="width:104px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:58px"></i></b><span><i class="ksk" style="width:76px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:50px"></i></b><span><i class="ksk" style="width:84px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:62px"></i></b><span><i class="ksk" style="width:140px"></i></span></div></div></div></section>
 
+        <section class="sk-sec sk-score" id="sk-score" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title">Why it’s rated this way</h2><span class="sk-card-note"><span id="sk-score-asof"></span> <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a></span></div>
+          <div class="sk-kx-ranks" id="sk-score-ranks" hidden></div>
+          <div class="sk-kx">
+            <div class="sk-kx-col">
+              <h3 class="sk-kx-t">What moves it</h3>
+              <div class="sk-kx-drv" id="sk-score-factors"></div>
+            </div>
+            <div class="sk-kx-col">
+              <h3 class="sk-kx-t">Inputs</h3>
+              <div class="sk-kx-keys" id="sk-score-keys"></div>
+            </div>
+          </div>
+          <details class="sk-fold" id="sk-score-more">
+            <summary>How this rating has done, and how it works</summary>
+          <div class="sk-kb" id="sk-ko" hidden>
+            <h3 class="sk-kx-t" id="sk-ko-t"></h3>
+            <div class="sk-kb-stats" id="sk-ko-stats"></div>
+            <p class="sk-tr-note" id="sk-ko-note"></p>
+          </div>
+          <div class="sk-kb" id="sk-kb" hidden>
+            <h3 class="sk-kx-t" id="sk-kb-t"></h3>
+            <div class="sk-kb-stats" id="sk-kb-stats"></div>
+            <div class="sk-tr-chart sk-kb-chart" id="sk-kb-chart"></div>
+            <p class="sk-tr-note" id="sk-kb-note"></p>
+            <a class="sk-rx-go sk-kb-go" href="stock.html?s=%5EKEYN">Keyn Top Rated index<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+          </div>
+          <p class="sk-tr-note" id="sk-score-note"></p>
+          </details>
+        </section>
+
         <!-- ── Similar companies ────────────────────────────────────────── -->
         <section class="sk-sec" id="sk-peers-card" hidden>
           <div class="sk-sec-hdr">
@@ -162,7 +186,7 @@
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">Similar Companies</h2><div class="sk-chips"><i class="ksk" style="width:118px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:114px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:108px;height:33px;border-radius:8px"></i><i class="ksk" style="width:112px;height:33px;border-radius:8px"></i><i class="ksk" style="width:104px;height:33px;border-radius:8px"></i><i class="ksk" style="width:100px;height:33px;border-radius:8px"></i></div></section>
       </div>
 
-      <!-- ══ TRADES (^KEYN only): the index as a model portfolio ═════════════ -->
+      <!-- ══ TRADES (^KEYN only): the index as a model portfolio -->
       <div class="sk-tab" data-tab="trades" hidden>
         <section class="sk-card">
           <div class="sk-card-hdr"><h2 class="sk-card-title">Trades</h2><span class="sk-card-note" id="sk-trd-note"></span></div>
@@ -182,59 +206,7 @@
         </section>
       </div>
 
-      <!-- ══ RATINGS ═══════════════════════════════════════════════════════ -->
-      <div class="sk-tab" data-tab="ratings" hidden>
-        <section class="sk-card" id="sk-cm-card">
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Member Ratings</h2><span class="sk-card-note">Public and permanent</span></div>
-          <div id="sk-cm-ratings"></div>
-        </section>
-        <section class="sk-card" id="sk-rs-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Ratings</h2></div>
-          <div class="sk-rx" id="sk-rs"></div>
-        </section>
-        <section class="sk-card" id="sk-sx-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title" id="sk-sx-title">Data points vs. sector</h2><span class="sk-card-note" id="sk-sx-note"></span></div>
-          <div class="sk-sx-tiles" id="sk-sx-tiles" role="tablist" aria-label="Sections"></div>
-          <div class="sk-sx-detail" id="sk-sx-detail" role="tabpanel"></div>
-          <p class="sk-tr-note" id="sk-sx-foot"></p>
-        </section>
-        <section class="sk-card sk-score" id="sk-score" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Score</h2><span class="sk-card-note" id="sk-score-asof"></span></div>
-          <div class="sk-kx-ranks" id="sk-score-ranks" hidden></div>
-          <div class="sk-kx">
-            <div class="sk-kx-col">
-              <h3 class="sk-kx-t">What moves it</h3>
-              <div class="sk-kx-drv" id="sk-score-factors"></div>
-            </div>
-            <div class="sk-kx-col">
-              <h3 class="sk-kx-t">Inputs</h3>
-              <div class="sk-kx-keys" id="sk-score-keys"></div>
-            </div>
-          </div>
-          <div class="sk-kb" id="sk-ko" hidden>
-            <h3 class="sk-kx-t" id="sk-ko-t"></h3>
-            <div class="sk-kb-stats" id="sk-ko-stats"></div>
-            <p class="sk-tr-note" id="sk-ko-note"></p>
-          </div>
-          <div class="sk-kb" id="sk-kb" hidden>
-            <h3 class="sk-kx-t" id="sk-kb-t"></h3>
-            <div class="sk-kb-stats" id="sk-kb-stats"></div>
-            <div class="sk-tr-chart sk-kb-chart" id="sk-kb-chart"></div>
-            <p class="sk-tr-note" id="sk-kb-note"></p>
-            <a class="sk-rx-go sk-kb-go" href="stock.html?s=%5EKEYN">Keyn Top Rated index<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
-          </div>
-          <p class="sk-tr-note" id="sk-score-note"></p>
-        </section>
-        <section class="sk-card" id="sk-tr-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note" id="sk-tr-asof"></span></div>
-          <div class="sk-tx" id="sk-tr-parts"></div>
-          <h3 class="sk-kx-t sk-tr-ht">Past year</h3>
-          <div class="sk-tr-chart" id="sk-tr-chart"></div>
-          <p class="sk-tr-note" id="sk-tr-note"></p>
-        </section>
-      </div>
-
-      <!-- ══ BUSINESS ══════════════════════════════════════════════════════ -->
+      <!-- ══ BUSINESS: what it does -->
       <div class="sk-tab" data-tab="business" hidden>
         <section class="sk-card" id="sk-biz-about" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">What they do</h2></div>
@@ -270,7 +242,7 @@
         </section>
       </div>
 
-      <!-- ══ MOAT ══════════════════════════════════════════════════════════ -->
+      <!-- ══ BUSINESS: moat -->
       <div class="sk-tab" data-tab="moat" hidden>
         <section class="sk-card" id="sk-moat-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Moat</h2><span class="sk-card-note" id="sk-moat-fy"></span></div>
@@ -299,7 +271,7 @@
         </section>
       </div>
 
-      <!-- ══ PHASE ═════════════════════════════════════════════════════════ -->
+      <!-- ══ BUSINESS: phase -->
       <div class="sk-tab" data-tab="phase" hidden>
         <section class="sk-card" id="sk-ph-card" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">What phase is it in?</h2><span class="sk-card-note" id="sk-ph-fy"></span></div>
@@ -313,7 +285,17 @@
         </section>
       </div>
 
-      <!-- ══ FINANCIALS ════════════════════════════════════════════════════ -->
+      <!-- ══ BUSINESS: management -->
+      <div class="sk-tab" data-tab="management" hidden>
+        <section class="sk-card sk-pg" id="pg-management" hidden></section>
+        <section class="sk-card" id="pg-people" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Who runs it</h2></div>
+          <div class="sk-table-wrap"><table class="sk-table pg-people" id="pg-people-table"></table></div>
+          <div class="sk-card-foot">Pay is the latest reported yearly total. Source: Yahoo Finance.</div>
+        </section>
+      </div>
+
+      <!-- ══ FINANCIALS: summary -->
       <div class="sk-tab" data-tab="financials" hidden>
         <!-- ── Financials at a glance ──────────────────────────────────── -->
         <section class="sk-card" id="sk-ov-fin" hidden>
@@ -349,7 +331,10 @@
             </div>
           </div>
         </section>
+      </div>
 
+      <!-- ══ FINANCIALS: statements -->
+      <div class="sk-tab" data-tab="statements" hidden>
         <section class="sk-card" id="sk-fin-card" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Statements</h2>
@@ -367,6 +352,10 @@
           <div class="sk-table-wrap"><table class="sk-table sk-fin-table" id="sk-fin-table"></table></div>
           <div class="sk-card-foot">Source: SEC filings (10-K / 10-Q). Q4 figures are derived from the annual report.</div>
         </section>
+      </div>
+
+      <!-- ══ FINANCIALS: ratios -->
+      <div class="sk-tab" data-tab="ratios" hidden>
         <section class="sk-card" id="sk-stats-card" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Key Statistics</h2>
@@ -374,9 +363,10 @@
           </div>
           <div class="sk-stats" id="sk-stats"></div>
         </section>
+        <section class="sk-card" data-sec="profitability" hidden></section>
       </div>
 
-      <!-- ══ EARNINGS ══════════════════════════════════════════════════════ -->
+      <!-- ══ FINANCIALS: earnings -->
       <div class="sk-tab" data-tab="earnings" hidden>
         <div class="sk-earn-top">
           <section class="sk-card" id="sk-next-card" hidden>
@@ -402,6 +392,44 @@
           <div class="sk-card-hdr"><h2 class="sk-card-title">Earnings History</h2></div>
           <div class="sk-table-wrap"><table class="sk-table sk-earn-hist" id="sk-earn-hist"></table></div>
         </section>
+      </div>
+
+      <!-- ══ FINANCIALS: dividends and buybacks -->
+      <div class="sk-tab" data-tab="dividends" hidden>
+        <section class="sk-card sk-pg" id="pg-dividends" hidden></section>
+        <section class="sk-card" id="pg-returned" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Cash returned to shareholders</h2></div>
+          <div class="pg-chart" id="pg-returned-chart"></div>
+          <div class="sk-legend" id="pg-returned-legend"></div>
+        </section>
+        <section class="sk-card" id="pg-shares" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Share count</h2></div>
+          <div class="pg-chart" id="pg-shares-chart"></div>
+          <p class="sk-tr-note" id="pg-shares-note"></p>
+        </section>
+        <section class="sk-card" data-sec="capital" hidden></section>
+      </div>
+
+      <!-- ══ FINANCIALS: risk -->
+      <div class="sk-tab" data-tab="risk" hidden>
+        <section class="sk-card sk-pg" id="pg-risk" hidden></section>
+        <section class="sk-card" id="pg-crash" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">In past market crashes</h2></div>
+          <div class="pg-crash" id="pg-crash-body"></div>
+        </section>
+        <section class="sk-card" data-sec="stability" hidden></section>
+        <section class="sk-card" data-sec="health" hidden></section>
+      </div>
+
+      <!-- ══ GROWTH -->
+      <div class="sk-tab" data-tab="growth" hidden>
+        <section class="sk-card sk-pg" id="pg-growth" hidden></section>
+        <section class="sk-card" id="pg-growth-charts" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Past and expected</h2></div>
+          <div class="pg-two"><div><div class="sk-sub-title">Sales</div><div class="pg-chart" id="pg-growth-rev"></div></div>
+            <div><div class="sk-sub-title">Earnings per share</div><div class="pg-chart" id="pg-growth-eps"></div></div></div>
+          <div class="sk-legend" id="pg-growth-legend"></div>
+        </section>
         <section class="sk-card" id="sk-an-est-wrap" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Analyst Estimates</h2>
@@ -409,10 +437,23 @@
           </div>
           <div class="sk-table-wrap"><table class="sk-table sk-an-est" id="sk-an-est"></table></div>
         </section>
+        <section class="sk-card" data-sec="growth" hidden></section>
+        <section class="sk-card" data-sec="revisions" hidden></section>
       </div>
 
-      <!-- ══ ANALYSTS ══════════════════════════════════════════════════════ -->
-      <div class="sk-tab" data-tab="analysts" hidden>
+      <!-- ══ VALUATION: fair value -->
+      <div class="sk-tab" data-tab="valuation" hidden>
+        <section class="sk-card sk-pg" id="pg-valuation" hidden></section>
+        <section class="sk-card" id="pg-worth" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">What it would be worth</h2></div>
+          <div class="pg-worth" id="pg-worth-body"></div>
+          <p class="sk-tr-note" id="pg-worth-note"></p>
+        </section>
+        <section class="sk-card" data-sec="valuation" hidden></section>
+      </div>
+
+      <!-- ══ VALUATION: Wall Street targets and ratings -->
+      <div class="sk-tab" data-tab="forecast" hidden>
         <section class="sk-card" id="sk-ai-sec" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Analyst Insights</h2></div>
           <div class="sk-ai-grid">
@@ -434,7 +475,7 @@
         <section class="sk-card" id="sk-an-card" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Analyst Ratings</h2>
-            <span class="sk-card-note" id="sk-an-note"></span>
+            <span class="sk-card-note"><span id="sk-an-note"></span> <a class="sk-ranklink" href="screener.html?sort=wall_street">View rankings</a></span>
           </div>
           <div class="sk-an-top">
             <div class="sk-an-block" id="sk-an-consensus"></div>
@@ -449,12 +490,8 @@
         </section>
       </div>
 
-      <!-- ══ OWNERSHIP ═════════════════════════════════════════════════════ -->
+      <!-- ══ OWNERSHIP: funds -->
       <div class="sk-tab" data-tab="ownership" hidden>
-        <section class="sk-card" id="sk-float-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Shares &amp; Short Interest</h2></div>
-          <div class="sk-ins-summary" id="sk-float"></div>
-        </section>
         <section class="sk-card" id="sk-inst-card" hidden>
           <div class="sk-card-hdr">
             <h2 class="sk-card-title">Institutional Ownership</h2>
@@ -466,7 +503,7 @@
         </section>
       </div>
 
-      <!-- ══ INSIDERS ══════════════════════════════════════════════════════ -->
+      <!-- ══ OWNERSHIP: insiders -->
       <div class="sk-tab" data-tab="insiders" hidden>
         <section class="sk-card" id="sk-ins-card" hidden>
           <div class="sk-card-hdr">
@@ -479,7 +516,43 @@
         </section>
       </div>
 
-      <!-- ══ NEWS ══════════════════════════════════════════════════════════ -->
+      <!-- ══ OWNERSHIP: short interest -->
+      <div class="sk-tab" data-tab="short" hidden>
+        <section class="sk-card" id="sk-float-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Short interest</h2></div>
+          <div class="sk-ins-summary" id="sk-float"></div>
+        </section>
+        <section class="sk-card" id="pg-short" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Past year</h2></div>
+          <div class="pg-chart" id="pg-short-chart"></div>
+          <p class="sk-tr-note" id="pg-short-note"></p>
+        </section>
+      </div>
+
+      <!-- ══ TECHNICALS: chart and studies (technicals.js; the page is dark while it is open) -->
+      <div class="sk-tab" data-tab="technicals" hidden>
+        <div class="tx" id="tx"></div>
+        <section class="sk-card" id="sk-tr-card" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Technical rating</h2><span class="sk-card-note"><span id="sk-tr-asof"></span> <a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a></span></div>
+          <div class="sk-tx" id="sk-tr-parts"></div>
+          <h3 class="sk-kx-t sk-tr-ht">Past year</h3>
+          <div class="sk-tr-chart" id="sk-tr-chart"></div>
+          <p class="sk-tr-note" id="sk-tr-note"></p>
+        </section>
+        <section class="sk-card" data-sec="momentum" hidden></section>
+      </div>
+
+      <!-- ══ TECHNICALS: seasonals -->
+      <div class="sk-tab" data-tab="seasonals" hidden>
+        <section class="sk-card" id="pg-seasonals"></section>
+      </div>
+
+      <!-- ══ TECHNICALS: options -->
+      <div class="sk-tab" data-tab="options" hidden>
+        <section class="sk-card" id="pg-options" hidden></section>
+      </div>
+
+      <!-- ══ NEWS -->
       <div class="sk-tab" data-tab="news" hidden>
         <section class="sk-card">
           <div class="sk-card-hdr"><h2 class="sk-card-title">News</h2></div>
@@ -487,11 +560,29 @@
         </section>
       </div>
 
-      <!-- ══ COMMENTS ══════════════════════════════════════════════════════ -->
-      <div class="sk-tab" data-tab="comments" hidden>
+      <!-- ══ NEWS: SEC filings -->
+      <div class="sk-tab" data-tab="filings" hidden>
+        <section class="sk-card" id="pg-filings" hidden></section>
+      </div>
+
+      <!-- ══ COMMUNITY: discussion -->
+      <div class="sk-tab" data-tab="community" hidden>
         <section class="sk-card sk-comments">
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Comments</h2></div>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Discussion</h2></div>
           <div id="sk-cm-feed"></div>
+        </section>
+      </div>
+
+      <!-- ══ COMMUNITY: members’ written analysis -->
+      <div class="sk-tab" data-tab="ideas" hidden>
+        <section class="sk-card" id="pg-ideas"></section>
+      </div>
+
+      <!-- ══ COMMUNITY: member ratings -->
+      <div class="sk-tab" data-tab="calls" hidden>
+        <section class="sk-card" id="sk-cm-card">
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Member Ratings</h2><span class="sk-card-note">Public and permanent</span></div>
+          <div id="sk-cm-ratings"></div>
         </section>
       </div>
 
@@ -507,19 +598,20 @@
 <script>KEYN.initPage(null);</script>
 <script src="partials/keyn-lists.js"></script>
 <script src="technicals.js"></script>
+<script src="stock-pages.js"></script>
 <script src="stock.js"></script>
 <script src="stock-ownership.js"></script>
 <script src="partials/keyn-community.js"></script>
 <script src="partials/keyn-ads.js"></script>
 <script>
-// Member ratings (Ratings tab) and discussion (Comments tab), loaded the first time each tab opens.
+// Member ratings and discussion (Community tab), loaded the first time each tab opens.
 (function () {
   const q = new URLSearchParams(location.search);
   const sym = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
-  if (!sym || sym === '^KEYN') { const c = document.getElementById('sk-cm-card'); if (c) c.hidden = true; return; }
+  if (!sym || sym === '^KEYN') return;
   const mounts = {
-    ratings: () => KC.stockRatings(document.getElementById('sk-cm-ratings'), sym),
-    comments: () => KC.feed(document.getElementById('sk-cm-feed'), {
+    calls: () => KC.stockRatings(document.getElementById('sk-cm-ratings'), sym, { theses: false }),
+    community: () => KC.feed(document.getElementById('sk-cm-feed'), {
       query: { symbol: sym }, composer: { symbol: sym, sentiment: true, placeholder: 'What do you think about $' + sym + '?' },
       empty: '<b>No posts about ' + KC.esc(sym) + ' yet</b>Start the conversation.' }),
   };
