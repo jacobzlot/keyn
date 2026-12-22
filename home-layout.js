@@ -1,34 +1,38 @@
 /**
- * The home page's layout: which blocks show, in what order and how wide, and the Customize mode.
+ * The home page's layout: draws it, and the Customize mode that changes it. What a page can look like, and what
+ * a move or a resize does to it, is home-tree.js.
  *
  * Saved in localStorage 'keyn_home' and synced to the account by keyn-account.js:
- *   { v: 1, at: ms of the last edit,
- *     blocks: [{ id, t: block type, w: width in thirds, 1-3 }],   null = the standard page (standard() below),
- *                                                                 which can then keep improving
- *     opts: { block id: { setting: text } } }                     the blocks' own settings
+ *   { v: 2, at: ms of the last edit,
+ *     page: [nodes],                       see home-tree.js; null = the standard page (standard() below), which can
+ *                                          then keep improving
+ *     order: [block ids] | null,           the order on phones and tablets, if set there; else as on the page
+ *     opts: { block id: { setting: text } } }     the blocks' own settings
+ *   v 1 had blocks: [{ id, t, w: thirds }] instead of page and order; it is still read.
  *
- * The page is a grid of three columns (two on tablets, one on phones). Blocks fill rows in order. A row
- * that isn't full stretches its last block, so there are never holes; in Customize mode the free space
- * shows as a place to add a block instead.
+ * Desktop shows the page as it is, tablets its blocks full width or in pairs, phones one below the other.
+ * Customize on a desktop zooms the page out and lets blocks be dragged anywhere, from a list beside it too; the
+ * page shows at every moment how it would be if you let go. On smaller screens it is a list to put in order.
  */
 (function () {
   'use strict';
-  const H = window.KEYNHome, { $, esc, types } = H;
+  const H = window.KEYNHome, { $, esc, types, tree: T } = H;
   const KEY = 'keyn_home', MAX_BLOCKS = 24;
-  const SIZES = [[1, 'Small'], [2, 'Medium'], [3, 'Full width']];
-  const grid = $('hm-grid'), editBtn = $('hm-edit');
+  const TRAY = 304;              // px, the list of blocks beside the page (.hb-tray)
+  const ROW = 64;                // px, a row of the list on smaller screens
+  const grid = $('hm-grid'), editBtn = $('hm-edit'), root = document.documentElement;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const wide = matchMedia('(min-width: 1101px)'), mid = matchMedia('(min-width: 761px)');
-  const columns = () => (wide.matches ? 3 : mid.matches ? 2 : 1);
+  const desk = matchMedia('(min-width: 1101px)'), phone = matchMedia('(max-width: 760px)');
+  const known = t => Object.hasOwn(types, t);
 
   // ── The saved layout ──────────────────────────────────────────────────────
   function read() {
     let v = null;
     try { v = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* unreadable: the standard page */ }
     v = v && typeof v === 'object' ? v : {};
-    const ok = Array.isArray(v.blocks);
-    return { v: 1, at: v.at || 0, opts: v.opts && typeof v.opts === 'object' ? v.opts : {},
-             blocks: ok ? v.blocks.filter(b => b && b.id && b.t).map(b => ({ id: String(b.id), t: String(b.t), w: [1, 2, 3].includes(b.w) ? b.w : 1 })) : null };
+    return { v: 2, at: v.at || 0, opts: v.opts && typeof v.opts === 'object' ? v.opts : {},
+             page: Array.isArray(v.page) ? v.page : Array.isArray(v.blocks) ? T.fromRows(v.blocks) : null,
+             order: Array.isArray(v.order) ? v.order : null };
   }
   let saved = read();
   function write() {
@@ -36,20 +40,21 @@
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* private mode: it lasts for this visit */ }
   }
   // Next to the sentiment dials: your own stocks if you have any, else a list of ideas
-  const standard = () => [
-    { id: 'map', t: 'map', w: 2 }, { id: 'news', t: 'news', w: 1 },
-    { id: 'sentiment', t: 'sentiment', w: 2 },
-    H.mine.any() ? { id: 'mine', t: 'mine', w: 1 } : { id: 'idea', t: H.ideasOpen() ? 'idea-keyn' : 'idea-street', w: 1 },
-    { id: 'stocks', t: 'stocks', w: 3 },
-    { id: 'earnings', t: 'earnings', w: 3 },
-  ];
+  const standard = () => T.read([
+    { row: [{ id: 'map', t: 'map', w: 8 }, { id: 'news', t: 'news', w: 4 }] },
+    { row: [{ id: 'sentiment', t: 'sentiment', w: 8 },
+      H.mine.any() ? { id: 'mine', t: 'mine', w: 4 } : { id: 'idea', t: H.ideasOpen() ? 'idea-keyn' : 'idea-street', w: 4 }] },
+    { id: 'stocks', t: 'stocks' },
+    { id: 'earnings', t: 'earnings' },
+  ], known);
 
-  let draft = null;              // the blocks being edited, in Customize mode
-  const known = b => !!types[b.t];   // a type from a newer version of the page is kept, not shown
-  const all = () => draft || saved.blocks || standard();
+  let draft = null;              // Customize mode: { now: { page, order }, past: [the ones before] }
+  let drag = null;               // a block, a line or a row of the list being dragged
+  const current = () => (draft ? draft.now : { page: saved.page ? T.read(saved.page, known) : standard(), order: saved.order });
+  const same = (a, b) => JSON.stringify(T.plain(a)) === JSON.stringify(T.plain(b));
 
   // ── Blocks on the page ────────────────────────────────────────────────────
-  const live = new Map();        // block id -> { el, api, mounted }
+  const live = new Map();        // block id -> { el, t, api, mounted }
   // A block asks for its data when it comes near the screen
   const near = new IntersectionObserver(seen => seen.forEach(s => {
     if (!s.isIntersecting) return;
@@ -61,10 +66,22 @@
     catch (e) { console.error('[home] block ' + n.t + ':', e); }
   }), { rootMargin: '600px 0px' });
 
+  const grow = new Map();        // block id -> px it is taller for now, because something in it was opened
   function context(id, t) {
     return {
       opts: () => Object.assign({}, types[t].opts, saved.opts[id]),
       set: patch => { saved.opts[id] = Object.assign({}, saved.opts[id], patch); write(); },
+      // Something inside was opened or closed: the block makes room for it (up to a point: then it scrolls)
+      fit(open) {
+        if (draft || !view || (!open && !grow.has(id))) return;
+        const box = live.get(id).el.querySelector('[data-scroll]');
+        slide(() => {
+          grow.delete(id);
+          draw();
+          const more = open ? box.scrollHeight - box.clientHeight : 0;
+          if (more > 4) { grow.set(id, Math.min(more, 600)); draw(); }
+        });
+      },
     };
   }
   function node(b) {
@@ -82,307 +99,498 @@
     return n;
   }
 
-  // Rows of `cols` columns, filled in order: [{ items: [index], used }]
-  function rowsOf(widths, cols) {
-    const rows = [];
-    widths.forEach((w, i) => {
-      let r = rows[rows.length - 1];
-      if (!r || r.used + w > cols) { r = { items: [], used: 0 }; rows.push(r); }
-      r.items.push(i); r.used += w;
-    });
-    return rows;
-  }
+  // ── Drawing ───────────────────────────────────────────────────────────────
+  let view = null;               // T.place() of what is on screen; null where blocks simply follow each other
+  let scale = 1, full = 0;       // Customize: how far the page is zoomed out, and its width at full size
+  const put = (el, r) => { for (const k of ['x', 'y', 'w', 'h']) el.style.setProperty('--' + k, r[k]); };
 
-  function draw() {
-    const blocks = all().filter(known), cols = columns();
-    const width = blocks.map(b => Math.min(b.w, cols)), want = [];
-    grid.style.setProperty('--cols', cols);
-    rowsOf(width, cols).forEach(r => {
-      const last = r.items[r.items.length - 1], free = cols - r.used;
-      if (!draft) width[last] += free;
-      r.items.forEach(i => {
-        const n = node(blocks[i]);
-        n.el.style.gridColumn = 'span ' + width[i];
-        toolbar(n.el, blocks[i]);
-        want.push(n.el);
-      });
-      if (draft && free) want.push(slot(free, blocks[last].id));
-    });
-    if (draft) want.push(slot(cols, null));
-    [...grid.children].forEach(c => { if (!want.includes(c)) c.remove(); });
-    want.forEach((el, i) => { if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null); });
-  }
-
-  // Redraw, sliding every block from where it was to where it goes
-  function redraw() {
-    if (calm.matches || !grid.animate) return draw();
-    const was = new Map([...grid.children].map(el => [el, el.getBoundingClientRect()]));
-    draw();
-    [...grid.children].forEach(el => {
-      const a = was.get(el), b = el.getBoundingClientRect();
-      if (!a) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); return; }
-      if (a.left !== b.left || a.top !== b.top) {
-        el.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  function draw(refit) {
+    const { page, order } = current(), list = T.inOrder(page, desk.matches ? null : order);
+    const rows = !!draft && !desk.matches, moving = drag && drag.on ? drag.el : null;
+    view = null;
+    if (!rows && !phone.matches) {
+      const shown = desk.matches ? T.copy(page) : T.paired(list);
+      if (!draft) T.leaves(shown).forEach(l => { l.grow = grow.get(l.id) || 0; });
+      view = T.place(shown);
+    }
+    grid.classList.toggle('placed', !!view);
+    grid.classList.toggle('rows', rows);
+    grid.style.height = view ? Math.round(view.h * scale) + 'px' : rows ? list.length * ROW + 'px' : '';
+    const want = list.map((b, i) => {
+      const n = node(b), inner = n.el.firstElementChild, r = view && view.rects[b.id];
+      toolbar(n.el, b);
+      if (n.el !== moving) { if (r) put(n.el, r); else if (rows) n.el.style.setProperty('--y', i); }
+      // Zoomed out, the block's inside keeps its full size and is only scaled down. While a block is dragged the
+      // insides wait: only the frames move, which stays smooth however much is in them. refit: it rests, fill them now
+      if (!draft || !r) inner.style.width = inner.style.height = '';
+      else if ((!drag || !drag.on || drag.line || refit) && n.el !== moving) {
+        inner.style.width = (full + T.GAP_X) * r.w / T.COLS - T.GAP_X + 'px';
+        inner.style.height = r.h + 'px';
       }
+      return n.el;
     });
+    [...grid.querySelectorAll(':scope > .hb')].forEach(el => { if (!want.includes(el) && el !== moving) el.remove(); });
+    // the document follows the reading order; not during a drag, when moving an element would interrupt it
+    if (moving) want.forEach(el => { if (!el.isConnected) grid.appendChild(el); });
+    else want.forEach((el, i) => { if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null); });
+    drawLines();
+    grid.classList.toggle('empty', !!draft && !list.length);
+    if (draft) menus();
+  }
+
+  // Change something, then slide every block from where it was to where it is; zoom: from its old size too
+  function slide(change, zoom) {
+    if (calm.matches) return change();
+    const blocks = () => [...grid.querySelectorAll(':scope > .hb')];
+    const was = new Map(blocks().map(el => [el, el.getBoundingClientRect()]));
+    grid.classList.add('still');           // no transitions of its own meanwhile
+    change();
+    blocks().forEach(el => {
+      const a = was.get(el), b = el.getBoundingClientRect();
+      if (!a) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }); return; }
+      const z = zoom && b.width ? a.width / b.width : 1;
+      if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) < 1 && z === 1) return;
+      el.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${z})` }, { transformOrigin: '0 0', transform: 'none' }],
+        { duration: zoom ? 320 : 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+    grid.classList.remove('still');
   }
 
   // ── Customize mode ────────────────────────────────────────────────────────
   const ICON = {
-    grip: '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></g></svg>',
+    grip: '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></g></svg>',
     x: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
     plus: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>',
-    size: w => `<svg viewBox="0 0 20 12" aria-hidden="true"><rect x="1" y="1" width="18" height="10" rx="2.5"/><rect class="f" x="1" y="1" width="${w * 6}" height="10" rx="2.5"/></svg>`,
   };
   const status = document.createElement('div');
   status.className = 'hb-status'; status.setAttribute('aria-live', 'polite');
   const say = t => { status.textContent = t; };
+  const nameOf = id => types[live.get(id).t].name;
 
   function toolbar(el, b) {
     let bar = el.querySelector(':scope > .hb-bar');
     el.firstElementChild.inert = !!draft;
     if (!draft) { if (bar) bar.remove(); return; }
-    const name = types[b.t].name;
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.className = 'hb-bar';
-      bar.innerHTML = `<button type="button" class="hb-grip" aria-label="Move ${esc(name)} with the arrow keys">${ICON.grip}</button>
-        <span class="hb-name">${esc(name)}</span>
-        <span class="hb-size" role="group" aria-label="Width of ${esc(name)}">${SIZES.map(([w, l]) => `<button type="button" data-w="${w}" title="${l}" aria-label="${l}">${ICON.size(w)}</button>`).join('')}</span>
-        <button type="button" class="hb-x" title="Remove" aria-label="Remove ${esc(name)}">${ICON.x}</button>`;
-      el.appendChild(bar);
-    }
-    bar.querySelectorAll('[data-w]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.w === b.w));
-  }
-  function slot(span, after) {
-    const el = document.createElement('button');
-    el.type = 'button'; el.className = 'hb-slot'; el.style.gridColumn = 'span ' + span;
-    el.innerHTML = ICON.plus + '<span>Add a block</span>';
-    el.addEventListener('click', () => gallery(after));
-    return el;
+    if (bar) return;
+    const name = esc(types[b.t].name);
+    bar = document.createElement('div');
+    bar.className = 'hb-bar';
+    bar.innerHTML = `<button type="button" class="hb-grip" aria-label="Move ${name}" aria-description="Arrow keys: trade places with the next block. Shift and an arrow key: go to that side of it.">${ICON.grip}</button>
+      <span class="hb-name">${name}</span><button type="button" class="hb-x" title="Remove" aria-label="Remove ${name}">${ICON.x}</button>`;
+    el.appendChild(bar);
   }
 
+  // The list of blocks: beside the page on a desktop, in a dialog on smaller screens
+  const GROUPS = ['Your stocks', 'Stock ideas', 'Market'];
+  const menu = () => GROUPS.map(g => `<h3>${g}</h3><div class="hb-items">${Object.entries(types).filter(([, d]) => d.group === g).map(([t, d]) =>
+    `<button type="button" class="hb-item" data-add="${t}"><span class="hb-item-n">${esc(d.name)}</span><span class="hb-item-d">${esc(d.desc)}</span><i>${ICON.plus}</i></button>`).join('')}</div>`).join('')
+    + `<p class="hb-full" hidden>Your page has ${MAX_BLOCKS} blocks, the most it can hold. Remove one to add another.</p>`;
+  const tray = document.createElement('aside');
+  tray.className = 'hb-tray'; tray.hidden = true;
+  tray.setAttribute('aria-label', 'Customize your home page');
+  tray.innerHTML = `<div class="hb-tray-hd"><h2 tabindex="-1">Customize</h2><button type="button" data-do="undo">Undo</button><button type="button" data-do="reset">Reset</button></div>
+    <div class="hb-tray-list"><p>Drag blocks anywhere: beside, above or below another. Drag the space between them to resize.</p>${menu()}</div>
+    <div class="hb-tray-ft"><button type="button" data-do="cancel">Cancel</button><button type="button" class="ink" data-do="done">Done</button></div>
+    <div class="hb-tray-out" aria-hidden="true">${ICON.x}Drop here to remove</div>`;
   const panel = document.createElement('div');
   panel.className = 'hb-panel'; panel.hidden = true;
   panel.setAttribute('role', 'toolbar'); panel.setAttribute('aria-label', 'Customize your home page');
   panel.innerHTML = `<button type="button" data-do="add">${ICON.plus}Add block</button><button type="button" data-do="reset">Reset</button>
     <span class="hb-panel-gap"></span><button type="button" data-do="cancel">Cancel</button><button type="button" class="ink" data-do="done">Done</button>`;
-  document.body.append(panel, status);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'hb-add';
+  dialog.setAttribute('aria-labelledby', 'hb-add-h');
+  dialog.innerHTML = `<div class="hb-add-hd"><h2 id="hb-add-h">Add a block</h2><button type="button" class="hb-add-x" aria-label="Close">${ICON.x}</button></div>${menu()}`;
+  document.body.append(tray, panel, dialog, status);
 
-  const plainCopy = blocks => blocks.map(b => ({ id: b.id, t: b.t, w: b.w }));
-  const same = (a, b) => JSON.stringify(plainCopy(a)) === JSON.stringify(plainCopy(b));
+  function menus() {
+    const on = new Set(T.leaves(draft.now.page).map(b => b.t)), isFull = T.leaves(draft.now.page).length >= MAX_BLOCKS;
+    document.querySelectorAll('[data-add]').forEach(b => {
+      const t = b.dataset.add;
+      b.disabled = isFull || (on.has(t) && !types[t].many);
+      b.classList.toggle('on', on.has(t) && !types[t].many);
+    });
+    document.querySelectorAll('.hb-full').forEach(p => { p.hidden = !isFull; });
+    tray.querySelector('[data-do="undo"]').disabled = !draft.past.length;
+  }
 
+  function measure() {           // how far to zoom out: the page and the list side by side, most of the page in view
+    const css = getComputedStyle(root), on = draft && desk.matches;
+    full = Math.min(root.clientWidth, parseFloat(css.getPropertyValue('--page-w')) || 1440) - 2 * (parseFloat(css.getPropertyValue('--page-pad')) || 24);
+    scale = on ? Math.min(.66, (root.clientWidth - TRAY - 112) / full) : 1;
+    grid.style.setProperty('--s', scale);
+    grid.style.width = on ? full * scale + 'px' : '';
+  }
+  function show(on) {
+    root.classList.toggle('hm-editing', on);
+    tray.hidden = panel.hidden = !on;
+    editBtn.hidden = on;
+    const bar = document.querySelector('.kh');
+    tray.style.top = (bar ? bar.offsetHeight : 0) + 'px';
+    measure(); draw();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   function start() {
-    draft = plainCopy(all());
-    document.documentElement.classList.add('hm-editing');
-    panel.hidden = false; editBtn.hidden = true;
-    redraw();
-    window.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
-    panel.querySelector('[data-do="add"]').focus({ preventScroll: true });
+    draft = { now: { page: T.copy(current().page), order: saved.order }, past: [] };
+    grow.clear();
+    slide(() => show(true), desk.matches);
+    (desk.matches ? tray.querySelector('h2') : panel.querySelector('[data-do="add"]')).focus({ preventScroll: true });
     say('Customize mode. Move blocks with their handles, then choose Done.');
   }
   function stop(keep) {
     if (keep) {
-      const blocks = same(draft, standard()) ? null : draft;
-      if (!(blocks === null && saved.blocks === null) && !(blocks && saved.blocks && same(blocks, saved.blocks))) {
-        saved.blocks = blocks;
+      const { page, order } = draft.now, ids = T.leaves(page).map(b => b.id), used = T.inOrder(page, order).map(b => b.id);
+      const next = { page: same(page, standard()) ? null : T.plain(page).col, order: used.join() === ids.join() ? null : used };
+      if (JSON.stringify([next.page, next.order]) !== JSON.stringify([saved.page, saved.order])) {
+        Object.assign(saved, next);
         // settings of blocks that are gone go too
-        const ids = new Set((blocks || standard()).map(b => b.id));
-        Object.keys(saved.opts).forEach(id => { if (!ids.has(id)) delete saved.opts[id]; });
+        Object.keys(saved.opts).forEach(id => { if (!ids.includes(id)) delete saved.opts[id]; });
         write();
       }
     }
-    draft = null;
-    document.documentElement.classList.remove('hm-editing');
-    panel.hidden = true; editBtn.hidden = false;
-    redraw();
-    [...live.keys()].forEach(id => { if (!all().some(b => b.id === id)) { near.unobserve(live.get(id).el); live.delete(id); } });
+    const wide = desk.matches;
+    slide(() => { draft = null; show(false); }, wide);
+    const ids = T.leaves(current().page).map(b => b.id);
+    [...live.keys()].forEach(id => { if (!ids.includes(id)) { near.unobserve(live.get(id).el); live.delete(id); } });
     editBtn.focus({ preventScroll: true });
     say(keep ? 'Your home page is saved.' : 'Changes discarded.');
   }
 
-  editBtn.addEventListener('click', start);
-  panel.addEventListener('click', e => {
-    const what = e.target.closest('[data-do]');
-    if (!what) return;
-    ({ add: () => gallery(null), done: () => stop(true), cancel: () => stop(false),
-       reset: () => { draft = standard(); redraw(); say('Back to the standard page. Choose Done to keep it.'); } })[what.dataset.do]();
-  });
-
-  // Move a block before position `to` counted without the block itself
-  function move(id, to) {
-    const i = draft.findIndex(b => b.id === id), [b] = draft.splice(i, 1);
-    draft.splice(Math.max(0, Math.min(draft.length, to)), 0, b);
-    redraw();
+  function commit(next) {
+    draft.past.push(draft.now);
+    draft.now = Object.assign({}, draft.now, next);
   }
-  grid.addEventListener('click', e => {
-    if (!draft) return;
-    const el = e.target.closest('.hb'), btn = e.target.closest('button');
-    if (!el || !btn) return;
-    const i = draft.findIndex(b => b.id === el.dataset.id), b = draft[i];
-    if (btn.dataset.w) {
-      b.w = +btn.dataset.w;
-      redraw();
-    } else if (btn.classList.contains('hb-x')) {
-      draft.splice(i, 1);
-      redraw();
-      const next = grid.querySelectorAll('.hb-x')[Math.min(i, draft.length - 1)];
-      (next || panel.querySelector('[data-do="add"]')).focus({ preventScroll: true });
-      say(types[b.t].name + ' removed.');
-    }
-  });
-  grid.addEventListener('keydown', e => {
-    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
-    if (!draft || !step || !e.target.classList.contains('hb-grip')) return;
-    e.preventDefault();
-    const id = e.target.closest('.hb').dataset.id, i = draft.findIndex(b => b.id === id);
-    if (i + step < 0 || i + step >= draft.length) return;
-    move(id, i + step);
-    const el = live.get(id).el;
-    el.querySelector('.hb-grip').focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'nearest' });
-    say(`${types[draft[i + step].t].name}: position ${i + step + 1} of ${draft.length}.`);
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && draft && !drag && !document.querySelector('dialog[open]')) stop(false);
-  });
-
-  // Dragging. With a mouse a block is picked up anywhere, by touch at its handle (elsewhere a finger scrolls).
-  let drag = null;
-  grid.addEventListener('pointerdown', e => {
-    if (!draft || drag || e.button) return;
-    const el = e.target.closest('.hb'), grip = e.target.closest('.hb-grip');
-    if (!el || (e.target.closest('button') && !grip) || (e.pointerType !== 'mouse' && !grip)) return;
-    e.preventDefault();   // no text selection, and no scrolling from the handle
-    if (grip) grip.focus({ preventScroll: true });
-    drag = { id: el.dataset.id, el, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, pointer: e.pointerId };
-  });
-  function lift() {
-    drag.on = true;
-    drag.el.classList.add('dragging');
-    document.documentElement.classList.add('hm-dragging');
-    const g = document.createElement('div');
-    g.className = 'hb-ghost';
-    g.innerHTML = ICON.grip + `<span>${esc(types[live.get(drag.id).t].name)}</span>`;
-    document.body.appendChild(g);
-    drag.ghost = g;
-    drag.raf = requestAnimationFrame(tick);
-  }
-  // Every frame: the label follows the pointer, the page scrolls near its edges, the block takes its new place
-  function tick() {
-    if (!drag || !drag.on) return;
-    drag.ghost.style.transform = `translate(${drag.x + 10}px,${drag.y + 10}px)`;
-    const top = 90, bottom = innerHeight - 90;
-    const pull = drag.y < top ? drag.y - top : drag.y > bottom ? drag.y - bottom : 0;
-    if (pull) window.scrollBy({ top: pull / 6, behavior: 'instant' });
-    place();
-    drag.raf = requestAnimationFrame(tick);
-  }
-  function place() {
-    if (drag.at && Math.hypot(drag.x - drag.at.x, drag.y + scrollY - drag.at.y) < 10) return;   // settle before the next swap
-    const g = grid.getBoundingClientRect(), x = drag.x - g.left, y = drag.y - g.top;
-    const from = draft.findIndex(b => b.id === drag.id), own = drag.el;
-    // where blocks belong, not where they are mid-slide: offset* (from the grid, which is positioned) ignores the animation
-    const over = [...grid.querySelectorAll('.hb')].find(el => el !== own && x >= el.offsetLeft && x < el.offsetLeft + el.offsetWidth && y >= el.offsetTop && y < el.offsetTop + el.offsetHeight);
-    if (!over) return;
-    const to = draft.findIndex(b => b.id === over.dataset.id);
-    const beside = over.offsetTop === own.offsetTop;   // same row: compare left to right, else top to bottom
-    const past = beside ? x > over.offsetLeft + over.offsetWidth / 2 : y > over.offsetTop + over.offsetHeight / 2;
-    if (to > from ? !past : past) return;
-    drag.at = { x: drag.x, y: drag.y + scrollY };
-    move(drag.id, to);
-  }
-  window.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    drag.x = e.clientX; drag.y = e.clientY;
-    if (!drag.on && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 4) lift();
-  });
-  function drop(e) {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    if (drag.on) {
-      cancelAnimationFrame(drag.raf);
-      drag.ghost.remove();
-      drag.el.classList.remove('dragging');
-      document.documentElement.classList.remove('hm-dragging');
-      say(`${types[live.get(drag.id).t].name}: position ${draft.findIndex(b => b.id === drag.id) + 1} of ${draft.length}.`);
-    }
-    drag = null;
-  }
-  window.addEventListener('pointerup', drop);
-  window.addEventListener('pointercancel', drop);
-
-  // ── Add a block ───────────────────────────────────────────────────────────
-  const dialog = document.createElement('dialog');
-  dialog.className = 'hb-add';
-  dialog.setAttribute('aria-labelledby', 'hb-add-h');
-  document.body.appendChild(dialog);
-  dialog.addEventListener('click', e => {
-    if (e.target === dialog || e.target.closest('.hb-add-x')) return dialog.close();
-    const card = e.target.closest('[data-add]');
-    if (card && !card.disabled) add(card.dataset.add);
-  });
-  let addAfter = null;           // id of the block the new one goes after; null = the end
-  function gallery(after) {
-    addAfter = after;
-    const have = new Set(draft.map(b => b.t)), full = draft.length >= MAX_BLOCKS;
-    const groups = {};
-    Object.entries(types).forEach(([t, d]) => (groups[d.group] = groups[d.group] || []).push([t, d]));
-    dialog.innerHTML = `<div class="hb-add-hd"><h2 id="hb-add-h">Add a block</h2><button type="button" class="hb-add-x" aria-label="Close">${ICON.x}</button></div>
-      ${full ? `<p class="hb-add-full">Your page has ${MAX_BLOCKS} blocks, the most it can hold. Remove one to add another.</p>` : ''}
-      ${['Your stocks', 'Stock ideas', 'Market'].filter(g => groups[g]).map(g => `<h3>${g}</h3><div class="hb-add-grid">${groups[g].map(([t, d]) => {
-        const on = have.has(t), off = full || (on && !d.many);
-        return `<button type="button" class="hb-card" data-add="${t}"${off ? ' disabled' : ''}>
-          <span class="hb-card-n">${esc(d.name)}${on ? '<em>On your page</em>' : ''}${off ? '' : ICON.plus}</span><span class="hb-card-d">${esc(d.desc)}</span>
-          <span class="hb-peek" data-peek="${t}" aria-hidden="true">${'<span><i class="ksk" style="width:44px"></i><i class="ksk" style="width:52px"></i></span>'.repeat(3)}</span></button>`;
-      }).join('')}</div>`).join('')}`;
-    dialog.showModal();
-    if (mid.matches) dialog.querySelectorAll('[data-peek]').forEach(peek);     // on phones the cards are text only
-  }
-  // What the block would show right now, in place of a picture of it
-  const peeks = {};              // type -> its rows, kept for the visit
-  async function peek(el) {
-    const t = el.dataset.peek;
-    try {
-      const rows = await (peeks[t] = peeks[t] || types[t].peek());
-      if (!rows.length) throw new Error('empty');
-      el.innerHTML = typeof rows === 'string' ? `<span class="note">${esc(rows)}</span>`
-        : rows.map(([a, b, cls]) => `<span><b>${esc(a)}</b>${b ? `<em class="${cls}">${esc(b)}</em>` : ''}</span>`).join('');
-      el.classList.toggle('text', typeof rows !== 'string' && !rows[0][1]);
-    } catch (e) {                // nothing to preview: the name and description do
-      delete peeks[t];
-      el.remove();
-    }
+  function undo() {
+    if (!draft.past.length) return;
+    draft.now = draft.past.pop();
+    draw();
+    say('Undone.');
   }
   function add(t) {
     const id = types[t].many ? t + '-' + Math.random().toString(36).slice(2, 8) : t;
-    const at = addAfter ? draft.findIndex(b => b.id === addAfter) + 1 : draft.length;
-    // into a gap: as wide as the gap; else the block's own width
-    const gap = addAfter ? columns() - rowsOf(draft.slice(0, at).map(b => Math.min(b.w, columns())), columns()).pop().used : 0;
-    draft.splice(at, 0, { id, t, w: gap && columns() === 3 ? Math.min(gap, 3) : types[t].w });
-    dialog.close();
-    redraw();
+    commit({ page: T.move(draft.now.page, { id, t }, { side: 'bottom' }), order: draft.now.order && draft.now.order.concat(id) });
+    if (dialog.open) dialog.close();
+    draw();
     const el = live.get(id).el;
     el.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+    flash(el);
+    say(types[t].name + ' added at the bottom.');
+  }
+  function flash(el) { el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 1400); }
+
+  const does = { undo, add: () => dialog.showModal(), done: () => stop(true), cancel: () => stop(false),
+    reset: () => { commit({ page: standard(), order: null }); draw(); say('Back to the standard page. Choose Done to keep it.'); } };
+  let justDragged = false;       // a drag that ends where it began must not count as a click
+  [tray, panel, dialog].forEach(box => box.addEventListener('click', e => {
+    if (justDragged) return;
+    const what = e.target.closest('[data-do]'), item = e.target.closest('[data-add]');
+    if (what) does[what.dataset.do]();
+    else if (item) add(item.dataset.add);
+    else if (e.target === dialog || e.target.closest('.hb-add-x')) dialog.close();
+  }));
+  editBtn.addEventListener('click', start);
+  grid.addEventListener('click', e => {
+    const x = draft && e.target.closest('.hb-x');
+    if (!x) return;
+    const id = x.closest('.hb').dataset.id, name = nameOf(id), i = [...grid.querySelectorAll('.hb-x')].indexOf(x);
+    commit({ page: T.remove(draft.now.page, id) });
+    draw();
+    const left = grid.querySelectorAll('.hb-x');
+    (left[Math.min(i, left.length - 1)] || tray.querySelector('h2')).focus({ preventScroll: true });
+    say(name + ' removed.');
+  });
+
+  // ── With the keyboard ─────────────────────────────────────────────────────
+  const ARROWS = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' };
+  // The closest block on that side of one
+  function neighbour(id, side) {
+    const at = ({ x, y, w, h }) => ({ left: x * 100, right: (x + w) * 100, top: y, bottom: y + h });
+    const me = at(view.rects[id]), back = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[side], [lo, hi] = side === 'left' || side === 'right' ? ['top', 'bottom'] : ['left', 'right'];
+    const sign = side === 'left' || side === 'top' ? -1 : 1;
+    return Object.keys(view.rects).filter(k => k !== id).map(k => {
+      const o = at(view.rects[k]), away = (o[back] - me[side]) * sign, aside = Math.max(0, o[lo] - me[hi], me[lo] - o[hi]);
+      return { k, away, cost: away + aside * 3 + Math.abs(o[lo] - me[lo]) / 10 };
+    }).filter(o => o.away > -1).sort((a, b) => a.cost - b.cost).map(o => o.k)[0];
+  }
+  grid.addEventListener('keydown', e => {
+    const side = ARROWS[e.key], line = e.target.closest('.hb-line');
+    if (!draft || !side || drag) return;
+    const back = side === 'left' || side === 'top';
+    if (line) {
+      const l = view.lines.find(v => v.key === line.dataset.key), along = side === 'left' || side === 'right';
+      if (!l || (l.axis === 'x') !== along) return;
+      e.preventDefault();
+      const page = T.resize(draft.now.page, l, (l.axis === 'x' ? 1 : 24) * (back ? -1 : 1));
+      if (!same(page, draft.now.page)) { commit({ page }); draw(); }
+      return;
+    }
+    if (!e.target.classList.contains('hb-grip')) return;
+    e.preventDefault();
+    const id = e.target.closest('.hb').dataset.id, block = { id, t: live.get(id).t };
+    if (!desk.matches) {
+      const ids = T.inOrder(draft.now.page, draft.now.order).map(b => b.id), i = ids.indexOf(id), to = i + (back ? -1 : 1);
+      if (to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ids.splice(i, 1)[0]);
+      commit({ order: ids });
+      say(`${nameOf(id)}: position ${to + 1} of ${ids.length}.`);
+    } else {
+      const to = neighbour(id, side);
+      // beside: with nothing on that side yet, next to the block above (or below)
+      const by = e.shiftKey ? (side === 'left' || side === 'right' ? to || neighbour(id, 'top') || neighbour(id, 'bottom') : to) : to;
+      if (!by) return;
+      const page = e.shiftKey ? T.move(draft.now.page, block, { id: by, side }) : T.swap(draft.now.page, id, by);
+      if (!page) return say('There is no room there.');
+      commit({ page });
+      say(e.shiftKey ? `${nameOf(id)}: ${{ left: 'left of', right: 'right of', top: 'above', bottom: 'below' }[side]} ${nameOf(by)}.` : `${nameOf(id)} and ${nameOf(by)} traded places.`);
+    }
+    draw();
+    const el = live.get(id).el;
     el.querySelector('.hb-grip').focus({ preventScroll: true });
-    el.classList.add('fresh');
-    setTimeout(() => el.classList.remove('fresh'), 1600);
-    say(types[t].name + ' added.');
+    el.scrollIntoView({ block: 'nearest' });
+  });
+  document.addEventListener('keydown', e => {
+    if (!draft || dialog.open) return;
+    if (e.key === 'Escape' && drag) { e.preventDefault(); drop(null, true); }
+    else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !drag) { e.preventDefault(); undo(); }
+  });
+
+  // ── Dragging ──────────────────────────────────────────────────────────────
+  // With a mouse a block is picked up anywhere, by touch at its handle (elsewhere a finger scrolls the page)
+  function begin(e, what) {
+    drag = Object.assign({ x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, scroll: scrollY, on: false, pointer: e.pointerId }, what);
+  }
+  grid.addEventListener('pointerdown', e => {
+    if (!draft || drag || e.button) return;
+    const el = e.target.closest('.hb'), grip = e.target.closest('.hb-grip'), line = e.target.closest('.hb-line');
+    if (line) {
+      e.preventDefault();
+      line.focus({ preventScroll: true });
+      return begin(e, { line: view.lines.find(l => l.key === line.dataset.key), before: draft.now.page });
+    }
+    if (!el || (e.target.closest('button') && !grip) || (e.pointerType !== 'mouse' && !grip)) return;
+    e.preventDefault();          // no text selection, and no scrolling from the handle
+    if (grip) grip.focus({ preventScroll: true });
+    begin(e, { el, block: { id: el.dataset.id, t: el.dataset.type } });
+  });
+  tray.addEventListener('pointerdown', e => {
+    const item = e.target.closest('[data-add]');
+    if (drag || e.button || e.pointerType !== 'mouse' || !item || item.disabled) return;   // by touch: a tap adds it
+    const t = item.dataset.add;
+    begin(e, { item, block: { id: types[t].many ? t + '-' + Math.random().toString(36).slice(2, 8) : t, t } });
+  });
+
+  const hole = document.createElement('div');      // where the block would land
+  hole.className = 'hb-hole';
+
+  function lift() {
+    const d = drag;
+    d.on = true;
+    if (d.line) { root.classList.add('hm-resizing', d.line.axis); return; }
+    root.classList.add('hm-dragging');
+    if (!desk.matches) {
+      d.order = T.inOrder(draft.now.page, draft.now.order).map(b => b.id);
+      d.from = d.order.indexOf(d.block.id);
+      d.el.classList.add('held');
+    } else {
+      d.before = draft.now.page;
+      if (d.item) {
+        d.held = document.createElement('div');
+        d.held.className = 'hb-chip';
+        d.held.innerHTML = ICON.grip + `<span>${esc(types[d.block.t].name)}</span>`;
+        d.held.style.left = d.x0 - 24 + 'px'; d.held.style.top = d.y0 - 22 + 'px';
+        document.body.appendChild(d.held);
+      } else {
+        const r = d.el.getBoundingClientRect();
+        d.held = d.el;
+        put(hole, view.rects[d.block.id]);
+        grid.appendChild(hole);
+        Object.assign(d.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: `${d.x0 - r.left}px ${d.y0 - r.top}px` });
+        d.el.classList.add('held');
+        void d.el.offsetWidth;   // so that the shrinking is animated
+        d.el.style.scale = Math.min(1, 270 / r.width, 230 / r.height);
+      }
+    }
+    d.raf = requestAnimationFrame(tick);
+  }
+  // Every frame: the block follows the pointer, the page scrolls near its edges, and shows where it would go
+  function tick() {
+    const d = drag;
+    if (!d || !d.on) return;
+    const now = performance.now(), px = Math.hypot(d.x - d.lx, d.y - d.ly) / Math.max(1, now - d.lt);
+    d.speed = d.lt ? d.speed * .7 + px * .3 : 1;               // px per ms, evened out over a few frames
+    d.lx = d.x; d.ly = d.y; d.lt = now;
+    const head = desk.matches ? 110 : 90, foot = innerHeight - 80;
+    const pull = d.y < head ? d.y - head : d.y > foot ? d.y - foot : 0;
+    if (pull && !(desk.matches && d.x > innerWidth - TRAY)) window.scrollBy({ top: pull / 5, behavior: 'instant' });
+    if (d.order) {
+      const by = d.y + scrollY - d.y0 - d.scroll;
+      d.el.style.translate = `0 ${by}px`;
+      const to = Math.max(0, Math.min(d.order.length - 1, Math.round(d.from + by / ROW)));
+      if (d.order[to] !== d.block.id) {
+        d.order.splice(d.order.indexOf(d.block.id), 1);
+        d.order.splice(to, 0, d.block.id);
+        d.order.forEach((id, i) => { if (id !== d.block.id) live.get(id).el.style.setProperty('--y', i); });
+      }
+    } else {
+      d.held.style.translate = `${d.x - d.x0}px ${d.y - d.y0}px`;
+      aim();
+      if (d.refit && now > d.refit && d.speed < .3) { d.refit = 0; draw(true); }
+    }
+    d.raf = requestAnimationFrame(tick);
+  }
+  // What the pointer is over decides where the block goes. It looks at the page as it is shown, so over the space
+  // that has opened up nothing changes and there is no going back and forth; with one exception: near the left or
+  // right end of a space above or below a block, beside that block is meant.
+  function aim() {
+    const d = drag, g = grid.getBoundingClientRect(), cell = (g.width + T.GAP_X * scale) / T.COLS;
+    if (d.x > innerWidth - TRAY) return settle(d.item ? 'none' : 'out');
+    const px = d.x - g.left, py = d.y - g.top;
+    const box = r => ({ l: r.x * cell, r: (r.x + r.w) * cell - T.GAP_X * scale, t: r.y * scale, b: (r.y + r.h) * scale });
+    const off = b => Math.hypot(Math.max(0, b.l - px, px - b.r), Math.max(0, b.t - py, py - b.b));
+    const own = view.rects[d.block.id], at = d.at, REACH = 120;
+    const reach = b => Math.min((b.r - b.l) * .28, REACH);
+    const offPage = px < -14 || px > g.width + 14;
+    if (own && off(box(own)) < 6) {
+      const b = box(own), left = px - b.l, right = b.r - px;
+      if (at && !at.id && (at.side === 'left' || at.side === 'right')) {      // beside the whole page: only at its edge
+        if (offPage || Math.min(px, g.width - px) < 40) { d.wait = null; return; }
+      } else if (at && at.id && !at.out && (at.side === 'top' || at.side === 'bottom') && Math.min(left, right) < reach(b)) {
+        return settle({ id: at.id, side: left < right ? 'left' : 'right' });
+      } else { d.wait = null; return; }
+    }
+    const others = Object.entries(view.rects).filter(([id]) => id !== d.block.id).map(([id, r]) => ({ id, b: box(r) }));
+    if (!others.length) return settle({ side: 'bottom' });
+    if (offPage) return settle({ side: px < 0 ? 'left' : 'right' });      // off the page: beside all of it
+    if (py > view.h * scale + 14) return settle({ side: 'bottom' });
+    const { id, b } = others.sort((m, n) => off(m.b) - off(n.b))[0];
+    const left = px - b.l, right = b.r - px, up = py - b.t, down = b.b - py;
+    const sideways = Math.min(left, right), updown = Math.min(up, down);
+    // the outer quarters are for beside, the middle for above and below; along the very top and bottom edge too
+    const beside = sideways < reach(b) && !(updown < 12 && sideways > updown);
+    const side = beside ? (left < right ? 'left' : 'right') : up < down ? 'top' : 'bottom';
+    const alone = view.rects[id].w === T.COLS;                 // a section of its own: no larger group to go next to
+    settle((beside ? sideways : updown) < 10 && !alone ? { id, side, out: true } : { id, side });
+  }
+  function settle(at) {
+    const d = drag, key = JSON.stringify(at);
+    if (key === d.key) { d.wait = null; return; }
+    const now = performance.now();
+    if (!d.wait || d.wait.key !== key) { d.wait = { key, since: now }; if (!d.now) return; }
+    // passing over a place is not choosing it: the pointer has to slow down there, or stay a little
+    const edge = at.side && !at.id && view.h && at.side !== 'bottom', stay = now - d.wait.since;
+    if (!d.now && stay < (d.speed > .45 || edge ? 200 : 50)) return;
+    d.wait = null; d.key = key; d.at = at;
+    const page = at === 'none' ? d.before : at === 'out' ? T.remove(d.before, d.block.id)
+      : T.move(d.before, d.block, at) || (at.id && T.move(d.before, d.block, { id: at.id, side: d.y - grid.getBoundingClientRect().top < (view.rects[at.id].y + view.rects[at.id].h / 2) * scale ? 'top' : 'bottom' }));
+    if (!page) return;
+    tray.classList.toggle('drop', at === 'out');
+    draft.now = Object.assign({}, draft.now, { page });
+    draw();
+    d.refit = now + 280;
+    const r = view.rects[d.block.id];
+    // the block itself is in the hand: on the page is the space for it
+    if (d.item && live.has(d.block.id)) live.get(d.block.id).el.classList.add('coming');
+    if (!r) return hole.remove();
+    const fresh = !hole.isConnected;
+    if (fresh) { hole.classList.add('still'); grid.appendChild(hole); }
+    put(hole, r);
+    if (fresh) { void hole.offsetWidth; hole.classList.remove('still'); }
+  }
+
+  window.addEventListener('pointermove', e => {
+    const d = drag;
+    if (!d || e.pointerId !== d.pointer) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.on && Math.hypot(d.x - d.x0, d.y - d.y0) > (d.line ? 2 : 4)) lift();
+    if (!d.on || !d.line) return;
+    const by = d.line.axis === 'x' ? Math.round((d.x - d.x0) / ((grid.clientWidth + T.GAP_X * scale) / T.COLS))
+      : Math.round((d.y + scrollY - d.y0 - d.scroll) / scale / 8) * 8;
+    if (by === d.by) return;
+    d.by = by;
+    draft.now = Object.assign({}, draft.now, { page: T.resize(d.before, d.line, by) });
+    draw();
+  });
+  function drop(e, cancel) {
+    const d = drag;
+    if (!d || (e && e.pointerId !== d.pointer)) return;
+    if (d.on && !cancel && !d.line && !d.order) { d.now = true; aim(); }      // let go counts, however quick it was
+    drag = null;
+    if (!d.on) return;
+    justDragged = true; setTimeout(() => { justDragged = false; });
+    cancelAnimationFrame(d.raf);
+    root.classList.remove('hm-dragging', 'hm-resizing', 'x', 'y');
+    tray.classList.remove('drop');
+    if (d.order) {
+      const from = d.el.getBoundingClientRect().top, ids = T.inOrder(draft.now.page, draft.now.order).map(b => b.id);
+      d.el.classList.remove('held'); d.el.style.translate = '';
+      if (!cancel && d.order.join() !== ids.join()) { commit({ order: d.order }); say(`${nameOf(d.block.id)}: position ${d.order.indexOf(d.block.id) + 1} of ${ids.length}.`); }
+      grid.classList.add('still'); draw();
+      const by = from - d.el.getBoundingClientRect().top;
+      grid.classList.remove('still');
+      if (!calm.matches) d.el.animate([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      return;
+    }
+    const page = draft.now.page, changed = !cancel && !same(page, d.before);
+    draft.now = Object.assign({}, draft.now, { page: d.before });
+    if (changed) commit({ page });
+    if (d.line) { draw(); if (changed) say('Resized.'); return; }
+    const from = d.held.getBoundingClientRect();
+    hole.remove();
+    if (d.item) d.held.remove();
+    else { d.el.classList.remove('held'); ['left', 'top', 'width', 'height', 'transformOrigin', 'translate', 'scale'].forEach(k => { d.el.style[k] = ''; }); }
+    document.querySelectorAll('.hb.coming').forEach(el => el.classList.remove('coming'));
+    const el = live.has(d.block.id) && T.has(draft.now.page, d.block.id) ? live.get(d.block.id).el : null;
+    if (el) el.classList.add('still');
+    draw();
+    if (el) {                    // from the hand into its place
+      const to = el.getBoundingClientRect();
+      if (!calm.matches) {
+        el.classList.add('landing');
+        el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${(d.item ? from.width / to.width : from.height / to.height)})`, opacity: d.item ? 0 : 1 }, { transformOrigin: '0 0', transform: 'none', opacity: 1 }],
+          { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.finally(() => el.classList.remove('landing'));
+      }
+      el.classList.remove('still');
+    }
+    if (changed) say(el ? `${types[d.block.t].name} ${d.item ? 'added' : 'moved'}.` : `${types[d.block.t].name} removed.`);
+  }
+  window.addEventListener('pointerup', drop);
+  window.addEventListener('pointercancel', e => drop(e, true));
+
+  // The edges between blocks, to drag
+  function drawLines() {
+    const have = new Map([...grid.querySelectorAll(':scope > .hb-line')].map(el => [el.dataset.key, el]));
+    const lines = draft && desk.matches && view && !(drag && drag.on && !drag.line) ? view.lines : [];
+    lines.forEach(l => {
+      let el = have.get(l.key);
+      have.delete(l.key);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'hb-line ' + l.axis; el.dataset.key = l.key; el.tabIndex = 0;
+        el.setAttribute('role', 'separator'); el.setAttribute('aria-orientation', l.axis === 'x' ? 'vertical' : 'horizontal');
+        el.setAttribute('aria-label', l.axis === 'x' ? 'Width of the blocks on either side' : 'Height of the blocks above');
+        grid.appendChild(el);
+      }
+      put(el, { x: l.x, y: l.y, w: l.w || 0, h: l.h || 0 });
+    });
+    have.forEach(el => el.remove());
   }
 
   // ── Keeping up ────────────────────────────────────────────────────────────
-  [wide, mid].forEach(m => m.addEventListener('change', draw));
+  const again = () => { if (drag) drop(null, true); grid.classList.add('still'); measure(); draw(); void grid.offsetWidth; grid.classList.remove('still'); };
+  [desk, phone].forEach(m => m.addEventListener('change', again));
+  window.addEventListener('resize', () => { if (draft && desk.matches) again(); });
   window.addEventListener('storage', e => {      // another tab, or the account's copy arriving
     if (e.key !== KEY && e.key !== null) return;
     const before = JSON.stringify(saved.opts);
     saved = read();
     if (JSON.stringify(saved.opts) !== before) live.forEach(n => n.api.opts && n.api.opts());
-    if (!draft) redraw();
+    if (!draft) slide(draw);
   });
   H.mine.onChange(() => {
-    delete peeks.mine;
-    if (!draft && !saved.blocks) draw();         // the standard page depends on whether you have stocks
+    if (!draft && !saved.page) draw();           // the standard page depends on whether you have stocks
     live.forEach(n => n.api.mine && n.api.mine());
   });
 
+  measure();
   draw();
 })();

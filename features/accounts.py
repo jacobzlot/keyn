@@ -321,23 +321,46 @@ HOME_WORD = re.compile(r"^[a-z0-9-]{1,40}$")
 
 def clean_home(value):
     """keyn_home, the member's home page (home-layout.js), cut to a known shape:
-    {"v", "at": ms of the last edit, "blocks": [{"id", "t": block type, "w": width 1-3}] or null for the
-    standard page, "opts": {block id: {setting: short text}}}. Which types exist is the page's business."""
+    {"v": 2, "at": ms of the last edit, "page": [nodes] or null for the standard page, "order": [block ids] or
+    null, "opts": {block id: {setting: short text}}}. A node is {"id", "t": block type, "h"?: px}, {"row": [nodes]}
+    or {"col": [nodes]}, in a row with "w": twelfths (home-tree.js). Version 1, which a browser may still hold:
+    "blocks": [{"id", "t", "w": width 1-3}]. Which types exist is the page's business."""
     v = value if isinstance(value, dict) else {}
     word = lambda x: isinstance(x, str) and HOME_WORD.match(x)
-    blocks, seen = None, set()
-    if isinstance(v.get("blocks"), list):
+    whole = lambda x, lo, hi: isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= x <= hi
+    seen, left = set(), [200]          # every node counts, so a value can't be made of endless empty ones
+
+    def node(n, depth):
+        left[0] -= 1
+        if not isinstance(n, dict) or depth > 8 or left[0] < 0:
+            return None
+        w = {"w": int(n["w"])} if whole(n.get("w"), 1, 12) else {}
+        for way in ("row", "col"):
+            if isinstance(n.get(way), list):
+                kids = [k for k in (node(k, depth + 1) for k in n[way][:40]) if k]
+                return {way: kids, **w} if kids else None
+        if not word(n.get("id")) or not word(n.get("t")) or n["id"] in seen or len(seen) >= 40:
+            return None
+        seen.add(n["id"])
+        return {"id": n["id"], "t": n["t"], **({"h": int(n["h"])} if whole(n.get("h"), 40, 4000) else {}), **w}
+
+    old = {}
+    if not isinstance(v.get("page"), list) and isinstance(v.get("blocks"), list):
         blocks = []
         for b in v["blocks"][:40]:
             if isinstance(b, dict) and word(b.get("id")) and word(b.get("t")) and b["id"] not in seen:
                 seen.add(b["id"])
                 blocks.append({"id": b["id"], "t": b["t"], "w": b["w"] if b.get("w") in (1, 2, 3) else 1})
+        old = {"blocks": blocks}
+    page = [n for n in (node(n, 1) for n in v["page"][:40]) if n] if isinstance(v.get("page"), list) else None
+    order = list(dict.fromkeys(x for x in v["order"][:40] if word(x))) if isinstance(v.get("order"), list) else None
     opts = {}
     for k, o in list((v["opts"] if isinstance(v.get("opts"), dict) else {}).items())[:60]:
         if word(k) and isinstance(o, dict):
             opts[k] = {n: s[:60] for n, s in list(o.items())[:8] if word(n) and isinstance(s, str)}
     at = v.get("at")
-    return {"v": 1, "at": int(at) if isinstance(at, (int, float)) and 0 <= at < 1e14 else 0, "blocks": blocks, "opts": opts}
+    at = int(at) if isinstance(at, (int, float)) and 0 <= at < 1e14 else 0
+    return {"v": 1, "at": at, **old, "opts": opts} if old else {"v": 2, "at": at, "page": page, "order": order, "opts": opts}
 
 
 STATE_FILTERS.append(lambda uid, key, value, conn: clean_home(value) if key == "keyn_home" and value is not None else value)
