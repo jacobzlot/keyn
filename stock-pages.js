@@ -4,6 +4,7 @@
  *   Business > Management           who runs it, and how well they use the money
  *   Financials > Dividends, Risk    cash returned to shareholders; crashes and price swings
  *   Growth, Valuation > Fair value  past and expected growth; what the stock is worth on each yardstick
+ *   Valuation > Forecast            Wall Street's targets and ratings, firm by firm
  *   Ownership > Short interest      the past year of short selling
  *   Technicals > Seasonals, Options month-by-month returns; the option chain
  *   News > Filings, Community > Ideas
@@ -201,6 +202,155 @@
     $('pg-worth-note').textContent = 'Sector yardsticks ignore quality: a company that grows faster or earns more than its peers usually deserves a higher price than these show.';
   }
 
+  // ── Forecast: Wall Street's targets and ratings ─────────────────────────
+  // stock.analysts has the averages; /api/stock/<sym>/forecast adds each firm's call and a year of targets
+  let fc = null, fcReq = null, fcFail = false, fcPick = '', fcAll = false;
+  const SAY = [[1.5, 'Strong Buy', 5], [2.5, 'Buy', 4], [3.5, 'Hold', 3], [4.5, 'Sell', 2], [9, 'Strong Sell', 1]];
+  const RATE = { buy: ['Buy', 'pg-rb'], hold: ['Hold', 'pg-rh'], sell: ['Sell', 'pg-rs'] };
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const tint = v => cls(Math.abs(v) < 0.005 ? 0 : v);   // what reads as 0% gets no colour
+  const em = (v, after = '') => `<em class="${tint(v)}">${spct(v)}</em>${after}`;
+  const px = v => cx.money(v).replace(/\.00$/, '');
+  function loadForecast() {
+    if (fcReq || !(S.stock && S.stock.analysts)) return;
+    fcFail = false;
+    fcReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/forecast`).then(j => { fc = j; }).catch(e => {
+      fcFail = e.status !== 404;   // 404: no firm has published a call, which is an answer
+      if (fcFail) fcReq = null; else fc = { firms: [], history: [] };
+    }).then(forecast);
+  }
+  function forecast() {
+    const c = ((S.stock && S.stock.analysts) || {}).consensus || {}, p = priceNow(), up = v => v && p ? v / p - 1 : null;
+    const n = { buy: (c.strong_buy || 0) + (c.buy || 0), hold: c.hold || 0, sell: (c.sell || 0) + (c.strong_sell || 0) }, total = n.buy + n.hold + n.sell;
+    const mean = c.rating_mean ?? (total ? ((c.strong_buy || 0) + 2 * (c.buy || 0) + 3 * n.hold + 4 * (c.sell || 0) + 5 * (c.strong_sell || 0)) / total : null);
+    const say = fin(mean) ? SAY.find(x => mean < x[0]) : null, avg = c.target_mean, u = up(avg), top = fc && fc.top;
+    const many = c.target_high > c.target_low, few = Math.max(total, c.analysts || 0) === 1;
+    head('pg-forecast', { word: say ? `${few ? 'One analyst says' : 'Wall Street says'} ${say[1]}` : avg ? 'Wall Street’s target' : null, tone: say ? say[2] : 3,
+      text: [avg && fin(u) ? `The ${c.analysts === 1 ? 'only' : 'average'} 12-month price target is ${cx.money(avg)}, ${Math.abs(u) < 0.005 ? 'about today’s price' : `${pct(Math.abs(u))} ${u > 0 ? 'above' : 'below'} today’s price`}.` : '',
+        total > 1 ? `${n.buy} of ${total} analysts rate it a buy.` : ''].filter(Boolean).join(' '),
+      tiles: [['Average target', avg ? cx.money(avg) : NA, em(u, ' from today')], many ? ['Highest', cx.money(c.target_high), em(up(c.target_high))] : null, many ? ['Lowest', cx.money(c.target_low), em(up(c.target_low))] : null,
+        top && top.n > 1 ? ['Best-scored firms', cx.money(top.target), em(up(top.target), `, average of ${top.n}`), '', `Firms with ${fc.top_stars} stars or more from Keyn, scored on how their past calls did against the S&P 500.`] : null] });
+
+    // Price target: the year behind and the year ahead on one time scale
+    const hist = (fc && fc.history) || [], wait = !fc && !fcFail;
+    show('pg-fc', !!avg && (wait || hist.length > 1));
+    if (avg && hist.length > 1) {
+      const last = hist[hist.length - 1];
+      const line = hist.filter(x => x.t).length > 7 && last.t && Math.abs(last.t / avg - 1) <= 0.1;   // the firms we can see must speak for the whole average
+      chart('forecast', 'pg-fc-chart', b => outlook(b, { hist, c, p, line }));
+      legend('pg-fc-legend', [['ln', cx.SYM], line ? ['ln av', 'Average target'] : null, many ? ['cone', 'From the lowest to the highest target'] : null].filter(Boolean));
+      const f = line && hist.find(x => x.t), old = f && Date.now() - Date.parse(f.d) > 330 * 864e5, off = old && p / f.t - 1;
+      put($('pg-fc-note'), old ? `A year ago the average target was ${cx.money(f.t)}. The stock is at ${cx.money(p)} now, ${Math.abs(off) < 0.005 ? 'right on it' : `${pct(Math.abs(off))} ${off > 0 ? 'above' : 'below'} it`}.` : '');
+    } else if (wait) $('pg-fc-chart').innerHTML = '<div class="pg-load">Loading…</div>';
+
+    // Ratings now and by month
+    const firms = (fc && fc.firms) || [],
+      tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
+    $('pg-fc-two').classList.toggle('one', !(total > 1 && tg.length > 2));   // before drawing: it sets the charts' width
+    show('pg-fc-two', total > 1 || tg.length > 2);
+    const months = (c.trend || []).filter(t => /^(0|-\d+)m$/.test(t.period)).sort((a, b) => parseInt(a.period, 10) - parseInt(b.period, 10));
+    show('pg-fc-rate', total > 1);
+    if (total > 1) {
+      put($('pg-fc-split'), Object.keys(RATE).map(k => `<div><span><i class="pg-key ${RATE[k][1]}"></i>${RATE[k][0]}</span><b>${n[k]}</b><small>${pct(n[k] / total)}</small></div>`).join(''));
+      show('pg-fc-months', months.length > 1);
+      if (months.length > 1) {
+        const at = t => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + parseInt(t.period, 10), 1).getMonth(); };
+        const cols = months.map(t => ({ l: MONTHS[at(t)], t: FULL[at(t)], v: [(t.strongBuy || 0) + (t.buy || 0), t.hold || 0, (t.sell || 0) + (t.strongSell || 0)] }));
+        chart('forecast', 'pg-fc-months', b => bars(b, { cols, names: ['Buy', 'Hold', 'Sell'], classes: ['pg-rb', 'pg-rh', 'pg-rs'], fmt: v => String(v), axis: v => v % 1 ? '' : String(v), label: 'Buy, hold and sell ratings by month', H: 200 }));
+      }
+      $('pg-fc-count').textContent = c.analysts && c.analysts !== total ? `${plural(total, 'analyst')} rate it. ${c.analysts} publish${c.analysts === 1 ? 'es' : ''} a price target.` : `${plural(total, 'analyst')} rate it.`;
+    }
+
+    // Each firm's target against today's price, then the calls themselves
+    show('pg-fc-spread', tg.length > 2);
+    if (tg.length > 2) {
+      chart('forecast', 'pg-fc-dots', b => dots(b, tg, p));
+      legend('pg-fc-dotkey', Object.keys(RATE).filter(k => tg.some(f => f.rating === k)).map(k => ['rd ' + RATE[k][1], RATE[k][0]]));
+    }
+    show('pg-fc-firms', firms.length > 0 || fcFail);
+    if (firms.length) firmTable(firms, up); else if (fcFail) put($('pg-fc-firms'), '<div class="pg-load">Each firm’s calls aren’t available right now. <button type="button" class="sk-read-more" data-retry>Try again</button></div>');
+    $('pg-fc-firms').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if ('retry' in b.dataset) return loadForecast();
+      if (b.dataset.k != null) { fcPick = b.dataset.k; fcAll = false; } else fcAll = !fcAll;
+      forecast();
+    };
+  }
+  function firmTable(firms, up) {
+    const star = fc.top_stars || 4, is = k => f => !k || (k === 'top' ? f.stars >= star : f.rating === k);
+    const kinds = [['', 'All'], ['buy', 'Buy'], ['hold', 'Hold'], ['sell', 'Sell'], ['top', 'Best-scored']].map(([k, l]) => [k, l, firms.filter(is(k)).length]).filter(x => x[2]);
+    const rows = firms.filter(is(fcPick)), list = fcAll ? rows : rows.slice(0, 10), low = s => esc(String(s || '').toLowerCase());
+    const did = f => f.action === 'up' && f.was ? `Upgraded from ${esc(f.was)}` : f.action === 'down' && f.was ? `Downgraded from ${esc(f.was)}` : f.action === 'init' ? 'Started coverage'
+      : f.target && f.prior && f.target > f.prior ? `<span class="pg-om">target </span>raised from ${px(f.prior)}` : f.target && f.prior && f.target < f.prior ? `<span class="pg-om">target </span>cut from ${px(f.prior)}` : 'No change';
+    put($('pg-fc-firms'), `<div class="sk-card-hdr"><h2 class="sk-card-title">What each firm says</h2><span class="sk-card-note"><a class="sk-ranklink" href="community.html#firms">Firm rankings</a></span></div>
+      <div class="pg-chips" role="group" aria-label="Which firms">${kinds.map(([k, l, m]) => `<button type="button" class="pg-chip${k === fcPick ? ' on' : ''}" data-k="${k}" aria-pressed="${k === fcPick}">${l} ${m}</button>`).join('')}</div>
+      <table class="sk-table pg-firms"><thead><tr><th>Firm</th><th>Rating</th><th>Target</th><th class="pg-om">Vs. today</th><th>Latest call</th></tr></thead><tbody>
+      ${list.map(f => { const r = RATE[f.rating], v = up(f.target); return `<tr><td><b>${esc(f.firm)}</b>${f.stars ? `<small${cx.tipAttr(`Keyn’s score for this firm. Its last ${f.calls} calls ${f.beat < 0 ? 'trailed' : 'beat'} the S&P 500 by ${pct(Math.abs(f.beat))} on average, and ${pct(f.right)} of them came out ahead.`)}><i>★ ${f.stars.toFixed(1)}</i><span class="pg-om"> ${spct(f.beat)} vs. S&amp;P 500</span></small>` : ''}</td>
+        <td><span class="pg-rate ${f.rating || ''}">${r ? r[0] : esc(f.grade || NA)}</span>${r && low(f.grade) !== f.rating ? `<small>${esc(f.grade)}</small>` : ''}</td>
+        <td><b>${f.target ? cx.money(f.target) : NA}</b><small class="pg-on ${tint(v)}">${fin(v) ? spct(v) : ''}</small></td><td class="pg-om ${tint(v)}">${spct(v)}</td>
+        <td><span class="pg-did">${did(f)}</span><small>${cx.date(f.at)}</small></td></tr>`; }).join('')}</tbody></table>
+      ${rows.length > 10 ? `<button type="button" class="sk-read-more">${fcAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}
+      <p class="sk-tr-note">Each firm’s latest call from the past 12 months. Not every analyst’s call is made public, so this list can be shorter than the count above.</p>`);
+  }
+  // The price for a year back, then the range of targets for a year ahead
+  function outlook(box, { hist, c, p, line }) {
+    const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 280 : 360, wide = cx.money(c.target_high || c.target_mean).length * 8.4, L = 50, R = Math.ceil(16 + wide + (sm ? 0 : 52)), T = 28, B = H - 28, day = 864e5;
+    if (W < 80) return;
+    const now = Date.now(), pts = hist.map(x => ({ d: Date.parse(x.d + 'T16:00:00-05:00'), p: x.p, t: x.t, n: x.n })).filter(x => x.d < now);
+    pts.push({ d: now, p, t: pts[pts.length - 1].t, n: pts[pts.length - 1].n });
+    const ends = [['High', c.target_high, 'e'], ['Average', c.target_mean, 'a'], ['Low', c.target_low, 'e']].filter((x, i) => x[1] && (i === 1 || c.target_high > c.target_low));
+    const vs = [...pts.map(x => x.p), ...(line ? pts.map(x => x.t).filter(Boolean) : []), ...ends.map(x => x[1])], a = Math.min(...vs), z = Math.max(...vs), pad = (z - a) * 0.07 || z * 0.05;
+    const lo = Math.max(0, a - pad), hi = z + pad, d0 = pts[0].d, d1 = now + 365 * day, X = d => L + 4 + (d - d0) / (d1 - d0) * (W - L - R - 4), Y = v => T + (hi - v) / (hi - lo) * (B - T);
+    const path = (k, l) => { let on = false; return l.map(x => { if (!x[k]) { on = false; return ''; } const q = `${on ? 'L' : 'M'}${X(x.d).toFixed(1)},${Y(x[k]).toFixed(1)}`; on = true; return q; }).join(''); };
+    const xn = X(now), xe = X(d1), yn = Y(p), when = (d, o) => new Date(d).toLocaleDateString('en-US', o || { month: 'short', year: 'numeric' });
+    // end labels: kept apart, inside the box
+    const gap = sm ? 32 : 36, ys = ends.map(x => Y(x[1]));
+    if (ys.length === 3) { ys[0] = Math.min(ys[0], ys[1] - gap); ys[2] = Math.max(ys[2], ys[1] + gap); }
+    const shift = Math.max(0, T - 4 - ys[0]) - Math.max(0, ys[ys.length - 1] - (B - 8)); ys.forEach((_, i) => { ys[i] += shift; });
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price over the past year and analysts’ price targets for the next: ${ends.map(x => `${x[0].toLowerCase()} ${cx.money(x[1])}`).join(', ')}">
+      ${ticks(lo, hi, 4).map(v => `<line x1="${L}" x2="${xe}" y1="${Y(v)}" y2="${Y(v)}" class="pg-gl"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="pg-ax">${px(v)}</text>`).join('')}
+      ${ends.length === 3 ? `<path d="M${xn},${yn}L${xe},${Y(ends[0][1])}V${Y(ends[2][1])}Z" class="pg-cone"/>` : ''}
+      <line x1="${xn}" x2="${xn}" y1="${T}" y2="${B}" class="pg-now"/>
+      ${ends.map(x => `<line x1="${xn}" y1="${yn}" x2="${xe}" y2="${Y(x[1])}" class="pg-to ${x[2]}"/><circle cx="${xe}" cy="${Y(x[1])}" r="${x[2] === 'a' ? 4.5 : 3}" class="pg-end ${x[2]}"/>`).join('')}
+      ${line ? `<path d="${path('t', pts)}" class="pg-line"/>` : ''}<path d="${path('p', pts)}" class="pg-price"/><circle cx="${xn}" cy="${yn}" r="4.5" class="pg-pdot"/>
+      ${ends.map((x, i) => `<text x="${xe + 12}" y="${ys[i] - 3}" class="pg-ax">${x[0]}</text><text x="${xe + 12}" y="${ys[i] + 14}" class="pg-ev${x[2] === 'a' ? ' a' : ''}">${cx.money(x[1])}${sm ? '' : `<tspan dx="6" class="${tint(x[1] / p - 1)}">${spct(x[1] / p - 1)}</tspan>`}</text>`).join('')}
+      <text x="${xn}" y="${T - 10}" text-anchor="middle" class="pg-dl">Today ${cx.money(p)}</text>
+      <text x="${X(d0)}" y="${H - 6}" class="pg-ax">${when(d0)}</text><text x="${xe}" y="${H - 6}" text-anchor="end" class="pg-ax">${when(d1)}</text>
+      <line class="pg-x" y1="${T}" y2="${B}" visibility="hidden"/><circle r="4" class="pg-pdot" visibility="hidden"/><circle r="4" class="pg-dot" visibility="hidden"/></svg>`;
+    const svg = box.firstChild, x = svg.querySelector('.pg-x'), cs = [...svg.querySelectorAll('circle')].slice(-2), tip = tipFor(box, W, H), vis = (e, on) => e.setAttribute('visibility', on ? 'visible' : 'hidden');
+    svg.onpointermove = svg.onpointerdown = e => {
+      const px = e.clientX - svg.getBoundingClientRect().left, on = px <= xn + 6;
+      if (!on) { tip.hide(); [x, ...cs].forEach(k => vis(k, false)); return; }
+      const q = pts.reduce((m, b) => Math.abs(X(b.d) - px) < Math.abs(X(m.d) - px) ? b : m), xq = X(q.d), t = line && q.t;
+      x.setAttribute('x1', xq); x.setAttribute('x2', xq); vis(x, true);
+      [[cs[0], q.p], [cs[1], t]].forEach(([k, v]) => { if (v) { k.setAttribute('cx', xq); k.setAttribute('cy', Y(v)); } vis(k, !!v); });
+      tip.show(xq, Math.min(Y(q.p), t ? Y(t) : 1e9), `<b>${when(q.d, { month: 'short', day: 'numeric', year: 'numeric' })}</b><span>Price <em>${cx.money(q.p)}</em></span>${t ? `<span>Average target <em>${cx.money(t)}</em></span><small>${q.n} firms</small>` : ''}`);
+    };
+    svg.onpointerleave = () => { tip.hide(); [x, ...cs].forEach(k => vis(k, false)); };
+  }
+  // One dot per firm along the price scale, stacked where they would overlap
+  function dots(box, tg, p) {
+    const W = Math.round(box.clientWidth), r = W < 460 ? 6 : 8, d = r * 2 + 2, L = r + 14, xs = tg.map(f => f.target);
+    if (W < 80) return;
+    const a = Math.min(...xs, p), z = Math.max(...xs, p), pad = (z - a) * 0.03 || 1, lo = a - pad, hi = z + pad, X = v => L + (v - lo) / (hi - lo) * (W - 2 * L), rowsX = [];
+    const at = [...tg].sort((m, n) => m.target - n.target).map(f => { const x = X(f.target); let k = rowsX.findIndex(e => x - e >= d); if (k < 0) k = rowsX.push(0) - 1; rowsX[k] = x; return { f, x, k }; });
+    const H = Math.max(150, rowsX.length * d + 84), B = H - 28, xp = X(p), side = xp < 56 ? 'start' : xp > W - 56 ? 'end' : 'middle';
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tg.length} firms’ price targets, from ${cx.money(Math.min(...xs))} to ${cx.money(Math.max(...xs))}">
+      <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="pg-gl z"/>${ticks(lo, hi, W < 460 ? 3 : 5).filter(v => X(v) > 16 && X(v) < W - 16).map(v => `<text x="${X(v)}" y="${H - 8}" text-anchor="middle" class="pg-ax">${px(v)}</text>`).join('')}
+      <line x1="${xp}" x2="${xp}" y1="22" y2="${B}" class="pg-now"/><text x="${side === 'start' ? 0 : side === 'end' ? W : xp}" y="14" text-anchor="${side}" class="pg-dl">Today ${cx.money(p)}</text>
+      ${at.map(({ f, x, k }, i) => `<circle cx="${x.toFixed(1)}" cy="${B - r - 3 - k * d}" r="${r}" class="${(RATE[f.rating] || [0, 'pg-b0'])[1]} pg-fd" data-i="${i}"/>`).join('')}</svg>`;
+    const tip = tipFor(box, W, H), svg = box.firstChild;
+    svg.onpointermove = svg.onpointerdown = e => {
+      const b = svg.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top, gapTo = o => Math.hypot(o.x - mx, B - r - 3 - o.k * d - my);
+      const o = at.reduce((m, n) => gapTo(n) < gapTo(m) ? n : m), f = o.f;
+      svg.querySelectorAll('.pg-fd.on').forEach(c => c.classList.remove('on'));
+      if (gapTo(o) > 22) return tip.hide();   // a target larger than the dot, for fingers
+      svg.querySelector(`[data-i="${at.indexOf(o)}"]`).classList.add('on');
+      tip.show(o.x, B - r - 3 - o.k * d - r, `<b>${esc(f.firm)}</b><span><em>${cx.money(f.target)}</em> ${spct(f.target / p - 1)}</span><small>${f.rating ? RATE[f.rating][0] + ', ' : ''}${cx.date(f.at)}</small>`);
+    };
+    svg.onpointerleave = () => { tip.hide(); svg.querySelectorAll('.pg-fd.on').forEach(c => c.classList.remove('on')); };
+  }
+
   // ── Risk ────────────────────────────────────────────────────────────────
   const RISK = { Low: ['Low risk', 5], Moderate: ['Moderate risk', 3], High: ['High risk', 2], 'Very high': ['Very high risk', 1] };
   function risk() {
@@ -390,8 +540,8 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [growth, valuation, risk, dividends, management, shorts];
-  const OPEN = { seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
+  const PAGES = [growth, valuation, forecast, risk, dividends, management, shorts];
+  const OPEN = { forecast: loadForecast, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();

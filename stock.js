@@ -223,7 +223,6 @@
       drawChart();
       if (ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
     }
-    if (tab === 'forecast') drawForecast();
     if (tab === 'financials') drawOvFin();
     if (tab === 'statements') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
@@ -296,14 +295,13 @@
     renderHeader();
     renderQuick();
     renderStats();
-    renderAnalysts();
+    renderEstimates();
     renderFinancials();
     renderInstitutions();
     renderInsiders();
     renderPeers();
     renderAbout();
     renderEarnings();
-    renderAnalystInsights();
     renderOvFinancials();
     initActions();
     if (ratings) renderSnap();
@@ -325,7 +323,7 @@
     renderQuick();
     renderRangePerf();
     if (isKeyn && chartData && !morph) drawChart();   // the legend shows this quote
-    if (stock && stock.analysts && stock.analysts.consensus && !$('sk-ai-sec').hidden) { renderTarget(); drawForecast(); }
+    if (tab === 'forecast' && window.KeynPages) KeynPages.render();   // targets are read against the live price
     if (live && !snapLive && !$('sk-snap').hidden) { snapLive = true; renderSnap(); }   // target upside against the live price
   }
   let snapLive = false;
@@ -1802,10 +1800,11 @@
   // Left: Keyn's rating. Right: six plain readings of the business, each with a 5-step meter and the
   // number behind it, from the same verdicts the screener filters on (/api/stock/<sym>/glance).
   let glance = null;
-  async function loadGlance(retry = true) {
+  const WARM = [5, 5, 10, 15, 25];   // seconds between tries while the server builds its tables after an update
+  async function loadGlance(n = 0) {
     if (isOther) return;
     try { glance = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/glance`); } catch (e) {
-      if (e.status === 503 && retry) setTimeout(() => loadGlance(false), 5000);   // the table is still being built
+      if (e.status === 503 && n < WARM.length) setTimeout(() => loadGlance(n + 1), WARM[n] * 1000);
       return;
     }
     renderSnap();
@@ -2096,10 +2095,10 @@
 
   // ── Sections: every data point against the sector, summed up per section (/api/stock/<sym>/sections) ──
   let sections = null;
-  async function loadSections(retry = true) {
+  async function loadSections(n = 0) {
     if (isOther) return;
     try { sections = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/sections`); } catch (e) {
-      if (e.status === 503 && retry) setTimeout(() => loadSections(false), 5000);   // the table is still being built
+      if (e.status === 503 && n < WARM.length) setTimeout(() => loadSections(n + 1), WARM[n] * 1000);
       return;
     }
     if (!sections || !(sections.sections || []).some(x => x.score != null)) { sections = null; return; }
@@ -2609,21 +2608,7 @@
     $('sk-inst-card').hidden = false;
   }
 
-  // ── Analyst ratings ───────────────────────────────────────────────────────
-  const RATINGS = [
-    ['strong_buy', 'strongBuy', 'Strong Buy', 'sb'], ['buy', 'buy', 'Buy', 'b'],
-    ['hold', 'hold', 'Hold', 'h'], ['sell', 'sell', 'Sell', 's'],
-    ['strong_sell', 'strongSell', 'Strong Sell', 'ss'],
-  ];
-  function ratingLabel(mean) {
-    if (mean == null) return null;
-    return mean < 1.5 ? ['Strong Buy', 'sb'] : mean < 2.5 ? ['Buy', 'b'] : mean < 3.5 ? ['Hold', 'h']
-      : mean < 4.5 ? ['Sell', 's'] : ['Strong Sell', 'ss'];
-  }
-  const ACTIONS = { up: ['Upgrade', 'buy'], down: ['Downgrade', 'sell'], init: ['Initiated', ''],
-                    main: ['Maintains', ''], reit: ['Reiterated', ''] };
-  let anShowAll = false;
-
+  // ── Analysts' estimates (Growth) ──────────────────────────────────────────
   function periodLabel(e) {
     const base = { '0q': 'Current Qtr', '+1q': 'Next Qtr', '0y': 'Current Year', '+1y': 'Next Year' }[e.period] || e.period;
     if (!e.end_date) return base;
@@ -2634,150 +2619,41 @@
     return `${base}<div class="sk-th-sub">${sub}</div>`;
   }
 
-  function renderAnalysts() {
-    const a = stock && stock.analysts;
-    if (!a || (!a.consensus && !(a.estimates || []).length && !(a.actions || []).length)) return;
-    const c = a.consensus || {};
-    const counts = RATINGS.map(r => c[r[0]] || 0);
-    const total = counts.reduce((x, y) => x + y, 0);
-    let mean = c.rating_mean;
-    if (mean == null && total) mean = counts.reduce((s, n, i) => s + n * (i + 1), 0) / total;
-    const lbl = ratingLabel(mean);
-    const nAnalysts = total || c.analysts || null;        // analysts with a rating
-    const nTargets = c.analysts || null;                  // analysts with a price target
-
-    // Consensus block
-    let h = '';
-    if (lbl) {
-      const pos = Math.min(100, Math.max(0, (mean - 1) / 4 * 100));
-      h += `<div class="sk-an-lbl">Consensus</div>
-        <div class="sk-an-rating sk-r-${lbl[1]}">${lbl[0]}</div>
-        <div class="sk-an-meta">${mean.toFixed(2)} on a 1–5 scale${nAnalysts ? `, ${nAnalysts} analyst${nAnalysts === 1 ? '' : 's'}` : ''}</div>
-        <div class="sk-an-scale"><div class="sk-an-marker" style="left:${pos}%"></div></div>
-        <div class="sk-an-scale-lbls"><span>Strong Buy</span><span>Hold</span><span>Strong Sell</span></div>`;
-    }
-    if (total) {
-      const max = Math.max(...counts);
-      h += '<div class="sk-an-bars">' + RATINGS.map((r, i) => `
-        <div class="sk-an-bar-row"><span>${r[2]}</span>
-          <div class="sk-an-bar"><div class="sk-an-fill sk-f-${r[3]}" style="width:${max ? counts[i] / max * 100 : 0}%"></div></div>
-          <b>${counts[i]}</b></div>`).join('') + '</div>';
-      const trend = (c.trend || []).slice().reverse();   // oldest first
-      if (trend.length > 1) {
-        const tmax = Math.max(...trend.map(t => RATINGS.reduce((s, r) => s + (t[r[1]] || 0), 0)), 1);
-        const mon = p => {
-          const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + parseInt(p, 10));
-          return d.toLocaleDateString('en-US', { month: 'short' });
-        };
-        h += '<div class="sk-an-trend">' + trend.map(t => {
-          const tot = RATINGS.reduce((s, r) => s + (t[r[1]] || 0), 0);
-          const segs = RATINGS.slice().reverse().map(r => t[r[1]] ? `<div class="sk-f-${r[3]}" style="height:${t[r[1]] / tmax * 100}%" title="${r[2]}: ${t[r[1]]}"></div>` : '').join('');
-          return `<div class="sk-an-col"><div class="sk-an-stack" title="${tot} ratings">${segs}</div><span>${mon(t.period)}</span></div>`;
-        }).join('') + '</div>';
-      }
-    }
-    $('sk-an-consensus').innerHTML = h || '<div class="sk-empty">No rating consensus.</div>';
-
-    // Price target block
-    const price = (live && live.price) || (stock.quote && stock.quote.price) || c.price;
-    let t = '';
-    if (c.target_mean != null) {
-      const up = price ? (c.target_mean / price - 1) * 100 : null;
-      t += `<div class="sk-an-lbl">Average price target</div>
-        <div class="sk-an-rating">${money(c.target_mean)}</div>
-        <div class="sk-an-meta">${up != null ? `<span class="${dirCls(up)}">${signed(up, v => v.toFixed(1) + '%')}</span> ${up >= 0 ? 'upside' : 'downside'} from ${money(price)}` : ''}${nTargets ? `, ${nTargets} target${nTargets === 1 ? '' : 's'}` : ''}</div>`;
-      const lo = Math.min(c.target_low ?? c.target_mean, price ?? Infinity);
-      const hi = Math.max(c.target_high ?? c.target_mean, price ?? -Infinity);
-      const at = v => hi > lo ? (v - lo) / (hi - lo) * 100 : 50;
-      if (c.target_low != null && c.target_high != null && c.target_high > c.target_low) {
-        t += `<div class="sk-an-range">
-            <div class="sk-an-range-band" style="left:${at(c.target_low)}%;width:${at(c.target_high) - at(c.target_low)}%"></div>
-            <div class="sk-an-pin sk-an-pin-avg" style="left:${at(c.target_mean)}%" title="Average ${money(c.target_mean)}"></div>
-            ${price ? `<div class="sk-an-pin sk-an-pin-px" style="left:${at(price)}%" title="Current ${money(price)}"><span>Now</span></div>` : ''}
-          </div>`;
-      }
-      t += `<div class="sk-an-tgts">
-          <div><div class="sk-ins-sum-lbl">Low</div><b>${money(c.target_low)}</b></div>
-          <div><div class="sk-ins-sum-lbl">Median</div><b>${money(c.target_median)}</b></div>
-          <div><div class="sk-ins-sum-lbl">High</div><b>${money(c.target_high)}</b></div>
-        </div>`;
-    }
-    $('sk-an-target').innerHTML = t || '<div class="sk-empty">No price targets.</div>';
-
-    // Estimates
-    const ests = a.estimates || [];
-    if (ests.length) {
-      const pct = v => v == null ? NA : `<span class="${dirCls(v)}">${signed(v * 100, x => x.toFixed(1) + '%')}</span>`;
-      const range = (l, hgh, f) => l == null || hgh == null ? NA : `${f(l)} – ${f(hgh)}`;
-      const eps = v => v == null ? NA : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2);
-      // foreign companies report in their own currency, so analysts estimate sales in it too
-      const cur = (stock.quote && stock.quote.fin_currency) || 'USD', rev = v => cur === 'USD' || v == null ? big(v) : `${big(v, false)} ${cur}`;
-      const revCell = e => e.up_30d == null && e.down_30d == null ? NA
-        : `<span class="sk-up">${e.up_30d || 0}↑</span> <span class="sk-dn">${e.down_30d || 0}↓</span>`;
-      const rows = [
-        ['EPS', null, 'group'],
-        ['Consensus EPS', e => eps(e.eps_avg)],
-        ['Low – High', e => range(e.eps_low, e.eps_high, eps), 'sub'],
-        ['Year-ago EPS', e => eps(e.eps_year_ago), 'sub'],
-        ['Growth', e => pct(e.eps_growth), 'sub'],
-        ['Analysts', e => e.eps_analysts ?? NA, 'sub'],
-        ['Revenue', null, 'group'],
-        ['Consensus revenue', e => rev(e.rev_avg)],
-        ['Low – High', e => range(e.rev_low, e.rev_high, rev), 'sub'],
-        ['Year-ago revenue', e => rev(e.rev_year_ago), 'sub'],
-        ['Growth', e => pct(e.rev_growth), 'sub'],
-        ['Analysts', e => e.rev_analysts ?? NA, 'sub'],
-        ['EPS estimate trend', null, 'group'],
-        ['30 days ago', e => eps(e.eps_30d_ago), 'sub'],
-        ['90 days ago', e => eps(e.eps_90d_ago), 'sub'],
-        ['Change vs 90 days', e => e.eps_avg != null && e.eps_90d_ago ? pct(e.eps_avg / e.eps_90d_ago - 1) : NA, 'sub'],
-        ['Revisions up / down (30d)', e => revCell(e), 'sub'],
-      ];
-      let html = `<thead><tr><th></th>${ests.map(e => `<th>${periodLabel(e)}</th>`).join('')}</tr></thead><tbody>`;
-      html += rows.map(([l, f, kind]) => kind === 'group'
-        ? `<tr class="sk-group"><td colspan="${ests.length + 1}">${l}</td></tr>`
-        : `<tr class="${kind === 'sub' ? 'sk-sub' : ''}"><td>${l}</td>${ests.map(e => `<td>${f(e)}</td>`).join('')}</tr>`).join('');
-      $('sk-an-est').innerHTML = html + '</tbody>';
-      $('sk-an-est-wrap').hidden = false;
-    }
-
-    renderAnalystActions();
-    const nm = [];
-    const nMax = Math.max(nAnalysts || 0, nTargets || 0);
-    if (nMax) nm.push(`${nMax} analyst${nMax === 1 ? '' : 's'}`);
-    if (a.as_of) nm.push(`as of ${date(a.as_of)}`);
-    $('sk-an-note').textContent = nm.join('. ');
-    $('sk-an-card').hidden = false;
-  }
-
-  function renderAnalystActions() {
-    const acts = (stock.analysts && stock.analysts.actions) || [];
-    if (!acts.length) return;
-    const shown = anShowAll ? acts : acts.slice(0, 10);
-    const ptCell = x => {
-      if (x.pt_current == null) return NA;
-      if (x.pt_prior == null || x.pt_prior === x.pt_current) return money(x.pt_current);
-      const cls = x.pt_current > x.pt_prior ? 'sk-up' : 'sk-dn';
-      return `<span class="sk-muted">${money(x.pt_prior)} →</span> <span class="${cls}">${money(x.pt_current)}</span>`;
-    };
-    const gradeCell = x => {
-      if (!x.to_grade) return NA;
-      if (!x.from_grade || x.from_grade === x.to_grade) return esc(x.to_grade);
-      return `<span class="sk-muted">${esc(x.from_grade)} →</span> ${esc(x.to_grade)}`;
-    };
-    let html = '<thead><tr><th>Date</th><th>Firm</th><th>Action</th><th>Rating</th><th>Price Target</th></tr></thead><tbody>';
-    html += shown.map(x => {
-      const act = ACTIONS[x.action] || [x.action || NA, ''];
-      return `<tr><td>${date(x.graded_at)}</td><td>${esc(x.firm)}</td>
-        <td><span class="sk-code ${act[1]}">${act[0]}</span></td>
-        <td>${gradeCell(x)}</td><td>${ptCell(x)}</td></tr>`;
-    }).join('');
-    $('sk-an-act').innerHTML = html + '</tbody>';
-    const more = $('sk-an-more');
-    more.hidden = acts.length <= 10;
-    more.textContent = anShowAll ? 'Show less' : `Show ${acts.length - 10} more`;
-    more.onclick = () => { anShowAll = !anShowAll; renderAnalystActions(); };
-    $('sk-an-act-wrap').hidden = false;
+  function renderEstimates() {
+    const ests = (stock && stock.analysts && stock.analysts.estimates) || [];
+    if (!ests.length) return;
+    const pct = v => v == null ? NA : `<span class="${dirCls(v)}">${signed(v * 100, x => x.toFixed(1) + '%')}</span>`;
+    const range = (l, hgh, f) => l == null || hgh == null ? NA : `${f(l)} – ${f(hgh)}`;
+    const eps = v => v == null ? NA : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2);
+    // foreign companies report in their own currency, so analysts estimate sales in it too
+    const cur = (stock.quote && stock.quote.fin_currency) || 'USD', rev = v => cur === 'USD' || v == null ? big(v) : `${big(v, false)} ${cur}`;
+    const revCell = e => e.up_30d == null && e.down_30d == null ? NA
+      : `<span class="sk-up">${e.up_30d || 0}↑</span> <span class="sk-dn">${e.down_30d || 0}↓</span>`;
+    const rows = [
+      ['EPS', null, 'group'],
+      ['Consensus EPS', e => eps(e.eps_avg)],
+      ['Low – High', e => range(e.eps_low, e.eps_high, eps), 'sub'],
+      ['Year-ago EPS', e => eps(e.eps_year_ago), 'sub'],
+      ['Growth', e => pct(e.eps_growth), 'sub'],
+      ['Analysts', e => e.eps_analysts ?? NA, 'sub'],
+      ['Revenue', null, 'group'],
+      ['Consensus revenue', e => rev(e.rev_avg)],
+      ['Low – High', e => range(e.rev_low, e.rev_high, rev), 'sub'],
+      ['Year-ago revenue', e => rev(e.rev_year_ago), 'sub'],
+      ['Growth', e => pct(e.rev_growth), 'sub'],
+      ['Analysts', e => e.rev_analysts ?? NA, 'sub'],
+      ['EPS estimate trend', null, 'group'],
+      ['30 days ago', e => eps(e.eps_30d_ago), 'sub'],
+      ['90 days ago', e => eps(e.eps_90d_ago), 'sub'],
+      ['Change vs 90 days', e => e.eps_avg != null && e.eps_90d_ago ? pct(e.eps_avg / e.eps_90d_ago - 1) : NA, 'sub'],
+      ['Revisions up / down (30d)', e => revCell(e), 'sub'],
+    ];
+    let html = `<thead><tr><th></th>${ests.map(e => `<th>${periodLabel(e)}</th>`).join('')}</tr></thead><tbody>`;
+    html += rows.map(([l, f, kind]) => kind === 'group'
+      ? `<tr class="sk-group"><td colspan="${ests.length + 1}">${l}</td></tr>`
+      : `<tr class="${kind === 'sub' ? 'sk-sub' : ''}"><td>${l}</td>${ests.map(e => `<td>${f(e)}</td>`).join('')}</tr>`).join('');
+    $('sk-an-est').innerHTML = html + '</tbody>';
+    $('sk-an-est-wrap').hidden = false;
   }
 
   // ── Insider trading ───────────────────────────────────────────────────────
@@ -2901,156 +2777,6 @@
       if (idx !== hoverIdx[wrap.id]) { hoverIdx[wrap.id] = idx; redraw(); }
     });
     cv.addEventListener('mouseleave', () => { hoverIdx[wrap.id] = null; redraw(); });
-  }
-
-  // ── Analyst insights ──────────────────────────────────────────────────────
-  let fcHist = null;     // weekly closes, past year
-  function renderAnalystInsights() {
-    const a = stock && stock.analysts, c = a && a.consensus;
-    if (!c || !(c.analysts || c.target_mean)) return;
-    const buy = (c.strong_buy || 0) + (c.buy || 0), hold = c.hold || 0, sell = (c.sell || 0) + (c.strong_sell || 0);
-    const total = buy + hold + sell;
-    if (!total && !c.target_mean) return;   // nothing beyond the Analyst Ratings card
-    let mean = c.rating_mean;
-    if (mean == null && total) mean = ((c.strong_buy || 0) + 2 * (c.buy || 0) + 3 * hold + 4 * (c.sell || 0) + 5 * (c.strong_sell || 0)) / total;
-    const lbl = ratingLabel(mean);
-    // donut
-    if (total) {
-      const R = 60, CIRC = 2 * Math.PI * R;
-      let off = 0;
-      const seg = (n, col) => {
-        if (!n) return '';
-        const len = n / total * CIRC, gap = total > n ? 2 : 0;
-        const s = `<circle r="${R}" cx="80" cy="80" fill="none" stroke="${col}" stroke-width="16"
-          stroke-dasharray="${Math.max(0, len - gap)} ${CIRC}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"/>`;
-        off += len;
-        return s;
-      };
-      $('sk-ai-donut').innerHTML = `<svg viewBox="0 0 160 160" role="img" aria-label="${buy} buy, ${hold} hold, ${sell} sell">
-        ${seg(buy, C.green)}${seg(hold, C.grey)}${seg(sell, C.red)}</svg>
-        <div class="sk-donut-mid">${lbl ? `<b class="sk-r-${lbl[1]}">${lbl[0]}</b>` : `<b>${total}</b><span>Ratings</span>`}</div>`;
-      $('sk-ai-legend').innerHTML = [[buy, 'Buy', C.green], [hold, 'Hold', C.grey], [sell, 'Sell', C.red]]
-        .map(([n, l, col]) => `<span><i style="background:${col}"></i>${n} ${l}</span>`).join('');
-      $('sk-ai-note').textContent = `Based on ${total} Wall Street analysts${a.as_of ? `, as of ${date(a.as_of)}` : ''}.`;
-    }
-    renderTarget();
-    $('sk-ai-sec').hidden = false;
-    if (!fcHist) loadForecastHistory();
-  }
-
-  function renderTarget() {
-    const c = stock.analysts.consensus;
-    const price = (live && live.price) ?? (stock.quote && stock.quote.price);
-    const t = c.target_mean;
-    if (!t) { $('sk-ai-target').innerHTML = ''; $('sk-ai-text').textContent = 'No price targets published.'; $('sk-fc-wrap').hidden = true; return; }
-    const up = price ? (t / price - 1) * 100 : null;
-    $('sk-ai-target').innerHTML = `<span class="sk-ai-tlbl">12-month price target</span>
-      <span class="sk-ai-tval">${money(t)}</span>
-      ${up != null ? `<span class="sk-ai-up">${up >= 0 ? '▲' : '▼'} ${Math.abs(up).toFixed(1)}% ${up >= 0 ? 'upside' : 'downside'}</span>` : ''}`;
-    $('sk-ai-text').innerHTML = `The average of ${c.analysts ? c.analysts + ' analysts’' : 'Wall Street'} 12-month price targets is <b>${money(t)}</b>`
-      + (c.target_high != null ? `, with a high of <b>${money(c.target_high)}</b> and a low of <b>${money(c.target_low)}</b>` : '')
-      + (price ? `. That's a ${up >= 0 ? '+' : ''}${up.toFixed(1)}% move from the last price of <b>${money(price)}</b>.` : '.');
-    // slider meter: low ── now ── avg ── high
-    const lo = c.target_low, hi = c.target_high;
-    if (lo != null && hi != null && hi > lo) {
-      const L = Math.min(lo, price || lo), H = Math.max(hi, price || hi);
-      const pos = v => ((v - L) / (H - L) * 100).toFixed(2) + '%';
-      // price outside every analyst target: the stretch between it and the nearest target is dashed
-      const outside = price && (price < lo || price > hi);
-      const edge = v => { const f = (v - L) / (H - L); return f < 0.15 ? ' sk-pin-l' : f > 0.85 ? ' sk-pin-r' : ''; };
-      $('sk-ai-meter').innerHTML = `
-        <div class="sk-meter-track${outside ? ' sk-meter-out' : ''}"><div class="sk-meter-band" style="left:${pos(lo)};right:calc(100% - ${pos(hi)})"></div>
-          ${outside ? `<div class="sk-meter-gap" style="left:${pos(Math.min(price, hi))};right:calc(100% - ${pos(Math.max(price, lo))})"></div>` : ''}
-          ${price ? `<div class="sk-meter-pin sk-pin-now${edge(price)}" style="left:${pos(price)}"><span>Now ${money(price)}</span></div>` : ''}
-          <div class="sk-meter-pin sk-pin-avg${edge(t)}" style="left:${pos(t)}"><span>Avg ${money(t)}</span></div>
-        </div>
-        <div class="sk-meter-ends"><div><span>Low</span><b>${money(lo)}</b></div>
-          <div class="sk-meter-mid"><span>Median</span><b>${money(c.target_median)}</b></div>
-          <div><span>High</span><b>${money(hi)}</b></div></div>`;
-    }
-  }
-
-  async function loadForecastHistory() {
-    try {
-      const r = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1wk&range=1y`))?.chart?.result?.[0];
-      const close = r?.indicators?.quote?.[0]?.close || [];
-      fcHist = (r?.timestamp || []).map((t, i) => ({ t, p: close[i] })).filter(x => x.p != null);
-    } catch (e) { fcHist = []; }
-    drawForecast();
-  }
-
-  if (window.ResizeObserver) new ResizeObserver(() => drawForecast()).observe($('sk-fc-wrap'));
-  function drawForecast() {
-    const wrap = $('sk-fc-wrap');
-    const c = stock && stock.analysts && stock.analysts.consensus;
-    if (!wrap.offsetParent || !c || !c.target_mean || !fcHist) return;
-    const { ctx, W, H } = canvasIn(wrap);
-    const pts = fcHist.slice();
-    const price = (live && live.price) ?? (pts.length ? pts[pts.length - 1].p : null);
-    if (price != null && pts.length) pts[pts.length - 1] = Object.assign({}, pts[pts.length - 1], { p: price });
-    if (!pts.length) return;
-    const LABW = 96, PADT = 28, PADB = 24, PADL = 48;
-    const split = PADL + (W - PADL - LABW) * 0.55, right = W - LABW;
-    const tg = [[c.target_high, 'rgba(16,24,40,0.85)', 'High'], [c.target_mean, '#111827', 'Average'], [c.target_low, 'rgba(16,24,40,0.55)', 'Low']].filter(x => x[0] != null);
-    const vals = pts.map(p => p.p).concat(tg.map(x => x[0]));
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-    const y = v => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
-    // grid + axis
-    ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
-    for (const v of niceTicks(lo, hi, 4)) {
-      ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(PADL, y(v)); ctx.lineTo(right, y(v)); ctx.stroke();
-      ctx.fillStyle = axisTxt; ctx.fillText('$' + fmtAxis(v).replace(/\.00$/, ''), PADL - 8, y(v));
-    }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(16,24,40,0.75)'; ctx.font = '600 12px Inter, sans-serif';
-    const narrow = split - PADL < 200;
-    if (narrow) ctx.font = '600 10px Inter, sans-serif';
-    ctx.fillText(narrow ? 'Past year' : 'Past 12 months', (PADL + split) / 2, 16);
-    ctx.fillText(narrow ? 'Forecast' : '12-month forecast', (split + right) / 2, 16);
-    ctx.font = '11px Inter, sans-serif';
-    ctx.strokeStyle = 'rgba(134,134,139,0.5)'; ctx.setLineDash([2, 4]);
-    ctx.beginPath(); ctx.moveTo(split, PADT - 4); ctx.lineTo(split, H - PADB); ctx.stroke(); ctx.setLineDash([]);
-    // month labels on the past side
-    const xs = pts.map((p, i) => PADL + i / (pts.length - 1 || 1) * (split - PADL));
-    ctx.fillStyle = axisTxt;
-    const nl = narrow ? 1 : 3;
-    for (let j = 0; j <= nl; j++) {
-      const i = Math.round(j * (pts.length - 1) / nl);
-      ctx.fillText(new Date(pts[i].t * 1000).toLocaleDateString('en-US', { month: 'short', year: '2-digit' }), Math.min(Math.max(xs[i], PADL + 20), split - 20), H - 6);
-    }
-    ctx.fillText(new Date(Date.now() + 365 * 86400000).toLocaleDateString('en-US', { month: 'short', year: '2-digit' }), right - 20, H - 6);
-    // projections
-    const x0 = xs[xs.length - 1], y0 = y(pts[pts.length - 1].p);
-    ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-    for (const [v, col] of tg) { ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(right, y(v)); ctx.stroke(); }
-    ctx.setLineDash([]);
-    // history line
-    ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
-    ctx.beginPath(); smoothPath(ctx, xs, pts.map(p => y(p.p))); ctx.stroke();
-    ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(x0, y0, 4, 0, Math.PI * 2); ctx.fill();
-    // right-side labels (nudged apart so they never overlap)
-    const ys = tg.map(([v]) => y(v));
-    for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < 36) ys[i] = ys[i - 1] + 36;
-    tg.forEach(([v, col, l], i) => {
-      const yy = Math.min(Math.max(ys[i], 18), H - 18);
-      ctx.fillStyle = 'rgba(16,24,40,0.04)'; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.fill();
-      ctx.strokeStyle = 'rgba(16,24,40,0.3)'; ctx.lineWidth = 1; roundRect(ctx, right + 8, yy - 17, LABW - 10, 34, 6); ctx.stroke();
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = col; ctx.font = '10px Inter, sans-serif'; ctx.fillText(l, right + 8 + (LABW - 10) / 2, yy - 7);
-      ctx.font = '600 12px Inter, sans-serif'; ctx.fillText(money(v), right + 8 + (LABW - 10) / 2, yy + 8);
-      ctx.font = '11px Inter, sans-serif';
-    });
-    // hover on the history
-    wrap._geom = { x0: PADL - (split - PADL) / (pts.length - 1) / 2, step: (split - PADL) / (pts.length - 1 || 1), n: pts.length };
-    bindHover(wrap, drawForecast);
-    const hi_ = hoverIdx[wrap.id];
-    if (hi_ != null) {
-      ctx.strokeStyle = 'rgba(134,134,139,0.8)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(xs[hi_], PADT); ctx.lineTo(xs[hi_], H - PADB); ctx.stroke();
-      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(xs[hi_], y(pts[hi_].p), 4, 0, Math.PI * 2); ctx.fill();
-      showMiniTip(wrap, `<b>${money(pts[hi_].p)}</b> <span>${date(new Date(pts[hi_].t * 1000).toISOString())}</span>`, xs[hi_]);
-    } else showMiniTip(wrap, null);
   }
 
   // ── Earnings (overview) ───────────────────────────────────────────────────

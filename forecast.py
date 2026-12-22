@@ -1,0 +1,132 @@
+"""
+Valuation > Forecast on the stock page: what each Wall Street firm says now, and how the average price
+target moved over the past year next to the price (/api/stock/<sym>/forecast).
+
+Built from analyst_actions (jobs/analysts.py), one row per rating or target change. Yahoo leaves targets
+from before a stock split as they were published, so they are divided by the split here.
+"""
+import bisect
+import datetime
+
+VALID_DAYS = 365          # a target is for the next 12 months; after that it no longer counts
+MIN_FIRMS = 3             # fewer targets than this don't make an average
+SANE = (0.2, 5.0)         # target / price outside this: another currency or share unit, not a forecast
+HISTORY_DAYS = 365
+
+
+def _split_factor(day, splits):
+    """What a price quoted on `day` must be divided by to be in today's shares."""
+    f = 1.0
+    for d, ratio in splits:
+        if day < d:
+            f *= ratio
+    return f
+
+
+def clean_actions(acts, days, closes, splits):
+    """analyst_actions rows -> [{firm, day, grade, was, action, target, prior}] oldest first, targets in
+    today's shares. days / closes: split-adjusted daily closes, ascending."""
+    def close_on(day):
+        i = bisect.bisect_right(days, day) - 1
+        return closes[max(i, 0)] if days else None
+
+    out, last = [], {}
+    for a in sorted(acts, key=lambda a: a["graded_at"]):
+        firm, day = (a["firm"] or "").strip(), a["graded_at"].date()
+        if not firm:
+            continue
+        px, tgt = close_on(day), a["pt_current"] or None
+        if tgt:
+            tgt /= _split_factor(day, splits)
+            if px and not SANE[0] <= tgt / px <= SANE[1]:
+                tgt = None
+        before = last.get(firm)
+        # the firm's own last target; the one Yahoo quotes can be from before a split
+        if before and before["target"]:
+            prior = before["target"]
+        elif a["pt_prior"] and tgt and not any(d <= day < d + datetime.timedelta(days=VALID_DAYS) for d, _ in splits):
+            prior = a["pt_prior"] / _split_factor(day, splits)
+        else:
+            prior = None
+        row = {"firm": firm, "day": day, "at": a["graded_at"], "grade": a["to_grade"], "was": a["from_grade"],
+               "action": a["action"], "target": tgt, "prior": prior}
+        out.append(row)
+        # a call without a target leaves the firm's last one standing
+        last[firm] = {"target": tgt or (before and before["target"])}
+    return out
+
+
+def target_history(rows, days, closes, today):
+    """Weekly points over the past year, ending on the last close: the price, and the average of every
+    firm's latest target that was under a year old that day."""
+    if not days:
+        return []
+    per = {}
+    for r in rows:
+        if r["target"]:
+            per.setdefault(r["firm"], []).append((r["day"], r["target"]))
+    out, day = [], days[-1]
+    start = today - datetime.timedelta(days=HISTORY_DAYS)
+    while day >= start and day >= days[0]:
+        i = bisect.bisect_right(days, day) - 1
+        live = []
+        for calls in per.values():
+            k = bisect.bisect_right([d for d, _ in calls], day) - 1
+            if k >= 0 and (day - calls[k][0]).days <= VALID_DAYS:
+                live.append(calls[k][1])
+        out.append({"d": day.isoformat(), "p": round(closes[i], 4),
+                    "t": round(sum(live) / len(live), 2) if len(live) >= MIN_FIRMS else None, "n": len(live)})
+        day -= datetime.timedelta(days=7)
+    return out[::-1]
+
+
+def firms_now(rows, scores, to_rating, today):
+    """Each firm's latest call from the past year, newest first. scores: {firm: analyst_scores row}."""
+    latest = {}
+    for r in rows:
+        if (today - r["day"]).days <= VALID_DAYS:
+            latest[r["firm"]] = r
+    out = []
+    for r in sorted(latest.values(), key=lambda r: r["at"], reverse=True):
+        s = scores.get(r["firm"]) or {}
+        out.append({"firm": r["firm"], "rating": to_rating(r["grade"]), "grade": r["grade"], "was": r["was"],
+                    "action": r["action"], "at": r["at"].isoformat(),
+                    "target": r["target"] and round(r["target"], 2), "prior": r["prior"] and round(r["prior"], 2),
+                    "stars": s.get("stars"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored")})
+    return out
+
+
+def top_firms(firms, last_split, price, min_stars):
+    """The best-scored firms' average target, by the screener's Top Target rule (screener_data._extras):
+    calls since the last split, targets of a plausible size."""
+    ts = [f["target"] for f in firms
+          if (f["stars"] or 0) >= min_stars and f["rating"] and f["target"]
+          and (not last_split or datetime.date.fromisoformat(f["at"][:10]) >= last_split)
+          and (not price or SANE[0] * price <= f["target"] <= SANE[1] * price)]
+    return {"n": len(ts), "target": round(sum(ts) / len(ts), 2)} if ts else None
+
+
+def load(q, sym, today=None):
+    """q(sql, params) -> list of dict rows. None when no firm has made a call on the stock in three years."""
+    from features.ratings import grade_to_rating
+    from screener_data import TOP_STARS
+    from statements import parse_splits
+    today = today or datetime.date.today()
+    acts = q("""SELECT firm, graded_at, action, from_grade, to_grade, pt_prior, pt_current
+                FROM analyst_actions WHERE symbol = %s ORDER BY graded_at""", (sym,))
+    if not acts:
+        return None
+    px = q("""SELECT day, close FROM price_daily WHERE symbol = %s AND close > 0
+              AND day >= CURRENT_DATE - 740 ORDER BY day""", (sym,))
+    days, closes = [r["day"] for r in px], [r["close"] for r in px]
+    ls = q("SELECT splits FROM price_long WHERE symbol = %s", (sym,))
+    splits = parse_splits(ls[0]["splits"]) if ls else []
+    rows = clean_actions(acts, days, closes, splits)
+    names = sorted({r["firm"] for r in rows})
+    scores = {r["entity"]: r for r in q("""SELECT entity, stars, success_rate, avg_excess, scored FROM analyst_scores
+                                           WHERE kind = 'firm' AND entity = ANY(%s)""", (names,))}
+    firms = firms_now(rows, scores, grade_to_rating, today)
+    recent = [d for d, _ in splits]
+    return {"symbol": sym, "firms": firms, "history": target_history(rows, days, closes, today),
+            "top": top_firms(firms, recent[-1] if recent else None, closes[-1] if closes else None, TOP_STARS),
+            "top_stars": TOP_STARS}

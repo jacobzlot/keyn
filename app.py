@@ -2046,7 +2046,9 @@ def _load_ratings(sym):
             c = (an or {}).get("consensus") or {}
             if c.get("rating_mean"):
                 r = round(6 - c["rating_mean"], 2)
-                out["wall_street"] = {"rating": r, "label": technical.label(r), "analysts": c.get("analysts")}
+                # those who rate it; c["analysts"] counts the ones with a price target
+                raters = sum(c.get(k) or 0 for k in ("strong_buy", "buy", "hold", "sell", "strong_sell"))
+                out["wall_street"] = {"rating": r, "label": technical.label(r), "analysts": raters or c.get("analysts")}
         except Exception as e:
             print(f"[ratings] {sym}: {type(e).__name__}: {e}", flush=True)
         try:
@@ -2432,6 +2434,23 @@ def api_stock_filings(sym):
     if not out:
         return jsonify({"error": "not available"}), 404
     return json_response(out, 1800)
+
+
+@app.route("/api/stock/<sym>/forecast")
+def api_stock_forecast(sym):
+    """Each analyst firm's latest call and the past year's average price target (forecast.py)."""
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    import forecast
+    try:
+        out = cached(f"forecast:{sym}", 3600, lambda: forecast.load(_db_rows, sym))
+    except Exception as e:
+        log.warning("forecast %s: %s: %s", sym, type(e).__name__, e)
+        return error_response(e)
+    if not out:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 3600)
 
 
 # Sections: every data point of a stock against its sector's investable peers, summed up per

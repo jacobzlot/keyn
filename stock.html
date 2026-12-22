@@ -454,40 +454,27 @@
 
       <!-- ══ VALUATION: Wall Street targets and ratings -->
       <div class="sk-tab" data-tab="forecast" hidden>
-        <section class="sk-card" id="sk-ai-sec" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Analyst Insights</h2></div>
-          <div class="sk-ai-grid">
-            <div class="sk-ai-rating">
-              <div class="sk-donut" id="sk-ai-donut"></div>
-              <div class="sk-ai-legend" id="sk-ai-legend"></div>
-              <p class="sk-ai-note" id="sk-ai-note"></p>
-            </div>
-            <div class="sk-ai-target">
-              <div class="sk-ai-head">
-                <div class="sk-ai-big" id="sk-ai-target"></div>
-                <p class="sk-ai-text" id="sk-ai-text"></p>
-              </div>
-              <div class="sk-fc-wrap" id="sk-fc-wrap"><canvas id="sk-fc-chart"></canvas><div class="sk-mini-tip" id="sk-fc-tip" hidden></div></div>
-              <div class="sk-meter" id="sk-ai-meter"></div>
-            </div>
+        <section class="sk-card sk-pg" id="pg-forecast" hidden></section>
+        <section class="sk-card" id="pg-fc" hidden>
+          <div class="sk-card-hdr"><h2 class="sk-card-title">Price target</h2></div>
+          <div class="pg-chart" id="pg-fc-chart"></div>
+          <div class="sk-legend" id="pg-fc-legend"></div>
+          <p class="sk-tr-note" id="pg-fc-note"></p>
+        </section>
+        <section class="sk-card pg-two" id="pg-fc-two" hidden>
+          <div id="pg-fc-rate" hidden>
+            <div class="sk-card-hdr"><h2 class="sk-card-title">Ratings</h2></div>
+            <div class="pg-split" id="pg-fc-split"></div>
+            <div class="pg-chart" id="pg-fc-months"></div>
+            <p class="sk-tr-note" id="pg-fc-count"></p>
+          </div>
+          <div id="pg-fc-spread" hidden>
+            <div class="sk-card-hdr"><h2 class="sk-card-title">Where the targets sit</h2></div>
+            <div class="pg-chart" id="pg-fc-dots"></div>
+            <div class="sk-legend" id="pg-fc-dotkey"></div>
           </div>
         </section>
-        <section class="sk-card" id="sk-an-card" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Analyst Ratings</h2>
-            <span class="sk-card-note"><span id="sk-an-note"></span> <a class="sk-ranklink" href="screener.html?sort=wall_street">View rankings</a></span>
-          </div>
-          <div class="sk-an-top">
-            <div class="sk-an-block" id="sk-an-consensus"></div>
-            <div class="sk-an-block" id="sk-an-target"></div>
-          </div>
-        </section>
-        <section class="sk-card" id="sk-an-act-wrap" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Recent Analyst Actions</h2></div>
-          <div class="sk-table-wrap"><table class="sk-table sk-an-act" id="sk-an-act"></table></div>
-          <button class="sk-more-btn" id="sk-an-more" type="button" hidden>Show more</button>
-          <div class="sk-card-foot">Wall Street consensus from brokerage analysts. Ratings scale: 1 = Strong Buy, 5 = Strong Sell. Updated nightly.</div>
-        </section>
+        <section class="sk-card" id="pg-fc-firms" hidden></section>
       </div>
 
       <!-- ══ OWNERSHIP: funds -->
