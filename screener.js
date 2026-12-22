@@ -2,7 +2,7 @@
 // builder works on any of ~110 measures, with live counts; the URL always holds the full state.
 //   screener.html?id=<screen>            a Keyn or saved screen
 //   &s=<state>                           edits on top of it (filters, columns, sort), so links share exactly
-//   &sort=<column>&sector=<name>         older links from the stock page
+//   &sort=<column>&sector=<name>&theme=<name>         older links from the stock page
 // Saved screens, the extra (paid) filters and new-match alerts are the advanced screener, part of
 // Keyn Unlocked: the server enforces it, and this page shows a locked state (KeynLock) instead.
 (function () {
@@ -123,7 +123,7 @@
   const wantId = qs.get('id') || 'all', wantState = (() => { try { return qs.get('s') ? dec(qs.get('s')) : null; } catch (e) { return null; } })();
   let pendingMine = /^my-/.test(wantId) && !SCR.find(wantId);   // saved to the account: known once its list arrives
   open(wantId, wantState);
-  if (qs.has('new')) startNew();    // “Custom screen” in the search dropdown
+  if (qs.has('new')) startNew();    // “Create new” in the search dropdown
   // older links: ?sort=valuation&sector=Technology, or ?by=… from the first screener
   const legacy = qs.get('sort') || qs.get('by');
   if (legacy && METRICS[legacy]) {
@@ -131,6 +131,7 @@
     if (!cur.cols.includes(legacy)) cur.cols.splice(Math.min(3, cur.cols.length), 0, legacy);
   }
   if (qs.get('sector')) cur.filters.push({ k: 'sector', in: [qs.get('sector')] });
+  if (qs.get('theme')) cur.filters.push({ k: 'themes', in: [qs.get('theme')] });   // theme pills in the search dropdown
 
   function syncUrl() {
     const p = new URLSearchParams();
