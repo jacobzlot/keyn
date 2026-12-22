@@ -3269,12 +3269,12 @@ SEED_RE = re.compile(r"^([A-Z0-9][A-Z0-9.\-]{0,9}):(\d{1,2}(?:\.\d{1,2})?)$")
 
 @app.route("/api/search")
 def api_search():
-    """Ticker/company search for the top bar. Empty q -> most active stocks."""
+    """Ticker/company search for the top bar. Empty q -> most active stocks.
+    by=type: the best stocks and the best ETFs apart, {"stocks": [...], "etfs": [...]}."""
     q = request.args.get("q", "").strip()
-    if not db.enabled():
-        return jsonify({"results": []})
-    if q and not SEARCH_RE.match(q):
-        return jsonify({"results": []})
+    by_type = bool(q) and request.args.get("by") == "type"
+    if not db.enabled() or (q and not SEARCH_RE.match(q)):
+        return jsonify({"stocks": [], "etfs": []} if by_type else {"results": []})
     cols = ("SELECT t.symbol, t.name, t.is_etf, q.price, q.change_pct "
             "FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.active ")
 
@@ -3284,15 +3284,21 @@ def api_search():
                             "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 18")
         sym = q.upper().replace(".", "-")
         like = q.replace("\\", "").replace("%", "").replace("_", r"\_")
-        return _db_rows(cols + """AND (t.symbol LIKE %(p)s OR t.name ILIKE %(w)s)
-            ORDER BY (t.symbol = %(s)s) DESC,
+        args = {"s": sym, "p": sym + "%", "w": "%" + like + "%", "n": like + "%"}
+        where = "AND (t.symbol LIKE %(p)s OR t.name ILIKE %(w)s) "
+        order = """ORDER BY (t.symbol = %(s)s) DESC,
                      (t.symbol LIKE %(p)s OR t.name ILIKE %(n)s) DESC,
-                     COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol
-            LIMIT 12""", {"s": sym, "p": sym + "%", "w": "%" + like + "%", "n": like + "%"})
+                     COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol """
+        if by_type:
+            return {k: _db_rows(cols + where + f"AND {cond} " + order + "LIMIT 10", args)
+                    for k, cond in (("stocks", "t.is_etf IS NOT TRUE"), ("etfs", "t.is_etf"))}
+        return _db_rows(cols + where + order + "LIMIT 12", args)
     try:
-        rows = cached(f"search:{q.lower()}", 60, load)
+        rows = cached(f"search:{'type:' if by_type else ''}{q.lower()}", 60, load)
     except Exception as e:
         return jsonify({"results": [], "error": type(e).__name__}), 500
+    if by_type:
+        return json_response(rows, 60)
     return json_response({"results": rows}, 60)
 
 
