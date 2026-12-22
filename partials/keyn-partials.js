@@ -230,6 +230,16 @@
     const container = document.getElementById('search-container');
     if (!input || !dropdown || !wrap || !container) return;
 
+    (function rememberView() {
+      if (!/\/stock(\.html)?$/.test(location.pathname)) return;
+      const sym = (new URLSearchParams(location.search).get('s') || '').trim().toUpperCase();
+      if (!/^[A-Z0-9^][A-Z0-9.^=\-]{0,11}$/.test(sym)) return;
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem('keyn_recent') || '[]'); } catch (e) { list = []; }
+      list = [{ s: sym, t: Date.now() }].concat((Array.isArray(list) ? list : []).filter(r => r && r.s !== sym)).slice(0, 12);
+      try { localStorage.setItem('keyn_recent', JSON.stringify(list)); } catch (e) { /* full or blocked */ }
+    })();
+
     // ── Data ────────────────────────────────────────────────────────────────
     // Stocks/ETFs come from /api/search (all ~11.7k listings in the database).
     // Indexes are a fixed list; their live % is fetched when the dropdown opens.
@@ -315,7 +325,7 @@
         items.forEach(it => {
           const q = data[it.ticker];
           if (!q || q.changePct == null) return;
-          Object.assign(it, toItem({ symbol: it.ticker, name: it.name, change_pct: q.changePct }), { label: it.label });
+          Object.assign(it, toItem({ symbol: it.ticker, name: it.name, change_pct: q.changePct }), { label: it.label, why: it.why });
           dropdown.querySelectorAll('.search-result-row').forEach(r => {
             if (r.dataset.ticker === it.ticker) setPct(r.querySelector('.sr-pct'), it);
           });
@@ -343,6 +353,12 @@
 
       row.appendChild(tickerEl);
       row.appendChild(nameEl);
+      if (item.why) {
+        const whyEl = document.createElement('span');
+        whyEl.className = 'sr-why';
+        whyEl.textContent = item.why;
+        row.appendChild(whyEl);
+      }
       row.appendChild(pctEl);
       return row;
     }
@@ -376,25 +392,266 @@
       return wrapper;
     }
 
-    async function renderTrending() {
-      dropdown.innerHTML = '';
-      if (trending === null) {
-        // first open: placeholder rows (skeleton) until the list arrives
+    // ── Empty dropdown: recent, for you, most active, markets, screens ─────
+    // "For you" comes from /api/search/foryou (foryou.py): stocks and ETFs related to this browser's
+    // holdings, lists and recently viewed stocks. Lists and the last answers are kept in sessionStorage,
+    // so the dropdown opens filled on the next page.
+    const SYM_OK = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
+    const MKT = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell'], ['^VIX', 'VIX']];
+    const ICON = {
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      up: '<path d="M4 16.5l6-6 3.5 3.5L20 7.5"/><path d="M15 7.5h5v5"/>',
+      down: '<path d="M4 7.5l6 6 3.5-3.5L20 16.5"/><path d="M15 16.5h5v-5"/>',
+      clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+      pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+      key: '<circle cx="8" cy="12" r="4"/><path d="M12 12h8.5M17 12v3.5M20 12v2.5"/>',
+      'arrow-up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+      'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
+      users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14.2c2.4.1 4 1.7 4.5 4.8"/>',
+      rocket: '<path d="M12 3c3.5 2.2 5 5.8 4.4 10.4L12 17.5l-4.4-4.1C7 8.8 8.5 5.2 12 3z"/><circle cx="12" cy="9.5" r="1.6"/>',
+      shield: '<path d="M12 3.5l7 2.8v5.4c0 4.3-2.9 7.6-7 8.8-4.1-1.2-7-4.5-7-8.8V6.3z"/>',
+      trend: '<path d="M3.5 17l5.5-5.5 3.5 3.5 7.5-7.5"/><path d="M15 7.5h5v5"/>',
+      calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
+      peak: '<path d="M3 19l6.5-11 4 6.5 2.5-3.5L21 19z"/>',
+      coin: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+      cash: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/>',
+      flag: '<path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11"/>',
+      bolt: '<path d="M13 3L5 13.5h6L10.5 21 19 10.5h-6z"/>',
+      layers: '<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/><path d="M3.5 16.5L12 21l8.5-4.5"/>',
+      sprout: '<path d="M5 20h14"/><path d="M8 20v-4M12 20v-8M16 20v-12"/>',
+      star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
+      user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
+      grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    };
+    const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n] || ICON.grid}</svg>`;
+    // Keyn's screens the dropdown can offer: id -> [icon, short name]
+    const SCREENS = {
+      gainers: ['up', 'Top gainers'], losers: ['down', 'Top losers'], 'earnings-week': ['clock', 'Reporting this week'],
+      'unusual-volume': ['pulse', 'Unusual volume'], 'insiders-buying': ['key', 'Insiders buying'],
+      'rising-estimates': ['arrow-up', 'Estimates rising'], 'street-favorites': ['users', 'Wall Street favorites'],
+      'fast-growers': ['rocket', 'Fast growers'], 'wide-moats': ['shield', 'Wide moats'], 'momentum-leaders': ['trend', 'Momentum leaders'],
+      'reliable-dividends': ['calendar', 'Reliable dividends'], 'dividend-growers': ['sprout', 'Dividend growers'],
+      'fallen-quality': ['arrow-down', 'Fallen quality'], 'near-highs': ['peak', 'Near 52-week highs'],
+      'cheap-profitable': ['coin', 'Cheap and profitable'], 'cash-on-sale': ['cash', 'Cash machines on sale'],
+      'most-shorted': ['flag', 'Most shorted'], 'rule-of-40': ['bolt', 'Rule of 40 leaders'], compounders: ['layers', 'Steady compounders'],
+      'top-keyn': ['star', 'Top rated'],
+    };
+    // the screen that suits a portfolio leaning to this sector
+    const SECTOR_SCREEN = {
+      Technology: 'rule-of-40', 'Communication Services': 'fast-growers', Healthcare: 'rising-estimates',
+      Financial: 'reliable-dividends', Utilities: 'reliable-dividends', 'Real Estate': 'reliable-dividends',
+      'Consumer Defensive': 'dividend-growers', Energy: 'cash-on-sale', 'Basic Materials': 'cash-on-sale',
+      Industrials: 'compounders', 'Consumer Cyclical': 'fallen-quality',
+    };
+    const SECTOR_SHORT = { Technology: 'tech', 'Communication Services': 'communications', Healthcare: 'healthcare',
+      Financial: 'financials', Utilities: 'utilities', 'Real Estate': 'real estate', 'Consumer Defensive': 'staples',
+      Energy: 'energy', 'Basic Materials': 'materials', Industrials: 'industrials', 'Consumer Cyclical': 'consumer' };
+    const ROTATE = ['insiders-buying', 'rising-estimates', 'street-favorites', 'unusual-volume', 'wide-moats', 'momentum-leaders',
+      'near-highs', 'fast-growers', 'fallen-quality', 'reliable-dividends', 'cheap-profitable', 'most-shorted'];
+
+    const readJ = (store, k, d) => { try { const v = JSON.parse(store.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+    const writeJ = (store, k, v) => { try { store.setItem(k, JSON.stringify(v)); } catch (e) { /* full or blocked */ } };
+    const recentSyms = () => readJ(localStorage, 'keyn_recent', []).map(r => r && r.s).filter(s => typeof s === 'string').slice(0, 6);
+
+    // What this browser follows, weighed: holdings 3-6 (by cost), list items 2, recent views 1.5 fading
+    function seeds() {
+      const w = {};
+      const add = (s, v) => { s = String(s || '').toUpperCase().trim(); if (SYM_OK.test(s)) w[s] = (w[s] || 0) + v; };
+      const pf = readJ(localStorage, 'keyn_portfolio', []);
+      const held = (Array.isArray(pf) ? pf : []).filter(p => p && +p.shares > 0)
+        .map(p => [p.ticker, (+p.shares) * (+p.avgPrice || 1)]).sort((a, b) => b[1] - a[1]).slice(0, 12);
+      const cost = held.reduce((t, h) => t + h[1], 0) || 1;
+      held.forEach(([s, c]) => add(s, 3 + 3 * c / cost));
+      const lists = window.KL ? window.KL.all() : readJ(localStorage, 'keyn_lists', []);
+      (Array.isArray(lists) ? lists : []).flatMap(l => (l && l.items) || [])
+        .sort((a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || ''))).slice(0, 12)
+        .forEach(i => add(i.ticker, 2));
+      recentSyms().forEach((s, i) => add(s, 1.5 * Math.pow(0.8, i)));
+      return Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 20)
+        .map(([s, v]) => s + ':' + Math.min(10, v).toFixed(2).replace(/\.?0+$/, '')).join(',');
+    }
+
+    const home = { kind: 'stock', active: { stock: null, etf: null }, foryou: null, foryouKey: null, pct: {} };
+    const cachedList = (k, ttl) => { const c = readJ(sessionStorage, k, null); return c && Date.now() - c.at < ttl ? c.data : null; };
+    home.active.stock = cachedList('keyn_sd_active_stock', 120000);
+    home.active.etf = cachedList('keyn_sd_active_etf', 120000);
+
+    async function loadActive(kind) {
+      if (home.active[kind]) return;
+      try {
+        const res = await fetch('/api/search' + (kind === 'etf' ? '?kind=etf' : ''));
+        home.active[kind] = ((await res.json()).results || []).map(toItem);
+        writeJ(sessionStorage, 'keyn_sd_active_' + kind, { at: Date.now(), data: home.active[kind] });
+      } catch (e) { home.active[kind] = []; }
+    }
+    async function loadForYou() {
+      const key = seeds();
+      if (!key) { home.foryou = { stocks: [], etfs: [] }; home.foryouKey = ''; return; }
+      if (home.foryouKey === key && home.foryou) return;
+      const c = readJ(sessionStorage, 'keyn_sd_foryou', null);
+      if (c && c.key === key && Date.now() - c.at < 600000) { home.foryou = c.data; home.foryouKey = key; return; }
+      try {
+        const res = await fetch('/api/search/foryou?s=' + encodeURIComponent(key));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        home.foryou = await res.json();
+        writeJ(sessionStorage, 'keyn_sd_foryou', { key, at: Date.now(), data: home.foryou });
+      } catch (e) { home.foryou = { stocks: [], etfs: [] }; }
+      home.foryouKey = key;
+    }
+    // live % for the market and recent chips
+    let pctAt = 0;
+    async function loadChipPct() {
+      if (Date.now() - pctAt < 30000) return;
+      pctAt = Date.now();
+      const syms = [...new Set([...MKT.map(m => m[0]), ...recentSyms()])];
+      try {
+        const data = await (await fetch('/api/quotes?symbols=' + encodeURIComponent(syms.join(',')))).json();
+        syms.forEach(s => { const q = data[s]; if (q && q.changePct != null) home.pct[s] = q.changePct; });
+      } catch (e) { pctAt = 0; }
+    }
+
+    const pctTxt = v => v == null || !isFinite(v) ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
+    const pctCls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+    const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const stockHref = s => 'stock.html?s=' + encodeURIComponent(s);
+    const keepFocus = el => el.addEventListener('mousedown', e => e.preventDefault());   // the input keeps focus
+
+    function head(label, extra) {
+      const h = document.createElement('div');
+      h.className = 'ksd-head';
+      h.innerHTML = `<span class="search-section-label">${escH(label)}</span>`;
+      if (extra) h.appendChild(extra);
+      return h;
+    }
+    function chipRow(chips, cls) {
+      const row = document.createElement('div');
+      row.className = 'ksd-chips' + (cls ? ' ' + cls : '');
+      row.innerHTML = chips.join('');
+      return row;
+    }
+    function link(text, href) {
+      const a = document.createElement('a');
+      a.className = 'ksd-more'; a.href = href; a.textContent = text;
+      return a;
+    }
+
+    function screenChips(sector) {
+      const out = [], seen = new Set();
+      const put = (key, href, icon, label) => { if (!seen.has(key) && out.length < 6) { seen.add(key); out.push([href, icon, label]); } };
+      readJ(localStorage, 'keyn_screens_recent', []).slice(0, 2).forEach(r => {
+        if (!r || !r.id) return;
+        const known = SCREENS[r.id];
+        put(r.id, 'screener.html?id=' + encodeURIComponent(r.id), known ? known[0] : 'user', known ? known[1] : String(r.name || 'My screen').slice(0, 30));
+      });
+      if (sector && SECTOR_SHORT[sector]) put('top-keyn:' + sector, 'screener.html?id=top-keyn&sector=' + encodeURIComponent(sector), 'star', 'Top rated in ' + SECTOR_SHORT[sector]);
+      const fit = sector && SECTOR_SCREEN[sector];
+      if (fit) put(fit, 'screener.html?id=' + fit, SCREENS[fit][0], SCREENS[fit][1]);
+      const spx = home.pct['^GSPC'], today = spx != null && spx < -0.5 ? 'losers' : 'gainers';
+      put(today, 'screener.html?id=' + today, SCREENS[today][0], SCREENS[today][1]);
+      put('earnings-week', 'screener.html?id=earnings-week', SCREENS['earnings-week'][0], SCREENS['earnings-week'][1]);
+      const day = Math.floor(Date.now() / 864e5);
+      for (let k = 0; out.length < 6 && k < ROTATE.length; k++) {
+        const id = ROTATE[(day * 2 + k) % ROTATE.length];
+        put(id, 'screener.html?id=' + id, SCREENS[id][0], SCREENS[id][1]);
+      }
+      return out.map(([href, icon, label]) => `<a class="ksd-chip" href="${href}">${svg(icon)}<span>${escH(label)}</span></a>`)
+        .concat(`<a class="ksd-chip ksd-chip-add" href="screener.html?id=all">${svg('plus')}<span>Custom screen</span></a>`);
+    }
+
+    function forYouItems() {
+      const f = home.foryou || {}, st = (f.stocks || []).slice(0, 4), et = (f.etfs || []).slice(0, 2);
+      const order = [st[0], st[1], et[0], st[2], st[3], et[1]].filter(Boolean);
+      return order.map(r => Object.assign(toItem({ symbol: r.symbol, name: r.name, change_pct: r.change_pct }), { why: r.why }));
+    }
+
+    function renderHome() {
+      if (input.value.trim() !== '') return;
+      const active = home.active[home.kind];
+      if (active === null && home.foryou === null) {   // first open: placeholder rows until the lists arrive
         const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
         dropdown.innerHTML = '<div aria-hidden="true"><div class="search-section-label">Most active</div><div class="search-section">'
           + [0, 1, 2, 3, 4, 5].map(i => `<div class="search-result-row search-skel"><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span><span class="sr-pct">${bar(40)}</span></div>`).join('')
           + '</div></div>';
-        try {
-          const res = await fetch('/api/search');
-          trending = ((await res.json()).results || []).map(toItem);
-        } catch (e) { trending = []; }
+        return;
       }
-      if (input.value.trim() !== '') return;  // user typed meanwhile
+      const scrollTop = dropdown.scrollTop;
       dropdown.innerHTML = '';
-      lastResults = trending;
-      const sec = makeSection('Most active', trending, '', 6);
-      if (sec) dropdown.appendChild(sec);
-      refreshLive(trending);
+      const shown = [];
+
+      // Recent: tickers opened lately
+      const rec = recentSyms();
+      if (rec.length) {
+        const clear = document.createElement('button');
+        clear.type = 'button'; clear.className = 'ksd-more'; clear.textContent = 'Clear';
+        keepFocus(clear);
+        clear.addEventListener('click', e => { e.stopPropagation(); writeJ(localStorage, 'keyn_recent', []); home.foryouKey = null; renderHome(); loadForYou().then(renderHome); });
+        const box = document.createElement('div');
+        box.appendChild(head('Recent', clear));
+        box.appendChild(chipRow(rec.map(s => {
+          const lbl = (INDEXES.find(i => i.ticker === s) || {}).label || s, v = home.pct[s];
+          return `<a class="ksd-chip ksd-tk" href="${stockHref(s)}"><b>${escH(lbl)}</b>${v != null ? `<span class="${pctCls(v)}">${pctTxt(v)}</span>` : ''}</a>`;
+        }), 'ksd-scroll'));
+        dropdown.appendChild(box);
+      }
+
+      // For you: stocks and ETFs like the ones followed here
+      const fy = forYouItems();
+      if (fy.length) {
+        const sec = makeSection('For you', fy, '', fy.length);
+        dropdown.appendChild(sec);
+        shown.push(...fy);
+      }
+
+      // Most active, stocks or ETFs
+      const tabs = document.createElement('div');
+      tabs.className = 'ksd-tabs'; tabs.setAttribute('role', 'tablist');
+      [['stock', 'Stocks'], ['etf', 'ETFs']].forEach(([k, t]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = t; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(home.kind === k));
+        keepFocus(b);
+        b.addEventListener('click', e => {
+          e.stopPropagation();
+          if (home.kind === k) return;
+          home.kind = k; renderHome();
+          loadActive(k).then(renderHome);
+        });
+        tabs.appendChild(b);
+      });
+      const act = document.createElement('div');
+      act.appendChild(head('Most active', tabs));
+      const list = document.createElement('div');
+      list.className = 'search-section';
+      const n = fy.length ? 5 : 6;
+      if (active === null) list.innerHTML = '<div class="search-result-row search-skel"><span class="sr-ticker"><i class="ksk" style="width:40px"></i></span><span class="sr-name"><i class="ksk" style="width:120px"></i></span></div>';
+      else if (!active.length) list.innerHTML = '<div class="ksd-empty">Not available right now</div>';
+      else { active.slice(0, n).forEach(it => list.appendChild(makeRow(it, ''))); shown.push(...active.slice(0, n)); }
+      act.appendChild(list);
+      dropdown.appendChild(act);
+
+      // Markets: the main indexes, live
+      const mk = document.createElement('div');
+      mk.appendChild(head('Markets', link('All markets', '/markets')));
+      mk.appendChild(chipRow(MKT.map(([s, name]) => {
+        const v = home.pct[s];
+        return `<a class="ksd-mt" href="${stockHref(s)}"><span>${escH(name)}</span><b class="${s === '^VIX' ? '' : pctCls(v)}">${v != null ? pctTxt(v) : '–'}</b></a>`;
+      }), 'ksd-mkt'));
+      dropdown.appendChild(mk);
+
+      // Screens: recently used, fit to the followed stocks' sector, then today's and a daily rotation
+      const sc = document.createElement('div');
+      sc.appendChild(head('Screens', link('All screens', 'screener.html')));
+      sc.appendChild(chipRow(screenChips(home.foryou && home.foryou.sector)));
+      dropdown.appendChild(sc);
+
+      dropdown.querySelectorAll('a.ksd-chip, a.ksd-more, a.ksd-mt').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+      dropdown.scrollTop = scrollTop;
+      lastResults = shown;
+      refreshLive(shown);
+    }
+
+    function renderTrending() {
+      renderHome();
+      Promise.all([loadActive(home.kind).then(renderHome), loadForYou().then(renderHome), loadChipPct().then(renderHome)]);
     }
 
     function draw(query, stocks) {

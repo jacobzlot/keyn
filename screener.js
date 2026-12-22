@@ -99,6 +99,13 @@
   function open(id, state) {
     const s = SCR.find(id) || SCR.find('all');
     cur = s; isMine = s.group === 'Mine';
+    if (s.id && s.id !== 'all') {   // the search dropdown offers recently used screens first
+      try {
+        const r = JSON.parse(localStorage.getItem('keyn_screens_recent') || '[]');
+        localStorage.setItem('keyn_screens_recent', JSON.stringify([{ id: s.id, name: s.name }]
+          .concat((Array.isArray(r) ? r : []).filter(x => x && x.id !== s.id)).slice(0, 6)));
+      } catch (e) { /* storage blocked */ }
+    }
     base = JSON.stringify(strip(cur));
     if (state) {
       if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]).map(SCR.upgrade);

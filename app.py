@@ -3162,6 +3162,8 @@ def api_stock_news(sym):
 
 
 SEARCH_RE = re.compile(r"^[\w .&'^=-]{1,40}$")
+LEVERAGED_RE = r"\m(daily|ultra\w*|[1-5](\.\d+)?x|bull|bear|inverse|leveraged)\M|\mshort\M(?!-term)"
+SEED_RE = re.compile(r"^([A-Z0-9][A-Z0-9.\-]{0,9}):(\d{1,2}(?:\.\d{1,2})?)$")
 
 
 @app.route("/api/search")
@@ -3175,7 +3177,12 @@ def api_search():
     cols = ("SELECT t.symbol, t.name, t.is_etf, q.price, q.change_pct "
             "FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.active ")
 
+    etf = request.args.get("kind") == "etf"
+
     def load():
+        if not q and etf:                 # most active ETFs, leaving out leveraged and inverse funds
+            return _db_rows(cols + "AND t.is_etf AND q.price > 1 AND t.name !~* %s "
+                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6", (LEVERAGED_RE,))
         if not q:
             return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "
                             "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6")
@@ -3187,11 +3194,54 @@ def api_search():
                      COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol
             LIMIT 12""", {"s": sym, "p": sym + "%", "w": "%" + like + "%", "n": like + "%"})
     try:
-        rows = cached(f"search:{q.lower()}", 60, load)
+        rows = cached(f"search:{'etf:' if etf and not q else ''}{q.lower()}", 60, load)
     except Exception as e:
         return jsonify({"results": [], "error": type(e).__name__}), 500
     return json_response({"results": rows}, 60)
 
+
+
+@app.route("/api/search/foryou")
+def api_search_foryou():
+    """Stocks and ETFs for the search dropdown's "For you", from the visitor's own stocks (foryou.py).
+    s = SYM:weight,... (holdings, lists and recent views, weighed in the browser); at most 20."""
+    import foryou
+    seeds = {}
+    for part in request.args.get("s", "").upper().split(",")[:20]:
+        m = SEED_RE.match(part.strip())
+        if m:
+            seeds[m.group(1)] = min(10.0, float(m.group(2)))
+    seeds = {k: v for k, v in seeds.items() if v > 0}
+    if not seeds or not db.enabled():
+        return jsonify({"stocks": [], "etfs": [], "sector": None})
+    key = ",".join(f"{k}:{seeds[k]:g}" for k in sorted(seeds))
+
+    def load():
+        syms = list(seeds)
+        seed_rows = _db_rows("""SELECT t.symbol, t.cik, t.sector, ct.yahoo_industry, ct.themes, q.market_cap
+            FROM tickers t LEFT JOIN company_text ct USING (symbol) LEFT JOIN quotes q USING (symbol)
+            WHERE t.symbol = ANY(%s)""", (syms,))
+        inds = sorted({r["yahoo_industry"] for r in seed_rows if r.get("yahoo_industry")})
+        themes = sorted({t for r in seed_rows for t in (r.get("themes") or [])})
+        cands = _db_rows("""SELECT t.symbol, t.name, t.cik, ct.yahoo_industry, ct.themes,
+                   q.market_cap, q.change_pct, q.volume, q.avg_volume_3m
+            FROM tickers t JOIN quotes q USING (symbol) JOIN company_text ct USING (symbol)
+            WHERE t.active AND NOT t.is_etf AND q.price > 2 AND q.market_cap >= 5e8
+              AND (ct.yahoo_industry = ANY(%s) OR ct.themes && %s::text[])
+            ORDER BY q.market_cap DESC LIMIT 600""", (inds, themes)) if inds or themes else []
+        etf_rows = {r["symbol"]: r for r in _db_rows(
+            "SELECT t.symbol, t.name, q.change_pct FROM tickers t LEFT JOIN quotes q USING (symbol) "
+            "WHERE t.active AND t.symbol = ANY(%s)", (foryou.etf_symbols(),))}
+        ratings = {k: v.get("s") for k, v in ((_score_data() or {}).get("stocks") or {}).items()}
+        return {"stocks": foryou.rank_stocks(seeds, seed_rows, cands, ratings),
+                "etfs": foryou.rank_etfs(seeds, seed_rows, etf_rows),
+                "sector": foryou.top_sector(seeds, seed_rows)}
+    try:
+        out = cached("foryou:" + key, 600, load)
+    except Exception as e:
+        print(f"[foryou] {type(e).__name__}: {e}", flush=True)
+        return jsonify({"stocks": [], "etfs": [], "sector": None, "error": type(e).__name__}), 500
+    return json_response(out, 300)
 
 # ── Home page: S&P 500 market map ────────────────────────────────────────────
 
