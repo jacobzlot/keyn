@@ -1,28 +1,8 @@
 /* ── Technicals mode (stock page) ──────────────────────────────────────────────
-   The Technicals switch next to the chart ranges turns the stock page dark and swaps the
-   price chart and section tabs for the technicals view (#tx, drawn by technicals.js).
+   The stock page is dark while its Technicals tab is open. The tab's Chart page is the
+   technicals view (#tx, drawn by technicals.js).
    Everything is scoped to html.tx-dark, so the rest of the site stays light.
    ─────────────────────────────────────────────────────────────────────────── */
-
-/* The switch (light and dark) */
-.sk-pr-ctl { display: flex; align-items: center; gap: 12px; }
-.tx-switch {
-  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; flex-shrink: 0;
-  border: 1px solid rgba(16,24,40,0.16); border-radius: 999px; background: none; cursor: pointer;
-  font-family: inherit; font-size: 13px; font-weight: 700; color: var(--text);
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.tx-switch:hover { border-color: var(--accent); }
-.tx-switch svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.tx-switch .tx-knob { position: relative; width: 30px; height: 18px; border-radius: 999px; background: #d0d5dd; transition: background 0.2s; }
-.tx-switch .tx-knob::after {
-  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.3); transition: transform 0.2s;
-}
-.tx-switch[aria-checked="true"] .tx-knob { background: var(--accent); }
-.tx-switch[aria-checked="true"] .tx-knob::after { transform: translateX(12px); }
-.tx-switch[hidden] { display: none; }
-
 
 /* The swap between light and dark is instant: nothing animates its colours while it happens */
 html.tx-snap, html.tx-snap *, html.tx-snap *::before, html.tx-snap *::after { transition: none !important; }
@@ -44,9 +24,21 @@ html.tx-dark {
   color-scheme: dark;
 }
 
-/* Only the hero, price row and technicals view show in this mode */
-html.tx-dark .sk-chart-wrap, html.tx-dark .sk-nav, html.tx-dark .sk-tab,
-html.tx-dark .sk-tags, html.tx-dark #sk-notice { display: none !important; }
+/* Tabs and the pages of the Technicals tab */
+html.tx-dark .sk-nav-in { border-bottom-color: rgba(255,255,255,0.16); }
+html.tx-dark .sk-nav.stuck .sk-nav-in { background: rgba(23,26,33,0.86); border-color: rgba(255,255,255,0.12); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+html.tx-dark .sk-nav.stuck .sk-nav-tab.active { background: rgba(255,255,255,0.14); }
+html.tx-dark .sk-sub { background: rgba(255,255,255,0.08); color: #98a2b3; }
+html.tx-dark .sk-sub:hover { background: rgba(255,255,255,0.14); color: var(--text); }
+html.tx-dark .sk-sub.active { background: #f2f4f7; color: #0b0d11; }
+html.tx-dark .sk-tag { background: rgba(255,255,255,0.08); border-color: transparent; color: #d0d5dd; }
+html.tx-dark .sk-card-note { color: #98a2b3; }
+html.tx-dark .sk-sx-tbl th { border-color: rgba(255,255,255,0.12); color: #98a2b3; }
+html.tx-dark .sk-sx-tbl td { border-color: var(--tx-line); }
+html.tx-dark .sk-sx-bar { background: rgba(255,255,255,0.1); }
+html.tx-dark .sk-tr-note, html.tx-dark .sk-tx-v, html.tx-dark .sk-gx-p { color: #98a2b3; }
+html.tx-dark .sk-tr-note b { color: #e4e7ec; }
+html.tx-dark .sk-tx-c { border-color: rgba(255,255,255,0.12); background: none; }
 .tx { display: none; }
 html.tx-dark .tx { display: block; margin-top: 12px; }
 
@@ -91,7 +83,6 @@ html.tx-dark [data-tip]:hover::after, html.tx-dark [data-tip]:focus::after {
   background: #20242d; color: #e4e7ec; box-shadow: 0 8px 24px rgba(0,0,0,0.55); border: 1px solid var(--tx-line);
 }
 html.tx-dark .ksk { background: rgba(255,255,255,0.08); }
-html.tx-dark .tx-switch { border-color: rgba(255,255,255,0.2); }
 html.tx-dark .sk-chart-skel path { fill: rgba(255,255,255,0.05); }
 
 /* Keyn rating parts reused from stock.css, recoloured */
@@ -344,10 +335,6 @@ button.tx-sc:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,2
   .tx-bd { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .sk-price-row { position: relative; }
-  .sk-pr-ctl { display: contents; }
-  .tx-switch { position: absolute; top: 0; right: 0; height: 32px; padding: 0 6px 0 10px; font-size: 12px; }
-  .sk-price-block { padding-right: 132px; }
   .tx-read, .tx-leg-top { gap: 2px 10px; font-size: 11.5px; }
   .tx-xa { gap: 10px; align-items: flex-start; }
   .tx-xa-g { margin-top: 2px; }

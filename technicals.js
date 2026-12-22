@@ -130,6 +130,7 @@
       if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
         stopRain();
         root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`;
+        if (opts.onLocked) opts.onLocked();
         return;
       }
       root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(sym)}.</div>`;

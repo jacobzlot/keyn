@@ -50,7 +50,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* ── Header ─────────────────────────────────────────────────────────────── */
 .sk-hero {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
-  padding: 32px 0 24px;
+  padding: 24px 0 4px;
 }
 .sk-hero-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .sk-title { font-size: var(--fs-32); line-height: 1.1; font-weight: 700; color: var(--text); letter-spacing: -0.025em; }
@@ -110,6 +110,23 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-nav.stuck .sk-nav-tab:hover { color: var(--text); }
 .sk-nav.stuck .sk-nav-tab.active { color: var(--text); background: rgba(16,24,40,0.1); }
 .sk-nav.stuck .sk-nav-mini { opacity: 1; transform: none; pointer-events: auto; padding-right: 12px; }
+
+.sk-nav-mark { height: 1px; margin-bottom: -1px; }
+
+/* Pages of the open tab */
+.sk-subnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; position: relative; }
+.sk-subnav::-webkit-scrollbar { display: none; }
+.sk-sub {
+  flex-shrink: 0; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 999px; background: #f2f4f7; cursor: pointer;
+  font: 600 13.5px/1 inherit; font-family: inherit; color: #475467; white-space: nowrap; transition: color .15s, background .15s;
+}
+.sk-sub:hover { color: var(--text); background: #e8ebef; }
+.sk-sub.active { background: var(--text); color: #fff; }
+.sk-sub:focus-visible, .sk-nav-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* chart ranges: one compact row above the chart */
+#sk-tabs { gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 4px; }
+#sk-tabs::-webkit-scrollbar { display: none; }
+#sk-tabs .sk-range { width: auto; min-width: 46px; height: 34px; padding: 0 12px; font-size: 14px; flex-shrink: 0; }
 
 .sk-tab { display: flex; flex-direction: column; }
 
@@ -380,8 +397,8 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-hero { padding: 20px 0 16px; flex-direction: column; }
   .sk-nav-mini { display: none; }
   .sk-chart-wrap { height: 280px; }
-  .sk-ranges { gap: 4px; flex-wrap: nowrap; justify-content: space-between; }
-  .sk-range { width: auto; flex: 1; height: 44px; }
+  #sk-tabs { justify-content: space-between; }
+  #sk-tabs .sk-range { flex: 1; min-width: 34px; height: 40px; padding: 0; }
   .sk-facts { grid-template-columns: 1fr; }
   .sk-news-grid { grid-template-columns: 1fr; }
   .sk-earn-top { grid-template-columns: minmax(0, 1fr); }
@@ -599,15 +616,12 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-meter-track.sk-meter-out { background: transparent; }
 .sk-meter-gap { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, #a3a3ad 0 8px, transparent 8px 14px); }   /* same 6px height and grey as the track */
 
-.sk-hero { align-items: center; padding: 28px 0 20px; }
-/* Price + ranges on one row */
+.sk-hero { align-items: center; padding: 24px 0 2px; }
 .sk-price-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .sk-price-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .sk-price-row .sk-price { font-size: var(--fs-40); }
-.sk-price-row .sk-ranges { gap: 4px; flex-wrap: nowrap; }
-.sk-price-row .sk-range { width: auto; height: 36px; padding: 4px 12px 0; font-size: 13px; }
 #sk-tags { margin-top: 12px; }
-.sk-main > .sk-chart-wrap { margin-top: 20px; }
+.sk-main > .sk-chart-wrap { margin-top: 4px; }
 
 /* Trading / Market Stats / Performance panels */
 .sk-panel-title { font-size: 18px; font-weight: 700; margin-bottom: 18px; }
@@ -632,10 +646,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
 .sk-q-row:not(.sk-q-wide) .sk-slider { flex-wrap: wrap; justify-content: space-between; row-gap: 4px; }
 .sk-q-row:not(.sk-q-wide) .sk-sl-track { order: -1; flex: 1 0 100%; }
 
-@media (max-width: 760px) {
-  .sk-price-row .sk-ranges { width: 100%; justify-content: space-between; }
-  .sk-price-row .sk-range { flex: 1; padding: 4px 0 0; }
-}
 
 /* ── Keyn Score (sidebar) ─────────────────────────────────────────────── */
 .sk-score { padding-bottom: 28px; margin-bottom: 28px; border-bottom: 1px solid rgba(134, 134, 139, 0.25); }
@@ -1398,10 +1408,6 @@ a.sk-q-tag:hover { text-decoration: underline; }
   .sk-kb-stats div { padding: 12px; }
   .sk-kb-stats b { font-size: 18px; }
 }
-.sk-tab[data-tab="ratings"] > .sk-card { padding-top: 56px; }
-.sk-tab[data-tab="ratings"] > .sk-card:first-child { padding-top: 32px; }
-.sk-tab[data-tab="ratings"] .sk-card-hdr { margin-bottom: 20px; }
-@media (max-width: 760px) { .sk-tab[data-tab="ratings"] > .sk-card { padding-top: 40px; } }
 
 /* ── Keyn Top Rated index: holdings (Overview) ── */
 .sk-hold-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }

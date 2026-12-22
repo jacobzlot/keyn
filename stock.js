@@ -9,8 +9,9 @@
  *   /api/stock/<SYM>/profile  about, earnings history, short interest, related
  *   /api/stock/<SYM>/news     headlines
  *   /api/chart                price + volume history for the chart
- * The page is split into tabs (Overview, Financials, Earnings, Analysts,
- * Ownership, Insiders, News); a tab only appears when it has data.
+ * The page is split into nine tabs, most with their own pages (see NAV); a tab or page only
+ * appears when it has data. stock-pages.js draws the pages built from several sources at once
+ * (growth, fair value, risk, dividends, management, short interest, seasonals, options, filings).
  * Symbols not in the database (indexes, futures, crypto) still get the
  * header and chart; the data sections are hidden.
  */
@@ -93,23 +94,58 @@
   }
 
   // ── Section tabs ──────────────────────────────────────────────────────────
-  const TABS = ['overview', 'trades', 'ratings', 'business', 'moat', 'phase', 'financials', 'earnings', 'analysts', 'ownership', 'insiders', 'news', 'comments'];
+  // Tab -> its pages. Each page is a .sk-tab pane; the tab opens on the first one that has content.
+  const NAV = {
+    overview: [['overview']],
+    trades: [['trades']],
+    business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
+    financials: [['financials', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['risk', 'Risk']],
+    growth: [['growth']],
+    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast']],
+    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders'], ['short', 'Short interest']],
+    technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals'], ['options', 'Options']],
+    news: [['news', 'News'], ['filings', 'Filings']],
+    community: [['community', 'Discussion'], ['ideas', 'Ideas'], ['calls', 'Ratings']],
+  };
+  const TAB_OF = {};
+  Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
+  // links from before the nine tabs, and places inside a page
+  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community' };
+  const ANCHOR = { score: ['overview', 'sk-score'] };
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
-  const paneHasContent = name => !!pane(name).querySelector('.sk-card:not([hidden])');
+  const ALWAYS = new Set(['overview', 'community', 'ideas', 'calls']);
+  function paneHasContent(name) {
+    if (name === 'trades') return isKeyn;
+    if (isKeyn) return name === 'overview';   // the server takes no posts about our own index
+    if (name === 'technicals') return !!window.KeynTech;
+    return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
+  }
+  const pagesOf = t => NAV[t].filter(([p]) => paneHasContent(p));
 
   // The tab bar settles once, when the first round of data is in, so tabs never pop in one by one.
   // Until then it shows the tabs this stock had last time (kept in localStorage; see the script in stock.html), or the usual set.
-  const TAB_KEY = 'keyn-tabs:' + SYM;
+  const TAB_KEY = 'keyn-tabs2:' + SYM;
   let tabsFinal = isKeyn;
   function applyTabs() {
     const shown = [];
     document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      const t = b.dataset.tab;
-      if (t === 'trades') b.hidden = !isKeyn;   // the index's own trades
-      else if (t !== 'overview' && t !== 'comments') b.hidden = isKeyn || !paneHasContent(t);
-      if (!b.hidden) shown.push(t);
+      b.hidden = !pagesOf(b.dataset.tab).length;
+      if (!b.hidden) shown.push(b.dataset.tab);
     });
+    drawSubnav();
     return shown;
+  }
+  // The row of pages under the tab bar, when the open tab has more than one
+  function drawSubnav() {
+    const pages = pagesOf(TAB_OF[tab]), el = $('sk-subnav');
+    const html = pages.length > 1 ? pages.map(([p, l]) =>
+      `<button type="button" class="sk-sub${p === tab ? ' active' : ''}" data-page="${p}"${p === tab ? ' aria-current="page"' : ''}>${esc(l)}</button>`).join('') : '';
+    if (el.dataset.html !== html) {
+      el.dataset.html = html; el.innerHTML = html;
+      const on = el.querySelector('.active');
+      if (on) el.scrollLeft = on.offsetLeft - 24;
+    }
+    el.hidden = !html;
   }
   function settleTabs() {
     if (tabsFinal) return;
@@ -118,64 +154,107 @@
     try { localStorage.setItem(TAB_KEY, shown.join(',')); } catch (e) { /* private mode */ }
     $('sk-nav').classList.remove('sk-loading');
   }
+  // #hash or data-goto name -> [page, element to scroll to]; null when this stock has no such page
+  function resolve(name) {
+    name = ALIAS[name] || name;
+    const [p, at] = ANCHOR[name] || [name, null];
+    if (!TAB_OF[p]) return null;
+    return paneHasContent(p) ? [p, at] : null;
+  }
+  let hashDone = false;   // the address's own page is opened once, when its data lands; after that the reader decides
   function updateTabs() {
-    if (tabsFinal) applyTabs();
+    if (window.KeynPages) KeynPages.render();
+    if (tabsFinal) applyTabs(); else drawSubnav();
     const want = location.hash.slice(1);
-    if (want && want !== tab && TABS.includes(want) && (want === 'trades' ? isKeyn : paneHasContent(want))) showTab(want, false);
+    if (hashDone || !want || want === tab) return;
+    const at = resolve(want);
+    if (at && (!at[1] || !$(at[1]).hidden)) goTo(want, false);
+  }
+  function goTo(name, scroll = true) {
+    const at = resolve(name);
+    if (!at) return false;
+    hashDone = true;
+    showTab(at[0], scroll && !at[1]);
+    if (at[1] && !$(at[1]).hidden) {
+      const nav = $('sk-nav').offsetHeight + headerH() + 12;
+      window.scrollTo({ top: $(at[1]).getBoundingClientRect().top + window.scrollY - nav, behavior: scroll ? 'smooth' : 'auto' });
+    }
+    return true;
   }
 
   // height of the sticky site header (set by keyn-partials.js)
   const headerH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh-h')) || 0;
 
   function showTab(name, scroll = true) {
-    if (!TABS.includes(name) || (name === 'trades' && !isKeyn)) return;
+    if (!TAB_OF[name] || (name === 'trades' && !isKeyn)) return;
     tab = name;
+    const top = TAB_OF[name];
     if (name === 'trades') loadTrades();
-    document.querySelectorAll('.sk-nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.sk-nav-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === top);
+      if (b.dataset.tab === top) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = p.dataset.tab !== name; });
-    history.replaceState(null, '', location.pathname + location.search + (name === 'overview' ? '' : '#' + name));
+    // the price chart belongs to the Overview; the ranges also drive the Technicals chart
+    $('sk-chart-wrap').hidden = name !== 'overview';
+    $('sk-tabs').hidden = name !== 'overview' && (name !== 'technicals' || txLocked);
+    drawSubnav();
+    const u = new URL(location.href);
+    u.searchParams.delete('view');
+    history.replaceState(null, '', u.pathname + u.search + (name === 'overview' ? '' : '#' + name));
+    setTech(top === 'technicals', name === 'technicals');
+    if (window.KeynPages) KeynPages.open(name);
     if (scroll) {
-      // keep the tab bar where it is (just under the chart) unless we're already past it
-      const top = $('sk-nav').previousElementSibling.getBoundingClientRect().bottom + window.scrollY - headerH();
-      if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' });
+      // keep the tab bar where it is unless we're already past it
+      const y = $('sk-nav-mark').getBoundingClientRect().top + window.scrollY - headerH();
+      if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'auto' });
     }
-    const active = document.querySelector(`.sk-nav-tab[data-tab="${name}"]`);
-    if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const active = document.querySelector('.sk-nav-tab.active'), bar = $('sk-nav-tabs');
+    if (active && bar) {   // sideways only: scrollIntoView would also move the page
+      const l = active.offsetLeft - bar.offsetLeft, r = l + active.offsetWidth;
+      if (l < bar.scrollLeft) bar.scrollLeft = l - 16; else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 16;
+    }
     redrawVisible();
   }
 
   function redrawVisible() {
-    if (txOn) { KeynTech.redraw(); return; }
-    drawChart();   // the price chart sits above the tabs, so it's on every tab
-    if (tab === 'analysts') drawForecast();
-    if (tab === 'financials') { drawOvFin(); drawFinChart(); }
+    if (tab === 'technicals') { if (txLocked) showTechRating(); else if (txOn) KeynTech.redraw(); return; }
+    if (tab === 'overview') {
+      drawChart();
+      if (ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
+    }
+    if (tab === 'forecast') drawForecast();
+    if (tab === 'financials') drawOvFin();
+    if (tab === 'statements') drawFinChart();
     if (tab === 'earnings') drawEpsChart();
     if (tab === 'moat' && moatData) renderMoatChart(moatData);
-    if (tab === 'ratings' && ratings && ratings.technical) renderTechChart(ratings.technical);
-    if (tab === 'ratings' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
+    if (window.KeynPages) KeynPages.draw(tab);
   }
 
-  // ── Technicals mode: the page turns dark and technicals.js replaces the chart and tabs ──
-  let txOn = false;
-  function setTech(on, intro) {
-    if (!window.KeynTech || isKeyn || on === txOn) return;
-    txOn = on;
-    // Snap between light and dark: no element animates its colours during the swap
+  // ── Technicals: the page is dark while the tab is open; its Chart page is drawn by technicals.js ──
+  let txOn = false, txLocked = false;   // locked: a paid view this visitor can't open
+  function setTech(dark, chart) {
     const html = document.documentElement;
-    html.classList.add('tx-snap');
-    html.classList.toggle('tx-dark', on);
-    requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('tx-snap')));
-    $('tx-switch').setAttribute('aria-checked', String(on));
-    const u = new URL(location.href);
-    if (on) u.searchParams.set('view', 'technicals'); else u.searchParams.delete('view');
-    history.replaceState(null, '', u.pathname + u.search + u.hash);
-    hoverI = null; sel = null; setHover(null);
-    if (on) {
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS, meterLeft });
-    } else {
-      KeynTech.unmount();
-      redrawVisible();
+    if (dark !== html.classList.contains('tx-dark')) {
+      // Snap between light and dark: no element animates its colours during the swap
+      html.classList.add('tx-snap');
+      html.classList.toggle('tx-dark', dark);
+      requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('tx-snap')));
     }
+    chart = chart && !!window.KeynTech && !isKeyn;
+    if (chart === txOn) return;
+    txOn = chart;
+    hoverI = null; sel = null; setHover(null);
+    if (chart) {
+      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro: true, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS, meterLeft,
+        onLocked: () => { txLocked = true; $('sk-tabs').hidden = tab !== 'overview'; showTechRating(); } });
+    } else KeynTech.unmount();
+  }
+  // The Technicals view shows the rating itself; where it's locked, the free rating card stands in
+  function showTechRating() {
+    const t = txLocked && ratings && ratings.technical;
+    $('sk-tr-card').hidden = !t;
+    if (t && tab === 'technicals') renderTechChart(t);
   }
   function selectRange(r) {
     range = r;
@@ -227,7 +306,7 @@
     renderAnalystInsights();
     renderOvFinancials();
     initActions();
-    if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
+    if (ratings) renderSnap();
     updateTabs();
     loadExtras();
   }
@@ -375,6 +454,7 @@
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
     renderQuick();
     renderTags();
+    updateTabs();
   }
 
   // Tags under the price: what stands out, each opening the matching list
@@ -969,7 +1049,7 @@
     lockNote(wrap, 'sk-fin-lock', 'full_history', !h.full && h.hidden > 0
       ? { title: `Showing the last ${h.years} years`, body: 'Every year we have, for statements, earnings and metrics, is part of Keyn Unlocked.' } : null);
     finRows = rows.map((r, i) => Object.assign({}, r, { _lbl: head[i] }));
-    if (tab === 'financials') drawFinChart();
+    if (tab === 'statements') drawFinChart();
   }
 
   // ── Overview: about ───────────────────────────────────────────────────────
@@ -1029,7 +1109,7 @@
     if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1.${d.points ? ' The rating follows 0–1,000 points that carry over from day to day: each night they move part of the way toward what that day’s data says, further on big news, and a rating changes only once the points are clear of its edge, so a quiet day can’t flip it.' : ''} In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
     else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score').hidden = false;
-    if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
+    if (ratings) renderSnap();
     updateTabs();
   }
 
@@ -1696,7 +1776,6 @@
   async function loadRatings() {
     if (isOther) return;
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
-    renderRatingsSummary(ratings);
     renderTech(ratings.technical);
     renderKeynBacktest(ratings.keyn);
     renderSnap();
@@ -1704,7 +1783,6 @@
   }
 
   const KEYN_CLS = s => s <= 2 ? 'ss' : s === 3 ? 's' : s <= 7 ? 'h' : s === 8 ? 'b' : 'sb';
-  const zoneOf = r => RT_ZONES.findIndex(([, a, b]) => r >= a && (r < b || b === 5));
   // CSS left for a 1–5 rating's dot on the five-segment meter: its zone's segment, then how far into
   // the zone. The zones differ in width (Strong Sell and Strong Buy span half a point) while the
   // segments don't, so a straight 1→5 scale would put the dot in the wrong segment.
@@ -1713,11 +1791,6 @@
     const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
     return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
   }
-  // segmented meter: the segment the rating falls in is filled in its colour
-  function rxMeter(segs, on, dot) {
-    return `<div class="sk-rx-m">${dot != null ? `<b class="sk-rx-dot" style="left:${dot}"></b>` : ''}${segs.map(([lbl, cls], i) =>
-      `<div class="sk-rx-s ${cls}${i === on ? ' on' : ''}"><i></i><span>${lbl}</span></div>`).join('')}</div>`;
-  }
   function wsTarget() {
     const c = stock && stock.analysts && stock.analysts.consensus;
     const price = (live && live.price) ?? (stock && stock.quote && stock.quote.price);
@@ -1725,40 +1798,6 @@
     const up = scoreData && scoreData.k && scoreData.k.an_upside;   // median target, from the nightly score
     return up != null && price ? { target: price * (1 + up), up } : null;
   }
-  function renderRatingsSummary(d) {
-    const cols = [];
-    const col = (o) => cols.push(`<a class="sk-rx-c" href="screener.html?sort=${o.sort}">
-      <div class="sk-rx-h"><span class="sk-rx-k sk-dotted"${tipAttr(o.tip)}>${o.name}</span><span class="sk-rx-n"><b>${o.num}</b>/${o.scale}</span></div>
-      <div class="sk-rx-v ${RT_CLS[o.label] || 'h'}">${esc(o.label)}</div>
-      ${o.meter}
-      <div class="sk-rx-f"><span>${o.meta || ''}</span><span class="sk-rx-go">View rankings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></span></div></a>`);
-    if (d.keyn) {
-      const s = d.keyn.score;
-      col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
-        tip: 'Ranks every US stock from 1 to 10 on sections of data points, each scored against peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health, Growth and analysts’ Estimate Revisions. Only the top and bottom 2% score 10 or 1.',
-        meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
-        meta: [d.keyn.points != null ? `${d.keyn.points} points` : '', d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : ''].filter(Boolean).join(' · ') });
-    }
-    const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), meterLeft(r));
-    if (d.technical) {
-      const t = d.technical;
-      col({ name: 'Technical', sort: 'technical', num: t.rating.toFixed(2), scale: 5, label: t.label,
-        tip: 'Trend, momentum and nearness to the 52-week high compared with the S&P 500, from 1 (Strong Sell) to 5 (Strong Buy). Uses the share price only.',
-        meter: five(t.rating),
-        meta: `Updated ${date(t.as_of, { month: 'short', day: 'numeric' })}` });
-    }
-    if (d.wall_street) {
-      const w = d.wall_street;
-      col({ name: 'Wall Street', sort: 'wall_street', num: w.rating.toFixed(2), scale: 5, label: w.label,
-        tip: `Average rating of ${w.analysts || 'the'} analysts covering the stock, from 1 (Strong Sell) to 5 (Strong Buy).`,
-        meter: five(w.rating),
-        meta: w.analysts ? `${w.analysts} analysts` : '' });
-    }
-    if (!cols.length) return;
-    $('sk-rs').innerHTML = cols.join('');
-    $('sk-rs-card').hidden = false;
-  }
-
   // ── Scorecard (overview) and the Keyn badge by the name ──
   // Left: Keyn's rating. Right: six plain readings of the business, each with a 5-step meter and the
   // number behind it, from the same verdicts the screener filters on (/api/stock/<sym>/glance).
@@ -1794,26 +1833,28 @@
   }
   function snapDims() {
     const g = glance || {}, grade = k => { const r = sections && (sections.sections || []).find(x => x.key === k); return r && r.score != null ? r.score : null; };
+    // the sector's P/E from the same peers as the Valuation tab, so the two never disagree
+    const vs = sections && (sections.sections || []).find(x => x.key === 'valuation'), pr = vs && vs.rows.find(x => x.key === 'pe_ttm'), secPe = (pr && pr.median) || g.sector_pe;
     const m = moatData || {}, dims = [];
     const add = (key, label, step, ev, tabName, gr) => { if (step) dims.push({ key, label, words: step[0], n: step[1], ev, tab: tabName, grade: gr }); };
     add('val', 'Valuation', STEPS.val_view[g.val_view],
-      g.pe_ttm > 0 ? `P/E ${mult(g.pe_ttm)}${g.sector_pe ? ` · sector ${mult(g.sector_pe)}` : ''}` : g.pe_fwd > 0 ? `Forward P/E ${mult(g.pe_fwd)}` : g.ev_sales ? `EV/Sales ${mult(g.ev_sales)}` : '',
-      'financials', grade('valuation'));
+      g.pe_ttm > 0 ? `P/E ${mult(g.pe_ttm)}${secPe ? ` · sector ${mult(secPe)}` : ''}` : g.pe_fwd > 0 ? `Forward P/E ${mult(g.pe_fwd)}` : g.ev_sales ? `EV/Sales ${mult(g.ev_sales)}` : '',
+      'valuation', grade('valuation'));
     add('growth', 'Growth', STEPS.growth_view[g.growth_view],
       [g.rev_growth != null ? `Sales ${spc(g.rev_growth)} last year` : '', g.rev_3y != null ? `${spc(g.rev_3y)} a year over 3` : ''].filter(Boolean).join(' · '),
-      'financials', grade('growth'));
+      'growth', grade('growth'));
     add('profit', 'Profitability', profitStep(g),
       [g.net_margin != null ? `Net margin ${pc(g.net_margin)}` : '', g.roic != null && Math.abs(g.roic) < 5 ? `ROIC ${pc(g.roic)}` : ''].filter(Boolean).join(' · '),
-      'financials', grade('profitability'));
+      'ratios', grade('profitability'));
     add('health', 'Financial health', STEPS.health[g.health],
       g.net_debt != null && g.net_debt <= 0 ? `Net cash ${bigShort(g.net_debt)}` : g.debt_ebitda != null ? `Debt ${mult(g.debt_ebitda)} yearly EBITDA` : g.current_ratio != null ? `Current ratio ${g.current_ratio.toFixed(1)}` : '',
-      'financials', grade('health'));
+      'risk', grade('health'));
     const ml = g.moat_level || m.level, ms = g.moat != null ? g.moat : m.score, md = g.moat_dir || m.trend;
     add('moat', 'Moat', STEPS.moat_level[ml],
       [ms != null ? `Score ${(+ms).toFixed(1)}/10` : '', md ? md : ''].filter(Boolean).join(' · '),
       moatData ? 'moat' : 'business');
     add('risk', 'Risk', STEPS.risk[g.risk],
-      g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'ratings', grade('stability'));
+      g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'risk', grade('stability'));
     return dims;
   }
   // v4 points: the 0–1,000 score behind the rating, and which way the day's data is pulling it
@@ -1841,7 +1882,7 @@
     let left = '';
     if (k) {
       const cls = KEYN_CLS(k.score);
-      left = `<button type="button" class="sk-sc-k ${cls}" data-goto="ratings">
+      left = `<button type="button" class="sk-sc-k ${cls}" data-goto="score">
         <span class="sk-sc-kh"><span class="sk-sc-mark">${KMARK}</span><span class="sk-sc-kl">Keyn Rating</span></span>
         <span class="sk-sc-kv"><b>${esc(k.label)}</b><span>${k.score}<small>/10</small></span></span>
         <span class="sk-sc-km">${Array.from({ length: 10 }, (_, i) => `<i${i < k.score ? ' class="on"' : ''}></i>`).join('')}</span>
@@ -1859,13 +1900,18 @@
     const foot = [];
     if (r.wall_street) {
       const w = r.wall_street, tg = wsTarget();
-      foot.push(`<button type="button" class="sk-sc-fi" data-goto="analysts"><span class="sk-sc-fk">Wall Street</span>
+      foot.push(`<button type="button" class="sk-sc-fi" data-goto="forecast"><span class="sk-sc-fk">Wall Street</span>
         <b class="sk-sc-pill ${RT_CLS[w.label] || 'h'}">${esc(w.label)}</b>
         <span>${w.analysts ? `${w.analysts} analysts` : ''}${tg ? ` · Target ${money(tg.target)} <span class="${dirCls(tg.up)}">(${tg.up >= 0 ? '+' : '−'}${Math.abs(tg.up * 100).toFixed(1)}%)</span>` : ''}</span></button>`);
     }
+    if (r.technical) {
+      foot.push(`<button type="button" class="sk-sc-fi" data-goto="technicals"><span class="sk-sc-fk">Technical</span>
+        <b class="sk-sc-pill ${RT_CLS[r.technical.label] || 'h'}">${esc(r.technical.label)}</b>
+        <span>${r.technical.rating.toFixed(2)} of 5, from price trend and momentum</span></button>`);
+    }
     const fr = k && k.failure;
     if (fr && fr.level && fr.level !== 'Low') {
-      foot.push(`<button type="button" class="sk-sc-fi sk-sc-warn" data-goto="ratings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.5 13.5h-13z M8 6.5v3.2 M8 11.6v.1"/></svg>
+      foot.push(`<button type="button" class="sk-sc-fi sk-sc-warn" data-goto="risk"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.5 13.5h-13z M8 6.5v3.2 M8 11.6v.1"/></svg>
         <span><b>${esc(fr.level)} failure risk.</b> ${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% of similar companies were delisted within a year.</span></button>`);
     }
     $('sk-snap').className = 'sk-sc' + (k ? '' : ' nok') + (grid ? '' : ' nog');
@@ -1888,8 +1934,7 @@
     }).join('');
     const b = t.backtest || {}, br = b.beat_6m || {};
     $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
-    $('sk-tr-card').hidden = false;
-    if (tab === 'ratings') renderTechChart(t);
+    showTechRating();
   }
 
   function renderTechChart(t) {
@@ -1991,7 +2036,7 @@
       $('sk-kb-note').innerHTML = `Every stock rated ${esc(g)} each month from ${from}, equally weighted and rebalanced monthly after ${cost}% trading costs, against the S&amp;P 500 with dividends. Ratings use only data available at the time (backtest, not live results), and the test includes companies that later went bust or were bought out. Past results do not guarantee future returns.`;
     }
     $('sk-kb').hidden = false;
-    if (tab === 'ratings') renderKeynChart(b);
+    if (tab === 'overview') renderKeynChart(b);
   }
 
   function renderKeynChart(b) {
@@ -2050,7 +2095,7 @@
   }
 
   // ── Sections: every data point against the sector, summed up per section (/api/stock/<sym>/sections) ──
-  let sections = null, secOpen = null;
+  let sections = null;
   async function loadSections(retry = true) {
     if (isOther) return;
     try { sections = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/sections`); } catch (e) {
@@ -2075,42 +2120,36 @@
     if (nm) return '<span class="sk-sx-nm" data-tip="Not meaningful: the earnings or cash flow behind this multiple are negative, which ranks below every profitable peer." tabindex="0">NM</span>';
     if (v == null || !isFinite(v)) return NA;
     if (fmt === 'x') return (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(Math.abs(v) >= 10 ? 1 : 2)) + '×';
-    if (fmt === 'pct' || fmt === 'pp') return (Math.abs(v) >= 10 ? (v * 100).toFixed(0) : (v * 100).toFixed(1)) + '%';
+    if (fmt === 'pct' || fmt === 'pp') return (Math.abs(v) >= 10 ? (v * 100).toFixed(0) : (v * 100).toFixed(1)).replace(/^-0\.0$/, '0.0') + '%';
     if (fmt === 'int') return v.toFixed(0);
     return v.toFixed(2);
   }
   function dpDiff(r) {
     const d = r.diff;
     if (d == null || !isFinite(d)) return NA;
-    const good = r.better === 'high' ? d > 0 : d < 0, cls = Math.abs(d) < 1e-9 ? '' : good ? 'sk-up' : 'sk-dn';
+    const good = r.better === 'high' ? d > 0 : d < 0, cls = Math.abs(d) < (r.fmt === 'pct' || r.fmt === 'pp' ? 5e-4 : 1e-9) ? '' : good ? 'sk-up' : 'sk-dn';
     let txt;
     if (r.fmt === 'pct' || r.fmt === 'pp') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 100 ? Math.abs(d * 100).toFixed(0) : Math.abs(d * 100).toFixed(1)} pts`;
     else if (r.fmt === 'int') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(0)}`;
     else txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 1000 ? num(Math.abs(d * 100), 0) : Math.abs(d * 100).toFixed(0)}%`;
     return `<span class="${cls}">${txt}</span>`;
   }
+  // One table per tab: every <section data-sec="…"> holds that section's data points against the sector
   function renderSections() {
-    const d = sections, secs = (d.sections || []).filter(x => x.score != null);
-    if (!secs.length) return;
-    if (!secOpen || !secs.some(x => x.key === secOpen)) secOpen = secs[0].key;
-    $('sk-sx-title').textContent = `Data points vs. ${d.sector}`;
-    $('sk-sx-note').textContent = `${num(d.peers, 0)} peers`;
-    $('sk-sx-tiles').innerHTML = secs.map(x => `<button type="button" role="tab" class="sk-sx-t ${secCls(x.score)}${x.key === secOpen ? ' on' : ''}" data-sec="${x.key}" aria-selected="${x.key === secOpen}">
-        <span class="sk-sx-tn">${esc(x.name)}</span>
-        <span class="sk-sx-tv"><b>${x.score}</b><small>/100</small></span>
-        <span class="sk-sx-bar"><i style="width:${Math.max(2, x.score)}%"></i></span>
-        <span class="sk-sx-tw">${secWord(x.key, x.score)}</span></button>`).join('');
-    $('sk-sx-tiles').querySelectorAll('.sk-sx-t').forEach(b => { b.onclick = () => { secOpen = b.dataset.sec; renderSections(); }; });
-    const x = secs.find(y => y.key === secOpen);
-    const rows = x.rows.filter(r => r.score != null || r.value != null);
-    $('sk-sx-detail').innerHTML = `<div class="sk-sx-sum"><b>${esc(x.name)}: ${x.score}/100</b> <span>${secWord(x.key, x.score)} for ${esc(d.sector)}. Better than ${x.score}% of peers, from ${x.have} of ${x.of} data points.</span></div>
-      <div class="sk-sx-wrap"><table class="sk-sx-tbl"><thead><tr><th>Data point</th><th class="sc">Score</th><th class="r">${esc(SYM)}</th><th class="r">Sector median</th><th class="r">vs. sector</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td><span class="sk-dotted"${tipAttr(r.tip + (r.better === 'low' ? ' Lower scores higher.' : ''))}>${esc(r.name)}</span></td>
-        <td class="sc">${r.score == null ? NA : `<span class="sk-sx-sc ${secCls(r.score)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, r.score)}%"></i></span><b>${r.score}</b></span>`}</td>
-        <td class="r">${dpVal(r.value, r.fmt, r.nm)}</td><td class="r sk-flat">${dpVal(r.median, r.fmt)}</td><td class="r">${dpDiff(r)}</td></tr>`).join('') +
-      '</tbody></table></div>';
-    $('sk-sx-foot').innerHTML = `Each data point is scored 0–100 against the ${num(d.peers, 0)} ${esc(d.sector)} stocks worth $300M or more: 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. Multiples are compared as yields, so a loss (NM) ranks below every profitable peer. A section score sums up its data points and is ranked against the same peers; sections with few data points lean toward 50. The Keyn Score is built from the same kind of sections (from SEC filings and price history, so its section scores can differ a little from these) and weighs six of them by what predicted returns in tests: Valuation 22%, Profitability 22%, Momentum 18%, Capital Allocation 11%, Financial Health 9%, Growth 8%, plus analysts’ Estimate Revisions 10%.`;
-    $('sk-sx-card').hidden = false;
+    const d = sections;
+    document.querySelectorAll('[data-sec]').forEach(el => {
+      const x = (d.sections || []).find(y => y.key === el.dataset.sec), rows = x && x.score != null ? x.rows.filter(r => r.score != null || r.value != null) : [];
+      el.hidden = !rows.length;
+      if (!rows.length) return;
+      const tip = `Each data point is scored 0 to 100 against ${num(d.peers, 0)} ${d.sector} stocks worth $300M or more. 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. NM (a loss) ranks below every profitable peer.`;
+      el.innerHTML = `<div class="sk-card-hdr"><h2 class="sk-card-title">${esc(x.name)} vs. ${esc(d.sector)} stocks</h2>
+          <span class="sk-card-note"><b class="sk-sx-tot ${secCls(x.score)}">${x.score}/100</b> <span class="sk-dotted"${tipAttr(tip)}>better than ${x.score}% of peers</span></span></div>
+        <div class="sk-sx-wrap"><table class="sk-sx-tbl"><thead><tr><th>Data point</th><th class="r">${esc(SYM)}</th><th class="r">Sector median</th><th class="r">Difference</th><th class="sc">Score</th></tr></thead><tbody>`
+        + rows.map(r => `<tr><td><span class="sk-dotted"${tipAttr(r.tip + (r.better === 'low' ? ' Lower scores higher.' : ''))}>${esc(r.name)}</span></td>
+          <td class="r"><b>${dpVal(r.value, r.fmt, r.nm)}</b></td><td class="r sk-flat">${dpVal(r.median, r.fmt)}</td><td class="r">${dpDiff(r)}</td>
+          <td class="sc">${r.score == null ? NA : `<span class="sk-sx-sc ${secCls(r.score)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, r.score)}%"></i></span><b>${r.score}</b></span>`}</td></tr>`).join('')
+        + '</tbody></table></div>';
+    });
   }
 
   // ── Moat ──────────────────────────────────────────────────────────────────
@@ -2671,7 +2710,8 @@
       const pct = v => v == null ? NA : `<span class="${dirCls(v)}">${signed(v * 100, x => x.toFixed(1) + '%')}</span>`;
       const range = (l, hgh, f) => l == null || hgh == null ? NA : `${f(l)} – ${f(hgh)}`;
       const eps = v => v == null ? NA : (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2);
-      const rev = v => big(v);
+      // foreign companies report in their own currency, so analysts estimate sales in it too
+      const cur = (stock.quote && stock.quote.fin_currency) || 'USD', rev = v => cur === 'USD' || v == null ? big(v) : `${big(v, false)} ${cur}`;
       const revCell = e => e.up_30d == null && e.down_30d == null ? NA
         : `<span class="sk-up">${e.up_30d || 0}↑</span> <span class="sk-dn">${e.down_30d || 0}↓</span>`;
       const rows = [
@@ -3387,11 +3427,11 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    if (!isKeyn && window.KeynTech) {
-      $('tx-switch').hidden = false;
-      $('tx-switch').addEventListener('click', () => setTech(!txOn, true));
-      if (params.get('view') === 'technicals') setTech(true);
+    if (window.KeynPages) {
+      KeynPages.init({ SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, changed: updateTabs,
+        get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, extras }) });
     }
+    if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
     $('sk-biz-tabs').addEventListener('click', e => {
       const t = e.target.closest('.pp-tab');
       if (!t) return;
@@ -3409,17 +3449,21 @@
       drawOvFin();
       renderFinancials();
     }));
-    document.querySelectorAll('.sk-nav-tab').forEach(b => b.addEventListener('click', () => { if (!b.hidden) showTab(b.dataset.tab); }));
+    document.querySelectorAll('.sk-nav-tab').forEach(b => b.addEventListener('click', () => {
+      const pages = pagesOf(b.dataset.tab);
+      if (!b.hidden) { hashDone = true; showTab(pages.length ? pages[0][0] : b.dataset.tab); }
+    }));
+    $('sk-subnav').addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) { hashDone = true; showTab(b.dataset.page); } });
     document.addEventListener('click', e => {
       const g = e.target.closest('[data-goto]');
-      if (g) showTab(g.dataset.goto);
+      if (g && goTo(g.dataset.goto)) e.preventDefault();
     });
-    window.addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'overview', false));
+    window.addEventListener('hashchange', () => goTo(location.hash.slice(1) || 'overview', false));
 
-    // sticky tab bar: once the chart above it scrolls away the bar is stuck, so turn it into the pill
+    // sticky tab bar: once the marker just above it scrolls away the bar is stuck, so turn it into the pill
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(([en]) => $('sk-nav').classList.toggle('stuck', !en.isIntersecting),
-        { threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` }).observe($('sk-nav').previousElementSibling);
+        { threshold: 0, rootMargin: `-${headerH()}px 0px 0px 0px` }).observe($('sk-nav-mark'));
     }
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 80); });
