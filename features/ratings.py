@@ -23,6 +23,7 @@ Scoring (nightly, plus right after a member rates)
 import datetime
 import re
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, request
 
@@ -30,13 +31,13 @@ import db
 
 from features.accounts import current_user, login_required
 from features.common import ApiError, body, ok, one, rate_limit, require_db, rows, text
-from forecast import _split_factor
-from statements import parse_splits
+from forecast import _split_factor, all_splits
 
 bp = Blueprint("ratings", __name__)
 
 QUOTE = None                 # set by features.register: app._quote(sym) -> {"price": ...}
 BENCH = "SPY"
+ET = ZoneInfo("America/New_York")
 MIN_AGE_DAYS = 30
 START_GAP = datetime.timedelta(days=5)   # a call can wait this long for its first close (long weekends)
 MIN_RANKED = 5
@@ -96,14 +97,24 @@ def load_series(conn, symbols, since):
 
 def load_splits(conn, symbols):
     """{symbol: [(date, ratio)]} for the symbols that have split."""
-    return {sym: parse_splits(js) for sym, js in conn.execute(
-        "SELECT symbol, splits FROM price_long WHERE symbol = ANY(%s) AND splits <> '[]'", (list(set(symbols)),))}
+    return {sym: sp for sym, js, day, ratio in conn.execute(
+        """SELECT symbol, l.splits, c.split_date, c.split_factor FROM unnest(%s::text[]) AS s (symbol)
+           LEFT JOIN price_long l USING (symbol) LEFT JOIN company_profile c USING (symbol)
+           WHERE l.splits <> '[]' OR c.split_date IS NOT NULL""", (list(set(symbols)),))
+        if (sp := all_splits(js, {"split_date": day, "split_factor": ratio}))}
+
+
+def in_todays_shares(r, splits):
+    """A member rating with its posting price and target converted for splits since it was posted, like the
+    stored closes. New York's date: a rating the evening before a split is already the next day in UTC."""
+    f = _split_factor(r["created_at"].astimezone(ET).date(), splits)
+    return r if f == 1 else {**r, "price_at": r["price_at"] / f, "price_target": r["price_target"] and r["price_target"] / f}
 
 
 def measure(r, s, bench, today, closed_by_day=None):
     """Outcome of one rating dict (rating, created_at, horizon_days, price_at|None, price_target).
     price_at None = start at the close of the posting day (Wall Street actions).
-    price_target must be in the same shares as the closes (score_firms converts it).
+    price_at and price_target must be in today's shares, like the closes (in_todays_shares, score_firms).
     None when it can't be measured, including a call from before the closes of the stock or SPY begin."""
     d0 = r["created_at"].date() if hasattr(r["created_at"], "date") else r["created_at"]
     limit = min(d0 + datetime.timedelta(days=r["horizon_days"]), today)
@@ -119,7 +130,7 @@ def measure(r, s, bench, today, closed_by_day=None):
     if d0 < max(s.days[0], bench.days[0]) - START_GAP:
         return None      # else it would be measured from the first stored close, months after the call
     if r.get("price_at"):
-        # posting price -> that day's close (same day, no adjustment needed), then adjusted closes
+        # posting price -> that day's close (same day, no dividend between), then adjusted closes
         ret = (s.adj[i1] / s.adj[i0]) * (s.raw[i0] / r["price_at"]) - 1
     else:
         ret = s.adj[i1] / s.adj[i0] - 1
@@ -176,11 +187,12 @@ def score_users(conn, user_ids=None, today=None):
         return {}
     since = min(r["created_at"] for r in rs).date() - datetime.timedelta(days=7)
     series = load_series(conn, [r["symbol"] for r in rs] + [BENCH], since)
+    splits = load_splits(conn, [r["symbol"] for r in rs])
     nxt = _closers(rs, lambda r: r["user_id"])
     per = defaultdict(list)
     for r in rs:
         rep = nxt.get(id(r))
-        o = measure(r, series.get(r["symbol"]), series.get(BENCH), today,
+        o = measure(in_todays_shares(r, splits.get(r["symbol"], ())), series.get(r["symbol"]), series.get(BENCH), today,
                     rep["created_at"].date() if rep else None)
         if o:
             o["dir"] = 1 if r["rating"] == "buy" else -1
@@ -296,14 +308,23 @@ RATING_SQL = """
            r.created_at, o.end_day, o.end_price, o.ret, o.bench_ret, o.excess, o.success, o.target_hit, o.closed,
            o.closed_by, p.handle, p.display_name, p.avatar_url, p.deleted_at,
            s.stars, s.success_rate AS user_success, s.rank AS user_rank_all, s.scored AS user_scored,
-           (SELECT th.id FROM theses th WHERE th.rating_id = r.id) AS thesis_id
+           (SELECT th.id FROM theses th WHERE th.rating_id = r.id) AS thesis_id,
+           pl.splits, cp.split_date, cp.split_factor
     FROM ratings r JOIN profiles p ON p.id = r.user_id
+    LEFT JOIN price_long pl ON pl.symbol = r.symbol
+    LEFT JOIN company_profile cp ON cp.symbol = r.symbol
     LEFT JOIN rating_outcomes o ON o.rating_id = r.id
     LEFT JOIN analyst_scores s ON s.kind = 'user' AND s.entity = r.user_id::text"""
 
 
+def adjusted(r):
+    """in_todays_shares for a RATING_SQL row."""
+    return in_todays_shares(r, all_splits(r["splits"], r))
+
+
 def rating_json(r, viewer_id=None):
     pct = lambda v: round(v * 100, 2) if v is not None else None
+    r = adjusted(r)
     who = _who(r, viewer_id)
     if not who["anonymous"] or (viewer_id and str(r["user_id"]) == str(viewer_id)):
         who.update(stars=r.get("stars"), successRate=pct(r.get("user_success")), rank=r.get("user_rank_all"))
@@ -428,7 +449,7 @@ def api_ratings():
         for r in cur:
             counts[r["rating"]] += 1
             if r["price_target"]:
-                targets.append(r["price_target"])
+                targets.append(adjusted(r)["price_target"])
         total = sum(counts.values())
         consensus = None
         if total:
