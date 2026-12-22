@@ -60,9 +60,9 @@
 .kh .search-input { font-size: 12px; }
 .kh .search-dropdown { padding: 2px 12px 12px;; gap: 10px; }
 .kh .search-section-label { font-size: 11px; color: rgba(16,24,40,0.6); margin-top: 6px; margin-bottom: 2px; }
-.kh .sr-ticker, .kh .sr-name, .kh .sr-pct { font-size: 13px; }
+.kh .sr-ticker, .kh .sr-name { font-size: 13px; }
 
-/* What is inside the open dropdown: rows (ticker, name, %), links and pills, on the panel itself. Scrolls when it is
+/* What is inside the open dropdown: rows (ticker, name), links and pills, on the panel itself. Scrolls when it is
    taller than the window. */
 .kh .search-container.open { max-height: min(704px, calc(100vh - 72px)); }
 .kh .search-container.open .search-dropdown { max-height: calc(min(704px, 100vh - 72px) - 34px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -78,10 +78,7 @@
 .kh .search-result-row { height: var(--ksd-row, 29px); }
 .kh .search-result-row:hover, .kh .search-result-row.on, .ksd-link:hover, .ksd-link.on { opacity: 1; background: rgba(16,24,40,0.055); }
 .kh .sr-ticker { width: 18%; font-weight: 500; }
-.kh .sr-pct { font-weight: 500; }
-.kh .sr-pct.up, .ksd-pill .up { color: rgb(10,143,69); } .kh .sr-pct.dn, .ksd-pill .dn { color: rgb(217,45,32); } .kh .sr-pct.flat { color: #667085; }
-.kh .sr-why { flex: none; max-width: 40%; margin: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 400 12px/1.3 var(--font); color: rgba(16,24,40,0.5); }
+.ksd-pill .up { color: rgb(10,143,69); } .ksd-pill .dn { color: rgb(217,45,32); }
 .kh .search-show-more { font-size: 12px; font-weight: 400; color: #667085; padding: 6px 0 0; margin: 0; }
 .kh .search-show-more:hover { opacity: 1; color: var(--text); }
 .ksd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -108,10 +105,6 @@
 .t-ratings { --g: #2f6bdc; --gb: rgba(47,107,220,0.14); } .t-quality { --g: #6941c6; --gb: rgba(105,65,198,0.14); }
 .t-value { --g: #0e9384; --gb: rgba(14,147,132,0.15); } .t-growth { --g: #0b6fa8; --gb: rgba(11,111,168,0.14); }
 .t-income { --g: #b54708; --gb: rgba(181,71,8,0.13); } .t-signals { --g: #c11574; --gb: rgba(193,21,116,0.12); }
-@media (max-width: 520px) {   /* narrow: a suggestion shows why it's there in place of the company name */
-  .kh .search-result-row:has(.sr-why:not(.rec)) .sr-name, .kh .sr-why.rec { display: none; }
-  .kh .sr-why { flex: 1; max-width: none; margin-left: 0; font-size: 13px; }
-}
 
 .kh-nav {
   display: flex;
