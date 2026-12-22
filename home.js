@@ -1,13 +1,16 @@
 /**
- * Keyn home page (home.html).
+ * Keyn home page (home.html): shared helpers, the index strip and the blocks everyone starts with.
  *
- * The same market view for everyone, except the order of the news (portfolios live on the Portfolio tab):
- *   index strip (/api/regions + /api/quotes)
- *                Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
- *                Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
- *                Trending news (/api/trending/news; signed in, /api/me/trending/news puts
- *                stories about the member's portfolio, rated and listed stocks first)
- *                Trending stocks: gainers, losers, most searched, IPOs
+ *   home.js         this file. window.KEYNHome: helpers + KEYNHome.define(type, block)
+ *   home-blocks.js  the other blocks: earnings calendar, my stocks, stock ideas, analyst moves
+ *   home-layout.js  which blocks show, in what order and width; the Customize mode
+ *
+ * Here: index strip (/api/regions + /api/quotes), always on top
+ *       Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
+ *       Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
+ *       Trending news (/api/trending/news; signed in, /api/me/trending/news puts
+ *       stories about the member's portfolio, rated and listed stocks first)
+ *       Trending stocks: gainers, losers, most searched, IPOs
  *
  * Every ticker on the page carries data-ticker, so keyn-partials.js opens its
  * stock page on click.
@@ -55,11 +58,23 @@
     if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
     return r.json();
   }
-  // Run fn now and every `ms` while the tab is visible
-  function every(ms, fn) {
+  // Run fn now and every `ms` while the tab is visible (and el, if given, is still on the page)
+  function every(ms, fn, el) {
     fn();
-    setInterval(() => { if (!document.hidden) fn(); }, ms);
+    setInterval(() => { if (!document.hidden && (!el || el.isConnected)) fn(); }, ms);
   }
+
+  // ── Blocks ────────────────────────────────────────────────────────────────
+  // define(type, { name, desc, group, w: starting width 1-3, art: small SVG for the Add dialog,
+  //   html(): markup while loading, mount(el, ctx): called once, when the block nears the screen.
+  //     It may return { mine(): the visitor's stocks changed, opts(): its settings changed elsewhere }
+  //   opts: default settings, many: true if it can be added more than once })
+  const types = {};
+  const tpl = id => () => $(id).innerHTML;
+  // a block can be taken off the page while its data is on the way: it looks inside itself, not in the document
+  const within = el => id => el.querySelector('#' + id);
+  window.KEYNHome = { types, define: (type, block) => { types[type] = block; },
+                      $, bar, esc, dirOf, fmtPct, fmtPrice, fmtCap, timeAgo, getJSON, every };
 
   // Canvas sized for the device pixel ratio; returns a context in CSS pixels
   function prepCanvas(canvas) {
@@ -253,7 +268,8 @@
     crypto:  { label: 'Crypto',  sub: 'Size: market cap', size: 'Market cap', avg: 'cap-weighted' },
   };
 
-  function initMarketMap() {
+  function initMarketMap(el) {
+    const $ = within(el);
     const box = $('hm-map');
     let items = [], set = 'sp500', scale = 3, reqId = 0;
     try { if (MAP_SETS[localStorage.getItem('keyn_map_set')]) set = localStorage.getItem('keyn_map_set'); } catch (e) {}
@@ -371,7 +387,7 @@
         }
       }
     }
-    every(60000, load);
+    every(60000, load, box);
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -422,7 +438,8 @@
     ctx.beginPath(); ctx.arc(x(pts.length - 1) - 3, y(last), 3.5, 0, Math.PI * 2); ctx.fill();
   }
 
-  function initSentiment() {
+  function initSentiment(el) {
+    const $ = within(el);
     const dials = $('hm-dials'), detail = $('hm-sent-detail');
     let open = null, data = null;
     dials.innerHTML = DIALS.map(d => `<button type="button" class="hm-dial na" id="d-${d.key}" data-dial="${d.key}" aria-expanded="false" aria-controls="hm-sent-detail">
@@ -501,7 +518,7 @@
       try { data = await getJSON('/api/sentiment'); render(); }
       catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
       dials.removeAttribute('aria-busy');
-    });
+    }, dials);
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
   }
@@ -523,8 +540,8 @@
     }
     return getJSON('/api/trending/news');
   }
-  function initNews() {
-    const box = $('hm-news');
+  function initNews(el) {
+    const box = within(el)('hm-news');
     every(600000, async () => {
       try {
         const d = await fetchNews();
@@ -546,13 +563,14 @@
         if (!box.querySelector('.hm-story')) box.innerHTML = '<div class="hm-empty">Headlines are unavailable right now.</div>';
       }
       box.removeAttribute('aria-busy');
-    });
+    }, box);
   }
 
   // ══════════════════════════════════════════════════════════════════════════
   // Trending stocks: way up, way down, most searched, IPOs
   // ══════════════════════════════════════════════════════════════════════════
-  function initMovers() {
+  function initMovers(el) {
+    const $ = within(el);
     const box = $('hm-cards');
     const sets = { gainers: [], losers: [], searched: [], ipos: [] };   // [{symbol, changePct?, note?}]
     let cards = {}, active = 'gainers', iposReady = false;
@@ -604,13 +622,23 @@
       if (withIpos) setTimeout(loadIpos, sets.ipos.length ? 0 : 1500);   // first visit: let the rest of the page finish first
     }
     let n = 0;
-    every(120000, () => refresh(n++ % 8 === 0));   // IPO list every ~16 minutes
+    every(120000, () => refresh(n++ % 8 === 0), box);   // IPO list every ~16 minutes
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────────
   initIndexes();
-  initMarketMap();
-  initSentiment();
-  initNews();
-  initMovers();
+  const art = inner => `<svg viewBox="0 0 120 64" aria-hidden="true">${inner}</svg>`;
+  const define = window.KEYNHome.define;
+  define('map', { name: 'Market Map', desc: 'The whole market at a glance: stocks, ETFs, futures and crypto, sized by value.', group: 'Market', w: 2,
+    html: tpl('tpl-map'), mount: initMarketMap,
+    art: art('<path fill="#1f6a34" d="M4 4h44v34H4z"/><path fill="#6e242e" d="M50 4h28v20H50z"/><path fill="#2bc740" d="M50 26h28v12H50z"/><path fill="#d6262e" d="M4 40h26v20H4z"/><path fill="#20963a" d="M32 40h46v20H32z"/><path fill="#3a404e" d="M80 4h36v24H80z"/><path fill="#1f6a34" d="M80 30h20v30H80z"/><path fill="#a6202a" d="M102 30h14v30h-14z"/>') });
+  define('sentiment', { name: 'Market Sentiment', desc: 'How bullish the market is, short and long term, and why.', group: 'Market', w: 2,
+    html: tpl('tpl-sentiment'), mount: initSentiment,
+    art: art('<g fill="none" stroke-width="7" stroke-linecap="round"><path stroke="#f0857a" d="M34 48a26 26 0 0 1 9-19"/><path stroke="#b4b8c0" d="M51 24a26 26 0 0 1 18 0"/><path stroke="#0a9f3c" d="M77 29a26 26 0 0 1 9 19"/></g><path stroke="#131722" stroke-width="3" stroke-linecap="round" d="M60 49l13-15"/>') });
+  define('news', { name: 'Trending News', desc: 'Headlines, with the ones about your stocks first.', group: 'Market', w: 1,
+    html: tpl('tpl-news'), mount: initNews,
+    art: art('<rect x="8" y="8" width="34" height="22" rx="4" fill="#cdb6f8"/><g fill="#d5d9e0"><rect x="50" y="10" width="60" height="6" rx="3"/><rect x="50" y="21" width="42" height="6" rx="3"/><rect x="8" y="38" width="102" height="6" rx="3"/><rect x="8" y="50" width="72" height="6" rx="3"/></g>') });
+  define('stocks', { name: 'Trending Stocks', desc: 'Top gainers and losers, most searched stocks and recent IPOs.', group: 'Market', w: 3,
+    html: tpl('tpl-stocks'), mount: initMovers,
+    art: art('<g fill="#eceef1"><rect x="6" y="8" width="52" height="22" rx="5"/><rect x="62" y="8" width="52" height="22" rx="5"/><rect x="6" y="34" width="52" height="22" rx="5"/><rect x="62" y="34" width="52" height="22" rx="5"/></g><g fill="#0a9f3c"><rect x="38" y="16" width="14" height="6" rx="3"/><rect x="94" y="16" width="14" height="6" rx="3"/><rect x="38" y="42" width="14" height="6" rx="3"/></g><rect x="94" y="42" width="14" height="6" rx="3" fill="#d92d20"/>') });
 })();

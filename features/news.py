@@ -90,7 +90,8 @@ def _listed(lists, old_shortlist):
     return list(dict.fromkeys(_sym(i) for i in items))
 
 
-def _rated(uid):
+def rated_symbols(uid):
+    """Stocks they rated, still inside the rating's horizon, latest first."""
     return [r["symbol"] for r in rows(
         """SELECT symbol, max(created_at) AS at FROM ratings
            WHERE user_id = %s AND created_at > now() - make_interval(days => horizon_days)
@@ -102,7 +103,7 @@ def member_symbols(uid):
     st = {r["key"]: r["value"] for r in rows(
         "SELECT key, value FROM user_state WHERE user_id = %s AND key = ANY(%s)",
         (uid, ["keyn_portfolio", "keyn_lists", "keyn_shortlist"]))}
-    groups = {"holding": _holdings(st.get("keyn_portfolio")), "rated": _rated(uid),
+    groups = {"holding": _holdings(st.get("keyn_portfolio")), "rated": rated_symbols(uid),
               "list": _listed(st.get("keyn_lists"), st.get("keyn_shortlist"))}
     why = {}
     for reason, syms in groups.items():

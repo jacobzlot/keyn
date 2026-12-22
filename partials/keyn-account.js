@@ -12,7 +12,7 @@
  *   KEYNAccount.signOut()         Promise; also clears this device's synced data
  *   KEYNAccount.afterSignIn()     Promise; call after a successful sign-in, before redirecting
  *
- * Synced data: keyn_portfolio, keyn_cash, keyn_shortlist, keyn_lists and keyn_goals stay in localStorage
+ * Synced data: keyn_portfolio, keyn_cash, keyn_shortlist, keyn_lists, keyn_goals and keyn_home stay in localStorage
  * (pages keep reading them as before) and are mirrored to the account, so they follow the
  * user to every device. Changes from another device arrive as a "storage" event.
  */
@@ -24,7 +24,7 @@
   const STORE_KEY = 'keyn-auth';
   const SESSION_ONLY = 'keyn_auth_session_only';
   const DEVICE_KEY = 'keyn_signed_in';
-  const SYNC_KEYS = ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_lists', 'keyn_goals'];
+  const SYNC_KEYS = ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_lists', 'keyn_goals', 'keyn_home'];
   const BASE_KEY = 'keyn_sync_base';
   const AUTH_PAGE = /^\/(auth-callback|reset)\.html$/;
 
@@ -163,6 +163,7 @@
   };
   function merge(key, server, local) {
     if (key === 'keyn_cash') return server != null && Number(server) ? server : local;
+    if (key === 'keyn_home') return ((local && local.at) || 0) > ((server && server.at) || 0) ? local : server;   // home page: the latest edit
     if (key === 'keyn_goals') return [...new Set([...(server || []), ...(local || [])])];
     if (key === 'keyn_lists') {   // named lists: the server's copy of a list wins, lists made only here are added
       const out = Array.isArray(server) ? server.slice() : [], have = new Set(out.map(l => l && l.id));

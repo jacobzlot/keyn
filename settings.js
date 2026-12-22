@@ -31,8 +31,8 @@
       $('st-out-act').hidden = true;
     }
     $('st-clear').addEventListener('click', () => {
-      if (!confirm('Remove your portfolio, cash balance and lists from this browser?')) return;
-      ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_lists', 'keyn_goals'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+      if (!confirm('Remove your portfolio, cash balance, lists and home page layout from this browser?')) return;
+      ['keyn_portfolio', 'keyn_cash', 'keyn_shortlist', 'keyn_lists', 'keyn_goals', 'keyn_home'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
       $('st-clear-msg').textContent = 'Cleared.';
     });
   }
