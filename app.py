@@ -386,7 +386,7 @@ def chart_ttl(interval):
 REGIONS = {
     "us": {
         "label": "United States",
-        "flag":  "svg/usa.svg",
+        "flag":  "svg/flags/us.svg",
         "tickers": [
             {"symbol": "^GSPC",  "name": "SPX"},
             {"symbol": "^DJI",   "name": "DJIA"},
@@ -402,7 +402,7 @@ REGIONS = {
     },
     "ca": {
         "label": "Canada",
-        "flag":  "svg/canada.svg",
+        "flag":  "svg/flags/ca.svg",
         "tickers": [
             {"symbol": "^GSPTSE",  "name": "TSX"},
             {"symbol": "TX60.TS",  "name": "TSX60"},
@@ -418,7 +418,7 @@ REGIONS = {
     },
     "eu": {
         "label": "European Union",
-        "flag":  "svg/eu.svg",
+        "flag":  "svg/flags/eu.svg",
         "tickers": [
             {"symbol": "^GDAXI",     "name": "DAX"},
             {"symbol": "^FCHI",      "name": "CAC40"},
@@ -434,7 +434,7 @@ REGIONS = {
     },
     "cn": {
         "label": "China",
-        "flag":  "svg/china.svg",
+        "flag":  "svg/flags/cn.svg",
         "tickers": [
             {"symbol": "000001.SS", "name": "SSE"},
             {"symbol": "399001.SZ", "name": "SZSE"},
@@ -450,7 +450,7 @@ REGIONS = {
     },
     "globe_am": {
         "label": "Americas",
-        "flag":  "svg/americas.svg?v=2",
+        "flag":  "svg/flags/americas.svg",
         "tickers": [
             {"symbol": "^GSPC",     "name": "SPX"},
             {"symbol": "^BVSP",     "name": "BVSP"},
@@ -466,7 +466,7 @@ REGIONS = {
     },
     "globe_eu": {
         "label": "Europe & Africa",
-        "flag":  "svg/eurafrica.svg",
+        "flag":  "svg/flags/europe-africa.svg",
         "tickers": [
             {"symbol": "^FTSE",      "name": "FTSE"},
             {"symbol": "^GDAXI",     "name": "DAX"},
@@ -482,7 +482,7 @@ REGIONS = {
     },
     "globe_as": {
         "label": "Asia",
-        "flag":  "svg/asia.svg",
+        "flag":  "svg/flags/asia.svg",
         "tickers": [
             {"symbol": "^N225",  "name": "N225"},
             {"symbol": "^HSI",   "name": "HSI"},

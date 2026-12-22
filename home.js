@@ -15,6 +15,8 @@
 (function () {
   'use strict';
 
+  // this deploy's stamp ("?v=..."): config fetched with it is never an older deploy's cached copy
+  const BUILD = new URL(document.currentScript.src).search;
   const $ = id => document.getElementById(id);
   // one grey placeholder bar (skeleton), w wide: stands in for a value that is still loading
   const bar = (w, h) => `<i class="ksk" style="width:${w}${h ? ';height:' + h : ''}"></i>`;
@@ -187,7 +189,7 @@
       }
     });
 
-    getJSON('/api/regions').then(d => {
+    getJSON('/api/regions' + BUILD).then(d => {
       regions = d.regions || {};
       setRegion(d.default && regions[d.default] ? d.default : 'us');
       every(60000, () => load(active));
