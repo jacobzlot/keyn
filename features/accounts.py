@@ -44,7 +44,7 @@ HANDLE_RE = re.compile(r"^[a-z][a-z0-9_]{2,19}$")
 RESERVED = {"admin", "administrator", "keyn", "support", "help", "api", "root", "staff", "team", "mod",
             "moderator", "official", "security", "billing", "settings", "profile", "login", "signup",
             "me", "null", "undefined", "anonymous", "deleted", "system", "wallstreet", "everyone"}
-SYNC_KEYS = {"keyn_portfolio", "keyn_cash", "keyn_shortlist", "keyn_lists", "keyn_goals"}
+SYNC_KEYS = {"keyn_portfolio", "keyn_cash", "keyn_shortlist", "keyn_lists", "keyn_goals", "keyn_home"}
 MAX_STATE_BYTES = 512 * 1024
 RECENT_LOGIN_S = 15 * 60
 
@@ -316,6 +316,31 @@ def clean_lists(value):
     return out
 
 
+HOME_WORD = re.compile(r"^[a-z0-9-]{1,40}$")
+
+
+def clean_home(value):
+    """keyn_home, the member's home page (home-layout.js), cut to a known shape:
+    {"v", "at": ms of the last edit, "blocks": [{"id", "t": block type, "w": width 1-3}] or null for the
+    standard page, "opts": {block id: {setting: short text}}}. Which types exist is the page's business."""
+    v = value if isinstance(value, dict) else {}
+    word = lambda x: isinstance(x, str) and HOME_WORD.match(x)
+    blocks, seen = None, set()
+    if isinstance(v.get("blocks"), list):
+        blocks = []
+        for b in v["blocks"][:40]:
+            if isinstance(b, dict) and word(b.get("id")) and word(b.get("t")) and b["id"] not in seen:
+                seen.add(b["id"])
+                blocks.append({"id": b["id"], "t": b["t"], "w": b["w"] if b.get("w") in (1, 2, 3) else 1})
+    opts = {}
+    for k, o in list((v["opts"] if isinstance(v.get("opts"), dict) else {}).items())[:60]:
+        if word(k) and isinstance(o, dict):
+            opts[k] = {n: s[:60] for n, s in list(o.items())[:8] if word(n) and isinstance(s, str)}
+    at = v.get("at")
+    return {"v": 1, "at": int(at) if isinstance(at, (int, float)) and 0 <= at < 1e14 else 0, "blocks": blocks, "opts": opts}
+
+
+STATE_FILTERS.append(lambda uid, key, value, conn: clean_home(value) if key == "keyn_home" and value is not None else value)
 STATE_FILTERS.append(lambda uid, key, value, conn: clean_lists(value) if key == "keyn_lists" and value is not None else value)
 
 

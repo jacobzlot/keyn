@@ -67,14 +67,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-index-viewport { overflow-x: auto; scrollbar-width: none; }
 }
 
-/* ── Main grid ────────────────────────────────────────────────────────────── */
-.hm-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 28px;
-  align-items: stretch;
-}
-.hm-main-left { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+/* ── Blocks (the grid they sit in: home-blocks.css) ───────────────────────── */
 .hm-block { min-width: 0; }
 .hm-block-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; }
 .hm-h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
@@ -115,7 +108,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-map-breadth b { font-weight: 600; }
 
 /* Sentiment */
-.hm-dials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.hm-dials { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .hm-dial {
   font: inherit; color: inherit; text-align: left; cursor: pointer; background: #fff;
   border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px 20px 16px; display: flex; flex-direction: column; align-items: center;
@@ -130,13 +123,13 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-dial-more svg { transition: transform 0.2s ease; }
 .hm-dial.open .hm-dial-more svg { transform: rotate(180deg); }
 .hm-dial:hover .hm-dial-more { color: var(--text); }
-.hm-dial-svg { width: 100%; max-width: 250px; display: block; margin-top: 18px; overflow: visible; }
+.hm-dial-svg { width: 100%; max-width: 250px; display: block; margin-top: auto; padding-top: 18px; box-sizing: content-box; overflow: visible; }
 .hm-dial-seg { opacity: 0.3; transition: opacity 0.3s ease; }
 .hm-dial-seg.on { opacity: 1; }
 .hm-dial-needle { fill: #131722; stroke: #131722; stroke-width: 1.2; stroke-linejoin: round; transform-box: view-box; transform-origin: 120px 112px; transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hm-dial.na .hm-dial-needle { opacity: 0; }
 .hm-dial-label { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; margin-top: 8px; }
-.hm-dial-count { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.hm-dial-count { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 4px 0 auto; font-variant-numeric: tabular-nums; }
 .hm-dial-count b { font-weight: 600; color: var(--text); }
 .hm-sent-detail { grid-column: 1 / -1; order: 3; margin-top: 4px; }
 .hm-dial[data-dial="long"] { order: 2; }
@@ -223,25 +216,29 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-tip-row { display: flex; justify-content: space-between; gap: 16px; }
 .hm-tip-muted { color: rgba(16,24,40,0.5); font-size: 12px; }
 
-/* ── Responsive ───────────────────────────────────────────────────────────── */
-@media (max-width: 1100px) {
-  .hm-sd-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hm-main { grid-template-columns: minmax(0, 1fr); }
-  .hm-news { flex: none; max-height: 640px; }
-  .hm-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* ── Responsive: the block's own width counts, see home-blocks.css ────────── */
+@container (min-width: 700px) {
+  .hm-news:has(.hm-story) { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 4px 16px; align-content: start; max-height: 560px; }
+  .hm-story.lead { grid-row: span 3; grid-template-rows: minmax(170px, 1fr) auto; }
+  .hm-story.lead .hm-story-img { height: 100%; }
 }
-@media (max-width: 760px) {
+@container (max-width: 860px) { .hm-sd-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 700px) {
   .hm-dials { grid-template-columns: minmax(0, 1fr); }
   .hm-dials[data-open="short"] .hm-sent-detail { order: 1; }
   .hm-dial { padding: 16px; }
   .hm-sent-detail { padding: 16px; }
   .hm-sd-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .hm-sd-groups { grid-template-columns: minmax(0, 1fr); }
-  .hm { padding-bottom: 40px; gap: 24px; }
-  .hm-h2 { font-size: 21px; }
   .hm-map { height: 420px; }
   .hm-map-legend span { width: 36px; font-size: 11px; }
-  .hm-movers { grid-template-columns: minmax(0, 1fr); }
+  .hm-mover-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .hm-mover-tabs::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 760px) {
+  .hm { padding-bottom: 40px; gap: 24px; }
+  .hm-h2 { font-size: 21px; }
+  .hm-news { flex: none; max-height: 640px; }
 }
 
 /* Market map set switcher */
@@ -261,8 +258,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* Trending Stocks: 8 cards in two even rows */
 .hm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .hm-mover-tabs { align-self: center; }
-@media (max-width: 1100px) { .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px)  { .hm-cards { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 960px) { .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 460px) { .hm-cards { grid-template-columns: minmax(0, 1fr); } }
 /* Placeholder cards shown while a list is still loading: grey bars where the text will be */
 .kc-skel { cursor: default; pointer-events: none; }
 .kc-skel i { display: block; height: 11px; margin: 3.4px 0; border-radius: 4px; background: rgba(16,24,40,0.09);
@@ -298,7 +295,3 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-label::before, .hm-dials[aria-busy="true"] .hm-dial.na .hm-dial-count::before { animation: none; }
 }
 .hm-mover-tabs .hm-map-tab { white-space: nowrap; }
-@media (max-width: 760px) {
-  .hm-mover-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .hm-mover-tabs::-webkit-scrollbar { display: none; }
-}

@@ -21,6 +21,10 @@ from jobs.common import int_or_none, log, num
 MODULES = "assetProfile,defaultKeyStatistics,summaryDetail,calendarEvents,earningsHistory"
 PER_RUN = 1500
 REFRESH_DAYS = 6
+# Companies that just reported go first, nightly until two days after the report: the earnings calendar
+# (features/home.py) shows the result from their earnings history.
+JUST_REPORTED = ("q.last_earnings_at > now() - interval '10 days' "
+                 "AND p.fetched_at < q.last_earnings_at + interval '2 days'")
 THREADS = 4
 FOUNDED_RE = re.compile(r"\b(?:founded|incorporated|established|formed|organized|organised)\s+in\s+(\d{4})\b", re.I)
 
@@ -136,8 +140,8 @@ def run(conn, limit=None, yahoo_get=None):
         """SELECT t.symbol FROM tickers t JOIN quotes q USING (symbol)
            LEFT JOIN company_profile p USING (symbol)
            WHERE t.active AND NOT t.is_etf AND q.market_cap > 0
-             AND (p.symbol IS NULL OR p.fetched_at < now() - make_interval(days => %s))
-           ORDER BY p.fetched_at NULLS FIRST, q.market_cap DESC LIMIT %s""",
+             AND (p.symbol IS NULL OR p.fetched_at < now() - make_interval(days => %s) OR """ + JUST_REPORTED + """)
+           ORDER BY (""" + JUST_REPORTED + """) IS TRUE DESC, p.fetched_at NULLS FIRST, q.market_cap DESC LIMIT %s""",
         (REFRESH_DAYS, limit or PER_RUN))]
     log(f"profiles: {len(symbols)} to fetch")
     done = failed = 0

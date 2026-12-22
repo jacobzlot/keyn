@@ -2253,6 +2253,15 @@ def _screen_table():
     return cached_swr("screen_table", 600, load)
 
 
+def _screen_table_now():
+    """The screener table, or None when it isn't built yet (just after a deploy): the build then starts
+    in the background, so no page load waits for it."""
+    if "screen_table" not in _cache:
+        warm_in_background("screen_table", _screen_table)
+        return None
+    return _screen_table()
+
+
 def _screener_locked(want):
     """The paid columns (advanced screener) among want that this request's user can't have."""
     from features import plans
@@ -2324,13 +2333,12 @@ def api_stock_glance(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
-    if "screen_table" not in _cache:   # not built yet (just after a deploy): never build it on a page load
-        warm_in_background("screen_table", _screen_table)
-        resp = jsonify({"error": "warming up"})
-        resp.headers["Retry-After"] = "5"
-        return resp, 503
     try:
-        t = _screen_table()
+        t = _screen_table_now()
+        if t is None:
+            resp = jsonify({"error": "warming up"})
+            resp.headers["Retry-After"] = "5"
+            return resp, 503
         at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
                     600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
     except Exception as e:
@@ -3573,7 +3581,8 @@ import features  # noqa: E402
 
 app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
 features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_screen_table,
-                  yahoo_news=_yahoo_news, trending_news=_trending_news)
+                  yahoo_news=_yahoo_news, trending_news=_trending_news, table_now=_screen_table_now,
+                  viewer_has=viewer_has, per_viewer=per_viewer)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────
