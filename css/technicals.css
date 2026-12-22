@@ -53,9 +53,9 @@ html.tx-dark .search-container.open .search-input,
 html.tx-dark .search-container.open .search-input::placeholder,
 html.tx-dark .search-section-label, html.tx-dark .kh .search-section-label { color: #f2f4f7; }
 html.tx-dark .kh-link:not(.kh-cta):not(.active):not(:hover) { color: #d0d5dd; }
-html.tx-dark .kh .sr-why, html.tx-dark .ksd-empty, html.tx-dark .ksd-clear, html.tx-dark .kh .search-show-more, html.tx-dark .ksd-link { color: rgba(255,255,255,0.55); }
+html.tx-dark .ksd-empty, html.tx-dark .ksd-clear, html.tx-dark .kh .search-show-more, html.tx-dark .ksd-link { color: rgba(255,255,255,0.55); }
 html.tx-dark .kh .search-result-row:hover, html.tx-dark .kh .search-result-row.on, html.tx-dark .ksd-link:hover, html.tx-dark .ksd-link.on { background: rgba(255,255,255,0.08); }
-html.tx-dark .kh .sr-pct.up, html.tx-dark .ksd-pill .up { color: #47cd89; } html.tx-dark .kh .sr-pct.dn, html.tx-dark .ksd-pill .dn { color: #f97066; }
+html.tx-dark .ksd-pill .up { color: #47cd89; } html.tx-dark .ksd-pill .dn { color: #f97066; }
 html.tx-dark .ksd-pill { color: #f2f4f7; border-color: rgba(255,255,255,0.18); }
 html.tx-dark .ksd-pill:hover, html.tx-dark .ksd-pill.on { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.3); }
 html.tx-dark .ksd-dot { --g: #d0d5dd; --gb: rgba(255,255,255,0.14); }

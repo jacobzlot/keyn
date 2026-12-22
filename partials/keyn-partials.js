@@ -278,14 +278,7 @@
         .replace(/[\s,–-]+$/, '').replace(/,? (?:Incorporated|Inc|Corporation|Corp|Limited|Ltd|PLC|PBC)\.?$/i, '');
       return t.length > 1 ? t : n;
     };
-    function toItem(r) {
-      const pct = r.change_pct;
-      return {
-        ticker: r.symbol, name: shortName(r.name || r.symbol),
-        pct: pct == null ? '' : pct.toFixed(2),
-        dir: pct == null || Math.abs(pct) < 0.005 ? 'flat' : (pct > 0 ? 'up' : 'dn'),
-      };
-    }
+    const toItem = r => ({ ticker: r.symbol, name: shortName(r.name || r.symbol) });
 
     // How well something fits what was typed: 0 is it, 1 ticker starts with it, 2 name starts with it, 3 a word does,
     // 4 somewhere inside (three letters and up), 9 not at all
@@ -305,7 +298,7 @@
     // Items of a fixed list that fit, as rows; .top = the best fit
     function fixedItems(list, query, n) {
       const hits = best(list, query, n, i => [i.label, i.name, i.words]);
-      const out = hits.map(h => Object.assign(toItem({ symbol: h[2].ticker, name: h[2].name, change_pct: home.pct[h[2].ticker] }), { label: h[2].label, name: h[2].name }));
+      const out = hits.map(h => ({ ticker: h[2].ticker, label: h[2].label, name: h[2].name }));
       out.top = hits.length ? hits[0][0] : 9;
       return out;
     }
@@ -330,37 +323,6 @@
       return span;
     }
 
-    function setPct(el, item) {
-      el.className = 'sr-pct ' + item.dir;
-      if (item.pct === '')          el.textContent = '';
-      else if (item.dir === 'up')   el.textContent = '+' + item.pct + '%';
-      else                          el.textContent = item.pct.replace('-', '−') + '%';
-    }
-
-    // The database % is from the last batch refresh; swap in live quotes for the rows shown
-    let liveTimer = null;
-    async function refreshLive(items) {
-      clearTimeout(liveTimer);
-      const syms = [...new Set(items.map(i => i.ticker))].slice(0, 40);
-      if (!syms.length) return;
-      try {
-        const res = await fetch('/api/quotes?symbols=' + encodeURIComponent(syms.join(',')));
-        const data = await res.json();
-        if (lastResults !== items) return;   // dropdown changed meanwhile
-        items.forEach(it => {
-          const q = data[it.ticker];
-          if (!q || q.changePct == null) return;
-          home.pct[it.ticker] = q.changePct;
-          const live = toItem({ symbol: it.ticker, change_pct: q.changePct });
-          it.pct = live.pct; it.dir = live.dir;
-          dropdown.querySelectorAll('.search-result-row').forEach(r => {
-            if (r.dataset.ticker === it.ticker) setPct(r.querySelector('.sr-pct'), it);
-          });
-        });
-      } catch (e) { /* keep the stored % */ }
-      if (container.classList.contains('open') && lastResults === items) liveTimer = setTimeout(() => refreshLive(items), 15000);
-    }
-
     function makeRow(item, query) {
       const row = document.createElement('div');
       row.className = 'search-result-row';
@@ -375,18 +337,8 @@
       nameEl.className = 'sr-name';
       nameEl.appendChild(highlight(item.name, query));
 
-      const pctEl = document.createElement('span');
-      setPct(pctEl, item);
-
       row.appendChild(tickerEl);
       row.appendChild(nameEl);
-      if (item.why) {
-        const whyEl = document.createElement('span');
-        whyEl.className = 'sr-why' + (item.why === 'Recent' ? ' rec' : '');
-        whyEl.textContent = item.why;
-        row.appendChild(whyEl);
-      }
-      row.appendChild(pctEl);
       return row;
     }
 
@@ -655,9 +607,9 @@
       const f = home.foryou || {}, st = (f.stocks || []).slice(0, 4), et = (f.etfs || []).slice(0, 2);
       const recent = recentSyms().slice(0, 3).map(s => {
         const ix = INDEXES.find(i => i.ticker === s);
-        return Object.assign(toItem({ symbol: s, name: (ix && ix.name) || home.name[s] || ' ', change_pct: home.pct[s] }), { label: ix && ix.label, why: 'Recent' });
+        return { ticker: s, label: ix && ix.label, name: (ix && ix.name) || home.name[s] || ' ' };
       });
-      const like = [st[0], st[1], et[0], st[2], st[3], et[1]].filter(Boolean).map(r => Object.assign(toItem(r), { why: r.why }));
+      const like = [st[0], st[1], et[0], st[2], st[3], et[1]].filter(Boolean).map(toItem);
       const out = [], seen = new Set();
       const room = recent.length || like.length ? 7 : 6;
       [...recent, ...like, ...(home.active || [])].forEach(i => { if (out.length < room && !seen.has(i.ticker)) { seen.add(i.ticker); out.push(i); } });
@@ -667,7 +619,7 @@
 
     function skeleton(n) {
       const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
-      return Array.from({ length: n }, (_, i) => `<div class="search-result-row search-skel" aria-hidden="true"><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span><span class="sr-pct">${bar(40)}</span></div>`).join('');
+      return Array.from({ length: n }, (_, i) => `<div class="search-result-row search-skel" aria-hidden="true"><span class="sr-ticker">${bar(40 + i * 5 % 12)}</span><span class="sr-name">${bar(110 + i * 37 % 80)}</span></div>`).join('');
     }
 
     function renderHome() {
@@ -701,7 +653,6 @@
 
       dropdown.scrollTop = scrollTop;
       lastResults = items || [];
-      refreshLive(lastResults);
     }
 
     function renderTrending() {
@@ -746,7 +697,6 @@
         dropdown.appendChild(empty);
       }
       lastResults = groups.flatMap(g => g[1]);
-      refreshLive(lastResults);
     }
 
     function renderFiltered(query) {
@@ -771,7 +721,6 @@
     }
 
     function closeSearch() {
-      clearTimeout(liveTimer);
       container.classList.remove('open');
       wrap.classList.remove('active');
       input.value = '';
