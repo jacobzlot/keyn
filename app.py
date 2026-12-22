@@ -1369,7 +1369,7 @@ def api_score(sym):
     st = d and d["stocks"].get(sym)
     if not st:
         return jsonify({"error": "no score"}), 404
-    out = {k: v for k, v in d.items() if k != "stocks"}
+    out = {k: v for k, v in d.items() if k not in ("stocks", "base")}
     out.update(st)
     return json_response(out, 3600)
 
@@ -2009,6 +2009,9 @@ def _load_ratings(sym):
     if st and st.get("s"):
         lab = _keyn_label(st["s"])
         out["keyn"] = {"score": st["s"], "label": lab, "as_of": d.get("as_of")}
+        if st.get("n") is not None:   # v4: the 0–1000 points behind the rating, and the day's reading they move toward
+            out["keyn"]["points"] = int(round(st["n"]))
+            out["keyn"]["reading"] = st.get("nr")
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
             pf = bt["portfolios"]

@@ -1,5 +1,5 @@
 """
-Score the latest month with the shipped KEYN Score (research/score/v3_lab.py: SHIP, GATES) and
+Score the latest day with the shipped KEYN Score (research/score/v3_lab.py: SHIP, GATES) and
 write data/score.json for the stock page.
 
   python -m research.score.export
@@ -10,6 +10,10 @@ the sector, and the score combines the sections with fixed weights (Valuation, P
 Momentum, Capital Allocation, Financial Health, Growth), capped for very risky stocks and for a
 very weak section, on a bell-shaped 1–10 scale. Walk-forward results: rating_backtest.py
 (data/keyn_backtest.json).
+
+v4: that composite's rank among all scored stocks is the day's reading (0–1000). The published
+points carry over from the last run and move toward the reading (research/score/stability.py),
+and the 1–10 rating follows the points, so a rating changes on news, not on a quiet day's noise.
 """
 import json
 import os
@@ -178,12 +182,25 @@ def main():
     er.index = df.index
     S[REVISIONS] = revisions_section(er, d["date"], peers)
     comb, pct, score = ship(S, d["date"], ref=ref, weights=LIVE)
+    # v4: carry the points over from the last run (stability.py); the rating follows the points
+    from research.score.stability import ALPHA, BANDS, BUFFER, FAST, nightly
+    prev = None
+    if os.path.exists(OUT):
+        try:
+            with open(OUT) as fh:
+                prev = json.load(fh)
+        except ValueError:
+            prev = None
+    raw = {df.at[i, "ticker"]: float(pct[i]) * 1000 for i in df.index if pd.notna(pct[i])}
+    state, base_as_of, base = nightly(prev, str(last.date()), raw)
+    pts = pd.Series({i: state[df.at[i, "ticker"]][0] for i in df.index if df.at[i, "ticker"] in state}, dtype=float)
+    rating = pd.Series({i: state[df.at[i, "ticker"]][1] for i in df.index if df.at[i, "ticker"] in state})
     fail = failure_levels(df, f)
     from research.score.rating_backtest import tier
     est = (against(er["rev90"], er.loc[ref, "rev90"]) + against(er["breadth"], er.loc[ref, "breadth"])) / 2
     mc = df["mcap"].where(df["mcap"] > 0)
     big = mc.rank(ascending=False) <= LARGE
-    lrank = pct[big].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
+    lrank = pts[big[big].index.intersection(pts.index)].rank(ascending=False, method="first").astype(int)   # 1 = best of the 500
     # why: each weighted section's pull on the composite, w × (section − 50th percentile)
     contrib = {k: w * (S[k] - 0.5) for k, w in LIVE.items()}
     # which cap held the score down, if any
@@ -205,10 +222,14 @@ def main():
     stocks = {}
     for i in df.index:
         row = df.loc[i]
+        if i not in pts.index:
+            continue
         stocks[row["ticker"]] = {
-            "v": 3,
-            "s": int(score[i]),
-            "p": round(float(pct[i]), 4),   # percentile, for sector ranks
+            "v": 4,
+            "s": int(rating[i]),
+            "n": round(float(pts[i]), 1),     # Keyn points, 0–1000: the rating's band (stability.BANDS)
+            "nr": int(round(raw[row["ticker"]])),   # the day's reading the points move toward
+            "p": round(float(pts[i]) / 1000, 4),   # the points as a percentile, for sector ranks
             "cov": round(float(have[i]), 2),
             **({"t": tr} if (tr := tech_rating(row["ticker"])) is not None else {}),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
@@ -234,12 +255,16 @@ def main():
     out = {
         "as_of": str(last.date()),
         "horizon_months": 12,
-        "version": 3,
+        "version": 4,
+        "points": {"bands": BANDS, "alpha": ALPHA, "fast": list(FAST), "buffer": BUFFER},
         "weights": LIVE,
         "backtested_weights": SHIP,   # the backtest has no estimate revisions (no history)
         "backtest": json.load(open(BACKTEST)),
         "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
         "stocks": stocks,
+        # the state this run started from: a second run for the same day starts from it again
+        "base_as_of": base_as_of,
+        "base": base,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:

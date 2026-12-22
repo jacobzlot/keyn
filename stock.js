@@ -1000,7 +1000,7 @@
     $('sk-score-asof').textContent = `Updated ${date(d.as_of)}`;
     // what moved this stock's score: v3, each section's pull (weight × distance from the typical
     // peer); older files, each group's effect on the model
-    const v3 = d.version === 3 && d.weights && d.sec;
+    const v3 = d.version >= 3 && d.weights && d.sec;   // v3 and v4 (v4 adds the carried-over points)
     const g = Object.entries(d.c || d.g || {}).sort((a, b) => b[1] - a[1]);
     const cut = v3 ? 0.02 : d.c ? 0.05 : 0.15;   // smaller effects read as "little effect"
     const top = Math.max(cut * 2, ...g.map(([, v]) => Math.abs(v)));
@@ -1029,7 +1029,7 @@
     const b = d.backtest, br = b.beat_rate || {};
     renderScoreRanks();
     const oc = b.outcomes, pc0 = v => Math.round(v * 100);
-    if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
+    if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1.${d.points ? ' The rating follows 0–1,000 points that carry over from day to day: each night they move part of the way toward what that day’s data says, further on big news, and a rating changes only once the points are clear of its edge, so a quiet day can’t flip it.' : ''} In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
     else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score').hidden = false;
     if (ratings) { renderRatingsSummary(ratings); renderSnap(); }
@@ -1738,7 +1738,7 @@
       col({ name: 'Keyn Score', sort: 'keyn', num: s, scale: 10, label: d.keyn.label,
         tip: 'Ranks every US stock from 1 to 10 on sections of data points, each scored against peers: Valuation, Profitability, Momentum, Capital Allocation, Financial Health, Growth and analysts’ Estimate Revisions. Only the top and bottom 2% score 10 or 1.',
         meter: rxMeter(Array.from({ length: 10 }, (_, i) => [i + 1, KEYN_CLS(i + 1)]), s - 1),
-        meta: d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : '' });
+        meta: [d.keyn.points != null ? `${d.keyn.points} points` : '', d.keyn.rank ? `#${d.keyn.rank.n} of ${d.keyn.rank.of} in ${esc(d.keyn.rank.sector)}` : ''].filter(Boolean).join(' · ') });
     }
     const five = r => rxMeter(RT_ZONES.map(([l]) => [l, RT_CLS[l]]), zoneOf(r), meterLeft(r));
     if (d.technical) {
@@ -1817,13 +1817,21 @@
       g.vol_1y != null ? `Price swings ${pc(g.vol_1y)} a year` : '', 'ratings', grade('stability'));
     return dims;
   }
+  // v4 points: the 0–1,000 score behind the rating, and which way the day's data is pulling it
+  function keynPoints(k) {
+    if (k.points == null) return '';
+    const gap = k.reading != null ? k.reading - k.points : 0;
+    const dir = gap >= 8 ? ['up', 'Rising'] : gap <= -8 ? ['dn', 'Falling'] : ['', 'Steady'];
+    const tip = `Keyn points, 0 to 1,000: where the stock ranks on all its data points. They carry over from day to day and move part of the way toward each day's reading${k.reading != null ? ` (today ${k.reading})` : ''}, further on big news, so a quiet day can't flip the rating. 980+ is a 10, 930+ a 9, 830+ an 8, 665+ a 7; under 170 is a Sell.`;
+    return `<span class="sk-sc-kn" title="${esc(tip)}"><b>${k.points.toLocaleString('en-US')}</b><small>/1,000 points</small><em class="${dir[0]}">${dir[1]}</em></span>`;
+  }
   function renderBadge(k) {
     const el = $('sk-kr');
     if (!k) { el.hidden = true; return; }
     const cls = KEYN_CLS(k.score);
     el.className = 'sk-kr ' + cls;
     el.innerHTML = `<span class="sk-kr-ic">${KMARK}</span><span class="sk-kr-l">${esc(k.label)}</span><span class="sk-kr-n">${k.score}/10</span>`;
-    el.title = `Keyn Rating ${k.score}/10: ${keynLine(k.score).replace('&amp;', '&')}${k.rank ? ` #${k.rank.n} of ${k.rank.of} in ${k.rank.sector}.` : ''}`;
+    el.title = `Keyn Rating ${k.score}/10${k.points != null ? ` (${k.points} of 1,000 points)` : ''}: ${keynLine(k.score).replace('&amp;', '&')}${k.rank ? ` #${k.rank.n} of ${k.rank.of} in ${k.rank.sector}.` : ''}`;
     el.setAttribute('aria-label', `Keyn Rating ${k.label}, ${k.score} out of 10`);
     el.hidden = false;
   }
@@ -1838,6 +1846,7 @@
         <span class="sk-sc-kh"><span class="sk-sc-mark">${KMARK}</span><span class="sk-sc-kl">Keyn Rating</span></span>
         <span class="sk-sc-kv"><b>${esc(k.label)}</b><span>${k.score}<small>/10</small></span></span>
         <span class="sk-sc-km">${Array.from({ length: 10 }, (_, i) => `<i${i < k.score ? ' class="on"' : ''}></i>`).join('')}</span>
+        ${keynPoints(k)}
         <span class="sk-sc-kd">${keynLine(k.score)}</span>
         <span class="sk-sc-kf"><span>${k.rank ? `#${k.rank.n} of ${k.rank.of} in ${esc(k.rank.sector)}` : ''}</span><span class="sk-sc-more">How it’s scored${ARROW}</span></span>
       </button>`;

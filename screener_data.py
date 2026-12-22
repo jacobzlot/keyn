@@ -521,7 +521,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     more = screener_more.load(q)
 
     keys = ["symbol", "name", "sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
-            "phase", "keyn", "fail_risk", "technical", "wall_street", "analysts", "upside",
+            "phase", "keyn", "keyn_pts", "fail_risk", "technical", "wall_street", "analysts", "upside",
             "moat", "moat_level", "moat_dir", "pricing", "cost_adv", "lockin", "scale_adv",
             "predictability", "recession", "top_customer",
             *[n.lower() for n, _ in grade_keys],
@@ -581,7 +581,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         row = {
             "symbol": sym, "name": b["name"], "sector": b["sector"], "industry": b["industry"],
             "exchange": b["exchange"], "cap": _cap(cap), "market_cap": cap, "ev": ev, "shares_out": so,
-            "keyn": st.get("s"), "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
+            "keyn": st.get("s"), "keyn_pts": round(st["n"]) if st.get("n") is not None else None, "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
             "upside": tgt / p - 1 if tgt else None,
             "moat": m.get("score"), "moat_level": m.get("level") if m.get("score") is not None else None,

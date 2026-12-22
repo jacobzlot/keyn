@@ -45,6 +45,7 @@
     net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
     keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating from sections of data points scored against peers: valuation, profitability, momentum, capital allocation, financial health, growth and analysts’ estimate revisions. Top and bottom 2% score 10 or 1.', 'desc'],
+    keyn_pts:      ['Keyn Points', 'Ratings', 'n', 'The 0–1,000 score behind the Keyn Rating. It carries over from day to day and moves with news, not a quiet day’s noise. 980+ is a 10, 930+ a 9, 830+ an 8; under 170 is a Sell.', 'desc'],
     technical:     ['Technical Rating', 'Ratings', 'five', 'Trend, momentum and nearness to the 52-week high compared with the S&P 500, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Analysts & Earnings', 'n', 'Number of analysts covering the stock.', 'desc'],
@@ -551,7 +552,7 @@
   for (const [k, list] of Object.entries(TAGS)) TONE[k] = Object.fromEntries(list);
 
   // Short column headers for the table
-  const SHORT = { keyn: 'Keyn', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
+  const SHORT = { keyn: 'Keyn', keyn_pts: 'Keyn Pts', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
                   profitability: 'Profit', momentum: 'Momentum', revisions: 'Revisions', change_pct: 'Today',
                   moat_level: 'Moat', moat: 'Moat Score', market_cap: 'Mkt Cap', avg_volume: 'Avg Vol', rel_volume: 'Rel Vol',
                   inst_pct: 'Inst. Own', ins_net: 'Insider Net', ins_buyers: 'Insider Buys', earnings_at: 'Earnings',
@@ -643,7 +644,7 @@
   const VIEWS = [
     ['overview', 'Overview', ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk']],
     ['glance', 'At a Glance', ['market_cap', 'phase', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_dir', 'resilience', 'div_status']],
-    ['ratings', 'Ratings', ['price', 'market_cap', 'keyn', 'technical', 'wall_street', 'upside', 'valuation', 'growth', 'profitability', 'momentum', 'revisions']],
+    ['ratings', 'Ratings', ['price', 'market_cap', 'keyn', 'keyn_pts', 'technical', 'wall_street', 'upside', 'valuation', 'growth', 'profitability', 'momentum', 'revisions']],
     ['quality', 'Quality', ['market_cap', 'moat_level', 'moat_dir', 'roic', 'gross_margin', 'fcf_margin', 'profit_years', 'fcf_conv', 'predictability', 'debt_ebitda']],
     ['growth', 'Growth', ['market_cap', 'phase', 'rev_growth', 'rev_3y', 'rev_streak', 'rev_fwd', 'eps_growth', 'eps_3y', 'fcf_3y', 'rule40', 'gm_trend']],
     ['valuation', 'Valuation', ['price', 'market_cap', 'pe_ttm', 'pe_fwd', 'peg', 'p_gp', 'ev_ebitda', 'p_fcf', 'fcf_yield', 'valuation', 'upside']],
@@ -813,7 +814,7 @@
     const k = screen.sort || 'market_cap', sg = screen.dir === 'asc' ? 1 : -1;
     const order = TAGS[k] ? Object.fromEntries(TAGS[k].map(([v], i) => [v, -i])) : k === 'cap' ? { mega: 5, large: 4, mid: 3, small: 2, micro: 1, nano: 0 } : null;
     const txt = !order && (['symbol', 'name'].includes(k) || kindOf(k) === 'set');
-    const tie = { keyn: 'market_cap', wall_street: 'analysts' }[k] || 'market_cap';
+    const tie = { keyn: 'keyn_pts', wall_street: 'analysts' }[k] || 'market_cap';
     out.sort((a, b) => {
       const x = order && a[k] != null ? order[a[k]] : a[k], y = order && b[k] != null ? order[b[k]] : b[k];
       if (x == null || y == null) return (x == null) - (y == null);
@@ -1011,7 +1012,7 @@
     S('all', 'Start here', 'grid', 'All stocks', 'Every US-listed stock we cover, biggest first. Add filters and columns to make it yours.',
       [], ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk'], 'market_cap'),
     S('top-keyn', 'Ratings', 'star', 'Top Keyn rated', 'Stocks with a Keyn rating of 9 or 10, our strongest call to beat the S&P 500.',
-      [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
+      [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'keyn_pts', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
     S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from Keyn, the technicals and Wall Street at once.',
       [{ k: 'keyn', in: R_BUY }, { k: 'technical', in: R_BUY }, { k: 'wall_street', in: R_BUY }, { k: 'analysts', min: 3 }],
       [...BASE, 'keyn', 'technical', 'wall_street', 'analysts', 'upside'], 'keyn'),
