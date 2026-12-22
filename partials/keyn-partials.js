@@ -424,7 +424,11 @@
       user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
       grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     };
-    const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n] || ICON.grid}</svg>`;
+    // Drawings that don't sit in the middle of their 24 x 24 box: how far off (x, y)
+    const OFF = { rocket: [0, -1.75], calendar: [0, -0.5], peak: [0, 1.5], flag: [-1, 0.5], layers: [0, 0.5], sprout: [0, 2], star: [0, -0.45], user: [0, 0.5], trend: [-0.25, 0.25], key: [0.25, 0], users: [0, 0.15] };
+    // Painted as a mask on a plain box: browsers round an inline <svg> to the screen's pixels by a rule of its own,
+    // which put it up to a pixel off its text and highlight
+    const icon = n => `<i class="ksd-i" aria-hidden="true" style="--i:url(&quot;data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (OFF[n] || [0, 0]).join(' ') + ' 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (ICON[n] || ICON.grid) + '</svg>')}&quot;)"></i>`;
     // Keyn's screens the dropdown can offer: id -> [icon, short name]
     const SCREENS = {
       gainers: ['up', 'Top gainers'], losers: ['down', 'Top losers'], 'earnings-week': ['clock', 'Reporting this week'],
@@ -471,6 +475,20 @@
       return Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 20)
         .map(([s, v]) => s + ':' + Math.min(10, v).toFixed(2).replace(/\.?0+$/, '')).join(',');
     }
+
+    // Row and icon sizes in whole screen pixels, all odd so they share a middle: browser zoom (90%, 110%) would
+    // otherwise round the icon, the text and the highlight each its own way
+    function fitRows() {
+      const d = window.devicePixelRatio || 1;
+      const odd = v => 2 * Math.round((v * d - 1) / 2) + 1;
+      const set = (k, v) => dropdown.style.setProperty(k, v / d + 'px');
+      const row = odd(25), sc = odd(27), cap = 12 * 0.3636 * d;
+      set('--ksd-row', row); set('--ksd-base', Math.round(row / 2 + cap));
+      set('--ksd-sc', sc); set('--ksd-scbase', Math.round(sc / 2 + cap));
+      set('--ksd-icon', odd(15));
+    }
+    fitRows();
+    window.addEventListener('resize', fitRows);
 
     const home = { active: null, foryou: null, foryouKey: null, pct: {} };
     const cachedList = (k, ttl) => { const c = readJ(sessionStorage, k, null); return c && Date.now() - c.at < ttl ? c.data : null; };
@@ -528,7 +546,7 @@
       row.innerHTML = chips.join('');
       return row;
     }
-    const tile = (href, icon, label) => `<a class="ksd-cell ksd-sc" href="${href}">${svg(icon)}<span>${escH(label)}</span></a>`;
+    const tile = (href, ic, label) => `<a class="ksd-cell ksd-sc" href="${href}">${icon(ic)}<span>${escH(label)}</span></a>`;
 
     // Six screens, then the two ways on: make your own, see them all
     function screenTiles(sector) {
@@ -617,7 +635,7 @@
       mk.appendChild(chipRow(MKT.map(([s, name]) => {
         const v = home.pct[s];
         return `<a class="ksd-cell ksd-mt" href="${stockHref(s)}"><span>${escH(name)}</span><b class="${pctCls(v)}">${v != null ? pctTxt(v) : '–'}</b></a>`;
-      }).concat(`<a class="ksd-cell ksd-mt ksd-all" href="/markets"><span>All markets</span>${svg('next')}</a>`), 'ksd-mkt'));
+      }).concat(`<a class="ksd-cell ksd-mt ksd-all" href="/markets"><span>All markets</span>${icon('next')}</a>`), 'ksd-mkt'));
       dropdown.appendChild(mk);
 
       // Screens: recently used, fit to the followed stocks' sector, then today's and a daily rotation

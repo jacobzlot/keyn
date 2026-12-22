@@ -59,7 +59,7 @@ html.tx-dark .ksd-mt span, html.tx-dark .ksd-clear { color: rgba(255,255,255,0.6
 html.tx-dark .kh .sr-pct.up, html.tx-dark .ksd-cell .up { color: #47cd89; } html.tx-dark .kh .sr-pct.dn, html.tx-dark .ksd-cell .dn { color: #f97066; }
 html.tx-dark .ksd-cell, html.tx-dark .ksd-all span { color: #f2f4f7; }
 html.tx-dark .ksd-mt + .ksd-mt::before { background: rgba(255,255,255,0.16); }
-html.tx-dark .ksd-cell svg { stroke: #98a2b3; } html.tx-dark .ksd-cell:hover svg { stroke: #f2f4f7; }
+html.tx-dark .ksd-i { background: #98a2b3; } html.tx-dark .ksd-cell:hover .ksd-i { background: #f2f4f7; }
 html.tx-dark .kh-link.kh-login:hover { color: #fff; }
 html.tx-dark .kh-link.kh-cta { box-shadow: inset 0 0 0 1.5px rgba(var(--accent-rgb),.7); }
 html.tx-dark .sk-kr { background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
