@@ -199,6 +199,7 @@ def tracking(r, today=None):
     """How the call is doing: daily return since posting vs the S&P 500 (points in percent), the
     ratings outcome (ratings.measure), and horizon progress. Ends early if a newer call replaced it."""
     today = today or datetime.date.today()
+    r = ratings.adjusted(r)
     d0 = r["created_at"].date()
     end = d0 + datetime.timedelta(days=r["horizon_days"])
     nxt = one("""SELECT created_at FROM ratings WHERE user_id = %s AND symbol = %s AND created_at > %s

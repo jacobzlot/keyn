@@ -6,7 +6,7 @@ import datetime
 import unittest
 
 from features import ratings
-from features.ratings import Series, measure, score_firms
+from features.ratings import Series, in_todays_shares, measure, score_firms, score_users
 
 D = datetime.date
 TODAY = D(2026, 12, 22)
@@ -29,16 +29,22 @@ def call(day, rating="buy", target=None, price_at=None, horizon=365):
 
 
 class FakeConn:
-    """Answers the three queries score_firms makes."""
+    """Answers the queries score_firms and score_users make. splits: price_long; profile: company_profile."""
 
-    def __init__(self, actions, prices, splits=None):
-        self.actions, self.prices, self.splits = actions, prices, splits or {}
+    def __init__(self, actions=(), prices=None, splits=None, profile=None, members=()):
+        self.actions, self.prices, self.members = actions, prices or {}, members
+        self.splits, self.profile = splits or {}, profile or {}
 
     def execute(self, sql, params=()):
         if "FROM analyst_actions" in sql:
             rows = self.actions
-        elif "FROM price_long" in sql:
-            rows = [(s, js) for s, js in self.splits.items() if s in params[0]]
+        elif "FROM ratings" in sql:
+            rows = self.members
+        elif "INSERT INTO rating_outcomes" in sql:
+            rows = []
+        elif "price_long" in sql:
+            rows = [(s, self.splits.get(s), *self.profile.get(s, (None, None)))
+                    for s in params[0] if s in self.splits or s in self.profile]
         elif "FROM price_daily" in sql:
             syms, since = params
             rows = [(s, *r) for s in sorted(syms) for r in self.prices.get(s, ()) if r[0] >= since]
@@ -160,7 +166,54 @@ class CallBeforeASplit(unittest.TestCase):
             self.assertEqual(self.hits(day, 1200), (0, 1), day)
 
 
+class MemberRatingBeforeASplit(unittest.TestCase):
+    split = D(2026, 9, 15)
+    at = datetime.datetime(2026, 7, 1, 15, tzinfo=datetime.timezone.utc)
+    splits = [(split, 10.0)]
+    spy = Series(closes(D(2024, 12, 23), TODAY))
+
+    def rating(self, at=None, **kw):
+        return {"rating": "buy", "created_at": at or self.at, "horizon_days": 365, "price_at": 100.0, "price_target": 120.0, **kw}
+
+    def test_flat_price_is_a_zero_return(self):
+        s = Series(closes(D(2024, 12, 23), TODAY, start=10))
+        o = measure(in_todays_shares(self.rating(), self.splits), s, self.spy, TODAY)
+        self.assertAlmostEqual(o["ret"], 0)
+        self.assertFalse(o["target_hit"])
+
+    def test_target_and_reverse_split(self):
+        s = Series(closes(D(2024, 12, 23), D(2026, 7, 1), start=10) + closes(D(2026, 7, 2), TODAY, start=12.5))
+        o = measure(in_todays_shares(self.rating(), self.splits), s, self.spy, TODAY)
+        self.assertAlmostEqual(o["ret"], 0.25)
+        self.assertTrue(o["target_hit"])
+        r = in_todays_shares(self.rating(price_at=1.0, price_target=None), [(self.split, 0.1)])
+        self.assertAlmostEqual(r["price_at"], 10)
+        self.assertIsNone(r["price_target"])
+
+    def test_return_is_right_before_the_closes_are_refetched(self):
+        s = Series(closes(D(2024, 12, 23), D(2026, 9, 14), start=100) + closes(self.split, TODAY, start=10))
+        o = measure(in_todays_shares(self.rating(), self.splits), s, self.spy, TODAY)
+        self.assertAlmostEqual(o["ret"], 0)
+
+    def test_split_day_is_new_yorks(self):
+        utc = lambda *a: datetime.datetime(*a, tzinfo=datetime.timezone.utc)
+        evening_before, split_day = self.rating(utc(2026, 9, 15, 1)), self.rating(utc(2026, 9, 15, 15))
+        self.assertAlmostEqual(in_todays_shares(evening_before, self.splits)["price_at"], 10)
+        self.assertEqual(in_todays_shares(split_day, self.splits)["price_at"], 100)
+
+    def test_score_users_converts(self):
+        conn = FakeConn(members=[(1, "u", "AAA", "buy", 120.0, 365, 100.0, self.at)], profile={"AAA": (self.split, "10:1")},
+                        prices={"AAA": closes(D(2024, 12, 23), TODAY, start=10), "SPY": closes(D(2024, 12, 23), TODAY)})
+        self.assertAlmostEqual(score_users(conn, today=TODAY)["u"]["avg_excess"], 0)
+
+
 class LoadSplits(unittest.TestCase):
+    def test_company_profile_fills_in_for_price_long(self):
+        conn = FakeConn(profile={"AAA": (D(2025, 6, 10), "10:1"), "BBB": (D(2025, 6, 10), None)})
+        self.assertEqual(ratings.load_splits(conn, ["AAA", "BBB"]), {"AAA": [(D(2025, 6, 10), 10.0)]})
+        conn = FakeConn(splits={"AAA": [["2025-06-10", "10:1"]]}, profile={"AAA": (D(2025, 6, 10), "10:1")})
+        self.assertEqual(ratings.load_splits(conn, ["AAA"]), {"AAA": [(D(2025, 6, 10), 10.0)]})   # counted once
+
     def test_parses_ratios(self):
         conn = FakeConn([], {}, {"AAA": [["2025-06-10", "10:1"], ["2020-08-31", "4:1"]]})
         self.assertEqual(ratings.load_splits(conn, ["AAA", "BBB"]),
