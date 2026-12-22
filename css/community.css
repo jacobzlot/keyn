@@ -315,10 +315,10 @@
 .cm-at::before { content: "@"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--cm-faint); font-size: 15px; pointer-events: none; }
 .cm-at .cm-input { padding-left: 28px; }
 .cm-save { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
-.cm-ok { font-size: 13.5px; color: #0a8f45; }
+.cm-ok { font-size: 13.5px; color: var(--accent); }
 .cm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .cm-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d0d5dd; }
-.cm-status.on { color: #0a8f45; } .cm-status.on::before { background: #12b76a; }
+.cm-status.on { color: var(--accent); } .cm-status.on::before { background: var(--accent); }
 .cm-plan { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: 12px; background: #f8f9fb; border: 1px solid var(--cm-line-2); margin-top: 16px; flex-wrap: wrap; }
 .cm-plan-nm { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
 .cm-plan-d { font-size: 13.5px; color: var(--cm-sub); margin-top: 3px; }
@@ -478,7 +478,7 @@ a.lb-pod:hover { box-shadow: 0 0 0 1px #d0d5dd, 0 8px 24px -8px rgba(16,24,40,.1
 .pf-kpi-d { font-size: 12.5px; color: var(--cm-sub); line-height: 1.4; }
 .pf-kpi-d b { font-weight: 650; }
 .pf-bar { height: 5px; border-radius: 99px; background: #e6e8ec; overflow: hidden; margin: 2px 0 2px; max-width: 160px; }
-.pf-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #12b76a, #0a8f45); }
+.pf-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #a56afa, var(--accent)); }
 .pf-track { padding: 22px 24px 20px; margin-top: 6px; }
 .pf-track-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .pf-track-big { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin-top: 6px; font-variant-numeric: tabular-nums; }

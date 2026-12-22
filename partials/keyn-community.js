@@ -33,7 +33,7 @@
   const profileUrl = h => 'profile.html?u=' + encodeURIComponent(h);
   const stockUrl = s => 'stock.html?s=' + encodeURIComponent(s);
 
-  const COLORS = ['#0a7f54', '#2563eb', '#7c3aed', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];
+  const COLORS = ['#7a2fe6', '#2563eb', '#4338ca', '#c2410c', '#0e7490', '#b91c1c', '#4d7c0f', '#be185d', '#475467', '#a16207'];
   function hue(s) { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
   function initials(name) {
     const w = String(name || '?').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/);

@@ -144,8 +144,8 @@ button { font: inherit; color: inherit; }
 .wl-live-pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px 0 12px; border-radius: 999px;
   background: rgba(255, 255, 255, .8); border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; color: var(--ink-2);
   backdrop-filter: blur(8px); opacity: 0; transform: translateY(8px); transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
-.wl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); box-shadow: 0 0 0 0 rgba(10, 143, 69, .45); animation: wl-pulse 2.2s infinite; flex: none; }
-@keyframes wl-pulse { 0% { box-shadow: 0 0 0 0 rgba(10, 143, 69, .45); } 70% { box-shadow: 0 0 0 8px rgba(10, 143, 69, 0); } 100% { box-shadow: 0 0 0 0 rgba(10, 143, 69, 0); } }
+.wl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-dark); box-shadow: 0 0 0 0 rgba(122, 47, 230, .45); animation: wl-pulse 2.2s infinite; flex: none; }
+@keyframes wl-pulse { 0% { box-shadow: 0 0 0 0 rgba(122, 47, 230, .45); } 70% { box-shadow: 0 0 0 8px rgba(122, 47, 230, 0); } 100% { box-shadow: 0 0 0 0 rgba(122, 47, 230, 0); } }
 .wl-hero .wl-lede, .wl-hero-cta, .wl-hero-fine { opacity: 0; transform: translateY(14px); transition: opacity .9s var(--ease-out), transform .9s var(--ease-out); }
 .is-ready .wl-live-pill, .is-ready .wl-hero .wl-lede, .is-ready .wl-hero-cta, .is-ready .wl-hero-fine { opacity: 1; transform: none; }
 .is-ready .wl-hero .wl-lede { transition-delay: .25s; }

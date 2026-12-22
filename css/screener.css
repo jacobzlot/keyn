@@ -94,7 +94,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .g-start-here, .g-ratings { --g: #2f6bdc; --gb: rgba(47, 107, 220, 0.09); }
 .g-quality { --g: #6941c6; --gb: rgba(105, 65, 198, 0.09); }
 .g-value { --g: #0e9384; --gb: rgba(14, 147, 132, 0.10); }
-.g-growth { --g: #099250; --gb: rgba(9, 146, 80, 0.09); }
+.g-growth { --g: #0b6fa8; --gb: rgba(11, 111, 168, 0.09); }
 .g-income { --g: #b54708; --gb: rgba(181, 71, 8, 0.09); }
 .g-signals { --g: #c11574; --gb: rgba(193, 21, 116, 0.08); }
 .g-mine { --g: #475467; --gb: #f2f4f7; }

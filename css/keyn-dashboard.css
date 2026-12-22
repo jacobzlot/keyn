@@ -649,8 +649,8 @@
   }
   .time-tab:hover { color: rgba(16,24,40,0.75); }
   .time-tab.active {
-    color: var(--green);
-    border-bottom: 1.5px solid var(--green);
+    color: var(--accent);
+    border-bottom: 1.5px solid var(--accent);
   }
   /* portfolio-btn replaced by .port-open-btn inside .blue-panel */
 

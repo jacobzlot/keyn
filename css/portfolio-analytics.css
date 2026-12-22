@@ -60,7 +60,7 @@
 }
 .pa-btn:hover { background: #f8f9fb; }
 .pa-btn-pri { background: var(--accent); border-color: var(--accent); color: #fff; }
-.pa-btn-pri:hover { background: #075e40; }
+.pa-btn-pri:hover { background: var(--accent-dark); }
 .pa-state { max-width: 560px; margin: 0 auto; padding: 32px 28px; text-align: center; }
 .pa-state h3 { margin: 12px 0 0; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
 .pa-state p { margin: 8px auto 18px; max-width: 440px; font-size: 14px; line-height: 1.55; color: var(--pa-muted); }
