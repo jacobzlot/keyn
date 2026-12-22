@@ -16,8 +16,6 @@
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const pct = v => v == null || !isFinite(v) ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
   const dir = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
-  const tier = s => s >= 8 ? '' : s <= 3 ? 'lo' : 'mid';
-  const label = s => s >= 9 ? 'Strong Buy' : s >= 8 ? 'Buy' : s >= 4 ? 'Hold' : s >= 3 ? 'Sell' : 'Strong Sell';
 
   async function getJSON(url, ms = 10000) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
@@ -131,43 +129,6 @@
           color: (u, v) => `hsl(${Math.round(292 - 42 * v + 10 * (0.5 - u))} 82% 58%)` },   // orchid at the head to violet-blue at the foot, like the logo
       });
     }
-
-    // Live values on the art panel
-    const fi = $('au-float-index'), fs = $('au-float-score');
-    settle(getJSON('/api/quotes?symbols=%5EKEYN')).then(q => {
-      const k = q && q['^KEYN'];
-      if (!k || k.price == null) return;
-      fi.querySelector('.au-float-v').innerHTML = `<b>${k.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span class="${dir(k.changePct)}">${pct(k.changePct)} today</span>`;
-      fi.classList.add('is-on');
-      settle(getJSON('/api/index/keyn')).then(d => {
-        if (!d || !d.index) return;
-        const v = d.index.slice(-90), lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1;
-        const path = v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * 200).toFixed(1) + ' ' + (3 + (1 - (y - lo) / sp) * 32).toFixed(1)).join('');
-        const c = v[v.length - 1] >= v[0] ? '#0a8f45' : '#d92d20';
-        fi.querySelector('svg.spark').innerHTML = `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-      });
-    });
-    const SHOW = ['NVDA', 'MSFT', 'AAPL', 'GOOGL', 'AMZN'];
-    settle(getJSON('/api/cards?symbols=' + SHOW.join(','))).then(c => {
-      const list = SHOW.filter(s => c && c[s] && c[s].score != null);
-      if (!list.length) return;
-      let i = 0;
-      const paint = () => {
-        const s = list[i % list.length], d = c[s];
-        fs.querySelector('.au-score').className = 'au-score ' + tier(d.score);
-        fs.querySelector('.au-score').textContent = d.score;
-        fs.querySelector('.au-float-k').textContent = s + ' · Keyn Score';
-        fs.querySelector('.au-float-v b').textContent = label(d.score);
-        i++;
-      };
-      paint();
-      fs.classList.add('is-on');
-      if (!REDUCED && list.length > 1) setInterval(() => {
-        if (document.hidden) return;
-        fs.style.opacity = '0';
-        setTimeout(() => { paint(); fs.style.opacity = ''; }, 450);
-      }, 4200);
-    });
   }
 
   /* ── Login ─────────────────────────────────────────────── */

@@ -111,24 +111,6 @@ button, input { font: inherit; color: inherit; }
 @media (forced-colors: active) { .au-quote em { -webkit-text-fill-color: currentColor; } }
 .au-art-meta { font-size: 13px; color: var(--muted); text-align: right; }
 
-.au-float { position: absolute; z-index: 2; background: rgba(255, 255, 255, .88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(228, 231, 236, .9); border-radius: 18px; box-shadow: 0 24px 48px -24px rgba(16, 24, 40, .3); padding: 14px 16px;
-  font-variant-numeric: tabular-nums; animation: au-bob 7s ease-in-out infinite; opacity: 0; transition: opacity .8s var(--ease-out); }
-.au-float.is-on { opacity: 1; }
-.au-float-1 { top: 13%; right: 7%; width: 230px; }
-.au-float-2 { bottom: 26%; left: 9%; animation-delay: -3.5s; }
-.au-float-k { font: 600 10.5px/1 var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.au-float-v { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
-.au-float-v b { font: 600 22px/1 var(--display); letter-spacing: -.01em; }
-.au-float-v span { font-size: 13px; font-weight: 600; }
-.au-float svg.spark { width: 100%; height: 38px; margin-top: 10px; overflow: visible; }
-.au-float-row { display: flex; align-items: center; gap: 12px; }
-.au-score { display: inline-grid; place-items: center; min-width: 40px; height: 32px; padding: 0 8px; border-radius: 10px; background: var(--up-tint); color: var(--up-ink); font: 700 15px/1 var(--font); }
-.au-score.mid { background: #f2f4f7; color: var(--ink-2); }
-.au-score.lo { background: #fef3f2; color: #b42318; }
-.au-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-dark); animation: au-pulse 2.2s infinite; }
-@keyframes au-pulse { 0% { box-shadow: 0 0 0 0 rgba(122, 47, 230, .45); } 70% { box-shadow: 0 0 0 7px rgba(122, 47, 230, 0); } 100% { box-shadow: 0 0 0 0 rgba(122, 47, 230, 0); } }
-@keyframes au-bob { 50% { transform: translateY(-10px); } }
 .up { color: var(--up); }
 .dn { color: var(--down); }
 

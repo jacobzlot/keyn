@@ -263,9 +263,6 @@ button { font: inherit; color: inherit; }
 .wl-tape-item:hover { background: var(--tint); }
 .wl-tape-item b { font-weight: 600; }
 .wl-tape-item .px { color: var(--ink-2); }
-.wl-tape-item .sc { font: 600 11px/1 var(--font); padding: 4px 7px; border-radius: 6px; background: var(--up-tint); color: var(--up-ink); }
-.wl-tape-item .sc.mid { background: #f2f4f7; color: var(--ink-2); }
-.wl-tape-item .sc.low { background: #fef3f2; color: #b42318; }
 @keyframes wl-marquee { to { transform: translateX(-50%); } }
 
 /* ── Sections ────────────────────────────────────────────── */
@@ -279,43 +276,9 @@ button { font: inherit; color: inherit; }
 .wl-panel { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 28px; }
 
 /* Score section */
-.wl-score { background: linear-gradient(180deg, #fff 0%, var(--tint) 100%); }
-.wl-score-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; margin-top: 64px; }
 .wl-panel-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .wl-panel-title { font: 500 20px/1.3 var(--display); margin-top: 6px; letter-spacing: -.01em; }
-.wl-legend { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.wl-legend-line { width: 18px; border-top: 2px dashed var(--ink); }
-.wl-bars { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(6px, 1.2vw, 14px); align-items: end; height: 280px; margin-top: 36px;
-  border-bottom: 1px solid var(--line); }
-.wl-bar { position: relative; height: 100%; display: flex; align-items: flex-end; cursor: default; }
-.wl-bar i { display: block; width: 100%; height: var(--h, 0%); border-radius: 10px 10px 3px 3px; background: linear-gradient(180deg, var(--c1), var(--c2));
-  transform: scaleY(0); transform-origin: bottom; transition: transform 1.2s var(--ease-out), filter .2s; transition-delay: var(--d, 0s); }
-.wl-bars.is-in .wl-bar i { transform: scaleY(1); }
-.wl-bar:hover i { filter: brightness(1.06) saturate(1.2); }
-.wl-bar b { position: absolute; left: 50%; bottom: calc(var(--h, 0%) + 8px); transform: translate(-50%, 6px); font-size: 12.5px; font-weight: 600; color: var(--ink-2);
-  opacity: 0; transition: opacity .6s var(--ease-out), transform .6s var(--ease-out); transition-delay: calc(var(--d, 0s) + .5s); white-space: nowrap; }
-.wl-bars.is-in .wl-bar b { opacity: 1; transform: translate(-50%, 0); }
-.wl-base { position: absolute; left: -6px; right: -6px; bottom: var(--b, 0%); border-top: 2px dashed var(--ink); z-index: 2; pointer-events: none; opacity: 0; transition: opacity .8s .9s; }
-.wl-bars.is-in .wl-base { opacity: .55; }
-.wl-bars-x { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(6px, 1.2vw, 14px); margin-top: 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
 
-.wl-score-side { display: grid; gap: 20px; grid-template-rows: auto 1fr; }
-.wl-dial-panel { display: flex; align-items: center; gap: 22px; }
-.wl-dial { position: relative; width: 120px; height: 120px; flex: none; }
-.wl-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.wl-dial circle { fill: none; stroke-width: 10; }
-.wl-dial-track { stroke: #eef0f3; }
-.wl-dial-fill { stroke: var(--dial, #d92d20); stroke-linecap: round; transition: stroke-dashoffset .5s var(--ease), stroke .5s; }
-.wl-dial-num { position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; padding-top: 38px; font: 600 40px/1 var(--display); letter-spacing: -.02em; }
-.wl-dial-num small { font-size: 15px; color: var(--muted); font-weight: 500; margin-left: 2px; }
-.wl-dial-label { font: 600 24px/1.1 var(--display); letter-spacing: -.01em; transition: color .4s; }
-.wl-dial-copy p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; }
-.wl-factors { display: flex; flex-direction: column; }
-.wl-factors .wl-fine { margin-top: auto; padding-top: 20px; }
-.wl-factor-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.wl-factor-list li { font-size: 13.5px; font-weight: 500; padding: 8px 12px; border-radius: 999px; background: #f6f7f9; border: 1px solid var(--line-2);
-  transition: background .3s, border-color .3s, color .3s; }
-.wl-factor-list li.is-hot { background: var(--tint); border-color: var(--brand-light); color: var(--accent); }
 
 .wl-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 72px; border-top: 1px solid var(--line); }
 .wl-stat { padding: 28px 24px 0 0; display: flex; flex-direction: column; gap: 6px; }
@@ -403,6 +366,8 @@ button { font: inherit; color: inherit; }
 .wl-pill.hi { background: var(--up-tint); color: var(--up-ink); }
 .wl-pill.mid { background: #f2f4f7; color: var(--ink-2); }
 .wl-pill.lo { background: #fef3f2; color: #b42318; }
+.wl-cap { justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.wl-pf-score.up, .wl-pf-score .up { color: var(--up-ink); } .wl-pf-score .dn { color: #b42318; }
 
 /* Keyn Index chart */
 .wl-idx { padding: 24px 24px 20px; box-shadow: 0 40px 80px -40px rgba(16, 24, 40, .22); }
@@ -469,7 +434,6 @@ button { font: inherit; color: inherit; }
 .wl-pf { background: #fff; border-radius: 26px; padding: 26px; box-shadow: 0 50px 90px -40px rgba(58, 16, 120, .5); max-width: 520px; margin-left: auto; }
 .wl-pf-top { display: flex; justify-content: space-between; align-items: flex-start; }
 .wl-pf-score { font: 500 56px/1 var(--display); letter-spacing: -.03em; margin-top: 8px; }
-.wl-pf-score small { font-size: 20px; color: var(--muted); margin-left: 2px; }
 .wl-pf-tag { font: 600 11px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); padding: 6px 9px; border-radius: 999px; }
 .wl-pf-rows { margin-top: 20px; display: grid; gap: 2px; }
 .wl-pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 40px; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line-2); font-size: 14px; }
@@ -504,8 +468,6 @@ button { font: inherit; color: inherit; }
   .wl-hero-in { grid-template-columns: 1fr; min-height: 0; gap: 24px; }
   .wl-hero-copy { max-width: 760px; }
   .wl-hero-art { height: 540px; }
-  .wl-score-grid { grid-template-columns: 1fr; }
-  .wl-score-side { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
   .wl-trust-grid { grid-template-columns: 1fr 1fr; }
   .wl-split, .wl-split-rev { grid-template-columns: 1fr; }
   .wl-split-rev .wl-split-copy { order: 0; }
@@ -539,9 +501,6 @@ button { font: inherit; color: inherit; }
   .wl-chips { flex-wrap: nowrap; }
   .wl-chip { height: 30px; padding: 0 10px; font-size: 12px; }
   .wl-tcard { padding: 22px 20px; }
-  .wl-score-side { grid-template-columns: 1fr; }
-  .wl-bars { height: 220px; }
-  .wl-bar b { font-size: 10.5px; }
   .wl-panel { padding: 20px; border-radius: 20px; }
   .wl-stats { grid-template-columns: 1fr 1fr; }
   .wl-stat { padding: 22px 12px 22px 0; }
