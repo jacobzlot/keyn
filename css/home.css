@@ -31,7 +31,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-region-picker { left: 2px; right: auto; width: 224px; z-index: 50; transform-origin: top left;
   animation: none; transition: opacity .14s ease-out, transform .14s ease-out, visibility .14s; }
 /* closed: kept in the layout but invisible and unfocusable, so it can fade out as well as in */
-.hm-region-picker[hidden] { display: block; visibility: hidden; opacity: 0; transform: translateY(-4px) scale(.98); }
+.hm-region-picker[hidden] { display: block !important; visibility: hidden; opacity: 0; transform: translateY(-4px) scale(.98); }
 .hm-region-picker .kh-mi img { width: 22px; height: 22px; flex: none; border-radius: 50%; }
 .hm-region-picker .kh-mi svg { margin-left: auto; width: 15px; height: 15px; stroke: var(--accent); stroke-width: 2; }
 @media (prefers-reduced-motion: reduce) { .hm-region-picker, .hm-flag .kh-caret { transition: none; } }
@@ -43,15 +43,29 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-index-track:hover { animation-play-state: paused; }
 .hm-index-track.static { animation: none; }
 @keyframes hm-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* one index: the stock cards' look (.kc), in two rows that share a baseline */
 .hm-idx {
-  width: 164px; padding: 6px 14px; display: grid; grid-template-columns: 1fr auto; row-gap: 4px;
-  border-right: 1px solid rgba(16,24,40,0.08); border-radius: 6px;
+  flex: none; width: 170px; margin-right: 8px; padding: 9px 14px; border-radius: 10px; cursor: pointer;
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; row-gap: 2px;
+  background: rgba(16,24,40,0.035); transition: background 0.15s ease; white-space: nowrap;
 }
-.hm-idx:hover { background: rgba(16,24,40,0.04); }
-.hm-idx-name { font-size: 13px; font-weight: 600; }
-.hm-idx-pct { font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
-.hm-idx-chg { font-size: 12px; color: rgba(16,24,40,0.75); }
-.hm-idx-price { font-size: 12px; text-align: right; }
+.hm-idx:hover { background: rgba(16,24,40,0.07); }
+.hm-idx-name, .hm-idx-pct { font-size: 13px; line-height: 18px; font-weight: 600; }
+.hm-idx-chg, .hm-idx-price { font-size: 12px; line-height: 16px; }
+.hm-idx-chg { color: rgba(16,24,40,0.55); }
+.hm-idx-pct, .hm-idx-price { text-align: right; }
+/* The arrow is drawn, not a "▲" character: Inter has none, and the font Windows borrows it from is
+   taller, which pushed the whole percentage below the ticker's name */
+.hm-idx-pct.up::before, .hm-idx-pct.dn::before {
+  content: ''; display: inline-block; width: 8px; height: 6px; margin-right: 5px; vertical-align: 1.5px;
+  background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.hm-idx-pct.dn::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+/* no moving strip for people who ask for less motion: they scroll it instead */
+@media (prefers-reduced-motion: reduce) {
+  .hm-index-track { animation: none; }
+  .hm-index-viewport { overflow-x: auto; scrollbar-width: none; }
+}
 
 /* ── Main grid ────────────────────────────────────────────────────────────── */
 .hm-main {

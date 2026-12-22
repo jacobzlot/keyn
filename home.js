@@ -119,11 +119,11 @@
         <span class="hm-idx-chg">${bar('44px')}</span><span class="hm-idx-price">${bar('50px')}</span></div>`;
       q = q || {};
       const d = dirOf(q.changePct);
-      const tri = d === 'up' ? '▲ ' : d === 'dn' ? '▼ ' : '';
-      const chg = q.change == null ? '' : (q.change >= 0 ? '+' : '−') + fmtPrice(Math.abs(q.change));
+      const move = Math.abs(q.change);   // as many decimals as the price beside it
+      const chg = q.change == null ? '' : (q.change >= 0 ? '+' : '−') + (move < 1 && q.price >= 1 ? move.toFixed(2) : fmtPrice(move));
       return `<div class="hm-idx" data-ticker="${esc(t.symbol)}" title="${esc(t.symbol)}">
         <span class="hm-idx-name">${esc(t.name)}</span>
-        <span class="hm-idx-pct ${d}">${tri}${q.changePct == null ? '–' : fmtPct(q.changePct)}</span>
+        <span class="hm-idx-pct ${d}">${q.changePct == null ? '–' : fmtPct(q.changePct)}</span>
         <span class="hm-idx-chg">${chg}</span>
         <span class="hm-idx-price">${fmtPrice(q.price)}</span></div>`;
     }
