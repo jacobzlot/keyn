@@ -77,7 +77,7 @@
   // a block can be taken off the page while its data is on the way: it looks inside itself, not in the document
   const within = el => id => el.querySelector('#' + id);
   window.KEYNHome = { types, define: (type, block) => { types[type] = block; },
-                      $, bar, esc, dirOf, fmtPct, fmtPrice, fmtCap, timeAgo, getJSON, every };
+                      $, bar, esc, dirOf, fmtPct, fmtPrice, fmtCap, timeAgo, getJSON, every, showTip, hideTip };
 
   // Canvas sized for the device pixel ratio; returns a context in CSS pixels
   function prepCanvas(canvas) {
@@ -122,7 +122,7 @@
     tip.style.left = Math.max(8, x) + 'px';
     tip.style.top = Math.max(8, y) + 'px';
   }
-  const hideTip = () => { tip.hidden = true; };
+  function hideTip() { tip.hidden = true; }
 
   // ══════════════════════════════════════════════════════════════════════════
   // Index strip with region picker
