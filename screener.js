@@ -115,9 +115,15 @@
     }
     view = 'screen'; page = 0;
   }
+  function startNew() {          // every stock, no filters yet, saved as a screen of one's own
+    open('all');
+    Object.assign(cur, { id: null, name: 'New screen', desc: 'Pick filters below, then save it to My screens.', icon: 'grid', group: 'Mine' });
+    isMine = false; base = JSON.stringify(strip(cur));
+  }
   const wantId = qs.get('id') || 'all', wantState = (() => { try { return qs.get('s') ? dec(qs.get('s')) : null; } catch (e) { return null; } })();
   let pendingMine = /^my-/.test(wantId) && !SCR.find(wantId);   // saved to the account: known once its list arrives
   open(wantId, wantState);
+  if (qs.has('new')) startNew();    // “Custom screen” in the search dropdown
   // older links: ?sort=valuation&sector=Technology, or ?by=… from the first screener
   const legacy = qs.get('sort') || qs.get('by');
   if (legacy && METRICS[legacy]) {
@@ -535,9 +541,7 @@
   });
   function newScreen() {
     if (dirty() && !confirm('Leave this screen? Your edits aren’t saved.')) return;
-    open('all');
-    Object.assign(cur, { id: null, name: 'New screen', desc: 'Pick filters below, then save it to My screens.', icon: 'grid', group: 'Mine' });
-    isMine = false; base = JSON.stringify(strip(cur)); closePop();
+    startNew(); closePop();
     refresh();
   }
   $('sx-views').addEventListener('click', e => {

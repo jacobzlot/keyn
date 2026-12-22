@@ -309,7 +309,7 @@
       el.className = 'sr-pct ' + item.dir;
       if (item.pct === '')          el.textContent = '';
       else if (item.dir === 'up')   el.textContent = '+' + item.pct + '%';
-      else                          el.textContent = item.pct + '%';
+      else                          el.textContent = item.pct.replace('-', '−') + '%';
     }
 
     // The database % is from the last batch refresh; swap in live quotes for the rows shown
@@ -397,9 +397,10 @@
     // holdings, lists and recently viewed stocks. Lists and the last answers are kept in sessionStorage,
     // so the dropdown opens filled on the next page.
     const SYM_OK = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
-    const MKT = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell'], ['^VIX', 'VIX']];
+    const MKT = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell']];
     const ICON = {
       plus: '<path d="M12 5v14M5 12h14"/>',
+      next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
       up: '<path d="M4 16.5l6-6 3.5 3.5L20 7.5"/><path d="M15 7.5h5v5"/>',
       down: '<path d="M4 7.5l6 6 3.5-3.5L20 16.5"/><path d="M15 16.5h5v-5"/>',
       clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -471,18 +472,16 @@
         .map(([s, v]) => s + ':' + Math.min(10, v).toFixed(2).replace(/\.?0+$/, '')).join(',');
     }
 
-    const home = { kind: 'stock', active: { stock: null, etf: null }, foryou: null, foryouKey: null, pct: {} };
+    const home = { active: null, foryou: null, foryouKey: null, pct: {} };
     const cachedList = (k, ttl) => { const c = readJ(sessionStorage, k, null); return c && Date.now() - c.at < ttl ? c.data : null; };
-    home.active.stock = cachedList('keyn_sd_active_stock', 120000);
-    home.active.etf = cachedList('keyn_sd_active_etf', 120000);
+    home.active = cachedList('keyn_sd_active_stock', 120000);
 
-    async function loadActive(kind) {
-      if (home.active[kind]) return;
+    async function loadActive() {
+      if (home.active) return;
       try {
-        const res = await fetch('/api/search' + (kind === 'etf' ? '?kind=etf' : ''));
-        home.active[kind] = ((await res.json()).results || []).map(toItem);
-        writeJ(sessionStorage, 'keyn_sd_active_' + kind, { at: Date.now(), data: home.active[kind] });
-      } catch (e) { home.active[kind] = []; }
+        home.active = ((await (await fetch('/api/search')).json()).results || []).map(toItem);
+        writeJ(sessionStorage, 'keyn_sd_active_stock', { at: Date.now(), data: home.active });
+      } catch (e) { home.active = []; }
     }
     async function loadForYou() {
       const key = seeds();
@@ -529,13 +528,10 @@
       row.innerHTML = chips.join('');
       return row;
     }
-    function link(text, href) {
-      const a = document.createElement('a');
-      a.className = 'ksd-more'; a.href = href; a.textContent = text;
-      return a;
-    }
+    const tile = (href, icon, label) => `<a class="ksd-cell ksd-sc" href="${href}">${svg(icon)}<span>${escH(label)}</span></a>`;
 
-    function screenChips(sector) {
+    // Six screens, then the two ways on: make your own, see them all
+    function screenTiles(sector) {
       const out = [], seen = new Set();
       const put = (key, href, icon, label) => { if (!seen.has(key) && out.length < 6) { seen.add(key); out.push([href, icon, label]); } };
       readJ(localStorage, 'keyn_screens_recent', []).slice(0, 2).forEach(r => {
@@ -554,8 +550,7 @@
         const id = ROTATE[(day * 2 + k) % ROTATE.length];
         put(id, 'screener.html?id=' + id, SCREENS[id][0], SCREENS[id][1]);
       }
-      return out.map(([href, icon, label]) => `<a class="ksd-chip" href="${href}">${svg(icon)}<span>${escH(label)}</span></a>`)
-        .concat(`<a class="ksd-chip ksd-chip-add" href="screener.html?id=all">${svg('plus')}<span>Custom screen</span></a>`);
+      return out.concat([['screener.html?new', 'plus', 'Custom screen'], ['screener.html', 'next', 'All screens']]).map(t => tile(...t));
     }
 
     function forYouItems() {
@@ -566,7 +561,7 @@
 
     function renderHome() {
       if (input.value.trim() !== '') return;
-      const active = home.active[home.kind];
+      const active = home.active;
       if (active === null && home.foryou === null) {   // first open: placeholder rows until the lists arrive
         const bar = w => `<i class="ksk" style="width:${w}px"></i>`;
         dropdown.innerHTML = '<div aria-hidden="true"><div class="search-section-label">Most active</div><div class="search-section">'
@@ -582,14 +577,14 @@
       const rec = recentSyms();
       if (rec.length) {
         const clear = document.createElement('button');
-        clear.type = 'button'; clear.className = 'ksd-more'; clear.textContent = 'Clear';
+        clear.type = 'button'; clear.className = 'ksd-clear'; clear.textContent = 'Clear';
         keepFocus(clear);
         clear.addEventListener('click', e => { e.stopPropagation(); writeJ(localStorage, 'keyn_recent', []); home.foryouKey = null; renderHome(); loadForYou().then(renderHome); });
         const box = document.createElement('div');
         box.appendChild(head('Recent', clear));
         box.appendChild(chipRow(rec.map(s => {
           const lbl = (INDEXES.find(i => i.ticker === s) || {}).label || s, v = home.pct[s];
-          return `<a class="ksd-chip ksd-tk" href="${stockHref(s)}"><b>${escH(lbl)}</b>${v != null ? `<span class="${pctCls(v)}">${pctTxt(v)}</span>` : ''}</a>`;
+          return `<a class="ksd-cell ksd-tk" href="${stockHref(s)}"><b>${escH(lbl)}</b>${v != null ? `<span class="${pctCls(v)}">${pctTxt(v)}</span>` : ''}</a>`;
         }), 'ksd-scroll'));
         dropdown.appendChild(box);
       }
@@ -602,23 +597,9 @@
         shown.push(...fy);
       }
 
-      // Most active, stocks or ETFs
-      const tabs = document.createElement('div');
-      tabs.className = 'ksd-tabs'; tabs.setAttribute('role', 'tablist');
-      [['stock', 'Stocks'], ['etf', 'ETFs']].forEach(([k, t]) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = t; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(home.kind === k));
-        keepFocus(b);
-        b.addEventListener('click', e => {
-          e.stopPropagation();
-          if (home.kind === k) return;
-          home.kind = k; renderHome();
-          loadActive(k).then(renderHome);
-        });
-        tabs.appendChild(b);
-      });
+      // Most active stocks
       const act = document.createElement('div');
-      act.appendChild(head('Most active', tabs));
+      act.appendChild(head('Most active'));
       const list = document.createElement('div');
       list.className = 'search-section';
       const n = fy.length ? 5 : 6;
@@ -628,22 +609,22 @@
       act.appendChild(list);
       dropdown.appendChild(act);
 
-      // Markets: the main indexes, live
+      // Markets: four indexes, live, and the way to the rest
       const mk = document.createElement('div');
-      mk.appendChild(head('Markets', link('All markets', '/markets')));
+      mk.appendChild(head('Markets'));
       mk.appendChild(chipRow(MKT.map(([s, name]) => {
         const v = home.pct[s];
-        return `<a class="ksd-mt" href="${stockHref(s)}"><span>${escH(name)}</span><b class="${s === '^VIX' ? '' : pctCls(v)}">${v != null ? pctTxt(v) : '–'}</b></a>`;
-      }), 'ksd-mkt'));
+        return `<a class="ksd-cell ksd-mt" href="${stockHref(s)}"><span>${escH(name)}</span><b class="${pctCls(v)}">${v != null ? pctTxt(v) : '–'}</b></a>`;
+      }).concat(`<a class="ksd-cell ksd-mt ksd-all" href="/markets"><span>All markets</span>${svg('next')}</a>`), 'ksd-mkt'));
       dropdown.appendChild(mk);
 
       // Screens: recently used, fit to the followed stocks' sector, then today's and a daily rotation
       const sc = document.createElement('div');
-      sc.appendChild(head('Screens', link('All screens', 'screener.html')));
-      sc.appendChild(chipRow(screenChips(home.foryou && home.foryou.sector)));
+      sc.appendChild(head('Screens'));
+      sc.appendChild(chipRow(screenTiles(home.foryou && home.foryou.sector), 'ksd-scr'));
       dropdown.appendChild(sc);
 
-      dropdown.querySelectorAll('a.ksd-chip, a.ksd-more, a.ksd-mt').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+      dropdown.querySelectorAll('a.ksd-cell').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
       dropdown.scrollTop = scrollTop;
       lastResults = shown;
       refreshLive(shown);
@@ -651,7 +632,7 @@
 
     function renderTrending() {
       renderHome();
-      Promise.all([loadActive(home.kind).then(renderHome), loadForYou().then(renderHome), loadChipPct().then(renderHome)]);
+      Promise.all([loadActive().then(renderHome), loadForYou().then(renderHome), loadChipPct().then(renderHome)]);
     }
 
     function draw(query, stocks) {
