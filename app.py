@@ -3245,7 +3245,6 @@ def api_stock_news(sym):
 
 
 SEARCH_RE = re.compile(r"^[\w .&'^=-]{1,40}$")
-LEVERAGED_RE = r"\m(daily|ultra\w*|[1-5](\.\d+)?x|bull|bear|inverse|leveraged)\M|\mshort\M(?!-term)"
 SEED_RE = re.compile(r"^([A-Z0-9][A-Z0-9.\-]{0,9}):(\d{1,2}(?:\.\d{1,2})?)$")
 
 
@@ -3260,15 +3259,10 @@ def api_search():
     cols = ("SELECT t.symbol, t.name, t.is_etf, q.price, q.change_pct "
             "FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.active ")
 
-    etf = request.args.get("kind") == "etf"
-
     def load():
-        if not q and etf:                 # most active ETFs, leaving out leveraged and inverse funds
-            return _db_rows(cols + "AND t.is_etf AND q.price > 1 AND t.name !~* %s "
-                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6", (LEVERAGED_RE,))
         if not q:
-            return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "
-                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6")
+            return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "       # the dropdown shows 5 or 6 not listed above
+                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 18")
         sym = q.upper().replace(".", "-")
         like = q.replace("\\", "").replace("%", "").replace("_", r"\_")
         return _db_rows(cols + """AND (t.symbol LIKE %(p)s OR t.name ILIKE %(w)s)
@@ -3277,7 +3271,7 @@ def api_search():
                      COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol
             LIMIT 12""", {"s": sym, "p": sym + "%", "w": "%" + like + "%", "n": like + "%"})
     try:
-        rows = cached(f"search:{'etf:' if etf and not q else ''}{q.lower()}", 60, load)
+        rows = cached(f"search:{q.lower()}", 60, load)
     except Exception as e:
         return jsonify({"results": [], "error": type(e).__name__}), 500
     return json_response({"results": rows}, 60)

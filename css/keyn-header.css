@@ -60,49 +60,58 @@
 .kh .search-input { font-size: 12px; }
 .kh .search-dropdown { padding: 2px 12px 12px;; gap: 10px; }
 .kh .search-section-label { font-size: 11px; color: rgba(16,24,40,0.6); margin-top: 6px; margin-bottom: 2px; }
-.kh .search-result-row { height: 20px; }
 .kh .sr-ticker, .kh .sr-name, .kh .sr-pct { font-size: 12px; }
 
-/* Empty dropdown: recent, for you, most active, markets, screens. Taller than the results, so it scrolls
-   inside the open container when the window is short. */
-.kh .search-container.open { max-height: min(660px, calc(100vh - 72px)); }
-.kh .search-container.open .search-dropdown { max-height: calc(min(660px, 100vh - 72px) - 34px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* What is inside the open dropdown: no boxes, everything sits on the panel like the stock rows do, and lights up
+   the same way under the mouse. Taller than the results, so it scrolls when the window is short. */
+.kh .search-container.open { max-height: min(704px, calc(100vh - 72px)); }
+.kh .search-container.open .search-dropdown { max-height: calc(min(704px, 100vh - 72px) - 34px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.kh .search-dropdown { gap: 13px; }
+.kh .search-section { gap: 0; }
+.kh .search-result-row, .ksd-cell { border-radius: 7px; transition: background .12s ease; }
+.kh .search-result-row:hover, .ksd-cell:hover { opacity: 1; background: rgba(16,24,40,0.055); }
+.kh .search-result-row { width: auto; height: 25px; margin: 0 -8px; padding: 0 8px; }
+.kh .sr-ticker, .kh .sr-pct { font-weight: 500; }
+.kh .sr-pct.up { color: rgb(10,143,69); } .kh .sr-pct.dn { color: rgb(217,45,32); } .kh .sr-pct.flat { color: #667085; }
 .kh .sr-why { flex: none; max-width: 40%; margin: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 500 11px/1 var(--font); color: rgba(16,24,40,0.5); }
-.ksd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ksd-head .search-section-label { margin-bottom: 4px; }
-.ksd-more { font: 600 11px/1 var(--font); color: var(--accent); text-decoration: none; background: none; border: 0; padding: 6px 0 2px; cursor: pointer; white-space: nowrap; }
-.ksd-more:hover { text-decoration: underline; }
-.ksd-tabs { display: inline-flex; gap: 2px; padding: 2px; margin-top: 4px; border-radius: 7px; background: #f2f4f7; }
-.ksd-tabs button { font: 600 11px/1 var(--font); color: rgba(16,24,40,0.55); background: none; border: 0; border-radius: 5px; padding: 4px 9px; cursor: pointer; }
-.ksd-tabs button[aria-selected="true"] { background: #fff; color: #101828; box-shadow: 0 1px 2px rgba(16,24,40,0.12); }
-.ksd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.ksd-chips.ksd-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px; }
-.ksd-chips.ksd-scroll::-webkit-scrollbar { display: none; }
-.ksd-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid rgba(16,24,40,0.14); background: #fff; color: #344054; font: 500 12px/1 var(--font); text-decoration: none; white-space: nowrap;
-  transition: background .15s ease, border-color .15s ease, color .15s ease; }
-.ksd-chip:hover { background: #f5f3ff; border-color: rgba(var(--accent-rgb), 0.45); color: #101828; }
-.ksd-chip svg { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ksd-chip b { font-weight: 600; color: #101828; }
-.ksd-chip span.up { color: rgb(10,143,69); } .ksd-chip span.dn { color: rgb(217,45,32); }
-.ksd-tk span { font-variant-numeric: tabular-nums; font-weight: 600; }
-.ksd-chip-add { border-style: dashed; color: rgba(16,24,40,0.7); }
-.ksd-chip-add svg { stroke: currentColor; }
+  font: 400 11px/1.3 var(--font); color: rgba(16,24,40,0.5); }
+.kh .search-show-more { font-size: 12px; font-weight: 400; color: #667085; padding: 5px 0 0; margin: 0; }
+.kh .search-show-more:hover { opacity: 1; color: var(--text); }
+.ksd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ksd-clear { font: 400 11px/1 var(--font); color: rgba(16,24,40,0.5); background: none; border: 0; padding: 0; cursor: pointer; }
+.ksd-clear:hover { color: var(--text); }
+.ksd-chips { display: grid; margin: 0 -8px; }
+.ksd-cell { min-width: 0; color: var(--text); font: 400 12px/1.3 var(--font); text-decoration: none; }
+.ksd-cell:focus-visible, .ksd-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ksd-cell svg { width: 15px; height: 15px; flex: none; fill: none; stroke: #667085; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .12s ease, translate .15s ease; }
+.ksd-cell:hover svg { stroke: var(--text); }
+.ksd-cell .up { color: rgb(10,143,69); } .ksd-cell .dn { color: rgb(217,45,32); }
 .ksd-empty { font: 12px/1.4 var(--font); color: rgba(16,24,40,0.5); padding: 2px 0; }
-.ksd-chips.ksd-scroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
-.ksd-chips.ksd-mkt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.ksd-mt { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(16,24,40,0.12);
-  background: #fff; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
-.ksd-mt:hover { background: #f5f3ff; border-color: rgba(var(--accent-rgb), 0.45); }
-.ksd-mt span { font: 500 11px/1 var(--font); color: rgba(16,24,40,0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ksd-mt b { font: 600 12.5px/1 var(--font); color: #101828; font-variant-numeric: tabular-nums; }
-.ksd-mt b.up { color: rgb(10,143,69); } .ksd-mt b.dn { color: rgb(217,45,32); }
+/* recent: one line that scrolls sideways */
+.ksd-chips.ksd-scroll { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 28px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.ksd-chips.ksd-scroll::-webkit-scrollbar { display: none; }
+.ksd-tk { flex: none; display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ksd-tk b { font-weight: 500; }
+/* markets: four indexes and the way to the rest, a thin line between them */
+.ksd-mkt { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.ksd-mt { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 42px; padding: 4px 0 4px 8px; }
+.ksd-mt + .ksd-mt::before { content: ''; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 1px; background: rgba(16,24,40,0.12); }
+.ksd-mt span { font-size: 11.5px; color: rgba(16,24,40,0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksd-mt b { font: 500 12.5px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.ksd-all span { color: var(--text); }
+.ksd-all:hover svg { translate: 3px 0; }
+/* screens: two columns; the last row makes your own or shows them all */
+.ksd-scr { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+.ksd-sc { display: flex; align-items: center; gap: 9px; height: 27px; padding: 0 8px; }
+.ksd-sc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) {   /* narrow: a "For you" row shows why it's there in place of the company name */
   .kh .search-result-row:has(.sr-why) .sr-name { display: none; }
   .kh .sr-why { flex: 1; max-width: none; margin-left: 0; font-size: 12px; }
-  .ksd-mt { padding: 7px 6px; }
+  .ksd-mkt { gap: 7px; } .ksd-mt { padding-left: 6px; } .ksd-mt:first-child { padding-left: 8px; } .ksd-mt + .ksd-mt::before { left: -4px; }
+  .ksd-all span { white-space: normal; } .ksd-all svg { display: none; }
 }
+@media (max-width: 350px) { .ksd-mkt { grid-template-columns: repeat(5, 62px); overflow-x: auto; scrollbar-width: none; } .ksd-scr { grid-template-columns: minmax(0, 1fr); } }
 
 .kh-nav {
   display: flex;
