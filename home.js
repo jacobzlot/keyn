@@ -3,7 +3,8 @@
  *
  *   home.js         this file. window.KEYNHome: helpers + KEYNHome.define(type, block)
  *   home-blocks.js  the other blocks: earnings calendar, my stocks, stock ideas, analyst moves
- *   home-layout.js  which blocks show, in what order and width; the Customize mode
+ *   home-tree.js    the shapes a page can have, and what a move or a resize does to it
+ *   home-layout.js  which blocks show, where and how large; the Customize mode
  *
  * Here: index strip (/api/regions + /api/quotes), always on top
  *       Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
@@ -65,9 +66,10 @@
   }
 
   // ── Blocks ────────────────────────────────────────────────────────────────
-  // define(type, { name, desc, group, w: starting width 1-3,
-  //   peek(): what the block shows right now, for the Add dialog: promise of up to 3 [text, value, 'up' | 'dn' | '']
+  // define(type, { name, desc, group,
+  //   w: the width it likes to have, in twelfths of the page, h(w): its height at width w, min: the least, in px
   //   html(): markup while loading, mount(el, ctx): called once, when the block nears the screen.
+  //     ctx: opts() and set() for its settings, fit(open): something in [data-scroll] was opened or closed.
   //     It may return { mine(): the visitor's stocks changed, opts(): its settings changed elsewhere }
   //   opts: default settings, many: true if it can be added more than once })
   const types = {};
@@ -79,7 +81,7 @@
 
   // Canvas sized for the device pixel ratio; returns a context in CSS pixels
   function prepCanvas(canvas) {
-    const r = canvas.getBoundingClientRect();
+    const r = { width: canvas.offsetWidth, height: canvas.offsetHeight };    // its own size, even while zoomed out
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(r.width * dpr));
     canvas.height = Math.max(1, Math.round(r.height * dpr));
@@ -439,7 +441,7 @@
     ctx.beginPath(); ctx.arc(x(pts.length - 1) - 3, y(last), 3.5, 0, Math.PI * 2); ctx.fill();
   }
 
-  function initSentiment(el) {
+  function initSentiment(el, ctx) {
     const $ = within(el);
     const dials = $('hm-dials'), detail = $('hm-sent-detail');
     let open = null, data = null;
@@ -454,6 +456,7 @@
       if (!b) return;
       open = open === b.dataset.dial ? null : b.dataset.dial;
       render();
+      ctx.fit(!!open);
     });
     detail.addEventListener('mousemove', e => {
       const i = e.target.closest('[data-info]');
@@ -520,8 +523,11 @@
       catch (e) { if (!data) dials.innerHTML = '<div class="hm-empty">Sentiment data is unavailable right now.</div>'; }
       dials.removeAttribute('aria-busy');
     }, dials);
-    let rt = null;
-    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+    let rt = null, width = 0;            // the history chart is drawn at its width
+    new ResizeObserver(() => {
+      if (!open || dials.clientWidth === width) return;
+      width = dials.clientWidth; clearTimeout(rt); rt = setTimeout(render, 150);
+    }).observe(dials);
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -629,18 +635,12 @@
   // ── Boot ──────────────────────────────────────────────────────────────────
   initIndexes();
   const define = window.KEYNHome.define;
-  define('map', { name: 'Market Map', desc: 'Stocks, ETFs, futures and crypto at a glance, sized by value.', group: 'Market', w: 2,
-    html: tpl('tpl-map'), mount: initMarketMap,
-    peek: () => getJSON('/api/marketmap?set=sp500').then(d => d.items.slice().sort((a, b) => b.mc - a.mc).slice(0, 3).map(i => [i.lb || i.s, fmtPct(i.ch), dirOf(i.ch)])) });
-  define('sentiment', { name: 'Market Sentiment', desc: 'How bullish the market is, short and long term, and why.', group: 'Market', w: 2,
-    html: tpl('tpl-sentiment'), mount: initSentiment,
-    peek: () => getJSON('/api/sentiment').then(d => DIALS.filter(x => d[x.key] && d[x.key].score != null)
-      .map(x => { const z = bandOf(d[x.key].score); return [x.name, BAND_NAMES[z], z > 2 ? 'up' : z < 2 ? 'dn' : '']; })) });
-  define('news', { name: 'Trending News', desc: 'Headlines, with the ones about your stocks first.', group: 'Market', w: 1,
-    html: tpl('tpl-news'), mount: initNews,
-    peek: () => fetchNews().then(d => (d.news || []).slice(0, 3).map(n => [n.title, '', ''])) });
-  define('stocks', { name: 'Trending Stocks', desc: 'Top gainers and losers, most searched stocks and recent IPOs.', group: 'Market', w: 3,
-    html: tpl('tpl-stocks'), mount: initMovers,
-    peek: () => getJSON('/api/screener?id=day_gainers&count=8').then(d => (d?.finance?.result?.[0]?.quotes || []).slice(0, 3)
-      .map(q => [q.symbol, fmtPct(q.regularMarketChangePercent), dirOf(q.regularMarketChangePercent)])) });
+  define('map', { name: 'Market Map', desc: 'Stocks, ETFs, futures and crypto at a glance, sized by value.', group: 'Market', w: 8, h: () => 588, min: 300,
+    html: tpl('tpl-map'), mount: initMarketMap });
+  define('sentiment', { name: 'Market Sentiment', desc: 'How bullish the market is, short and long term, and why.', group: 'Market', w: 8, h: () => 408, min: 240,
+    html: tpl('tpl-sentiment'), mount: initSentiment });
+  define('news', { name: 'Trending News', desc: 'Headlines, with the ones about your stocks first.', group: 'Market', w: 4, h: () => 588, min: 240,
+    html: tpl('tpl-news'), mount: initNews });
+  define('stocks', { name: 'Trending Stocks', desc: 'Top gainers and losers, most searched stocks and recent IPOs.', group: 'Market', w: 12, h: w => (w > 8 ? 168 : w > 4 ? 300 : 408), min: 160,
+    html: tpl('tpl-stocks'), mount: initMovers });
 })();

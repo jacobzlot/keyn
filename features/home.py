@@ -248,7 +248,7 @@ IDEAS = {
     "trend": (("technical", "perf_3m"), lambda r: r["technical"] >= 4.5 and r["perf_3m"] > 0, "perf_3m", True),
 }
 SIZES = {"": (300e6, None), "large": (10e9, None), "mid": (2e9, 10e9), "small": (300e6, 2e9)}
-IDEAS_MAX = 12
+IDEAS_MAX = 30              # the page asks for live prices for all of them: at most 40 per request
 
 
 def pick(cols, name, sector, size):

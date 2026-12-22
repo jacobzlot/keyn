@@ -189,7 +189,7 @@
       if (!b) return;
       if (b.dataset.tab) { ctx.set({ scope: b.dataset.tab }); pressTab(el, b.dataset.tab); if (cur) draw(); }
       else if (b.dataset.day) { sel = b.dataset.day; draw(); strip.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); }
-      else if (b.dataset.more) { const d = b.dataset.more; if (!open.delete(d)) open.add(d); draw(); }
+      else if (b.dataset.more) { const d = b.dataset.more; if (!open.delete(d)) open.add(d); draw(); ctx.fit(cur.days.some(x => open.has(x.d))); }
       else if (b.dataset.week) { sel = null; load(b.dataset.week === cur.thisWeek ? null : b.dataset.week); }
     });
     every(1800000, () => load(week, !!cur), el);
@@ -197,17 +197,12 @@
   }
   const arrow = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
   define('earnings', {
-    name: 'Earnings Calendar', desc: 'Who reports this week and how it went, with your stocks first.', group: 'Your stocks', w: 3,
+    name: 'Earnings Calendar', desc: 'Who reports this week and how it went, with your stocks first.', group: 'Your stocks', w: 12, h: () => 530, min: 280,
     opts: { scope: 'all' }, mount: mountEarnings,
-    peek: () => getJSON('/api/calendar/earnings').then(d => {
-      const rows = d.rows.filter(r => !r.of), next = rows.filter(r => !r.done && r.d >= d.today);
-      return next.length ? next.slice(0, 3).map(r => [r.s, r.d === d.today ? 'Today' : fmtDay(r.d, { weekday: 'long' }), ''])
-        : rows.filter(r => r.r).slice(0, 3).map(r => [r.s, r.r === 'beat' ? 'Beat' : r.r === 'miss' ? 'Missed' : 'Met', r.r === 'beat' ? 'up' : r.r === 'miss' ? 'dn' : '']);
-    }),
     html: () => `<div class="hm-block"><div class="hm-block-head"><h2 class="hm-h2">Earnings Calendar</h2>
       ${tabs([['all', 'All stocks'], ['mine', 'My stocks']], 'all', 'Stocks')}
       <div class="he-nav"><div class="he-bars"></div><button type="button" class="he-prev" aria-label="Week before" disabled>${arrow('M7.5 3l-3 3 3 3')}</button><span class="he-label">&nbsp;</span><button type="button" class="he-next" aria-label="Week after" disabled>${arrow('M4.5 3l3 3-3 3')}</button></div></div>
-      <div class="he" aria-busy="true"><div class="he-days"></div><div class="he-cols">${['', '', '', '', ''].map((_, i) => `<div class="he-day${i ? '' : ' sel'}"><div class="he-dh"><i class="ksk" style="width:64px"></i></div>${skelRows(4)}</div>`).join('')}</div></div></div>`,
+      <div class="he" data-scroll aria-busy="true"><div class="he-days"></div><div class="he-cols">${['', '', '', '', ''].map((_, i) => `<div class="he-day${i ? '' : ' sel'}"><div class="he-dh"><i class="ksk" style="width:64px"></i></div>${skelRows(4)}</div>`).join('')}</div></div></div>`,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -256,11 +251,8 @@
     return { mine: () => { choices(); load(); }, opts: () => { choices(); load(); } };
   }
   define('mine', {
-    name: 'Your Stocks Today', desc: 'Your portfolio and lists, biggest moves first, with coming earnings marked.', group: 'Your stocks', w: 1,
+    name: 'Your Stocks Today', desc: 'Your portfolio and lists, biggest moves first, with coming earnings marked.', group: 'Your stocks', w: 4, h: () => 408, min: 220,
     opts: { source: '' }, mount: mountMine,
-    peek: () => (mine.any() ? window.KEYN.loadCards([...mine.all().keys()]).then(d => Object.values(d).filter(c => c.changePct != null)
-      .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 3).map(c => [c.symbol, fmtPct(c.changePct), dirOf(c.changePct)]))
-      : Promise.resolve('Follows your portfolio and lists')),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2">Your Stocks Today</h2><div class="hb-set"></div><div class="hb-note"></div></div><div class="hb-rows">${skelRows(6)}</div></div>`,
   });
 
@@ -316,8 +308,7 @@
     };
   }
   Object.entries(IDEAS).forEach(([k, [name, desc, show]]) => define('idea-' + k, {
-    name, desc, group: 'Stock ideas', w: 1, many: true, opts: { sector: '', size: 'large' }, mount: mountIdea(k),
-    peek: () => getWarm(`/api/ideas?set=${k}&sector=&size=large`).then(d => { if (d.locked) return 'Part of Keyn Unlocked'; return d.rows.slice(0, 3).map(r => [r.symbol, show(r)[0], '']); }),
+    name, desc, group: 'Stock ideas', w: 4, h: () => 408, min: 220, many: true, opts: { sector: '', size: 'large' }, mount: mountIdea(k),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2" title="${esc(desc)}">${esc(name)}</h2><div class="hb-set"></div></div><div class="hb-rows">${skelRows(6)}</div></div>`,
   }));
 
@@ -330,7 +321,7 @@
     pressTab(el, ctx.opts().scope);
     function draw() {
       const own = mine.all(), only = ctx.opts().scope === 'mine';
-      const rows = all.filter(r => !only || own.has(r.s)).slice(0, 24);
+      const rows = all.filter(r => !only || own.has(r.s)).slice(0, 40);
       list.innerHTML = rows.map(r => line({ s: r.s, sub: `${r.firm}: ${r.from && r.from !== r.to ? r.from + ' → ' : ''}${r.to || ''}`, tip: `${r.n}\n${r.firm}, ${new Date(r.at * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`,
         tag: `<em class="${r.up ? 'up' : 'dn'}">${r.up ? 'Upgrade' : 'Downgrade'}</em><em class="on">${new Date(r.at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}</em>` }, r.pt ? '$' + fmtPrice(r.pt).replace(/\.00$/, '') : '–', r.pt && r.was && r.was !== r.pt ? 'was $' + fmtPrice(r.was).replace(/\.00$/, '') : r.pt ? 'target' : 'no target')).join('')
         || empty(!only ? 'No upgrades or downgrades in the last 30 days.' : own.size ? 'No analyst changed their rating on your stocks in the last 30 days.' : 'Add stocks to your <a href="portfolio.html">portfolio</a> or a list to follow them here.');
@@ -346,9 +337,8 @@
     return { mine: () => all && draw(), opts: () => { pressTab(el, ctx.opts().scope); if (all) draw(); } };
   }
   define('moves', {
-    name: 'Analyst Moves', desc: 'The latest upgrades and downgrades, with old and new price targets.', group: 'Market', w: 1,
+    name: 'Analyst Moves', desc: 'The latest upgrades and downgrades, with old and new price targets.', group: 'Market', w: 4, h: () => 408, min: 220,
     opts: { scope: 'all' }, mount: mountMoves,
-    peek: () => getJSON('/api/analyst-moves').then(d => d.rows.slice(0, 3).map(r => [r.s, r.up ? 'Upgrade' : 'Downgrade', r.up ? 'up' : 'dn'])),
     html: () => `<div class="hm-block hb-list"><div class="hm-block-head"><h2 class="hm-h2">Analyst Moves</h2>${tabs([['all', 'All'], ['mine', 'My stocks']], 'all', 'Stocks')}</div><div class="hb-rows">${skelRows(6)}</div></div>`,
   });
 })();
