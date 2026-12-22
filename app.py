@@ -3218,14 +3218,16 @@ def api_search_foryou():
 
     def load():
         syms = list(seeds)
-        seed_rows = _db_rows("""SELECT t.symbol, t.cik, t.sector, ct.yahoo_industry, ct.themes, q.market_cap
+        seed_rows = _db_rows("""SELECT t.symbol, t.cik, t.sector, ct.yahoo_industry, ct.themes, q.market_cap, cp.country
             FROM tickers t LEFT JOIN company_text ct USING (symbol) LEFT JOIN quotes q USING (symbol)
+            LEFT JOIN company_profile cp USING (symbol)
             WHERE t.symbol = ANY(%s)""", (syms,))
         inds = sorted({r["yahoo_industry"] for r in seed_rows if r.get("yahoo_industry")})
         themes = sorted({t for r in seed_rows for t in (r.get("themes") or [])})
         cands = _db_rows("""SELECT t.symbol, t.name, t.cik, ct.yahoo_industry, ct.themes,
-                   q.market_cap, q.change_pct, q.volume, q.avg_volume_3m
+                   q.market_cap, q.change_pct, q.volume, q.avg_volume_3m, cp.country
             FROM tickers t JOIN quotes q USING (symbol) JOIN company_text ct USING (symbol)
+            LEFT JOIN company_profile cp USING (symbol)
             WHERE t.active AND NOT t.is_etf AND q.price > 2 AND q.market_cap >= 5e8
               AND (ct.yahoo_industry = ANY(%s) OR ct.themes && %s::text[])
             ORDER BY q.market_cap DESC LIMIT 600""", (inds, themes)) if inds or themes else []

@@ -6,9 +6,11 @@ For each candidate stock:
     affinity = sum over seeds of  weight x (1 for the same Yahoo industry + 0.35 per shared theme, max 0.7)
     fit      = half its size (log market cap, $2B -> 0, $3T -> 1), half closeness in size to the seed
                it is most like (a $3T seed's peers are big companies, a $5B seed's are not)
-    busy     = 1 + 0.5 x (today's volume / 3-month average - 1), between 1 and 2: names in play today rise
+    busy     = 1 + 0.2 x (today's volume / 3-month average - 1), between 1 and 1.4: names in play today rise,
+               without one heavy day (an index rebalance) beating a much closer peer
+    home     = 0.85 when the company is based in another country than that seed (BAC before BMO for JPM)
     rated    = 1 + 0.06 x (Keyn rating - 5.5): a mild lean toward better-rated stocks
-    score    = affinity x fit x busy x rated
+    score    = affinity x fit x busy x home x rated
 Picks are greedy by score with at most two per seed, so one heavy holding can't fill the list. ETFs come from
 fixed maps (industry, theme, sector -> ETF), weighed the same way. Seeds and other share classes of a seed
 (same CIK) are never suggested.
@@ -139,7 +141,12 @@ def _busy(volume, avg):
     v, a = _num(volume), _num(avg)
     if not v or not a or a <= 0:
         return 1.0
-    return 1 + 0.5 * min(2.0, max(0.0, v / a - 1))
+    return 1 + 0.2 * min(2.0, max(0.0, v / a - 1))
+
+
+def _home(cand, seed):
+    a, b = cand.get("country"), seed.get("country")
+    return 0.85 if a and b and a != b else 1.0
 
 
 def _rated(s):
@@ -181,7 +188,7 @@ def rank_stocks(seeds, seed_rows, cands, ratings=None, n=6):
             continue
         mcap = _num(c.get("market_cap"))
         fit = 0.5 * _size(mcap) + 0.5 * _closeness(mcap, _num(top[2].get("market_cap")))
-        score = total * fit * _busy(c.get("volume"), c.get("avg_volume_3m")) * _rated(ratings.get(sym))
+        score = total * fit * _busy(c.get("volume"), c.get("avg_volume_3m")) * _home(c, top[2]) * _rated(ratings.get(sym))
         item = {"symbol": sym, "name": c.get("name") or sym, "change_pct": _num(c.get("change_pct")),
                 "why": top[1], "anchor": top[2]["symbol"], "score": round(score, 4)}
         cik = c.get("cik")
