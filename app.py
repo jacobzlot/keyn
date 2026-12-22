@@ -3465,12 +3465,12 @@ def _yahoo_news(q, n=15):
         out.append({"id": item.get("uuid") or item["link"], "title": item["title"],
                     "publisher": item.get("publisher"), "link": item["link"],
                     "time": item.get("providerPublishTime"), "thumb": thumb,
-                    "tickers": [t for t in (item.get("relatedTickers") or []) if SYMBOL_RE.match(t)][:5]})
+                    "tickers": [t for t in (item.get("relatedTickers") or []) if SYMBOL_RE.match(t)]})
     return out
 
 
-@app.route("/api/trending/news")
-def api_trending_news():
+def _trending_news():
+    """The market headlines, the same for everyone. features/news.py puts a member's own stocks first."""
     def load():
         seen, items = set(), []
         for res in _pool.map(lambda q: _safe(_yahoo_news, q), TRENDING_QUERIES):
@@ -3483,8 +3483,13 @@ def api_trending_news():
             raise UpstreamError("no news available", 502)
         items.sort(key=lambda n: -(n["time"] or 0))
         return {"news": items[:40]}
+    return cached("trending:news", 600, load)
+
+
+@app.route("/api/trending/news")
+def api_trending_news():
     try:
-        return json_response(cached("trending:news", 600, load), 300)
+        return json_response(_trending_news(), 300)
     except Exception as e:
         return error_response(e)
 
@@ -3567,7 +3572,8 @@ def api_trending_ipos():
 import features  # noqa: E402
 
 app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
-features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_screen_table)
+features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_screen_table,
+                  yahoo_news=_yahoo_news, trending_news=_trending_news)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────
