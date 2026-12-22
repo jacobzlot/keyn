@@ -602,10 +602,12 @@
       act.appendChild(head('Most active'));
       const list = document.createElement('div');
       list.className = 'search-section';
-      const n = fy.length ? 5 : 6;
+      // the ones already shown above are left out
+      const above = new Set([...rec, ...fy.map(i => i.ticker)]);
+      const busy = (active || []).filter(i => !above.has(i.ticker)).slice(0, fy.length ? 5 : 6);
       if (active === null) list.innerHTML = '<div class="search-result-row search-skel"><span class="sr-ticker"><i class="ksk" style="width:40px"></i></span><span class="sr-name"><i class="ksk" style="width:120px"></i></span></div>';
-      else if (!active.length) list.innerHTML = '<div class="ksd-empty">Not available right now</div>';
-      else { active.slice(0, n).forEach(it => list.appendChild(makeRow(it, ''))); shown.push(...active.slice(0, n)); }
+      else if (!busy.length) list.innerHTML = '<div class="ksd-empty">Not available right now</div>';
+      else { busy.forEach(it => list.appendChild(makeRow(it, ''))); shown.push(...busy); }
       act.appendChild(list);
       dropdown.appendChild(act);
 

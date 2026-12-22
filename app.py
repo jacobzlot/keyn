@@ -3178,8 +3178,8 @@ def api_search():
 
     def load():
         if not q:
-            return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "
-                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 6")
+            return _db_rows(cols + "AND NOT t.is_etf AND q.price > 1 "       # the dropdown shows 5 or 6 not listed above
+                            "ORDER BY q.volume * q.price DESC NULLS LAST LIMIT 18")
         sym = q.upper().replace(".", "-")
         like = q.replace("\\", "").replace("%", "").replace("_", r"\_")
         return _db_rows(cols + """AND (t.symbol LIKE %(p)s OR t.name ILIKE %(w)s)
