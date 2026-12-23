@@ -2622,8 +2622,9 @@ def api_stock_leaders(sym):
     except Exception as e:
         return error_response(e)
     out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
-    now = [{"q": leadership.quarter_end(x["quarter"]), "a": x["actual"], "e": x["estimate"]} for x in prof["earnings"]["history"]]
-    out["eps"] = leadership.quarters(row.get("earnings"), now)
+    now = [{"q": datetime.datetime.fromtimestamp(x["period_end"], datetime.timezone.utc).date().isoformat(), "a": x["actual"], "e": x["estimate"]}
+           for x in prof["earnings"]["history"] if x["period_end"]]
+    out["eps"] = [{**x, "l": "Q{1} {0}".format(*leadership.calendar_quarter(x["q"]))} for x in leadership.quarters(row.get("earnings"), now)]
     return json_response(out, 3600)
 
 
