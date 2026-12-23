@@ -1129,12 +1129,14 @@ def _load_stock(sym):
     out["fundamentals"], out["ratios"], out["financials"], out["insiders"] = None, {}, [], []
     if cik:
         f = _db_rows("SELECT * FROM fundamentals WHERE cik = %s", (cik,))
-        if f:
+        # a foreign company that stopped filing dollar statements (Toyota: 2013) must not show its last ones as today's
+        stale = bool(f and out.get("active") and f[0]["period_end"] and (datetime.date.today() - f[0]["period_end"]).days > 550)
+        if f and not stale:
             f = _jsonable(f[0])
             f.pop("cik", None)
             out["fundamentals"] = f
             out["ratios"] = _price_ratios(out["quote"] or {}, f)
-        out["financials"] = [_jsonable(r) for r in _db_rows(
+        out["financials"] = [] if stale else [_jsonable(r) for r in _db_rows(
             f"SELECT {FIN_FIELDS} FROM financials WHERE cik = %s "
             "ORDER BY period_type, period_end DESC", (cik,))]
         out["insiders"] = [_jsonable(r) for r in _db_rows(
@@ -2356,6 +2358,31 @@ def api_stock_glance(sym):
     return json_response(out, 600)
 
 
+# Compare: every metric of a stock against its industry (industry_compare.py), for Ratios, Statements and Risk.
+@app.route("/api/stock/<sym>/compare")
+def api_stock_compare(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    import industry_compare
+    try:
+        t = _screen_table_now()
+        if t is None:
+            resp = jsonify({"error": "warming up"})
+            resp.headers["Retry-After"] = "5"
+            return resp, 503
+        ver = f"{t['as_of']}:{t['n']}"
+        at = cached("screen_index:" + ver, 600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+        hill = cached("compare_hills:" + ver, 600, lambda: industry_compare.hills(t))
+        out = cached(f"compare:{ver}:{sym}", 600, lambda: industry_compare.for_stock(t, sym, at, _plain_industry, hill))
+    except Exception as e:
+        log.warning("compare %s: %s: %s", sym, type(e).__name__, e)
+        return error_response(e)
+    if not out:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 600)
+
+
 # Filings: the company's recent SEC filings (News > Filings), straight from EDGAR. Insider forms are left
 # out: they have their own page. kind: what the reader filters by.
 FILING_FORMS = {"10-K": ("annual", "Annual report"), "20-F": ("annual", "Annual report"), "40-F": ("annual", "Annual report"),
@@ -2726,6 +2753,12 @@ def _nice_industry(s):
     return re.sub(r"\s*\([^)]*\)", "", s).split(";")[0].replace(", NEC", "").strip()
 
 
+def _plain_industry(s):
+    """An industry name to read in a sentence: 'Services-Prepackaged Software' -> 'Prepackaged Software'."""
+    s = re.sub(r"^(Services|Retail|Wholesale)-", "", _nice_industry(s) or "")
+    return re.sub(r",? Etc\.?$", "", s)
+
+
 def _list_url(**kw):
     from urllib.parse import urlencode
     return "list.html?" + urlencode(kw)
@@ -3058,7 +3091,12 @@ def _load_phase(sym):
     currency = (cur[0]["currency"] if cur else None) or "USD"
     out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
     if out:
-        out["currency"] = currency
+        # some foreign companies (Alibaba) file dollar figures next to their own: the history is then in dollars, like
+        # the financials table, whatever currency the business facts are in
+        dollars = currency != "USD" and _db_rows(
+            """SELECT 1 FROM annual_history h JOIN financials f ON f.cik = h.cik AND f.period_type = 'A'
+               AND f.period_end = h.period_end AND f.revenue = h.revenue WHERE h.cik = %s AND h.revenue > 0 LIMIT 1""", (cik,))
+        out["currency"] = "USD" if dollars else currency
     return out
 
 

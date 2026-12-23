@@ -1,0 +1,509 @@
+/**
+ * Stock page: what each page shows (window.KeynViews), drawn with stock-kit.js.
+ *
+ *   Overview                          performance against the S&P 500, sales and profit
+ *   Business                          revenue lines, customers; Moat; Phase > How we know
+ *   Financials                        Summary, Statements, Ratios, Earnings, Dividends & buybacks, Risk
+ *   Growth, Valuation > Fair value
+ *
+ * stock.js drives it: init(ctx) once, render() whenever a dataset lands, open(page) when a page opens,
+ * draw(page) after a resize. ctx.get() hands over the data as it stands. A page with nothing to show stays hidden.
+ * Comparisons with the industry come from /api/stock/<sym>/compare (industry_compare.py).
+ */
+(function () {
+  'use strict';
+  const K = window.KeynKit, { fin, NA, esc, money, pct, spct, mult, val, dir, tone } = K;
+  const $ = id => document.getElementById(id);
+  let cx = null, S = {};
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+  function put(el, html) { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
+  function show(id, on) { const el = $(id); if (el && el.hidden === !!on) el.hidden = !on; }
+  const drawn = {};   // box id -> [page, draw]: drawn now if visible, again when its page opens or resizes
+  function chart(page, id, fn) { drawn[id] = [page, fn]; const b = $(id); if (b && b.offsetParent) fn(b); }
+  const price = () => (S.live && S.live.price) ?? (S.stock && S.stock.quote && S.stock.quote.price);
+  const isEtf = () => !!(S.stock && S.stock.is_etf);
+  // three sources, three currencies: statements are in dollars, the fiscal years behind the life cycle in the currency
+  // of the filing, and analysts' sales estimates in the one the company reports in
+  const cash = v => money(v), histCur = () => (S.phase && S.phase.currency) || 'USD', finCur = () => (S.stock && S.stock.quote && S.stock.quote.fin_currency) || histCur();
+  // banks and insurers: customers' money runs through their cash flow and debt, so those figures say nothing
+  // a lender or insurer; one that reports an operating profit (Coinbase, Strategy) is read like any other company
+  const isBank = () => (!!(S.phase && S.phase.financial) || /^financ/i.test((S.stock && S.stock.sector) || '')) && !fin((all('A').slice(-1)[0] || {}).operating_income);
+  let byKey = {}, cmpSeen = null;
+  const M = k => byKey[k] || {};
+  // "Growth · Growing fast": the page's title with its one-word answer
+  const topline = (title, word, tn, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${esc(title)}</h2>${word ? `<b class="kv-word ${tn || ''}">${esc(word)}</b>` : ''}${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
+  const stat = (l, v, tip, c = '') => v == null || v === '' || v === NA ? '' : `<div class="kv-s"><span class="kv-sl">${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span>` : l}</span><b class="${c}">${v}</b></div>`;
+  const stats = list => { const h = list.filter(Boolean); return h.length ? `<div class="kv-stats n${h.length}">${h.join('')}</div>` : ''; };
+  const switcher = (cur, list, attr) => `<span class="kv-sw" role="group">${list.map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${k === cur}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+  const info = (tip, rows) => `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button><span class="sk-pop">${tip ? `<span class="sk-pop-tip">${esc(tip)}</span>` : ''}${(rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
+
+  // ── The card behind every metric ────────────────────────────────────────
+  // What it is, where this company sits on its industry's hill, and what is normal
+  const than = m => (m && m.of) || (S.compare && S.compare.kind === 'sector') ? 'Sector' : 'Industry';   // who it is compared with
+  function metricBody(m) {
+    if (!m || !m.key) return '';
+    const t = tone(m), cur = cx.SYM;
+    return `<div class="kp-hill"></div>
+      <div class="kp-two"><span><i>${esc(cur)}</i><b class="${t}">${m.loss ? 'Loss' : val(m.value, m.fmt)}</b></span>${fin(m.median) ? `<span><i>${than(m)}</i><b>${val(m.median, m.fmt)}</b></span>` : ''}
+        ${m.rank != null ? `<span class="r"><i>${m.better ? 'Better than' : 'Higher than'}</i><b class="${t}">${m.rank >= 100 ? 'all' : m.rank + '%'}</b></span>` : ''}</div>`;
+  }
+  const drawMetric = m => box => { const h = box.querySelector('.kp-hill'); if (!m || !m.spread) return h && h.remove(); K.hill(h, { spread: m.spread, v: m.loss ? null : m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 116, label: m.name }); };
+  function metricCard(m, title, what, rule) {
+    return { html: `<b class="kp-t">${esc(title || m.name)}</b><p>${esc(what || m.what || '')}</p>${m && m.key ? (title && title !== m.name ? `<span class="kp-s">${esc(m.name)}</span>` : '') + metricBody(m) : ''}${rule ? `<p class="kp-r">${esc(rule)}</p>` : ''}`, draw: m && m.key ? drawMetric(m) : null };
+  }
+  // The lines of the statements: [name, field, kind, what it is, what is good, the ratio that judges it]
+  const FIN = [
+    ['Income statement'],
+    ['Revenue', 'revenue', '', 'Everything customers paid for its products and services.', 'Good when it grows every year.', 'rev_growth'],
+    ['Gross profit', 'gross_profit', 'sub', 'What is left of revenue after the cost of making the product.', 'Good when it grows faster than revenue.', 'gross_margin'],
+    ['Operating income', 'operating_income', '', 'Profit from running the business, before interest and tax.', 'Good when it is a large and steady share of revenue.', 'op_margin'],
+    ['EBITDA', 'ebitda', 'sub', 'Operating income with the wear of buildings and machines added back.', 'Good for comparing companies. It ignores real costs of equipment.', 'ebitda_margin'],
+    ['Net income', 'net_income', '', 'Profit after every cost, interest and tax.', 'Good when it grows with revenue. One-off gains can lift a single period.', 'net_margin'],
+    ['Earnings per share', 'eps_diluted', '', 'Net income divided by the number of shares.', 'Good when it rises year after year.', 'eps_growth'],
+    ['Cash flow'],
+    ['Operating cash flow', 'op_cash_flow', '', 'Cash the business itself brought in.', 'Good when it is at least as large as net income.', 'fcf_conv'],
+    ['Capital expenditure', 'capex', 'sub', 'Money spent on buildings, machines and equipment.', 'High spending is only good when sales grow with it.', 'capex_rev'],
+    ['Free cash flow', 'free_cash_flow', '', 'Operating cash flow minus capital expenditure: cash free to pay out, save or repay debt.', 'Good when positive in most years.', 'fcf_margin'],
+    ['Balance sheet'],
+    ['Total assets', 'total_assets', '', 'Everything the company owns.', 'Good when each dollar of it earns more profit.', 'roa'],
+    ['Total liabilities', 'total_liabilities', '', 'Everything the company owes.', 'Good when it grows no faster than assets.', 'current_ratio'],
+    ['Shareholders’ equity', 'equity', '', 'Assets minus liabilities: the owners’ share.', 'Good when it grows. Buybacks can shrink it without harm.', 'roe'],
+    ['Cash', 'cash', 'sub', 'Money in the bank and equivalents.', 'Good when it covers the debt.', 'net_cash_pct'],
+    ['Total debt', 'total_debt', 'sub', 'Everything it has borrowed.', 'Good when a few years of profit could repay it.', 'debt_ebitda'],
+    ['Shares outstanding', 'shares_out', '', 'The number of shares the company is split into.', 'Good when it falls: each share owns more.', 'shares_1y'],
+  ];
+  const FIN_BY = Object.fromEntries(FIN.filter(r => r[1]).map(r => [r[1], r]));
+  function lookup(key) {
+    if (key.startsWith('fin:')) {
+      const r = FIN_BY[key.slice(4)]; if (!r) return null;
+      return metricCard(M(r[5]).key ? M(r[5]) : null, r[0], r[3], r[4]);
+    }
+    const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
+  }
+
+  // ── Overview ────────────────────────────────────────────────────────────
+  let perf = null, perfReq = null;
+  const closes = j => { const r = j && j.chart && j.chart.result && j.chart.result[0]; if (!r) return []; const c = r.indicators.quote[0].close || []; const p = (r.timestamp || []).map((t, i) => [t * 1000, c[i]]).filter(x => fin(x[1])), m = r.meta || {}, t = m.regularMarketTime * 1000;
+    if (p.length && fin(m.regularMarketPrice) && t > p[p.length - 1][0] + 6 * 36e5) p.push([t, m.regularMarketPrice]);   // the last day's bar can come without a close
+    return p; };
+  const SPANS = [['1W', 'Past week', d => d.setDate(d.getDate() - 7)], ['1M', 'Past month', d => d.setMonth(d.getMonth() - 1)], ['3M', 'Past 3 months', d => d.setMonth(d.getMonth() - 3)],
+    ['6M', 'Past 6 months', d => d.setMonth(d.getMonth() - 6)], ['YTD', 'This year', d => { d.setMonth(0, 1); d.setHours(0, 0, 0, 0); d.setTime(d.getTime() - 1); }], ['1Y', 'Past year', d => d.setFullYear(d.getFullYear() - 1)]];
+  function loadPerf() {
+    if (perfReq || cx.isKeyn) return;
+    const get = s => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1d&range=2y`).then(closes);
+    perfReq = Promise.all([get(cx.SYM), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); }).catch(() => { perfReq = null; });
+  }
+  function overview() {
+    if (perf && perf.a.length > 5) {
+      const now = (p, live) => live || p[p.length - 1][1];
+      const ret = (p, move, live) => { if (p.length < 6) return null; const d = new Date(p[p.length - 1][0]); move(d); const t = d.getTime(); if (p[0][0] > t + 4 * 864e5) return null; let b = p[0][1]; for (const q of p) { if (q[0] > t) break; b = q[1]; } return now(p, live) / b - 1; };
+      const rows = SPANS.map(([l, t, m]) => ({ l, t, a: ret(perf.a, m, S.live && S.live.price), b: ret(perf.b, m) })).filter(r => fin(r.a));
+      const spx = rows.some(r => fin(r.b));
+      show('ov-perf-card', rows.length > 1);
+      if (rows.length > 1) chart('overview', 'ov-perf', b => K.figure(b, { title: 'Performance',
+        read: i => { const r = rows[i == null ? rows.length - 1 : i]; return [{ k: cx.SYM[0] === '^' ? (S.live && S.live.name) || cx.SYM.slice(1) : cx.SYM, sw: 'v', v: spct(r.a, 1), c: dir(r.a) }, spx && fin(r.b) ? { k: 'S&P 500', sw: 'g', v: spct(r.b, 1) } : null]; },
+        when: i => rows[i == null ? rows.length - 1 : i].t,
+        draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.a), look: 'solid', plain: true }, ...(spx ? [{ v: rows.map(r => r.b), look: 'grey' }] : [])], mode: 'side', axis: v => pct(v), H: 236, label: `Return of ${cx.SYM} and the S&P 500 over six periods`, pick }) }));
+    }
+    const yr = isEtf() || !S.stock ? [] : annual().slice(-6);
+    show('ov-trend-card', yr.length > 1);
+    if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
+    const two = $('ov-two'); if (two) two.hidden = $('ov-perf-card').hidden && $('ov-trend-card').hidden;
+  }
+
+  // ── Financials: rows by period ──────────────────────────────────────────
+  let period = 'Q';
+  const all = p => ((S.stock && S.stock.financials) || []).filter(r => r.period_type === p).slice().sort((a, b) => a.period_end < b.period_end ? -1 : 1);
+  const endLabel = (r, p) => p === 'A' ? 'FY' + r.period_end.slice(2, 4) : cx.date(r.period_end, { month: 'short', year: '2-digit' }).replace(' ', ' ’');
+  const longLabel = (r, p) => p === 'A' ? `Fiscal year to ${cx.date(r.period_end, { month: 'short', year: 'numeric' })}` : `Quarter to ${cx.date(r.period_end, { month: 'short', year: 'numeric' })}`;
+  // change against the same period a year before; null from a loss, which has no meaningful percentage
+  const yoy = (rows, i, k, p) => { const a = rows[i][k], b = rows[i - (p === 'A' ? 1 : 4)]; return b && fin(a) && b[k] > 0 ? a / b[k] - 1 : null; };
+  function withGrowth(p, n) { const rows = all(p).filter(r => r.revenue != null); return rows.map((r, i) => Object.assign({}, r, { g: yoy(rows, i, 'revenue', p), l: endLabel(r, p), t: longLabel(r, p) })).slice(-n); }
+  const annual = () => withGrowth('A', 6);
+  const gdir = g => Math.abs(g) < 0.005 ? '' : dir(g);   // "0%" is neither up nor down
+  const gtxt = g => !fin(g) ? '' : Math.abs(g) >= 10 ? '' : spct(g);
+
+  function salesFig(host, rows, p, H, picked) {
+    K.figure(host, { title: 'Sales and profit',
+      read: i => { const r = rows[i == null ? rows.length - 1 : i], kept = r.revenue > 0 && fin(r.net_income) ? r.net_income / r.revenue : null; return [{ k: 'Sales', sw: 'vs', v: cash(r.revenue), d: gtxt(r.g), dc: gdir(r.g) }, fin(r.net_income) ? { k: r.net_income < 0 ? 'Loss' : 'Profit', sw: r.net_income < 0 ? 'r' : 'v', v: cash(r.net_income), d: fin(kept) ? `${pct(kept)} of sales` : '' } : null]; },
+      when: i => rows[i == null ? rows.length - 1 : i].t,
+      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.revenue), look: 'soft' }, { v: rows.map(r => r.net_income), look: 'solid' }], axis: v => cash(v), top: i => gtxt(rows[i].g), H, label: 'Sales and profit by period', pick: i => { pick(i); if (picked) picked(i); } }) });
+  }
+
+  // ── Financials: Summary ─────────────────────────────────────────────────
+  function summary() {
+    const rows = withGrowth(period, period === 'A' ? 6 : 8), has = !isEtf() && rows.length > 1;
+    show('sk-ov-fin', has); if (!has) return;
+    put($('fs-top'), `<div class="kv-top"><h2 class="sk-card-title">Financials</h2>${switcher(period, [['Q', 'Quarterly'], ['A', 'Yearly']], 'period')}</div>`);
+    const last = rows.length - 1, bank = isBank();
+    let shown = -1;
+    // profit or loss from something other than sales (a bitcoin holding) says nothing about a sale
+    const apart = r => Math.max(Math.abs(r.net_income || 0), Math.abs(r.operating_income || 0)) > 3 * r.revenue;
+    show('fs-flow', !apart(rows[last]));
+    const flow = i => { const k = i == null ? last : i, r = rows[k], b = $('fs-flow'); if (!b || !b.offsetParent || shown === k || apart(r)) return; shown = k;
+      K.figure(b, { title: 'What is left of each sale', right: `<span class="kf-w">${esc(r.t)}</span>`, draw: box => { if (!K.income(box, { rev: r.revenue, gp: r.gross_profit, oi: r.operating_income, ni: r.net_income, fmt: v => cash(v), label: `From ${cash(r.revenue)} of sales to ${cash(r.net_income)} of profit` })) put(box, ''); else box._h = null; } }); };
+    chart('financials', 'fs-sales', b => salesFig(b, rows, period, 280, flow));
+    chart('financials', 'fs-flow', () => { shown = -1; flow(null); });
+    const mg = [['Gross', 'gross_profit', 'thin'], ['Operating', 'operating_income', 'main'], ['Net', 'net_income', 'grey']].map(([name, k, look]) => ({ name, look, v: rows.map(r => r.revenue > 0 && fin(r[k]) ? r[k] / r.revenue : null) })).filter(s => s.v.filter(fin).length > 1 && !(Math.abs(s.v[last]) > 3));
+    const mm = v => pct(v), lead = mg.find(s => s.look === 'main') || mg[mg.length - 1];
+    show('fs-margin', mg.length > 0);
+    if (mg.length) { const ord = [lead, ...mg.filter(s => s !== lead)], cap = Math.max(...mg.flatMap(s => s.v).filter(fin)), low = Math.max(-1, Math.min(0, ...mg.flatMap(s => s.v).filter(fin)));
+      chart('financials', 'fs-margin', b => K.figure(b, { title: 'Margins', tip: 'The share of each sale left after the cost of the product (gross), after running the business (operating), and after everything (net).',
+        read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
+        draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H: 210, lo: low, hi: cap, label: 'Margins by period', pick }) })); }
+    const fcf = !bank && rows.filter(r => fin(r.free_cash_flow)).length > 1;
+    show('fs-fcf', fcf);
+    if (fcf) chart('financials', 'fs-fcf', b => K.figure(b, { title: 'Free cash flow', tip: FIN_BY.free_cash_flow[3],
+      read: i => { const r = rows[i == null ? last : i]; return [{ k: r.t, v: cash(r.free_cash_flow), d: r.revenue > 0 && fin(r.free_cash_flow) ? `${pct(r.free_cash_flow / r.revenue)} of sales` : '' }]; },
+      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.free_cash_flow), look: 'soft' }], axis: v => cash(v), H: 210, label: 'Free cash flow by period', pick }) }));
+    const debt = !bank && rows.filter(r => fin(r.cash) || fin(r.total_debt)).length > 1;
+    show('fs-debt', debt);
+    if (debt) chart('financials', 'fs-debt', b => K.figure(b, { title: 'Cash and debt',
+      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }]; }, when: i => rows[i == null ? last : i].t,
+      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.cash), look: 'solid' }, { v: rows.map(r => fin(r.total_debt) ? -Math.abs(r.total_debt) : null), look: 'grey' }], axis: v => cash(Math.abs(v)), H: 210, label: 'Cash above the line and debt below it, by period', pick }) }));
+    const n = [mg.length > 0, fcf, debt].filter(Boolean).length; $('fs-three').className = 'kv-grid n' + n; $('fs-three').hidden = !n;
+  }
+
+  // ── Financials: Statements ──────────────────────────────────────────────
+  let line = 'revenue', finAll = false;
+  const eps = v => K.perShare(v);
+  const finFmt = k => k === 'eps_diluted' ? eps : k === 'shares_out' ? v => fin(v) ? K.short(v) : NA : k === 'capex' ? v => fin(v) ? cash(-Math.abs(v)) : NA : cash;
+  const spark = v => { const p = v.map((y, i) => [i, y]).filter(q => fin(q[1])); if (p.length < 3) return ''; const lo = Math.min(...p.map(q => q[1])), hi = Math.max(...p.map(q => q[1])), X = i => 2 + i / (v.length - 1) * 60, Y = y => hi === lo ? 11 : 19 - (y - lo) / (hi - lo) * 16, e = p[p.length - 1]; return `<svg width="66" height="22" viewBox="0 0 66 22" aria-hidden="true"><path d="${K.curve(p.map(([i, y]) => [X(i), Y(y)]))}"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="2.5"/></svg>`; };
+  function statements() {
+    if (!S.stock || isEtf()) return;
+    const full = all(period); show('sk-fin-card', all('A').length + all('Q').length > 0);
+    if (!full.length) { if (!all('A').length) return; if (period === 'Q') { period = 'A'; return statements(); } }
+    const recent = period === 'A' ? 6 : 8, rows = full.slice(finAll ? 0 : -recent);
+    put($('fn-top'), `<div class="kv-top"><h2 class="sk-card-title">Statements</h2>${switcher(period, [['Q', 'Quarterly'], ['A', 'Yearly']], 'period')}</div>`);
+    const head = rows.map(r => period === 'A' ? `FY ${r.fiscal_year || r.period_end.slice(0, 4)}` : `${r.fiscal_period || 'Q'} ${r.fiscal_year || ''}`.trim());
+    const have = FIN.filter(r => !r[1] || rows.some(x => x[r[1]] != null)), body = have.filter((r, i) => r[1] || (have[i + 1] && have[i + 1][1]));
+    if (!body.some(r => r[1] === line)) line = (body.find(r => r[1]) || [])[1];
+    put($('sk-fin-table'), `<thead><tr><th></th><th class="sp"></th>${head.map((h, i) => `<th title="${esc(longLabel(rows[i], period))}">${esc(h)}<div class="sk-th-sub">${cx.date(rows[i].period_end, { month: 'short', year: 'numeric' })}</div></th>`).join('')}</tr></thead><tbody>`
+      + body.map(([name, k, kind]) => !k ? `<tr class="grp"><td colspan="${rows.length + 2}"><span>${name}</span></td></tr>`
+        : `<tr class="${kind === 'sub' ? 'minor' : ''}${k === line ? ' on' : ''}" data-line="${k}"><td data-m="fin:${k}"><button type="button" aria-pressed="${k === line}">${name}</button></td><td class="sp">${spark(rows.map(r => r[k]))}</td>${rows.map(r => `<td class="${fin(r[k]) && r[k] < 0 && k !== 'capex' ? 'sk-neg' : ''}">${finFmt(k)(r[k])}</td>`).join('')}</tr>`).join('') + '</tbody>');
+    const ends = `${period} ${rows.length}`;   // phones: the table starts at the newest period
+    chart('statements', 'sk-fin-table', t => { const b = t.parentNode; if (t.dataset.at !== ends && b.scrollWidth > b.clientWidth) { t.dataset.at = ends; b.scrollLeft = b.scrollWidth; } });
+    // the chosen line, drawn
+    const def = FIN_BY[line], f = finFmt(line), from = full.length - rows.length;
+    const items = rows.map((r, i) => ({ l: endLabel(r, period), t: longLabel(r, period), g: line === 'capex' ? null : yoy(full, from + i, line, period) })), v = rows.map(r => fin(r[line]) ? (line === 'capex' ? Math.abs(r[line]) : r[line]) : null), last = v.length - 1;
+    chart('statements', 'fn-chart', b => K.figure(b, { title: def[0],
+      read: i => { const k = i == null ? last : i; return [{ k: items[k].t, sw: '', v: line === 'capex' ? cash(v[k]) : f(v[k]), d: fin(items[k].g) ? `${gtxt(items[k].g)} in a year` : '', dc: line === 'shares_out' || line === 'total_debt' || line === 'total_liabilities' ? '' : dir(items[k].g) }]; },
+      draw: (box, pick) => K.cols(box, { items, series: [{ v, look: 'soft' }], axis: v2 => line === 'eps_diluted' ? eps(v2) : line === 'shares_out' ? K.short(v2) : cash(v2), top: i => line === 'capex' ? '' : gtxt(items[i].g), H: 250, label: `${def[0]} by period`, pick }) }));
+    const h = S.stock.history || {}, more = $('fn-more');
+    put(more, h.full && full.length > recent ? `<button type="button" class="sk-link-btn" data-finall>${finAll ? 'Show recent periods' : `Show all ${full.length} ${period === 'A' ? 'years' : 'quarters'}`}</button>` : '');
+    cx.lockNote(more, 'sk-fin-lock', 'full_history', !h.full && h.hidden > 0 ? { title: `Showing the last ${h.years} years`, body: 'Every year we have, for statements, earnings and metrics, is part of Keyn Unlocked.' } : null);
+  }
+
+  // ── Financials: Ratios ──────────────────────────────────────────────────
+  const rowHtml = m => { const t = tone(m); return `<div class="kt-r ${t}" data-m="${m.key}" tabindex="0"><span class="kt-n" data-at>${esc(m.name)}</span><b class="kt-v">${m.loss ? 'Loss' : val(m.value, m.fmt)}</b><span class="kt-i"${m.of ? ` title="${esc(m.of)} sector"` : ''}>${fin(m.median) ? val(m.median, m.fmt) : NA}${m.of ? '<i>*</i>' : ''}</span>${K.rail(m)}</div>`; };
+  const ledger = g => { const j = g.rows.filter(m => m.better && m.rank != null), c = t => j.filter(m => tone(m) === t).length;
+    return `<section class="kt"><div class="kt-h"><h3>${esc(g.name)}</h3><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl" title="${c('good')} better than most, ${c('ok')} around the middle, ${c('bad')} worse than most">${j.length ? ['bad', 'ok', 'good'].map(t => c(t) ? `<i class="${t}" style="flex:${c(t)}"></i>` : '').join('') : ''}</span></div>${g.rows.map(rowHtml).join('')}</section>`; };
+  function ratios() {
+    const c = S.compare, gs = c && c.groups ? c.groups.filter(g => g.key !== 'risk') : [];
+    show('rt-card', gs.length > 0); if (!gs.length) return;
+    put($('rt-top'), `<div class="kv-top"><h2 class="sk-card-title">Key statistics</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Worst<span></span>Best<i class="good"></i></span></div><p class="kv-sub">Against ${c.peers} ${c.kind === 'sector' ? 'companies in the ' + esc(c.group) + ' sector' : 'companies in ' + esc(c.group)}${gs.some(g => g.rows.some(m => m.of)) ? ', * against its sector' : ''}</p>`);
+    // two columns of about the same height, groups kept whole and in order
+    const w = gs.map(g => g.rows.length + 2.2), tot = w.reduce((a, b) => a + b, 0); let a = 0, cut = 0, best = 1e9;
+    w.forEach((x, i) => { a += x; if (Math.abs(a - tot / 2) < best) { best = Math.abs(a - tot / 2); cut = i + 1; } });
+    put($('rt-body'), `<div>${gs.slice(0, cut).map(ledger).join('')}</div><div>${gs.slice(cut).map(ledger).join('')}</div>`);
+  }
+
+  // ── Financials: Earnings ────────────────────────────────────────────────
+  const qLabel = q => { const m = /^(\d)Q(\d{4})$/.exec(q || ''); return m ? `Q${m[1]} ${m[2]}` : (q || ''); };
+  const est2 = v => K.perShare(v, K.epsCur(S.stock));   // analysts' figures per share
+  const day = (t, o = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => new Date(t * 1000).toLocaleDateString('en-US', o);
+  function earnings() {
+    const e = S.prof && S.prof.earnings; if (!e) return;
+    const hist = (e.history || []).filter(x => fin(x.actual) || fin(x.estimate)), soon = e.next_date && e.next_date * 1000 > Date.now() - 864e5;
+    show('sk-next-card', !!soon);
+    if (soon) {
+      const d = Math.ceil((e.next_date * 1000 - Date.now()) / 864e5);
+      put($('sk-next-body'), `${topline('Next earnings')}<div class="ke-next"><div class="ke-d"><b>${day(e.next_date, { month: 'short', day: 'numeric' })}</b><span>${d > 1 ? `in ${d} days` : d === 1 ? 'tomorrow' : 'today'}${e.next_is_estimate ? ', date not confirmed' : ''}</span></div>${stats([
+        stat('Quarter', e.next_quarter ? qLabel(e.next_quarter) : null), stat('Expected EPS', fin(e.eps_est) ? est2(e.eps_est) : null, fin(e.eps_low) ? `Earnings per share. Analysts’ guesses run from ${est2(e.eps_low)} to ${est2(e.eps_high)}.` : ''), stat('Expected sales', fin(e.rev_est) ? money(e.rev_est, finCur()) : null)])}</div>`);
+    }
+    show('sk-eps-card', hist.length > 0); if (!hist.length) return;
+    const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null }));
+    if (fin(e.eps_est)) items.push({ l: qLabel(e.next_quarter) || 'Next', t: 'Next report', e: e.eps_est, a: null, est: true });
+    const last = hist.length - 1;
+    chart('earnings', 'er-chart', b => K.figure(b, { title: 'Reported against expected',
+      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: 'v', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: 'vs', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
+      draw: (box, pick) => K.cols(box, { items, series: [{ v: items.map(r => r.e), look: 'soft' }, { v: items.map(r => r.a), look: 'solid' }], axis: est2, top: i => fin(items[i].s) ? `<tspan class="${dir(items[i].s)}">${spct(items[i].s, 1)}</tspan>` : '', H: 270, label: 'Reported and expected earnings per share by quarter', pick }) }));
+    put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + hist.slice().reverse().map(x => {
+      const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
+      return `<tr><td><b>${esc(qLabel(x.quarter))}</b>${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? cx.date(new Date(x.reported * 1000).toISOString()) : NA}</td><td>${est2(x.estimate)}</td><td><b>${est2(x.actual)}</b></td>
+        <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d >= 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
+    show('sk-earn-hist-card', true);
+  }
+
+  // ── Financials: Dividends & buybacks ────────────────────────────────────
+  function dividends() {
+    const g = S.glance || {}, st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ser = (S.phase && S.phase.series) || [];
+    const y = fin(q.dividend_yield) ? q.dividend_yield / 100 : g.div_status === 'None' ? 0 : null, bb = M('buyback_yield').value, last = ser[ser.length - 1] || {};
+    const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'good'], Established: ['Steady dividend', 'good'], Starter: ['Pays a dividend', 'ok'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
+    const on = !isEtf() && (has.length > 0 || y > 0);
+    show('dv-card', on); show('dv-year', has.length > 1); if (!on) return show('dv-shares', false);
+    put($('dv-top'), topline('Dividends and buybacks', word && word[0], word && word[1]) + stats([
+      stat('Dividend yield', fin(y) ? pct(y, 2) : null, 'A year of dividends as a share of today’s price.'), stat('Buyback yield', fin(bb) ? pct(bb, 2) : null, 'Shares bought back in the past year, minus new ones sold, as a share of the company’s value. Below zero means it sold more than it bought.'),
+      stat('Dividend a share', st.dividend_rate ? '$' + st.dividend_rate.toFixed(2) : null, 'Over the next 12 months, at the current rate.'), stat('Share of profit paid out', st.payout_ratio > 0 ? pct(st.payout_ratio) : null, 'Over 100% can’t last.', st.payout_ratio > 1 ? 'dn' : ''),
+      stat('Buy before', st.ex_dividend && st.ex_dividend * 1000 > Date.now() ? day(st.ex_dividend, { month: 'short', day: 'numeric', year: 'numeric' }) : null, 'The ex-dividend date: own the stock before this day to get the next payment.')]));
+    if (has.length > 1) {
+      const fcf = {}, cash = v => money(v, histCur()); if (histCur() === 'USD') all('A').forEach(r => { fcf[r.fiscal_year] = r.free_cash_flow; });
+      const items = ser.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, d: x.dividends || 0, b: x.buybacks || 0, f: fcf[x.fy] })), n = items.length - 1;
+      chart('dividends', 'dv-year', b => K.figure(b, { title: 'Paid to shareholders each year',
+        read: i => { const r = items[i == null ? n : i], s = r.d + r.b; return [{ k: 'Dividends', sw: 'v', v: cash(r.d) }, { k: 'Buybacks', sw: 'vs', v: cash(r.b) }, r.f > 0 && s > 0 && !isBank() ? { k: 'Of free cash flow', v: pct(s / r.f), c: s > r.f ? 'dn' : '' } : null]; }, when: i => items[i == null ? n : i].t,
+        draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: [{ v: items.map(r => r.d), look: 'solid' }, { v: items.map(r => r.b), look: 'soft' }], axis: v => cash(v), H: 260, label: 'Dividends and buybacks by fiscal year', pick }) }));
+    }
+    // share count: only the stretch on one share basis
+    const sh = []; for (const x of ser.filter(z => z.shares > 0).reverse()) { const n = sh[0]; if (n && (n.shares / x.shares > 1.9 || n.shares / x.shares < 1 / 1.9)) break; sh.unshift(x); }
+    show('dv-shares', sh.length > 2);
+    if (sh.length > 2) { const items = sh.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, v: x.shares })), n = items.length - 1, mid = Math.max(...sh.map(x => x.shares)), lo = Math.min(...sh.map(x => x.shares)), room = Math.max(mid - lo, mid * 0.04);
+      chart('dividends', 'dv-shares', b => K.figure(b, { title: 'Number of shares', tip: 'When it falls, each share owns a larger piece of the company.',
+        read: i => { const r = items[i == null ? n : i], c = r.v / items[0].v - 1; return [{ k: r.t, v: K.short(r.v), d: i === 0 ? '' : `${spct(c, 1)} since fiscal ${sh[0].fy}`, dc: dir(-c) }]; },
+        draw: (box, pick) => K.lines(box, { items, series: [{ v: items.map(r => r.v), look: 'main' }], axis: v => K.short(v), fmt: v => K.short(v), ends: false, zero: false, area: false, lo: lo - room * 0.35, hi: mid + room * 0.2, H: 210, label: 'Number of shares by fiscal year', pick }) })); }
+  }
+
+  // ── Financials: Risk ────────────────────────────────────────────────────
+  // A hill of every company with named stretches under it, like the life-cycle chart. steps: [name, from, to]
+  function ranked(box, { hill, steps, on, fmt, H = 270, tn = 'v', name }) {
+    const [v, lo0, hi, c] = hill, lo = Math.max(lo0, steps[0][1]), cut = Math.round((lo - lo0) / (hi - lo0) * c.length), span = hi - lo;
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:${steps.map(([, a, b]) => `${((b - a) / span * 100).toFixed(3)}fr`).join(' ')}">${steps.map(([l], i) => `<div class="${i === on ? 'on ' + tn : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${esc(l)}</em></div>`).join('')}</div>`;
+    K.hill(box.firstChild, { spread: [lo, hi, c.slice(cut)], v, fmt, H: innerWidth < 760 ? 190 : H, name, tone: tn, slice: on >= 0 ? [steps[on][1], steps[on][2]] : null, foot: false, wide: true, label: `${name} among all companies` });
+  }
+  const RISKS = [['Low', 0, 20], ['Moderate', 20, 40], ['High', 40, 60], ['Very high', 60, 100]], RISK_TN = ['good', 'ok', 'bad', 'bad'];
+  function risk() {
+    const g = S.glance || {}, h = S.compare && S.compare.hills && S.compare.hills.risk, k = RISKS.findIndex(r => r[0] === g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
+    show('rk-card', !!(h && k >= 0));
+    if (h && k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k][0]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => ranked(b, { hill: h, steps: RISKS, on: k, tn: RISK_TN[k], name: cx.SYM, fmt: () => '' })); }
+    const rows = [['vol_1y'], ['beta_1y'], ['mdd_1y'], ['mdd_5y'], ['short_float'], ...(isBank() ? [] : [['debt_ebitda'], ['int_cover'], ['altman_z']]), ['profit_years']].map(([x]) => M(x)).filter(m => m.key);
+    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : 'bad'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
+    show('rk-why', rows.length > 1);
+    if (rows.length > 1) { const half = Math.ceil((rows.length + (fail ? 1 : 0)) / 2), H = `<div class="kt-h"><span class="kt-n"></span><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl txt"><i>Riskier</i><i>Safer</i></span></div>`;
+      put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
+    const rec = ((S.biz && S.biz.scorecard) || []).find(x => x.key === 'recession'), falls = [], facts = [];
+    ((rec && rec.rows) || []).forEach(([l, t]) => { const m = /^([−-]?\+?\d+)%? vs S&P ([−-]?\+?\d+)%/.exec(t), n = x => +x.replace('−', '-') / 100; if (m) falls.push({ l, t: l, a: n(m[1]), b: n(m[2]) }); else if (!/debt/i.test(l)) facts.push([l, t]); });
+    show('rk-crash', falls.length > 0);
+    if (falls.length) { const n = falls.length - 1; chart('risk', 'rk-crash-fig', b => K.figure(b, { title: 'In past market crashes', read: i => { const r = falls[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: spct(r.a) }, { k: 'S&P 500', sw: 'g', v: spct(r.b) }]; }, when: i => falls[i == null ? n : i].l,
+        draw: (box, pick) => K.cols(box, { items: falls.map(r => ({ l: box.clientWidth / falls.length < 130 ? (/\d{4}/.exec(r.l) || [r.l])[0] : r.l })), mode: 'side', series: [{ v: falls.map(r => r.a), look: 'solid', plain: true }, { v: falls.map(r => r.b), look: 'grey' }], axis: v => pct(v), H: 250, label: 'Fall of the stock and of the S&P 500 in each crash', pick }) }));
+      put($('rk-facts'), facts.length ? stats(facts.map(([l, t]) => stat(esc(l), esc(t)))) : ''); }
+  }
+
+  // ── Growth ──────────────────────────────────────────────────────────────
+  // The last fiscal years plus the analysts' estimates. Per-share figures from before a split (a filing's old
+  // share basis) are dropped: the share count they imply jumps against the year after.
+  function yearly(key, est) {
+    const rows = [];
+    for (const r of all('A').filter(x => x[key] != null).reverse().slice(0, 6)) {
+      const nx = rows[rows.length - 1];
+      if (key === 'eps_diluted' && nx && r.net_income && nx.net_income && r.eps_diluted && nx.eps_diluted) { const j = (nx.net_income / nx.eps_diluted) / (r.net_income / r.eps_diluted); if (j > 1.9 || (j > 0 && j < 1 / 1.9)) break; }
+      rows.push(r);
+    }
+    const c = rows.reverse().map(r => ({ l: 'FY' + r.period_end.slice(2, 4), t: longLabel(r, 'A'), v: r[key], end: r.period_end })), last = c.length ? c[c.length - 1].end : '';
+    const es = (((S.stock && S.stock.analysts) || {}).estimates || []).filter(e => /y$/.test(e.period) && e[est] != null && e.end_date > last), ago = es[0] && es[0][est.replace('avg', 'year_ago')];
+    // Companies reporting in another currency: estimates are per ADR and in that currency, our statements per share and
+    // in dollars. Sales are brought to dollars at the last fiscal year's rate; otherwise the analysts' own year-earlier
+    // figure stands in for the statements.
+    let rate = 1, cur = 'USD';
+    if (es.length && (!c.length || finCur() !== 'USD')) {
+      const near = c.length && (new Date(es[0].end_date) - new Date(last)) / 864e5 < 400;
+      if (key === 'revenue' && near && ago > 0) rate = c[c.length - 1].v / ago;
+      else { c.length = 0; cur = key === 'revenue' ? finCur() : K.epsCur(S.stock); const y = +es[0].end_date.slice(0, 4) - 1;
+        if (fin(ago)) c.push({ l: 'FY' + String(y).slice(2), t: 'Fiscal ' + y, v: ago }); }
+    }
+    es.forEach(e => c.push({ l: 'FY' + e.end_date.slice(2, 4), t: 'What analysts expect', v: e[est] * rate, est: true })); c.cur = cur;
+    c.forEach((x, i) => { const p = i && c[i - 1].v; x.g = p > 0 ? x.v / p - 1 : null; });
+    return c;
+  }
+  const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'ok'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
+  function growth() {
+    const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || [];
+    const vs = (keys, names) => keys.map((k, i) => ({ l: names[i], t: names[i], m: M(k) })).filter(x => fin(x.m.value) && fin(x.m.median));
+    const N = ['Past year', '3 years', '5 years', 'Expected'], sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], N), ev = vs(['eps_growth', 'eps_3y', 'eps_fwd'], ['Past year', '3 years', 'Expected']);
+    show('gr-card', rev.length > 1 || ep.length > 1); if (rev.length < 2 && ep.length < 2) return;
+    put($('gr-top'), topline('Growth', w[0], w[1]));
+    const fig = (id, title, c, f) => { show(id, c.length > 1); if (c.length < 2) return; const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
+      chart('growth', id, b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
+        draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H: 260, label: title + ' by fiscal year, with estimates', pick }) })); };
+    fig('gr-rev', 'Sales', rev, v => money(v, rev.cur)); fig('gr-eps', 'Earnings per share', ep, v => K.perShare(v, ep.cur));
+    // a tiny base makes some growth rates huge; such a bar is cut at 300% and its number still shown in full
+    const cap = v => Math.max(-1, Math.min(3, v)), cmp = (id, title, c) => { show(id, c.length > 1); if (c.length < 2) return;
+      chart('growth', id, b => K.figure(b, { title, read: i => { const r = c[i || 0]; return [{ k: cx.SYM, sw: 'v', v: spct(r.m.value), c: '' }, { k: than(r.m), sw: 'g', v: spct(r.m.median) }]; }, when: i => ({ '3 years': 'A year, over 3 years', '5 years': 'A year, over 5 years', Expected: 'Expected this fiscal year' }[c[i || 0].l] || c[i || 0].l),
+        draw: (box, pick) => K.cols(box, { items: c, mode: 'side', series: [{ v: c.map(x => cap(x.m.value)), look: 'solid' }, { v: c.map(x => cap(x.m.median)), look: 'grey' }], axis: v => pct(v), top: i => spct(c[i].m.value), H: 230, label: title, pick }) })); };
+    cmp('gr-revvs', `Sales growth against its ${than().toLowerCase()}`, sv); cmp('gr-epsvs', `Earnings growth against its ${than().toLowerCase()}`, ev);
+    [['gr-a', ['gr-rev', 'gr-eps']], ['gr-b', ['gr-revvs', 'gr-epsvs']]].forEach(([id, k]) => { const n = k.filter(x => !$(x).hidden).length; $(id).className = 'kv-grid n' + n; $(id).hidden = !n; });
+  }
+
+  // ── Valuation: Fair value ───────────────────────────────────────────────
+  const VAL = { Cheap: 'good', 'Slightly cheap': 'good', 'In line': 'ok', 'Slightly expensive': 'ok', Expensive: 'bad' };
+  function valuation() {
+    const g = S.glance || {}, p = price(), bank = isBank();
+    // each yardstick as a price range: what the stock would cost if it were valued like the middle half of its industry
+    const w = [], ok = m => m.value > 0 && m.median > 0;
+    const add = (l, tip, a, mid, b) => { if (fin(mid) && mid > 0) { [a, b] = [Math.min(a, b), Math.max(a, b)]; w.push({ l, tip, a: Math.max(0, a), mid, b }); } };
+    const by = (k, l) => { const m = M(k); if (ok(m) && m.low > 0 && m.high > 0) add(l, `The price if it cost ${mult(m.low)} to ${mult(m.high)} like the middle half of its industry. It costs ${mult(m.value)} now.`, p * m.low / m.value, p * m.median / m.value, p * m.high / m.value); };
+    if (p && !isEtf()) {
+      by('pe_ttm', 'P/E'); by('pe_fwd', 'Forward P/E'); by('ps', 'Price / sales');
+      if (!bank) { by('p_fcf', 'Price / free cash flow'); const eb = M('ev_ebitda'), es = M('ev_sales'), ps = M('ps');
+        if (ok(eb) && eb.low > 0 && ok(es) && ok(ps)) { const ev = es.value / ps.value, at = x => p * (ev * x / eb.value - (ev - 1)); add('EV / EBITDA', `The price at ${mult(eb.low)} to ${mult(eb.high)} EBITDA, debt taken into account. It is at ${mult(eb.value)} now.`, at(eb.low), at(eb.median), at(eb.high)); } }
+      if (g.pe_avg_5y > 0 && M('pe_ttm').value > 0) { const m = p * g.pe_avg_5y / M('pe_ttm').value; add('Its own 5-year P/E', `The price at ${mult(g.pe_avg_5y)} earnings, its average over 5 years.`, m, m, m); }
+      const c = S.stock && S.stock.analysts && S.stock.analysts.consensus;
+      if (c && c.target_mean) add('Wall Street targets', `Analysts’ 12-month targets, from the lowest to the highest${c.analysts ? `. ${c.analysts} analysts` : ''}.`, c.target_low || c.target_mean, c.target_mean, c.target_high || c.target_mean);
+    }
+    const hills = [['pe_ttm', 'P/E'], ['pe_fwd', 'Forward P/E'], ['ps', 'Price / sales'], ['fcf_yield', 'Free cash flow yield'], ['ev_ebitda', 'EV / EBITDA'], ['pb', 'Price / book']].filter(([k]) => !(bank && /fcf|ev_/.test(k))).map(([k]) => M(k)).filter(m => m.spread && fin(m.value)).slice(0, 4);
+    show('vl-card', w.length > 1 || hills.length > 0);
+    const mids = w.map(x => x.mid).sort((a, b) => a - b), half = mids.length >> 1, up = mids.length > 1 && p ? (mids.length % 2 ? mids[half] : (mids[half - 1] + mids[half]) / 2) / p - 1 : null;   // the answer the rows below add up to
+    const say = up == null ? g.val_view : up > 0.25 ? 'Cheap' : up > 0.1 ? 'Slightly cheap' : up >= -0.1 ? 'In line' : up >= -0.25 ? 'Slightly expensive' : 'Expensive';
+    put($('vl-top'), topline('What is it worth?', { Cheap: 'Looks cheap', Expensive: 'Looks expensive', 'In line': 'Fairly priced' }[say] || say, VAL[say]));
+    show('vl-field', w.length > 1);
+    if (w.length > 1) chart('valuation', 'vl-field', b => field(b, w, p));
+    show('vl-hills', hills.length > 0);
+    put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">Against its ${than().toLowerCase()}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
+    hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
+  }
+  // One row per yardstick on a shared price scale, with today's price running through all of them
+  function field(box, w, p) {
+    const s = w.map(x => x.mid).sort((a, b) => a - b), mid = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2, up = mid / p - 1;
+    // a stray range must not squeeze the others: the scale ends a little past the middle values
+    const top = Math.max(p * 1.25, Math.min(Math.max(...w.map(x => x.b)), Math.max(...w.map(x => x.mid)) * 1.35, p * 6)) * 1.04, X = v => Math.max(0, Math.min(100, v / top * 100)), tk = K.ticks(0, top, innerWidth < 760 ? 3 : 6).filter(v => v && X(v) < 97);
+    const m = v => cx.money(v).replace(/\.\d+$/, d => v >= 100 ? '' : d);
+    box.innerHTML = `<div class="kw-r head"><span></span><span class="kw-t"><b class="kw-now" style="left:${X(p)}%"><i>Today ${cx.money(p)}</i></b></span><span></span></div>
+      ${w.map(x => `<div class="kw-r"><span class="kw-l"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${esc(x.l)}</span></span><span class="kw-t">${tk.map(v => `<s style="left:${X(v)}%"></s>`).join('')}<i class="kw-b" style="left:${X(x.a)}%;width:${Math.max(0, X(x.b) - X(x.a)).toFixed(2)}%"></i><i class="kw-m ${x.mid >= p ? 'up' : 'dn'}" style="left:${X(x.mid)}%"></i><u style="left:${X(p)}%"></u></span><span class="kw-v"><b>${m(x.mid)}</b><em class="${dir(x.mid / p - 1)}">${spct(x.mid / p - 1)}</em></span></div>`).join('')}
+      <div class="kw-r foot"><span></span><span class="kw-t">${tk.map(v => `<span style="left:${X(v)}%">${m(v)}</span>`).join('')}</span><span></span></div>
+      <div class="kw-r sum"><span class="kw-l"><span class="sk-dotted"${cx.tipAttr('The middle of all the rows. It ignores quality: a company that grows faster than its industry usually deserves more.')}>Middle of all ${w.length}</span></span><span class="kw-t"></span><span class="kw-v"><b>${m(mid)}</b><em class="${dir(up)}">${spct(up)}</em></span></div>`;
+  }
+
+  // ── Business: revenue lines, customers ──────────────────────────────────
+  let axis = null, hot = null;
+  // Keyn violet from dark to light; past the first few lines the steps stay readable on white
+  const shade = (i, n) => { const t = n < 2 ? 0.25 : i / (n - 1), m = (a, b) => Math.round(a + (b - a) * t); return `rgb(${m(90, 190)},${m(28, 158)},${m(184, 246)})`; };
+  function mix() {
+    const b = S.biz, mx = (b && b.mix) || {}, ax = [['product', 'Products'], ['segment', 'Segments']].filter(([k]) => mx[k] && mx[k].items.length);
+    show('sk-biz-mix', ax.length > 0); if (!ax.length) return;
+    if (!ax.some(a => a[0] === axis)) axis = ax[0][0];
+    const m = mx[axis], it = m.items, tot = b.revenue || it.reduce((a, x) => a + x.value, 0), cur = b.currency || 'USD';
+    put($('bz-mix-top'), `<div class="kv-top"><h2 class="sk-card-title">Where the money comes from</h2>${ax.length > 1 ? switcher(axis, ax, 'axis') : ''}</div>`);
+    put($('bz-mix'), `<div class="kmx-tot"><span>Sales, FY${esc(m.fiscal_end.slice(0, 4))}</span><b>${money(tot, cur)}</b></div><div class="kmx-s" id="bz-stream"></div><div class="kmx-l${it.some(y => fin(y.growth)) ? '' : ' ng'}">${it.map((x, i) => `<div class="kmx-r" data-i="${i}"><span class="kmx-n" title="${esc(x.label)}">${esc(x.label)}</span><b>${x.share < 0.005 ? '<1' : Math.round(x.share * 100)}%</b><span class="kmx-v">${money(x.value, cur)}</span>${it.some(y => fin(y.growth)) ? `<em class="${Math.abs(x.growth) < 0.005 ? '' : dir(x.growth)}">${fin(x.growth) ? spct(x.growth) : ''}</em>` : ''}</div>`).join('')}</div>`);
+    $('bz-mix').style.setProperty('--n', it.length);
+    chart('business', 'bz-stream', box => K.split(box, { rows: it, H: $('bz-mix').querySelector('.kmx-l').offsetHeight, shade: i => shade(i, it.length) }));
+  }
+  // Filings often hide customer names ("Customer A"); those are labelled by rank instead
+  const ANON = /^(one |a )?(largest |second largest |third largest )?(customer|distributor|reseller|client)( ?([a-z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten))?( ?member)?$/i;
+  const MANY = /\b(customers|distributors|borrowers|partners)\b|^(top|two|three|four|five|ten)\b/i, ORD = ['Largest', '2nd largest', '3rd largest', '4th largest', '5th largest', '6th largest'];
+  function customers() {
+    const b = S.biz; if (!b) return;
+    const c = (b.customers || []).filter(x => x.pct > 0).slice(0, 6).sort((x, y) => y.pct - x.pct), nested = c.some(x => MANY.test(x.label)), known = c.length || b.form;
+    show('sk-biz-cust', !!known); if (!known) return;
+    let left = 100;
+    const rows = c.map((x, i) => ({ name: ANON.test(x.label.trim()) ? `${ORD[i] || 'Large'} ${(x.label.match(/distributor|reseller|client/i) || ['customer'])[0].toLowerCase()}` : x.label, pct: Math.min(1, x.pct), i }));
+    // each bar is one of every hundred dollars of sales; a group ("five largest") already holds its members, so it is drawn around them
+    const who = Array(100).fill(-1);
+    if (nested) [...rows].sort((a, z) => z.pct - a.pct).forEach(r => { for (let k = 0; k < Math.round(r.pct * 100); k++) who[k] = r.i; });
+    else { let at = 0; rows.forEach(r => { const n = Math.min(left, Math.round(r.pct * 100)); for (let k = 0; k < n; k++) who[at++] = r.i; left -= n; }); }
+    const rest = who.filter(x => x < 0).length;
+    put($('sk-biz-cust-body'), `<div class="kc100" role="img" aria-label="${rows.length ? rows.map(r => `${esc(r.name)} ${Math.round(r.pct * 100)}%`).join(', ') + ` of sales` : 'No single customer buys 10% or more of sales'}">${who.map(x => `<i${x < 0 ? '' : ` data-i="${x}" style="background:${shade(x, Math.max(2, rows.length))}"`}></i>`).join('')}</div>
+      <div class="kc100-l">${rows.map(r => `<span data-i="${r.i}"><i style="background:${shade(r.i, Math.max(2, rows.length))}"></i><b>${Math.round(r.pct * 100)}%</b><em>${esc(r.name)}</em></span>`).join('')}<span><i class="rest"></i><b>${rows.length ? rest + '%' : 'All'}</b><em>${rows.length ? 'Everyone else' : 'No customer buys 10% or more'}</em></span></div>`);
+  }
+
+  // ── Business: Moat ──────────────────────────────────────────────────────
+  const LEVELS = [['None', 2, 5], ['Thin', 5, 6.5], ['Narrow', 6.5, 7.5], ['Wide', 7.5, 10]], VERD = ['None', 'Some', 'Strong'], VT = ['bad', 'ok', 'good'];
+  const pair = (me, them, f = v => pct(v)) => { const mx = Math.max(Math.abs(me), Math.abs(them), 0.01), bar = (n, v, c) => `<div class="kb-r"><span>${n}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${f(v)}</b></div>`; return bar(esc(cx.SYM), me, 'v') + bar('Industry', them, 'g'); };
+  const months = x => { const m = Math.round(x * 12); return m < 1 ? 'Under a month' : m === 1 ? '1 month' : m < 24 ? `${m} months` : `${x.toFixed(1)} years`; };
+  function moat() {
+    const d = S.moat; show('sk-moat-card', !!d); if (!d) return;
+    if (d.score == null) { put($('mt-top'), topline('Moat', 'Too early to tell', '', `FY${d.fy}`)); return; }
+    const lv = LEVELS.findIndex(l => l[0] === d.level), h = S.compare && S.compare.hills && S.compare.hills.moat;
+    put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
+    if (h) chart('moat', 'mt-hill', b => ranked(b, { hill: [d.score, ...h.slice(1)], steps: LEVELS, on: lv, name: cx.SYM, fmt: () => '', H: 280 }));
+    // the four edges, each as one picture
+    const src = (d.sources || []).filter(s => s.pair || s.years || s.share != null);
+    show('mt-src-card', src.length > 0);
+    put($('mt-src'), src.map(s => {
+      const body = s.pair ? `<span class="kf-n">${esc(s.pair.name)}</span>${pair(s.pair.me, s.pair.them)}`
+        : s.share != null ? `<span class="kf-n">Share of its industry’s sales</span><div class="kb-share"><i style="width:${Math.max(1, s.share * 100).toFixed(1)}%"></i></div><div class="kb-two"><b>${pct(s.share, s.share < 0.1 ? 1 : 0)}</b><span>#${s.place} of ${s.of}</span></div>`
+          : s.ahead ? `<span class="kf-n">Sales signed ahead, out of a year</span><div class="kb-share"><i style="width:${Math.max(1, Math.min(100, s.ahead * 100)).toFixed(1)}%"></i></div><div class="kb-two"><b>${months(s.ahead)}</b><span>Sales grew in ${s.years.filter(Boolean).length} of ${s.years.length} years</span></div>`
+            : `<span class="kf-n">Years sales grew</span><div class="kb-yrs">${s.years.map(u => `<i class="${u ? 'v' : ''}"></i>`).join('')}</div><div class="kb-two"><b>${s.years.filter(Boolean).length} of ${s.years.length}</b></div>`;
+      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(s.q)}>${esc(s.title)}</span></h3><div class="kb-m">${body}</div>${K.meter(3, s.verdict, VT[s.verdict] || 'na', s.verdict == null ? 'No data' : VERD[s.verdict], 'None', 'Strong')}</div>`; }).join(''));
+    $('mt-src').className = 'kv-grid n' + src.length;
+    // returns against the industry: the shaded gap is the moat
+    const ser = (d.series || []), known = ser.filter(r => fin(r.ret)), items = ser.map(r => ({ l: 'FY' + String(r.fy).slice(-2), t: 'Fiscal ' + r.fy })), n = ser.length - 1, clip = v => fin(v) ? Math.max(-1, Math.min(2, v)) : null;
+    show('mt-ret', known.length > 1);
+    if (known.length > 1) { const pp = v => pct(v); chart('moat', 'mt-ret', b => K.figure(b, { title: d.financial ? 'Profit on the owners’ money' : 'Profit on the money invested', tip: `${d.measure}: ${d.financial ? 'yearly profit as a share of the owners’ money.' : 'yearly profit as a share of all the money put into the business.'} The shaded gap is what the moat earns.`,
+        read: i => { const r = ser[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: pp(r.ret) }, { k: 'Industry', sw: 'g', v: pp(r.ind) }]; }, when: i => items[i == null ? n : i].t,
+        draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 300, label: `${d.measure} by year, against the industry`, pick }) })); }
+    cx.lockNote($('mt-ret'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
+    // which way it is going: each lead three years ago and now
+    const dn = d.direction, NM = { ret: 'Return lead over its industry', gm: 'Gross margin lead', share: 'Share of industry sales' }, pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`;
+    show('mt-dir', !!(dn && dn.nums && dn.nums.length));
+    if (dn && dn.nums && dn.nums.length) {
+      put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
+      put($('mt-dir-body'), dn.nums.map(x => { const f = x.key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, hi = Math.max(x.then, x.now, 0), lo = Math.min(x.then, x.now, 0), y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), c = ['bad', 'ok', 'good'][x.move + 1];
+        return `<div class="kd"><span class="kf-n">${NM[x.key]}</span><div class="kd-p ${c}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="M0,${y(x.then)}L100,${y(x.now)}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="M0,${y(x.then)}L100,${y(x.now)}"/></svg><i style="top:${y(x.then)}%"></i><i class="r" style="top:${y(x.now)}%"></i></div><div class="kd-v"><span><b>${f(x.then)}</b><em>3 years before</em></span><span><b>${f(x.now)}</b><em>Last 3 years</em></span></div></div>`; }).join(''));
+      $('mt-dir-body').className = 'kv-grid n' + dn.nums.length;
+    }
+    const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
+    if (peers.length > 1) { const me = Math.max(0, peers.findIndex(p => p.self)); chart('moat', 'mt-peers', b => K.figure(b, { title: 'Against its closest rivals',
+        read: i => { const p = peers[i == null ? me : i]; return [{ k: p.symbol, sw: p.self ? 'v' : 'g', v: p.score.toFixed(1), d: p.level === 'None' ? 'No moat' : p.level }]; }, when: i => short((peers[i == null ? me : i] || {}).name),
+        draw: (box, pick) => { K.cols(box, { items: peers.map(p => ({ l: p.symbol })), series: [{ v: peers.map(p => p.self ? p.score : null), look: 'solid' }, { v: peers.map(p => p.self ? null : p.score), look: 'grey' }].map(s => s), axis: v => String(v), top: i => peers[i].score.toFixed(1), H: 230, label: 'Moat score of the closest rivals', pick });
+          const svg = box.querySelector('svg'); if (svg) { svg.style.cursor = 'pointer'; svg.onclick = e => { const x = Math.floor((e.clientX - svg.getBoundingClientRect().left) / ((svg.clientWidth - (svg.clientWidth < 460 ? 42 : 52)) / peers.length)), p = peers[x]; if (p && !p.self) location.href = `stock.html?s=${encodeURIComponent(p.symbol)}#moat`; }; } } })); }
+  }
+  const short = s => (s || '').replace(/\s*\(.*$/, '').replace(/\s+(American Depositary|Common Stock|Ordinary Shares).*$/i, '').replace(/\s+-\s+Class .*$/i, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
+
+  // ── Business: Phase > How we know ───────────────────────────────────────
+  // One row per question: the yearly figures as a small curve, then the answer on a four-step scale
+  function phase() {
+    const d = S.phase; if (!d) return;
+    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'good', 'good'];
+    const back = rows.length >= 4 ? rows[rows.length - 4] : null, ev = Object.fromEntries((d.evidence || []).map(([k, v, n]) => [k, [v, n]]));
+    const add = (q, key, f, words, on, tn, tip, name) => out.push({ q, key, f, words, on, tn: tn || T4[on], tip, name });
+    const m = v => money(v, cur), p = v => pct(v);
+    if ((ev['Sales growth'] || ev['Profit growth']) && fin(now.g)) { const what = ev['Profit growth'] ? 'Profit' : 'Sales'; add('Is it still growing fast?', 'growth', v => spct(v), ['Shrinking', 'Slow', 'Steady', 'Fast'], idx([0, 0.07, 0.15, Infinity], now.g), '', `${what} growth each year.`, `${what} growth`); }
+    if (fin(now.om)) add('Is it profitable?', 'margin', p, ['Losing money', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.om), '', `${d.financial ? 'Profit' : 'Operating profit'} as a share of sales.`, d.financial ? 'Profit margin' : 'Operating margin');
+    if (!d.financial && fin(now.fcf)) add('Does it make more cash than it spends?', 'fcf', p, ['Burning cash', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.fcf), '', 'Free cash flow as a share of sales.', 'Free cash flow margin');
+    if (rows.some(r => r.buybacks != null || r.dividends != null || r.shares != null)) {
+      const bb = rows.slice(-3).reduce((a, r) => a + (r.buybacks || 0), 0), sh = rows.map(r => r.shares), a = sh[sh.length - 1], b = sh.length >= 4 ? sh[sh.length - 4] : null, ch = a && b ? a / b - 1 : null;
+      const on = bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3;
+      add('Is it buying back stock?', 'buybacks', m, ['No', 'Less than it issues', 'Holding steady', 'Shares falling'], on, on === 0 ? 'na' : T4[on], `Money spent on its own shares each year.${ch == null ? '' : ` The number of shares went ${ch < 0 ? 'down' : 'up'} ${pct(Math.abs(ch), 1)} in 3 years.`}`, 'Buybacks');
+      const last = rows[rows.length - 1], dn = last.dividends || 0, dt = back ? back.dividends || 0 : 0, r = dn && dt ? dn / dt - 1 : null, o2 = !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2;
+      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, o2 === 0 ? 'na' : o2 === 1 ? 'bad' : 'good', 'Dividends paid each year.', 'Dividends');
+    }
+    show('sk-ph-proof', out.length > 0);
+    put($('sk-ph-grid'), out.map((t, i) => `<div class="kq"><div class="kq-q">${esc(t.q)} ${info(t.tip, rows.slice(-6).reverse().filter(r => r[t.key] != null).map(r => ['Fiscal ' + r.fy, t.f(r[t.key])]))}</div><div class="kq-c" id="ph-c${i}"></div>${K.meter(4, t.on, t.tn, t.words[t.on], t.words[0], t.words[3])}</div>`).join(''));
+    out.forEach((t, i) => chart('phase', 'ph-c' + i, b => tiny(b, rows.slice(-8), t)));
+    cx.lockNote($('sk-ph-grid'), 'sk-ph-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Based on the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
+  }
+  function tiny(box, rows, t) {
+    const v = rows.map(r => r[t.key]), some = v.some(x => fin(x) && x !== 0);
+    if (!some || v.filter(fin).length < 2) return put(box, '');
+    box._h = null; box.innerHTML = '<div class="kq-g"></div><div class="kq-r"></div>';
+    const n = v.length - 1, rd = box.lastChild, say = i => { const k = i == null ? n : i; rd.innerHTML = `<b>${fin(v[k]) ? t.f(v[k]) : NA}</b><span>FY${String(rows[k].fy).slice(-2)}</span>`; };
+    say(null);
+    const vs = v.filter(fin), cap = t.key === 'growth' ? Math.min(Math.max(...vs), 3) : undefined;   // one huge year must not flatten the rest
+    K.lines(box.firstChild, { items: rows.map(() => ({ l: '' })), series: [{ v, look: 'main' }], ends: false, H: 74, hi: cap, label: t.name + ' by year', pick: say });
+  }
+
+  // ── Driver ──────────────────────────────────────────────────────────────
+  const PAGES = [overview, mix, customers, moat, phase, summary, statements, ratios, earnings, dividends, risk, growth, valuation];
+  function sync() { S = cx.get(); if (S.compare !== cmpSeen) { cmpSeen = S.compare; byKey = {}; ((S.compare && S.compare.groups) || []).forEach(g => g.rows.forEach(m => { byKey[m.key] = m; })); } }
+  function render() { if (!cx) return; sync(); (cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
+  function draw(page) { if (!cx) return; Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) try { fn(b); } catch (e) { console.error('[stock-views]', id, e); } }); }
+  window.KeynViews = {
+    init(c) {
+      cx = c; K.card(lookup);
+      document.addEventListener('click', e => {
+        const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]');
+        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('financials'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
+        else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
+        if (p || a || l) { const k = p ? 'period' : a ? 'axis' : 'line', q = (p || a || l).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
+      });
+      // pointing at a line lights up its stream or its bars
+      document.addEventListener('pointerover', e => {
+        const r = e.target.closest('.kmx-r,.kmx-s g[data-i],.kc100-l [data-i],.kc100 [data-i]'), box = r && r.closest('.kmx,.kbc');
+        if (hot && hot !== box) { hot.removeAttribute('data-hot'); hot.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); hot = null; }
+        if (!box) return;
+        hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
+      });
+    },
+    render, draw, parts: { topline, stat, stats },
+    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
+  };
+})();
