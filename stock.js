@@ -1730,21 +1730,21 @@
   }
 
   // ── Overview: peers + related ─────────────────────────────────────────────
-  const symCard = (sym, name, q) => ({ sym, name: shortName(name), rows: [['Price', q && q.price != null ? money(q.price) : '–'], ['Today', q && q.changePct != null ? KeynKit.spct(q.changePct / 100, 2) : '–', q && q.changePct != null ? dirCls(q.changePct) : '']] });
+  // The past year of each, with this stock's own year behind it
+  const symCard = (sym, name, lines) => { const l = lines[sym], g = l ? l[l.length - 1] / l[0] - 1 : null; return { sym, name: shortName(name), v: g == null ? '' : KeynKit.spct(g), c: KeynKit.dir(g), s: g == null ? '' : 'Past year', pic: l ? KeynKit.race(l, lines[SYM]) : '' }; };
+  async function pastYear(syms) {
+    try { const l = await getJSON(`/api/lines?symbols=${[SYM, ...syms].map(encodeURIComponent).join(',')}`); $('sk-peers-key').innerHTML = l[SYM] ? `<i class="ksw us"></i>${esc(SYM[0] === '^' ? SYM.slice(1) : SYM)}` : ''; return l; } catch (e) { return {}; }   // cards without pictures
+  }
 
   async function renderPeers() {
     const peers = (stock && stock.peers) || [];
     if (!peers.length) return;
-    let live = {};
-    const paint = () => KeynKit.cards($('sk-peers'), peers.map(r => symCard(r.symbol, r.name, live[r.symbol] || { price: r.price, changePct: r.change_pct })));
-    paint();   // stored prices first, then live quotes
+    const paint = lines => KeynKit.cards($('sk-peers'), peers.map(r => symCard(r.symbol, r.name, lines)));
+    paint({});
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar companies';
     $('sk-peers').hidden = false;   // hidden when the profile came first
     $('sk-peers-card').hidden = false;
-    try {
-      live = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
-      paint();
-    } catch (e) { /* keep the stored prices */ }
+    paint(await pastYear(peers.map(r => r.symbol)));
   }
 
   function shortName(s) {
@@ -1758,10 +1758,9 @@
     const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
     const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
     if (syms.length < (shown.size ? 3 : 1)) { $('sk-related-wrap').hidden = true; return; }   // one or two cards don't make a row
-    let quotes = {};
-    try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* cards without prices */ }
+    const [quotes, lines] = await Promise.all([getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`).catch(() => ({})), pastYear(syms)]);   // the names come with the quotes
     if (run !== relRun) return;
-    KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, quotes[s])));
+    KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, lines)));
     $('sk-related-wrap').hidden = false;
     if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): only these
       $('sk-peers').hidden = true;

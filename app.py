@@ -662,12 +662,12 @@ def api_quotes():
 
 # ── API: stock cards (name, price, % change, Keyn score) ───────────────────────
 
-def _sparks(symbols):
-    """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
+def _sparks(symbols, rng="1d", interval="5m"):
+    """Closes for many symbols, 20 per Yahoo call: today's by default."""
     out = {}
 
     def one(batch):
-        return yahoo_get("/v8/finance/spark", {"symbols": ",".join(batch), "range": "1d", "interval": "5m"},
+        return yahoo_get("/v8/finance/spark", {"symbols": ",".join(batch), "range": rng, "interval": interval},
                          timeout=8)
     for res in _pool.map(lambda b: _safe(one, b), [symbols[i:i + 20] for i in range(0, len(symbols), 20)]):
         for sym, v in (res or {}).items():
@@ -680,6 +680,37 @@ def _sparks(symbols):
                 out[sym] = {"spark": [round(c, 4) for c in pts], "last": closes[-1] if closes else None,
                             "prevClose": v.get("chartPreviousClose") or v.get("previousClose")}
     return out
+
+
+@app.route("/api/lines")
+def api_lines():
+    """The past year's price path of up to 20 symbols, about 60 closes each, for small pictures."""
+    syms = list(dict.fromkeys(s.strip().upper() for s in request.args.get("symbols", "").split(",") if s.strip()))
+    if not syms:
+        return jsonify({"error": "symbols param required"}), 400
+    if len(syms) > 20:
+        return jsonify({"error": "max 20 symbols"}), 400
+    for s in syms:
+        valid_symbol(s)
+
+    def stored(sym):
+        r = _chart_from_db(sym, "1d", "1y")
+        closes = [c for c in r["chart"]["result"][0]["indicators"]["quote"][0]["close"] if c is not None] if r else []
+        return closes[::max(1, len(closes) // 60)] + closes[-1:]
+
+    def load():
+        got = _sparks(syms, "1y", "1d")
+        out = {s: got[s]["spark"] for s in syms if len((got.get(s) or {}).get("spark") or []) > 9}
+        for s in syms:
+            if s not in out:
+                line = _safe(stored, s)
+                if line and len(line) > 9:
+                    out[s] = line
+        return out
+    try:
+        return json_response(cached("lines:" + ",".join(sorted(syms)), 900, load), 900)
+    except Exception as e:
+        return error_response(e)
 
 
 @app.route("/api/cards")
@@ -2664,7 +2695,18 @@ def _load_etf_holders(sym):
         fund = r["e1"] / r["e0"] if r["e0"] and r["e1"] else None
         out.append({"symbol": r["etf"], "name": re.sub(r",? Series \d+$|\s+-\s+.*$", "", r["name"] or ""), "period": r["period"].isoformat(),
                     "weight": round(min(1, r["weight"] * (moved / fund if fund else 1)), 6), "value": round(r["value"] * moved)})
-    return {"n": rows[0]["n"] if rows else 0, "etfs": sorted(out, key=lambda x: -x["value"])[:15]}
+    out = sorted(out, key=lambda x: -x["value"])[:15]
+    # each fund's biggest holdings by weight, for a picture of where this one stands among them
+    big = {}
+    for r in _db_rows("""SELECT etf, symbol, weight, n FROM (SELECT etf, symbol, weight, row_number() OVER (PARTITION BY etf ORDER BY weight DESC, symbol) n
+                         FROM etf_holdings WHERE etf = ANY(%s)) q WHERE n <= 26 OR symbol = %s ORDER BY etf, n""", ([x["symbol"] for x in out], sym)):
+        if r["n"] <= 26:
+            big.setdefault(r["etf"], []).append(round(r["weight"], 5))
+        if r["symbol"] == sym:
+            next(x for x in out if x["symbol"] == r["etf"])["rank"] = r["n"]
+    for x in out:
+        x["big"] = big.get(x["symbol"], [])
+    return {"n": rows[0]["n"] if rows else 0, "etfs": out}
 
 
 @app.route("/api/stock/<sym>/etfs")

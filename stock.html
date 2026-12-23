@@ -147,20 +147,10 @@
           <div id="ov-perf-card" hidden><div id="ov-perf"></div></div>
           <div id="ov-trend-card" hidden><div id="ov-trend"></div></div>
         </section>
-        <section class="sk-sec" id="sk-peers-card" hidden>
-          <div class="sk-sec-hdr">
-            <h2 class="sk-sec-title sk-card-title">Similar companies</h2>
-          </div>
-          <div id="sk-peers"></div>
-          <div id="sk-related-wrap" hidden>
-            <h3 class="sk-related-lbl">People also view</h3>
-            <div id="sk-related"></div>
-          </div>
-        </section>
         <i id="ov-mark" aria-hidden="true"></i>
         <section class="sk-sec" id="ov-fin" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#financials" data-goto="financials">Financials<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-fin-sw"></span></div>
-          <div class="ko-four" id="ov-fin-g"><div id="ov-flow" hidden></div><div id="ov-margin" hidden></div><div id="ov-debt" hidden></div><div id="ov-eps" hidden></div></div>
+          <div id="ov-fin-g"></div>
         </section>
         <section class="sk-sec ko-dials" id="ov-dials" hidden>
           <div class="kd" id="ov-tech" hidden>
@@ -173,16 +163,27 @@
           </div>
         </section>
         <section class="sk-sec" id="ov-seas" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#seasonals" data-goto="seasonals">Seasonals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2></div>
-          <div id="ov-seas-fig"></div>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#seasonals" data-goto="seasonals">Seasonals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-seas-sw"></span></div>
+          <div class="kse-r" id="ov-seas-key" role="group" aria-label="Years"></div>
+          <div id="ov-seas-fig" class="kf-c"></div>
         </section>
         <section class="sk-sec" id="ov-flow-sec" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="An estimate. Each five minutes of trading is split into buying and selling by how much the price moved. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
           <div class="ko-flow"><div id="ov-flow-now" class="kf-c"></div><div id="ov-flow-fig" class="kf-c"></div></div>
         </section>
         <section class="sk-sec" id="ov-etfs" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. Weight is how much of the fund’s money is in this stock. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="sk-card-note" id="ov-etfs-n"></span></div>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
           <div id="ov-etfs-body"></div>
+        </section>
+        <section class="sk-sec" id="sk-peers-card" hidden>
+          <div class="sk-sec-hdr">
+            <h2 class="sk-sec-title sk-card-title">Similar companies</h2><span class="kcd-k" id="sk-peers-key"></span>
+          </div>
+          <div id="sk-peers"></div>
+          <div id="sk-related-wrap" hidden>
+            <h3 class="sk-related-lbl">People also view</h3>
+            <div id="sk-related"></div>
+          </div>
         </section>
       </div>
 

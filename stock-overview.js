@@ -2,9 +2,9 @@
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
  *   Technicals, Analysts   a dial each
- *   Seasonals              this year's price path over those of the nine years before
+ *   Seasonals              this year's price path over earlier years', each one switched on and off
  *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the period, a bar per day
- *   ETFs that hold it      the biggest holders
+ *   ETFs that hold it      the biggest holders, each with its place among the fund's holdings
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, draw() after a resize. The last two
  * have their own data, asked for when the reader comes near them. A section with nothing to say stays hidden.
@@ -22,7 +22,7 @@
   function chart(id, fn) { drawn[id] = fn; const b = $(id); if (b && b.offsetParent) fn(b); }
 
   // ── Dials ───────────────────────────────────────────────────────────────
-  // Five stretches from Strong Sell to Strong Buy and a hand on the rating
+  // Five stretches from Strong Sell to Strong Buy, the rating's own one lit, and a hand on it
   function dial(box, r, label) {
     const W = 300, H = 166, c = W / 2, cy = 150, R = 134, Z = cx.zones, span = 180 / Z.length, k = Math.max(0, Z.findIndex(z => z[0] === label)), CAP = 3.1;
     const at = (deg, d) => [c - Math.cos(deg * rad) * d, cy - Math.sin(deg * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`;
@@ -30,7 +30,7 @@
     // the hand: one shape, a round foot running straight into a fine tip
     const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = at(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}, ${r.toFixed(1)} on a scale from 1 to 5">
-      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl z${z}"/>`).join('')}
+      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${k < 2 ? 'bad' : k > 2 ? 'good' : 'ok'}` : ''}"/>`).join('')}
       <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
   }
   function face(id, r, label) {
@@ -47,8 +47,9 @@
 
   // ── Seasonals ───────────────────────────────────────────────────────────
   const START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];   // the first of each month in a leap year
-  // the past years, from violet for the last one to grey for the oldest
-  const shade = u => `rgb(${[[163, 113, 247], [150, 170, 214], [203, 209, 219]].reduce((a, _, i, q) => a || (u <= (i + 1) / 2 ? q[i].map((v, j) => Math.round(v + (q[i + 1][j] - v) * (u - i / 2) * 2)) : null), null).join()})`;
+  // a colour of its own for each year back, so that switching years never repaints the others
+  const HUES = ['#7a2fe6', '#36a3f5', '#98a2b3', '#ee46bc', '#0e9384', '#f79009', '#344054', '#84caff', '#a15c00', '#85c88a'];
+  let years = [], shown = null;
   let seasFrom = null;
   function seasonals() {
     const p = window.KeynViews.prices(); if (!p || p === seasFrom) return; seasFrom = p;
@@ -58,22 +59,37 @@
       if (!by[y]) { by[y] = []; base[y] = prev || c; }   // measured from the last close of the year before, or from the first day of trading
       by[y][START[d.getMonth()] + d.getDate() - 1] = c; prev = c;
     });
-    const years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a).slice(0, 10);
+    years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a).slice(0, 10);
     show('ov-seas', years.length > 1); if (years.length < 2) return;
+    if (!shown) shown = new Set(years.slice(0, 3));
     const end = y => { let k = by[y].length - 1; while (k > 0 && !fin(by[y][k])) k--; return k; };
     // every day of the year; a day without trading keeps the close before it, days still to come stay empty
     const path = y => { const last = y === years[0] ? end(y) : 365, fresh = y === +Object.keys(by)[0]; let v = fresh ? null : 0; return Array.from({ length: 366 }, (_, i) => { if (i > last) return null; if (fin(by[y][i])) v = by[y][i] / base[y] - 1; return v; }); };
-    const rows = years.map((y, k) => ({ y, v: path(y), d: Array.from({ length: 366 }, (_, i) => fin(by[y][i]) ? by[y][i] / base[y] - 1 : null), look: k ? 'past' : 'main', c: k ? shade((k - 1) / Math.max(1, years.length - 2)) : null })), today = end(years[0]);
+    const rows = years.map((y, k) => ({ y, v: path(y), d: Array.from({ length: 366 }, (_, i) => fin(by[y][i]) ? by[y][i] / base[y] - 1 : null), look: k ? 'past' : 'main', c: k ? HUES[k] : null })), today = end(years[0]);
     const day = i => { let m = 11; while (START[m] > i) m--; return `${MONTHS[m]} ${i - START[m] + 1}`; };
-    chart('ov-seas-fig', b => { K.figure(b, { title: '',
-      read: i => rows.map(r => { const v = r.v[i == null ? (r.y === years[0] ? today : 365) : i]; return { k: String(r.y), sw: r.c ? 'c' : 'v', sc: r.c, v: fin(v) ? spct(v, 1) : NA, c: dir(v) }; }), when: i => i == null ? '' : day(i),
-      draw: (box, pick) => K.lines(box, { items: rows[0].v.map(() => ({ l: '' })), series: rows, axis: v => pct(v), fmt: v => pct(v), ends: false, H: box.clientWidth < 460 ? 260 : 340, marks: START.map((s, m) => [s, MONTHS[m]]), label: `Price since the start of the year, ${years.slice().reverse().join(', ')}`, pick }) }); single(b); });
+    const read = i => rows.forEach(r => { const v = r.v[i == null ? (r.y === years[0] ? today : 365) : i], e = $('ov-seas-key').querySelector(`[data-y="${r.y}"] b`); e.textContent = fin(v) ? spct(v, 1) : NA; e.className = dir(v); });
+    put($('ov-seas-key'), rows.map((r, k) => `<button type="button" class="kse" data-y="${r.y}" style="--c:${HUES[k]}"><span><i></i>${r.y}</span><b></b></button>`).join('') + '<span class="kf-w"></span>');
+    chart('ov-seas-fig', b => {
+      const on = rows.filter(r => shown.has(r.y)), when = $('ov-seas-key').querySelector('.kf-w'); read(null);
+      $('ov-seas-key').querySelectorAll('.kse').forEach(e => e.setAttribute('aria-pressed', shown.has(+e.dataset.y)));
+      const three = years.slice(0, 3), is = l => shown.size === l.length && l.every(y => shown.has(y));
+      put($('ov-seas-sw'), years.length < 4 ? '' : `<span class="kv-sw" role="group">${[['3', '3 years', is(three)], ['all', `All ${years.length}`, is(years)]].map(([k, l, o]) => `<button type="button" data-years="${k}" aria-pressed="${o}" class="${o ? 'on' : ''}">${l}</button>`).join('')}</span>`);
+      K.lines(b, { items: rows[0].v.map(() => ({ l: '' })), series: on, axis: v => pct(v), fmt: v => pct(v), ends: false, area: on[0].y === years[0], H: b.clientWidth < 460 ? 260 : 340, marks: START.map((s, m) => [s, MONTHS[m]]), label: `Price since the start of the year, ${on.map(r => r.y).reverse().join(', ')}`,
+        pick: i => { read(i); when.textContent = i == null ? '' : day(i); } });
+      if (on[0].y !== years[0]) { const d = b.querySelector('.kx-dot'); if (d) d.remove(); }
+    });
   }
-  // pointing at a year brings its line to the front
-  function single(b) {
-    const r = b.querySelector('.kf-r'); if (r._one) return; r._one = true;
-    const on = e => { const k = e.target.closest('.kf-k'), svg = b.querySelector('.kf-c svg'), i = k ? [...r.querySelectorAll('.kf-k')].indexOf(k) : -1; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
-    r.addEventListener('pointerover', on); r.addEventListener('pointerleave', on);
+  function yearKeys() {
+    const again = () => { const b = $('ov-seas-fig'); if (drawn['ov-seas-fig']) drawn['ov-seas-fig'](b); };
+    $('ov-seas').addEventListener('click', e => {
+      const y = e.target.closest('[data-y]'), a = e.target.closest('[data-years]'); if (!y && !a) return;
+      if (a) shown = new Set(a.dataset.years === 'all' ? years : years.slice(0, 3));
+      else { const k = +y.dataset.y; if (!shown.has(k)) shown.add(k); else if (shown.size > 1) shown.delete(k); }
+      again(); if (a && e.detail === 0) $('ov-seas-sw').querySelector(`[data-years="${a.dataset.years}"]`).focus();
+    });
+    // pointing at a year that is on brings its line to the front
+    const on = e => { const k = e.target.closest('.kse[aria-pressed="true"]'), svg = $('ov-seas-fig').querySelector('svg'); if (!svg) return; const i = k ? years.filter(y => shown.has(y)).indexOf(+k.dataset.y) : -1; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
+    $('ov-seas-key').addEventListener('pointerover', on); $('ov-seas-key').addEventListener('pointerleave', on);
   }
 
   // ── Money in and out ────────────────────────────────────────────────────
@@ -95,7 +111,7 @@
     const rest = { D: [sum(1), name(d[last])], W: [sum(5), 'Past week'], M: [sum(d.length), 'Past month'] }[span];
     chart('ov-flow-now', b => ring(b, ...rest));
     // pointing at a day puts it in the ring
-    chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, { month: 'short', day: 'numeric' }) })), series: [{ v: d.map(x => x.in - x.out), look: 'soft' }], axis: v => money(v), H: 262, label: 'Money in minus money out by day, over the past month',
+    chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, { month: 'short', day: 'numeric' }) })), series: [{ v: d.map(x => x.in - x.out), look: 'move' }], axis: v => money(v), H: 262, label: 'Money in minus money out by day, over the past month',
       pick: i => ring($('ov-flow-now'), ...(i == null ? rest : [d[i], name(d[i])])) }));
   }
 
@@ -103,8 +119,8 @@
   let etfs = null;
   function holders() {
     const e = etfs || {}, l = e.etfs || []; show('ov-etfs', l.length > 2); if (l.length < 3) return;
-    put($('ov-etfs-n'), `${e.n.toLocaleString('en-US')} ETFs`);
-    K.cards($('ov-etfs-body'), l.map(r => ({ sym: r.symbol, name: r.name, rows: [['Weight', pct(r.weight, r.weight < 0.1 ? 2 : 1)], ['Market value', money(r.value)]] })));
+    put($('ov-etfs-n'), `<i class="ksw v"></i>${esc(cx.SYM)}`);
+    K.cards($('ov-etfs-body'), l.map(r => ({ sym: r.symbol, name: r.name, v: pct(r.weight, r.weight < 0.01 ? 2 : 1), s: money(r.value), pic: K.place(r.big || [], r.rank, r.weight) })));
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
@@ -123,7 +139,7 @@
   }
   window.KeynOverview = {
     init(c) {
-      cx = c; const mark = $('ov-mark');
+      cx = c; const mark = $('ov-mark'); yearKeys();
       $('ov-flow-sw').addEventListener('click', e => { const b = e.target.closest('[data-span]'); if (!b) return; span = b.dataset.span; moneyFlow(); if (e.detail === 0) $('ov-flow-sw').querySelector('.on').focus(); });
       if (!('IntersectionObserver' in window)) { near = true; return; }
       const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { near = true; io.disconnect(); ask(); } }, { rootMargin: '900px 0px' });

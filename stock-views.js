@@ -110,20 +110,57 @@
     show('ov-trend-card', yr.length > 1);
     if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
     const two = $('ov-two'); if (two) two.hidden = $('ov-perf-card').hidden && $('ov-trend-card').hidden;
-    if (!cx.isOther) numbers();
+    if (!cx.isOther) books();
   }
-  // Yearly or quarterly, for the four pictures under Financials on the Overview
-  let ovp = 'Q';
-  function numbers() {
-    const rows = !S.stock || isEtf() ? [] : withGrowth(ovp, ovp === 'A' ? 6 : 8), r = rows[rows.length - 1], e = S.prof && S.prof.earnings, hist = reported(e);
-    const ep = !S.stock || isEtf() ? [] : ovp === 'A' ? yearly('eps_diluted', 'eps_avg') : [];
-    const figs = { 'ov-flow': r && !apart(r) && fin(r.net_income) ? b => flowFig(b, r) : null, 'ov-debt': rows.length > 1 ? debtFig(rows, 270, true) : null, 'ov-margin': rows.length > 1 ? profitFig(rows, 270) : null,
-      'ov-eps': ovp === 'A' ? ep.length > 1 ? yearDots(ep, 270) : null : hist.length ? epsFig(hist, e, 'Earnings per share', 270) : null };
-    const on = Object.values(figs).filter(Boolean).length;
-    show('ov-fin', on > 1); if (on < 2) return;
+  // The Overview's one picture of the money: a sale and what is left of it on top, and under it the same periods in every row.
+  // Violet is what the company keeps or has, grey what it spends or owes. Pointing at a period puts it on top; a click leaves it there.
+  let ovp = 'Q', pin = null;
+  function books() {
+    const rows = !S.stock || isEtf() ? [] : withGrowth(ovp, ovp === 'A' ? 6 : 8), on = rows.length > 1 && rows.filter(r => fin(r.net_income)).length > 1;
+    show('ov-fin', on); if (!on) return;
     put($('ov-fin-sw'), switcher(ovp, [['Q', 'Quarterly'], ['A', 'Yearly']], 'ovp'));
-    $('ov-fin-g').className = 'ko-four n' + on;
-    Object.entries(figs).forEach(([id, fn]) => { show(id, !!fn); if (fn) chart('overview', id, fn); else delete drawn[id]; });
+    chart('overview', 'ov-fin-g', b => sheet(b, rows));
+  }
+  const num2 = (k, sw, x) => `<span class="kf-k"><span class="kf-n">${sw ? `<i class="ksw ${sw}"></i>` : ''}${k}</span><b>${x}</b></span>`;
+  const LANES = [
+    { H: 176, on: () => true,   // every bar is that period's sales, split as in the picture above
+      info: r => { const m = r.revenue > 0 && fin(r.net_income) ? r.net_income / r.revenue : null, cost = fin(r.net_income) ? r.revenue - r.net_income : null; return [num2(r.net_income < 0 ? 'Loss' : 'Profit', r.net_income < 0 ? 'r' : 'v', cash(r.net_income)) + num2('Costs', 'c', cost > 0 ? cash(cost) : NA), !fin(m) ? '' : m < 0 ? `${pct(-m)} of sales lost` : `${pct(m)} of sales kept`]; },
+      draw: (rows, X, w, H) => { const hi = Math.max(...rows.map(r => Math.max(r.revenue, r.net_income || 0))) || 1, lo = Math.min(0, ...rows.map(r => r.net_income || 0)), T = 34, B = H - 16 - (lo < 0 ? 18 : 0), Y = y => T + (hi - y) / (hi - lo) * (B - T), bw = Math.min(58, w * 0.5);
+        return rows.map((r, i) => { const ni = r.net_income || 0, kept = Math.max(0, ni), x = X(i) - bw / 2, top = Math.max(r.revenue, kept), m = r.revenue > 0 && fin(r.net_income) ? ni / r.revenue : null;
+          return bar(x, bw, Y(0), Y(top), 'c') + (kept > 0 ? bar(x, bw, Y(0), Y(kept), 'v', top > kept) : '') + (ni < 0 ? bar(x, bw, Y(0), Y(ni), 'r') : '') + (fin(m) && Math.abs(m) < 10 ? txt(X(i), Y(top) - 9, pct(m)) : ''); }).join('') + base(Y(0)); } },
+    { H: 138, on: rows => rows.filter(r => fin(r.eps_diluted)).length > 1,   // that profit, per share
+      info: r => { const n = r.eps_diluted && fin(r.net_income) ? r.net_income / r.eps_diluted : 0; return [num2(r.eps_diluted < 0 ? 'Loss per share' : 'Profit per share', r.eps_diluted < 0 ? 'dt bad' : 'dt', K.perShare(r.eps_diluted)), n > 0 && Math.abs(n / r.shares_out - 1) < 0.25 ? `${cash(r.net_income)} over ${K.short(n)} shares` : '']; },
+      draw: (rows, X, w, H) => { const e = rows.map(r => r.eps_diluted), ok = e.filter(fin), hi = Math.max(0, ...ok), lo = Math.min(0, ...ok), T = 38, B = H - 16 - (lo < 0 ? 22 : 0), Y = y => T + (hi - y) / (hi - lo || 1) * (B - T), p = e.map((y, i) => [X(i), y]).filter(q => fin(q[1]));
+        return base(Y(0)) + `<path d="${K.curve(p.map(([x, y]) => [x, Y(y)]))}" class="kst-ln"/>` + p.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${Y(y).toFixed(1)}" r="6.5" class="kst-d${y < 0 ? ' r' : ''}"/>` + txt(x, Y(y) + (y < 0 ? 24 : -15), K.perShare(y))).join(''); } },
+    { H: 146, on: rows => !isBank() && rows.filter(r => fin(r.cash) || fin(r.total_debt)).length > 1,   // what it holds at the end of the period
+      info: r => { const d = fin(r.cash) && fin(r.total_debt) ? r.cash - r.total_debt : null; return [num2('Cash', 'v', cash(r.cash)) + num2('Debt', 'g', cash(r.total_debt)), !d ? '' : `${cash(Math.abs(d))} more ${d > 0 ? 'cash than debt' : 'debt than cash'}`]; },
+      draw: (rows, X, w, H) => { const hi = Math.max(1, ...rows.flatMap(r => [r.cash, r.total_debt]).filter(fin)), T = 20, B = H - 16, Y = y => T + (hi - y) / hi * (B - T), bw = Math.min(30, w * 0.27);
+        return rows.map((r, i) => (r.cash > 0 ? bar(X(i) - (r.total_debt > 0 ? bw + 1.5 : bw / 2), bw, Y(0), Y(r.cash), 'v') : '') + (r.total_debt > 0 ? bar(X(i) + (r.cash > 0 ? 1.5 : -bw / 2), bw, Y(0), Y(r.total_debt), 'g') : '')).join('') + base(Y(0)); } },
+  ];
+  const n1 = v => v.toFixed(1), txt = (x, y, s) => `<text x="${n1(x)}" y="${n1(y)}" class="kx-top">${s}</text>`, base = y => `<line x1="0" x2="100%" y1="${n1(y)}" y2="${n1(y)}" class="kx-g z"/>`;
+  // a bar from the line to y1, its far end rounded unless something sits on it
+  const bar = (x, w, y0, y1, c, flat) => { const h = Math.abs(y0 - y1), up = y1 <= y0, r = flat ? 0 : Math.min(4, h), s = up ? 1 : -1; return !h ? '' : h < 2 ? bar(x, w, y0, y0 - s * 2, c, true) : `<path d="M${n1(x)},${n1(y0)}V${n1(y1 + s * r)}Q${n1(x)},${n1(y1)} ${n1(x + r)},${n1(y1)}H${n1(x + w - r)}Q${n1(x + w)},${n1(y1)} ${n1(x + w)},${n1(y1 + s * r)}V${n1(y0)}Z" class="kst-${c}"/>`; };
+  function sheet(b, every) {
+    const phone = b.clientWidth < 700, rows = phone ? every.slice(-6) : every, n = rows.length, lanes = LANES.filter(l => l.on(rows));
+    b.className = 'kst'; b.style.setProperty('--n', n);
+    b.innerHTML = `<div class="kst-f"><div class="kf-h"><h3 class="kf-t">What is left of each sale</h3><span class="kf-w"></span></div><div class="kst-w kf-c"></div></div>
+      <div class="kst-g"><i class="kst-band"></i><div class="kst-l t"><span></span><div class="kst-t" role="group" aria-label="Period">${rows.map((r, i) => `<button type="button" data-i="${i}">${esc(r.l)}</button>`).join('')}</div></div>${lanes.map(() => '<div class="kst-l"><div class="kst-i"></div><div class="kst-c"></div></div>').join('')}</div>`;
+    const q = s => b.querySelector(s), box = q('.kst-w'), grid = q('.kst-g'), tabs = [...b.querySelectorAll('.kst-t button')], plots = [...b.querySelectorAll('.kst-c')], infos = [...b.querySelectorAll('.kst-i')], W = plots[0].clientWidth, w = W / n, X = i => w * (i + 0.5);
+    lanes.forEach((l, i) => { plots[i].innerHTML = `<svg width="${W}" height="${l.H}" viewBox="0 0 ${W} ${l.H}" aria-hidden="true">${l.draw(rows, X, w, l.H)}</svg>`; });
+    const flow = r => !apart(r) && fin(r.net_income) && K.income(box, { rev: r.revenue, gp: r.gross_profit, oi: r.operating_income, ni: r.net_income, fmt: v => cash(v), H: phone ? 0 : 330, label: `From ${cash(r.revenue)} of sales to ${cash(r.net_income)} of profit` });
+    const tall = Math.max(...rows.map(r => flow(r) ? +box.firstElementChild.getAttribute('height') : 0));   // room for the tallest, so nothing below moves
+    q('.kst-f').hidden = !tall; box.style.height = tall + 'px';
+    const rest = () => { const i = rows.findIndex(r => r.period_end === pin); return i < 0 ? n - 1 : i; };
+    let cur = -1;
+    const set = i => { if (i === cur) return; cur = i; const r = rows[i];
+      if (tall && !flow(r)) box.innerHTML = ''; put(q('.kst-f .kf-w'), esc(r.t)); b.style.setProperty('--i', i);
+      tabs.forEach((t, j) => { t.classList.toggle('on', j === i); t.setAttribute('aria-pressed', j === i); });
+      infos.forEach((e, j) => { const [a, s] = lanes[j].info(r); put(e, `<div class="kf-r">${a}</div>${s ? `<p>${s}</p>` : ''}`); }); };
+    const at = e => { const p = plots[0].getBoundingClientRect(), i = Math.floor((e.clientX - p.left) / w); return i >= 0 && i < n ? i : null; };
+    grid.onpointermove = e => { const i = at(e); set(i == null ? rest() : i); };
+    grid.onpointerleave = () => set(rest());
+    grid.onclick = e => { const t = e.target.closest('[data-i]'), i = t ? +t.dataset.i : e.target.closest('.kst-c') ? at(e) : null; if (i == null) return; pin = pin === rows[i].period_end ? null : rows[i].period_end; set(pin ? i : rest()); };
+    set(rest());
   }
 
   // ── Financials: rows by period ──────────────────────────────────────────
@@ -181,18 +218,10 @@
       read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
       draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H, lo: low, hi: cap, label: 'Margins by period', pick }) });
   }
-  // Sales and profit side by side, with the profit as a share of the sales on a line above them
-  function profitFig(rows, H) {
-    const last = rows.length - 1, m = rows.map(r => r.revenue > 0 && fin(r.net_income) && Math.abs(r.net_income) <= 3 * r.revenue ? r.net_income / r.revenue : null);   // beyond that the line would be flat everywhere else
-    if (rows.filter(r => fin(r.revenue) && fin(r.net_income)).length < 2) return null;
-    return b => K.figure(b, { title: 'Profit margin', tip: 'How much of the sales is left as profit after every cost.',
-      read: i => { const k = i == null ? last : i, r = rows[k]; return [{ k: 'Sales', sw: 'vs', v: cash(r.revenue) }, { k: 'Profit', sw: 'v', v: cash(r.net_income) }, { k: 'Margin', sw: 'ln', v: r.revenue > 0 && fin(r.net_income) ? pct(r.net_income / r.revenue) : NA }]; }, when: i => rows[i == null ? last : i].t,
-      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.revenue), look: 'soft' }, { v: rows.map(r => r.net_income), look: 'solid' }], mode: 'side', over: m.some(fin) ? { v: m, fmt: v => pct(v) } : null, axis: v => cash(v), H, label: 'Sales, profit and profit margin by period', pick }) });
-  }
-  function debtFig(rows, H, free) {
+  function debtFig(rows, H) {
     const last = rows.length - 1; if (isBank() || rows.filter(r => fin(r.cash) || fin(r.total_debt)).length < 2) return null;
     return b => K.figure(b, { title: 'Cash and debt',
-      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }, free && fin(r.free_cash_flow) ? { k: 'Free cash flow', v: cash(r.free_cash_flow), c: r.free_cash_flow < 0 ? 'dn' : '' } : null]; }, when: i => rows[i == null ? last : i].t,
+      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }]; }, when: i => rows[i == null ? last : i].t,
       draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.cash), look: 'solid' }, { v: rows.map(r => fin(r.total_debt) ? -Math.abs(r.total_debt) : null), look: 'grey' }], axis: v => cash(Math.abs(v)), H, label: 'Cash above the line and debt below it, by period', pick }) });
   }
 
@@ -358,11 +387,6 @@
     const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
     return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
       draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
-  }
-  function yearDots(c, H) {   // there is no record of what was expected of a past year
-    const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i], f = v => K.perShare(v, c.cur);
-    return b => K.figure(b, { title: 'Earnings per share', read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 'rg next' : 'dt', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
-      draw: (box, pick) => K.dots(box, { items: c.map(x => ({ l: x.l, e: x.est ? x.v : null, a: x.est ? null : x.v })), axis: f, H, label: 'Earnings per share by fiscal year, with estimates', pick }) });
   }
   const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'ok'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {
@@ -575,7 +599,7 @@
       cx = c; K.card(lookup);
       document.addEventListener('click', e => {
         const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]'), o = e.target.closest('[data-ovp]');
-        if (o) { ovp = o.dataset.ovp; numbers(); }
+        if (o) { ovp = o.dataset.ovp; pin = null; books(); }
         if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('financials'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
         else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
         if (p || a || l || o) { const k = p ? 'period' : a ? 'axis' : o ? 'ovp' : 'line', q = (p || a || l || o).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
