@@ -495,7 +495,6 @@
     if (isOther || (stock && stock.is_etf)) return;
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
     renderOwnershipExtra();   // its short interest is the newer figure
-    renderQuick();
     renderTags();
     updateTabs();
   }
@@ -511,50 +510,40 @@
 
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
 
-  // Key stats under the chart: one short grid, the same twelve cells a broker's opening page has
+  // Key statistics under the chart: a name with its figure right below it, twelve to a stock, nothing else
   function renderQuick() {
-    const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {}, ex = extras || {};
-    const price = L.price ?? q.price, isEtf = stock && stock.is_etf, items = [];
-    const add = (l, v, tip) => { if (v != null && v !== '' && v !== NA) items.push(`<div class="ko-q"><span>${tip ? `<span class="sk-dotted"${tipAttr(tip)}>${l}</span>` : l}</span><b>${v}</b></div>`); };
-    const span = (lo, hi) => {   // low, high and where the price sits between them
-      if (lo == null || hi == null || hi <= lo) return null;
-      const at = price == null ? null : Math.min(100, Math.max(0, (price - lo) / (hi - lo) * 100)), m = v => money(v).replace(/^\$/, '');
-      return `<span class="ko-rg"><em>${m(lo)}</em><i>${at == null ? '' : `<u style="left:${at.toFixed(1)}%"></u>`}</i><em>${m(hi)}</em></span>`;
-    };
+    const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {};
+    const isEtf = stock && stock.is_etf, items = [];
+    const add = (l, v) => { if (v != null && v !== '' && v !== NA) items.push(`<div class="ko-q"><dt>${l}</dt><dd>${v}</dd></div>`); };
     if (isKeyn) {
       if (keyn) {
         const s = keyn.stats || {}, h = keyn.holdings || [], since = keyn.dates[0].slice(0, 4), yr = v => v != null ? signed(v * 100, x => x.toFixed(1) + '%') : null;
         add('Holdings', num(h.length, 0));
-        add(`A year since ${since}`, yr(s.cagr), 'Yearly return including the backtest');
-        add(`S&amp;P 500 since ${since}`, yr(s.spy_cagr), 'Yearly return of the S&P 500 with dividends');
-        add('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null, 'Largest fall from a high since the start');
+        add(`A year since ${since}`, yr(s.cagr));
+        add(`S&amp;P 500 a year since ${since}`, yr(s.spy_cagr));
+        add('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null);
       }
     } else {
-      const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm;
-      const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, si = ex.short_interest;
-      const pc = L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close;   // the close the price above is measured from
-      add('Previous close', pc != null ? money(pc) : null);
-      add('Open', L.open != null || q.open != null ? money(L.open ?? q.open) : null);
-      add('Volume', vol ? big(vol, false) : null, avg ? `3-month average: ${big(avg, false)}` : '');
-      add('Day range', span(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high));
+      const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm, cap = L.marketCap ?? q.market_cap;
+      const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, usd = v => v != null ? money(v) : null;
       if (!isIndex) {
-        if (isEtf) add('Net assets', st.net_assets ? big(st.net_assets) : null);
-        else add('Market cap', (L.marketCap ?? q.market_cap) ? big(L.marketCap ?? q.market_cap) : null, ex.size ? `#${num(ex.size.rank, 0)} among US-listed stocks` : '');
-        add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null, 'Price ÷ earnings per share over the past year');
-        add('Earnings per share', q.eps_ttm != null ? money(q.eps_ttm).replace('$-', '−$') : null, 'Over the past year');
+        add(isEtf ? 'Net assets' : 'Market cap', isEtf ? (st.net_assets ? big(st.net_assets) : null) : cap ? big(cap) : null);
+        add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null);
+        add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null));
       }
-      add('52-week range', span(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w));
-      if (!isIndex) {
-        if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null, 'Yearly fund fee as a share of assets');
-        add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null), st.dividend_rate ? `${money(st.dividend_rate)} a share per year` : '');
-        add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
-        const t = stock && !isEtf ? wsTarget() : null;
-        add('Average target', t ? `${money(t.target)} <em class="${dirCls(t.up)}">${t.up >= 0 ? '+' : '−'}${Math.abs(t.up * 100).toFixed(1)}%</em>` : null, 'The average of analysts’ 12-month price targets, and how far it is from today’s price');
-        add('Short interest', si ? si.current_pct.toFixed(2) + '%' : st.short_pct_float != null ? pctFrac(st.short_pct_float) : null, `Shares sold short as a share of those that trade${si ? `, as of ${date(si.as_of)}` : ''}`);
-      }
+      const V = () => add('Volume', vol ? big(vol, false) : null), A = () => add('Average volume', avg ? big(avg, false) : null);
+      const range = () => { add('52-week high', usd(L.high52 ?? q.high_52w)); add('52-week low', usd(L.low52 ?? q.low_52w)); };
+      const close = () => add('Previous close', usd(L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close));   // the close the price above is measured from
+      const today = () => { add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); add('Open price', usd(L.open ?? q.open)); };
+      // rows of four for a stock, a fund or an index, of three for a coin
+      if (isIndex) { today(); close(); range(); V(); A(); }
+      else if (isOther) { V(); A(); today(); range(); close(); }
+      else { A(); today(); V(); range(); close(); }
+      if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
+      else if (!isIndex) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
     }
-    const html = items.join('');
-    if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; $('sk-quick').className = 'ko-stats n' + items.length; }
+    const html = items.length ? `<h2 class="sk-sec-title">Key statistics</h2><dl class="ko-g n${items.length}">${items.join('')}</dl>` : '';
+    if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; }
     $('sk-quick').hidden = !html;
   }
 
@@ -1492,13 +1481,6 @@
     const k = Math.max(0, zones.findIndex(([, a, b]) => r >= a && (r < b || b === 5)));
     const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
     return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
-  }
-  function wsTarget() {
-    const c = stock && stock.analysts && stock.analysts.consensus;
-    const price = (live && live.price) ?? (stock && stock.quote && stock.quote.price);
-    if (c && c.target_mean != null && price) return { target: c.target_mean, up: c.target_mean / price - 1 };
-    const up = scoreData && scoreData.k && scoreData.k.an_upside;   // median target, from the nightly score
-    return up != null && price ? { target: price * (1 + up), up } : null;
   }
   // ── The Keyn badge by the name, and the three ratings at the foot of the Overview ──
   // glance: plain verdicts on the business, the ones the screener filters on (/api/stock/<sym>/glance)

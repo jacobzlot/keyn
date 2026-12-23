@@ -45,19 +45,16 @@ html.tx-dark .sk-menu button:hover, html.tx-dark .sk-menu button:focus-visible {
 html.tx-dark .sk-menu button.on { color: #b692f6; }
 
 /* ── Overview ── */
-.ko-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 40px; margin-top: 26px; }
-@media (min-width: 761px) { .ko-stats.n5, .ko-stats.n6, .ko-stats.n9 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* no single figure left on a row of its own */
-.ko-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; height: 47px; border-bottom: 1px solid var(--k-line); font-size: 14px; line-height: 1.2; }
-.ko-q > span { flex: none; color: var(--k-mute); white-space: nowrap; }
-.ko-q > b { min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ko-q em { font-style: normal; font-size: 13px; font-weight: 500; }
-.ko-rg { display: flex; align-items: center; gap: 8px; }
-.ko-rg em { color: var(--k-ink); font-weight: 600; }
-.ko-rg i { position: relative; width: 46px; height: 4px; border-radius: 2px; background: #e4e7ec; }
-.ko-rg u { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--k-v); border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(122,47,230,.35); }
+.ko-stats { margin-top: 34px; }
+.ko-stats .sk-sec-title { margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--k-line); }
+.ko-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 32px; margin: 22px 0 0; }
+@media (min-width: 761px) { .ko-g:is(.n5, .n6, .n9) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* no single figure left on a row of its own */
+.ko-q { min-width: 0; font-size: 14px; line-height: 20px; }
+.ko-q dt { font-weight: 600; color: var(--k-ink); }
+.ko-q dd { margin: 3px 0 0; color: var(--k-mid); font-variant-numeric: tabular-nums; }
 .ko-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 40px 56px; }
 .ko-two .kf-t { font-size: var(--fs-20); }
-.ko-stats ~ .ko-two { border-top: 0; margin-top: 12px; }
+.ko-stats ~ .ko-two { border-top: 0; margin-top: 12px; } .ko-stats ~ #sk-hold { margin-top: 44px; }
 .ko-more { font-size: 14px; font-weight: 500; color: var(--k-mute); text-decoration: none; }
 .ko-more:hover { color: var(--accent); }
 .ko-news { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 8px 48px; align-items: start; }
@@ -318,7 +315,6 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 
 /* ── Smaller screens ── */
 @media (max-width: 1180px) {
-  .ko-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; }
   .kts { gap: 0 40px; } .kt-h, .kt-r { grid-template-columns: minmax(0, 1fr) 72px 72px 84px; gap: 10px; }
   .kv-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; }
   .kq { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 210px; gap: 24px; }
@@ -329,9 +325,8 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
   .kmx { grid-template-columns: minmax(70px, .5fr) minmax(0, 1.6fr); } .kmx-tot { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: 10px; margin-bottom: 14px; }
 }
 @media (max-width: 760px) {
-  .ko-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; margin-top: 20px; }
-  .ko-q { flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; height: 64px; font-size: 13px; } .ko-q > b { width: 100%; font-size: 15.5px; }
-  .ko-rg { width: 100%; } .ko-rg i { flex: 1; min-width: 24px; } .ko-rg em { font-size: 13.5px; }
+  .ko-stats { margin-top: 26px; } .ko-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px; margin-top: 18px; }
+
   .ko-two { grid-template-columns: minmax(0, 1fr); } .ko-news { grid-template-columns: minmax(0, 1fr); gap: 24px; } .ko-n img { width: 92px; height: 66px; } .ko-n.lead b { font-size: 19px; }
   .ko-rs, .ko-rs.n3, .ko-rs.n2 { grid-template-columns: minmax(0, 1fr); } .ko-r { grid-template-columns: 1fr auto auto; padding: 0; height: 56px; align-items: center; } .ko-r span { grid-column: auto; font-size: 15px; } .ko-r b { font-size: 17px; } .ko-r + .ko-r { border-left: 0; border-top: 1px solid var(--k-line); } .ko-r em { min-width: 34px; text-align: right; }
   .kv-grid, .kv-grid.n3, .kv-grid.n4 { grid-template-columns: minmax(0, 1fr); gap: 40px; } .kv-stats + .kv-panel { margin-top: 40px; }
