@@ -1,8 +1,8 @@
 """
 Company profile and share statistics from Yahoo quoteSummary, one stock at a time, into
 company_profile: country, state, employees, year founded, float, short interest, insider and
-institutional ownership, last split, dividend dates, all-time high/low and the last four
-quarters' EPS against the estimate. The business summary and Yahoo industry go to company_text, with the
+institutional ownership, last split, dividend dates, all-time high/low and quarterly EPS
+against the estimate (Yahoo gives four quarters; earlier ones are kept, up to 20). The business summary and Yahoo industry go to company_text, with the
 investment themes tagged from them (themes.py); every run re-tags all stocks, so rule changes apply at once.
 
 Rolling: each run refreshes the stocks whose profile is oldest (never fetched first), up to
@@ -15,6 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
+import leadership
 import themes
 from jobs.common import int_or_none, log, num
 
@@ -78,7 +79,7 @@ def parse(r):
         "avg_yield_5y": (_raw(sd, "fiveYearAvgDividendYield") or 0) / 100 or None,
         "ath": _raw(sd, "allTimeHigh"), "atl": _raw(sd, "allTimeLow"),
         "fy_end": _day(ks, "lastFiscalYearEnd"), "last_quarter": _day(ks, "mostRecentQuarter"),
-        "earnings": json.dumps(hist[-8:]) if hist else None,
+        "earnings": json.dumps(hist) if hist else None,
         "summary": (ap.get("longBusinessSummary") or "").strip() or None,
         "yahoo_industry": ap.get("industry") or None,
     }
@@ -111,6 +112,10 @@ def save(conn, rows):
            "employees_at = CASE WHEN EXCLUDED.employees IS DISTINCT FROM company_profile.employees "
            "  AND EXCLUDED.employees IS NOT NULL THEN CURRENT_DATE ELSE company_profile.employees_at END, "
            "employees = COALESCE(EXCLUDED.employees, company_profile.employees), fetched_at = now()")
+    kept = dict(conn.execute("SELECT symbol, earnings FROM company_profile WHERE symbol = ANY(%s)", ([s for s, _ in rows],)).fetchall())
+    for s, p in rows:   # keep the quarters Yahoo no longer lists
+        got = leadership.quarters(kept.get(s), json.loads(p["earnings"] or "[]"))
+        p["earnings"] = json.dumps(got) if got else None
     with conn.cursor() as cur:
         cur.executemany(sql, [(s, *[p[c] for c in COLS], p["employees"]) for s, p in rows])
         cur.executemany(
