@@ -82,8 +82,14 @@ class Read(unittest.TestCase):
         self.assertEqual(L.quarters('[{"q": "2025-09-30", "a": 1.0, "e": 1.1}]', None), kept[:1])
         self.assertEqual(len(L.quarters([x(f"20{y:02}-03-31", 1, 1) for y in range(0, 26)], new)), 20)
 
-    def test_calendar_quarters(self):
-        self.assertEqual([L.quarter_end(q) for q in ("4Q2025", "3Q2026", "", None)], ["2025-12-31", "2026-09-30", None, None])
+    def test_fiscal_quarters_off_the_calendar(self):
+        # as Yahoo labels them: Nvidia, Micron, Broadcom, and companies on the calendar
+        for day, want in (("2026-10-31", (2026, 3)), ("2026-01-31", (2025, 4)), ("2026-04-30", (2026, 1)), ("2026-11-30", (2026, 4)),
+                          ("2026-08-31", (2026, 3)), ("2026-02-28", (2026, 1)), ("2026-05-31", (2026, 2)), ("2026-09-30", (2026, 3)), ("2025-12-31", (2025, 4))):
+            self.assertEqual(L.calendar_quarter(day), want, day)
+        x = lambda q: {"q": q, "a": 1.0, "e": 1.0}
+        got = L.quarters([x("2026-07-31"), x("2026-09-30")], [x("2026-07-31"), x("2026-10-31")])   # one quarter, two spellings
+        self.assertEqual([y["q"] for y in got], ["2026-07-31", "2026-10-31"])
 
     def test_quarters_after_a_split(self):
         x = lambda q, a, e: {"q": q, "a": a, "e": e}

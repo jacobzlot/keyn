@@ -9,6 +9,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run business      # revenue breakdowns + customers from the latest 10-K/20-F
   python -m jobs.run insiders      # F-5, nightly (new Form 4 filings)
   python -m jobs.run institutions  # F-6, nightly (new 13F filings + CUSIP mapping)
+  python -m jobs.run etf_holdings  # which ETFs hold each stock, from the funds' SEC reports
   python -m jobs.run analysts      # F-7, nightly (ratings, price targets, estimates)
   python -m jobs.run technicals    # technical rating per ticker from stored daily prices
   python -m jobs.run keyn_index    # Keyn Top Rated index level, rebuilt daily
@@ -36,14 +37,14 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import db
-from jobs import (analyst_scores, analysts, brokers, business, financials, history, indexes, insiders, institutions,
-                  keyn_index, longhistory, news, premarket, pricestats, prices, profiles, screen_alerts, sec_events, sp500,
+from jobs import (analyst_scores, analysts, brokers, business, etf_holdings, financials, history, indexes, insiders,
+                  institutions, keyn_index, longhistory, news, premarket, pricestats, prices, profiles, screen_alerts, sec_events, sp500,
                   technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "financials": financials.run, "insiders": insiders.run,
-        "institutions": institutions.run, "analysts": analysts.run, "sp500": sp500.run,
+        "institutions": institutions.run, "etf_holdings": etf_holdings.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
         "premarket": premarket.run, "sec_events": sec_events.run,
@@ -56,7 +57,7 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
                  "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
                  "analyst_scores": 24 * 4, "screen_alerts": 24 * 4, "premarket": 24 * 4,
-                 "sec_events": 24 * 4}
+                 "sec_events": 24 * 4, "etf_holdings": 24 * 4}
 
 
 RUN_LOCK = 7742   # one jobs.run process at a time (7741 is the web's one-time backfill)
@@ -181,7 +182,8 @@ NIGHTLY = ["prices",
            "keyn_index",    # Keyn Top Rated index, from stored prices and scores
            "analyst_scores",  # rating track records, from stored prices + analyst actions
            "brokers",       # linked brokerage holdings (SnapTrade), when configured
-           "screen_alerts"]  # saved screens' new matches, from tonight's data
+           "screen_alerts",  # saved screens' new matches, from tonight's data
+           "etf_holdings"]  # last: its first runs are long, and nothing needs it
 
 
 def nightly():

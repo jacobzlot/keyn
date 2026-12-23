@@ -231,6 +231,7 @@
   function updateTabs() {
     if (window.KeynViews) KeynViews.render();
     if (window.KeynPages) KeynPages.render();
+    if (window.KeynOverview) KeynOverview.render();
     if (tabsFinal) applyTabs(); else markMenus();
     const want = location.hash.slice(1);
     if (!hashDone && want && want !== tab && resolve(want)) goTo(want, false);
@@ -285,6 +286,7 @@
     if (tab === 'score' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
     if (window.KeynViews) KeynViews.draw(tab);
     if (window.KeynPages) KeynPages.draw(tab);
+    if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
   }
 
   // ── Technicals: the page is dark while the tab is open; its Chart page is drawn by technicals.js ──
@@ -1417,7 +1419,7 @@
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
-  const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
+  const sgnPct = v => { const n = Math.round(v * 100); return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`; };
   // no text without the stock's own measure; without the S&P 500's, just no comparison
   const vsSpy = (v, spy, f, what) => Number.isFinite(v) ? `${f(v)} ${what}${Number.isFinite(spy) ? ` (S&P 500 ${f(spy)})` : ''}` : '';
   const TECH_PARTS = {
@@ -1728,42 +1730,39 @@
   }
 
   // ── Overview: peers + related ─────────────────────────────────────────────
-  function peerChip(sym, pct, title) {
-    return `<button type="button" class="sk-chip-btn" data-ticker="${esc(sym)}"${title ? ` title="${esc(title)}"` : ''}><b>${esc(sym)}</b>${pct != null ? ` <span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`;
+  // The past year of each, with this stock's own year behind it
+  const symCard = (sym, name, lines) => { const l = lines[sym], g = l ? l[l.length - 1] / l[0] - 1 : null; return { sym, name: shortName(name), v: g == null ? '' : KeynKit.spct(g), c: KeynKit.dir(g), s: g == null ? '' : 'Past year', pic: l ? KeynKit.race(l, lines[SYM]) : '' }; };
+  async function pastYear(syms) {
+    try { const l = await getJSON(`/api/lines?symbols=${[SYM, ...syms].map(encodeURIComponent).join(',')}`); $('sk-peers-key').innerHTML = l[SYM] ? `<i class="ksw us"></i>${esc(SYM[0] === '^' ? SYM.slice(1) : SYM)}` : ''; return l; } catch (e) { return {}; }   // cards without pictures
   }
 
   async function renderPeers() {
     const peers = (stock && stock.peers) || [];
     if (!peers.length) return;
-    const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
-    paint();   // stored % first, then live quotes
+    const paint = lines => KeynKit.cards($('sk-peers'), peers.map(r => symCard(r.symbol, r.name, lines)));
+    paint({});
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar companies';
     $('sk-peers').hidden = false;   // hidden when the profile came first
     $('sk-peers-card').hidden = false;
-    try {
-      const q = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
-      peers.forEach(r => { const x = q[r.symbol]; if (x && x.changePct != null) r.change_pct = x.changePct; });
-      paint();
-    } catch (e) { /* keep stored % */ }
+    paint(await pastYear(peers.map(r => r.symbol)));
   }
 
   function shortName(s) {
     return (s || '').replace(/\s+(American depositary shares|Common Stock|Class [A-C] Common Stock|Ordinary Shares).*$/i, '')
-      .replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
+      .replace(/[\s,–-]+$/, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
   }
 
+  let relRun = 0;
   async function renderRelated() {
+    const run = ++relRun;   // drawn once with the profile and again with the stock: only the last one counts
     const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
     const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
-    $('sk-related-wrap').hidden = !syms.length;
-    if (!syms.length) return;
-    let quotes = {};
-    try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }
-    $('sk-related').innerHTML = syms.map(s => {
-      return peerChip(s, (quotes[s] || {}).changePct);
-    }).join('');
+    if (syms.length < (shown.size ? 3 : 1)) { $('sk-related-wrap').hidden = true; return; }   // one or two cards don't make a row
+    const [quotes, lines] = await Promise.all([getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`).catch(() => ({})), pastYear(syms)]);   // the names come with the quotes
+    if (run !== relRun) return;
+    KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, lines)));
     $('sk-related-wrap').hidden = false;
-    if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): chips only
+    if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): only these
       $('sk-peers').hidden = true;
       $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Related';
       $('sk-peers-card').hidden = false;
@@ -2119,10 +2118,11 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs,
+    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES,
       get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, extras, compare, moat: moatData }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
+    if (window.KeynOverview) KeynOverview.init(ctx);
     if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
     initMenus();
     document.addEventListener('click', e => {

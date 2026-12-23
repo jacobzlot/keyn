@@ -7,6 +7,8 @@
  *
  *   figure(host, {...})   a titled chart whose headline numbers follow the pointer
  *   cols, lines           bars and lines over periods
+ *   dots                  expected (ring) against reported (dot) per period
+ *   cards, race, place    a row of companies or funds, and the picture each one carries
  *   stream, income        where money comes from, and what is left of it
  *   hill                  how a whole industry is spread out, with this company marked on it
  *   meter, rail           a verdict on a short scale; a rank from worst to best
@@ -81,13 +83,13 @@
   }
   let uid = 0;
   const grad = (id, cls, down = true) => `<linearGradient id="${id}" class="${cls}" x1="0" y1="${down ? 0 : 1}" x2="0" y2="${down ? 1 : 0}"><stop offset="0"/><stop offset="1"/></linearGradient>`;
-  // looks: soft (faded body, firm edge), solid, est (faded, dashed edge)
+  // looks: soft (faded body, firm edge), move (the same, green above the line), solid, est (faded, dashed edge)
   function column(x, w, y0, y1, look, ids, neg) {
     const h = Math.abs(y1 - y0), up = y1 <= y0;
-    if (look === 'soft' || look === 'est') {
+    if (look === 'soft' || look === 'est' || look === 'move') {
       const t = Math.min(y0, y1);
-      return `<rect x="${f1(x)}" y="${f1(t)}" width="${f1(w)}" height="${f1(Math.max(0, h))}" fill="url(#${ids[neg ? 1 : 0]})"/>`
-        + `<line x1="${f1(x)}" x2="${f1(x + w)}" y1="${f1(y1)}" y2="${f1(y1)}" class="kx-edge${neg ? ' neg' : ''}${look === 'est' ? ' est' : ''}"/>`;
+      return `<rect x="${f1(x)}" y="${f1(t)}" width="${f1(w)}" height="${f1(Math.max(0, h))}" fill="url(#${ids[neg ? 1 : look === 'move' ? 2 : 0]})"/>`
+        + `<line x1="${f1(x)}" x2="${f1(x + w)}" y1="${f1(y1)}" y2="${f1(y1)}" class="kx-edge${neg ? ' neg' : look === 'move' ? ' pos' : ''}${look === 'est' ? ' est' : ''}"/>`;
     }
     const c = `kx-${look}${neg ? ' neg' : ''}`, r = Math.min(3, w / 2, h);
     if (h < 1) return `<rect x="${f1(x)}" y="${f1(y0 - 1)}" width="${f1(w)}" height="1.5" class="${c}"/>`;
@@ -116,7 +118,7 @@
     if (hi === lo) hi = 1;
     const tk = axis ? ticks(lo, hi, 3) : [0], low = lo < 0;
     if (axis && tk.length) hi = Math.max(hi, tk[tk.length - 1]);
-    const R = axis ? Math.max(small ? 42 : 52, 12 + 6.8 * Math.max(...tk.map(v => axis(v).length))) : 0;   // room for the longest number on the scale
+    const R = axis ? Math.max(small ? 42 : 52, 16 + 7.2 * Math.max(...tk.map(v => axis(v).length))) : 0;   // room for the longest number on the scale
     const B = H - 28 - (low && top ? 18 : 0), Y = v => T + (hi - v) / (hi - lo) * (B - T), step = (W - R) / n, k = mode === 'side' ? series.length : 1;
     const bw = Math.max(4, Math.min(mode === 'side' ? 30 : 64, step * (mode === 'side' ? 0.62 / k : 0.6))), longest = Math.max(...items.map(x => String(x.l).length)), every = Math.ceil(Math.max(small ? 38 : 46, longest * 6.4 + 8) / step);
     let g = '';
@@ -128,7 +130,7 @@
         const look = it.est && r.look === 'soft' ? 'est' : r.look;
         if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0); }
         else if (mode === 'side') s += column(cx - (bw * k + 3 * (k - 1)) / 2 + j * (bw + 3), bw, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0 && r.look !== 'grey' && !r.plain);
-        else { const w = r.look === 'soft' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0); }
+        else { const w = r.look === 'soft' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b', id + 'c'], v < 0); }
       });
       const t = top && step >= (small ? 34 : 40) ? top(i) : '';
       if (t) {   // side by side, the label belongs to the first bar: this company
@@ -138,8 +140,24 @@
       g += `<g class="kx-col${it.est ? ' est' : ''}" data-i="${i}">${s}</g>`;
       if ((n - 1 - i) % every === 0) g += `<text x="${f1(cx)}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(it.l)}</text>`;
     });
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}${grad(id + 'b', 'kg-r', false)}</defs>
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}${grad(id + 'b', 'kg-r', false)}${series.some(s => s.look === 'move') ? grad(id + 'c', 'kg-up') : ''}</defs>
       ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${axis ? `<text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>` : ''}`).join('')}${g}</svg>`;
+    hover(box, n, x => Math.floor(x / step), pick);
+  }
+  // ── Expected against reported ───────────────────────────────────────────
+  // items: [{ l, e: expected, a: reported }]; a ring is what was expected, a dot what came: green at or above it, red below,
+  // violet when nothing was expected. A ring in violet is still to come.
+  function dots(box, { items, axis, H = 260, label, pick }) {
+    const W = Math.round(box.clientWidth), n = items.length; if (W < 80 || !n) return;
+    const small = W < 460, vals = items.flatMap(r => [r.e, r.a]).filter(fin); if (!vals.length) return;
+    let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals); if (hi === lo) hi = 1;
+    const tk = ticks(lo, hi, 3), T = 34, B = H - 28 - (lo < 0 ? 14 : 0), R = Math.max(small ? 42 : 52, 16 + 7.2 * Math.max(...tk.map(v => axis(v).length))), step = (W - R) / n, Y = v => T + (hi - v) / (hi - lo) * (B - T);
+    const every = Math.ceil(Math.max(small ? 38 : 46, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 8) / step);
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/><text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>`).join('')}
+      ${items.map((r, i) => { const x = f1(step * (i + 0.5)), next = !fin(r.a), at = Math.min(...[r.e, r.a].filter(fin).map(Y)); if (!isFinite(at)) return '';
+        return `<g class="kx-col" data-i="${i}">${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${!fin(r.e) ? '' : r.a >= r.e ? 'good' : 'bad'}"/>`}<text x="${x}" y="${f1(at - 16)}" class="kx-top${next ? ' next' : ''}">${step < 44 ? '' : axis(next ? r.e : r.a)}</text></g>`
+          + ((n - 1 - i) % every ? '' : `<text x="${x}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(r.l)}</text>`); }).join('')}</svg>`;
     hover(box, n, x => Math.floor(x / step), pick);
   }
   function hover(box, n, at, pick) {
@@ -152,8 +170,8 @@
   }
 
   // ── Lines over periods ──────────────────────────────────────────────────
-  // series: [{ name, v: [...], look: main | grey | thin }]; gap: shade between the first two; ends: name the lines at their end
-  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix }) {
+  // series: [{ name, v: [...], look: main | grey | thin | past, c: a colour of its own, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
+  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
     const small = W < 460, endW = ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
@@ -162,15 +180,15 @@
     if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else lo -= pad;
     hi += pad * 0.4;
     const tk = axis ? ticks(lo, hi, 3) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
-    const pts = s => s.v.map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
+    const pts = s => (s.d || s.v).map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
     const P = series.map(pts);
-    let g = '';
+    let g = !marks ? '' : marks.map(([i, l]) => `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${T}" y2="${B}" class="kx-g"/><text x="${f1(X(i) + 6)}" y="${H - 7}" class="kx-x" style="text-anchor:start">${esc(small ? l[0] : l)}</text>`).join('');
     if (gap && P[0].length > 1 && P[1] && P[1].length > 1) {   // only where both are known
       const both = items.map((_, i) => i).filter(i => fin(series[0].v[i]) && fin(series[1].v[i]));
       const up = both.map(i => [X(i), Y(series[0].v[i])]), dn = both.map(i => [X(i), Y(series[1].v[i])]).reverse();
       if (up.length > 1) g += `<path d="${curve(up)}L${curve(dn).slice(1)}Z" class="kx-gap"/>`;
     } else if (area && P[0].length > 1) g += `<path d="${curve(P[0])}L${f1(P[0][P[0].length - 1][0])},${f1(base)}L${f1(P[0][0][0])},${f1(base)}Z" fill="url(#${id}a)"/>`;
-    for (let k = series.length - 1; k >= 0; k--) if (P[k].length > 1) g += `<path d="${curve(P[k])}" class="kx-l ${series[k].look || (k ? 'grey' : 'main')}"/>`;
+    for (let k = series.length - 1; k >= 0; k--) if (P[k].length > 1) g += `<path d="${curve(P[k])}" class="kx-l ${series[k].look || (k ? 'grey' : 'main')}"${series[k].c ? ` style="stroke:${series[k].c}"` : ''} data-s="${k}"/>`;
     if (P[0].length) { const e = P[0][P[0].length - 1]; g += `<circle cx="${f1(e[0])}" cy="${f1(e[1])}" r="5" class="kx-dot"/>`; }
     if (ends) {   // names at the line ends, moved apart where they would touch
       const E = series.map((s, k) => P[k].length ? { s, k, x: P[k][P[k].length - 1][0], y: P[k][P[k].length - 1][1], v: s.v.filter(fin).pop() } : null).filter(Boolean).sort((a, b) => a.y - b.y);
@@ -179,10 +197,10 @@
       g += E.map(e => `<text x="${W - endW + 8}" y="${f1(e.y)}" class="kx-end ${e.s.look || (e.k ? 'grey' : 'main')}"><tspan>${esc(e.s.name)}</tspan><tspan x="${W - endW + 8}" dy="15" class="v">${fmt(e.v)}</tspan></text>`).join('');
     }
     const every = Math.ceil(Math.max(small ? 40 : 56, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 10) / ((W - endW) / n));
-    g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
+    if (!marks) g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
       ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y">${axis(v)}</text>`}`).join('')}${g}
-      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"/>`).join('')}</svg>`;
+      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"${s.c ? ` style="fill:${s.c}"` : ''}/>`).join('')}</svg>`;
     const cross = box.querySelector('.kx-cross'), hd = [...box.querySelectorAll('.kx-hd')];
     hover(box, n, x => Math.round((x - x0) / (xw / (n - 1))), i => {
       cross.classList.toggle('on', i != null);
@@ -209,10 +227,10 @@
   // no profit to follow, so its costs are drawn against its sales plus the loss that covers the rest.
   function income(box, { rev, gp, oi, ni, fmt, label, H: h0 }) {
     const W = Math.round(box.clientWidth); if (W < 80 || !(rev > 0) || !fin(ni)) return false;
-    let end = 0; const small = W < 620, id = 'k' + (++uid), H = h0 || (small ? 300 : 360), T = small ? 44 : 48, cap = 4;
+    let end = 0, foot = 0; const small = W < 620, id = 'k' + (++uid), H = h0 || (small ? 300 : 360), T = small ? 44 : 48, cap = 4;
     const steps = []; let left = rev;
     const profit = ni >= 0 && (oi == null || oi >= 0) && (gp == null || gp >= 0);
-    const lab = (x, y, name, v, anchor, c, below) => `<text x="${f1(x)}" y="${f1(y)}" class="ks-n ${c}" style="text-anchor:${anchor}"><tspan>${name}</tspan><tspan x="${f1(x)}" dy="${small ? 14 : 18}" class="v">${fmt(v)}</tspan>${small && below !== 2 ? '' : `<tspan dx="6" class="p">${pct(Math.abs(v) / rev)}</tspan>`}</text>`;
+    const lab = (x, y, name, v, anchor, c, below) => `<text x="${f1(x)}" y="${f1(y)}" class="ks-n ${c}" style="text-anchor:${anchor}"><tspan>${name}</tspan><tspan x="${f1(x)}" dy="${small ? 17 : 18}" class="v">${fmt(v)}</tspan>${small && below !== 2 ? '' : `<tspan dx="6" class="p">${pct(Math.abs(v) / rev)}</tspan>`}</text>`;
     let g = '', d = '';
     if (profit) {
       if (gp != null && gp < rev) { steps.push([small ? 'Gross' : 'Gross profit', gp, small ? 'Product' : 'Making the product', left - gp]); left = gp; }
@@ -220,7 +238,7 @@
       const extra = Math.max(0, ni - left);
       steps.push(['Net profit', ni, extra ? null : !steps.length ? (small ? 'Costs' : 'All costs and tax') : small ? 'Tax' : 'Tax and interest', Math.max(0, left - ni), extra]);
       const n = steps.length, top = Math.max(rev, ni), maxCost = Math.max(...steps.map(s => s[3] || 0)), roomy = H - T - (small ? 64 : 70), sc = roomy / (top + maxCost * 0) * (small ? 0.62 : 0.66);
-      const x = i => i / n * (W - (small ? 80 : 120)), yT = T, main = v => v * sc;
+      const x = i => i / n * (W - (small ? 92 : 120)), yT = T, main = v => v * sc;
       d += `<linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" class="ks-a"/><stop offset="1" class="ks-b"/></linearGradient><linearGradient id="${id}c" x1="0" x2="1"><stop offset="0" class="ks-c"/><stop offset="1" class="ks-d"/></linearGradient>`;
       g += `<rect x="0" y="${yT}" width="${cap}" height="${f1(main(rev))}" rx="2" class="ks-cap"/>` + lab(0, 14, 'Sales', rev, 'start', 'k');
       let cur = rev;
@@ -249,17 +267,17 @@
       d += `<linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" class="ks-a"/><stop offset="1" class="ks-c"/></linearGradient><linearGradient id="${id}l" x1="0" x2="1"><stop offset="0" class="ks-l"/><stop offset="1" class="ks-c"/></linearGradient>`;
       const src = [[rev, T, 'm']]; if (loss > 0) src.push([loss, T + rev * sc + srcGap, 'l']);
       g += `<rect x="0" y="${T}" width="${cap}" height="${f1(rev * sc)}" rx="2" class="ks-cap"/>` + lab(0, 14, 'Sales', rev, 'start', 'k');
-      if (loss > 0) g += `<rect x="0" y="${f1(src[1][1])}" width="${cap}" height="${f1(loss * sc)}" rx="2" class="ks-cap neg"/>` + `<text x="${cap + 10}" y="${f1(src[1][1] - 20)}" class="ks-n neg" style="text-anchor:start"><tspan>Not covered by sales</tspan><tspan x="${cap + 10}" dy="15" class="v">${fmt(-loss)}</tspan></text>`;
+      if (loss > 0) g += `<rect x="0" y="${f1(src[1][1])}" width="${cap}" height="${f1(loss * sc)}" rx="2" class="ks-cap neg"/>` + `<text x="${cap + 10}" y="${f1(src[1][1] - 25)}" class="ks-n neg" style="text-anchor:start"><tspan>Not covered by sales</tspan><tspan x="${cap + 10}" dy="17" class="v">${fmt(-loss)}</tspan></text>`;
       let si = 0, used = 0, y = T;
       parts.forEach(([name, v]) => {
         let need = v, yy = y;
         while (need > 1e-9 && si < src.length) { const take = Math.min(need, src[si][0] - used), a = src[si][1] + used * sc; g += `<path d="${band(cap, a, a + take * sc, xe, yy, yy + take * sc)}" fill="url(#${id}${src[si][2]})"/>`; yy += take * sc; used += take; need -= take; if (used >= src[si][0] - 1e-9 * v) { si++; used = 0; } }
         g += `<rect x="${xe}" y="${f1(y)}" width="3" height="${f1(Math.max(2, v * sc))}" rx="1.5" class="ks-cost"/><text x="${xe + 14}" y="${f1(y + v * sc / 2 - 4)}" class="ks-n c" style="text-anchor:start"><tspan>${small ? name.replace('Making the product', 'Product').replace('Running the business', 'Running it').replace('Tax, interest and other', 'Tax, other') : name}</tspan><tspan x="${xe + 14}" dy="17" class="v">${fmt(-v)}</tspan></text>`;
-        y += v * sc + gapY;
+        foot = y + v * sc / 2 + 22; y += v * sc + gapY;
       });
       if (gain > 0 && !loss) return false;
     }
-    const Hh = end ? Math.ceil(Math.max(end, T + rev * (H - T - (small ? 64 : 70)) / Math.max(rev, ni) * (small ? 0.62 : 0.66) + 12)) : H;
+    const Hh = end ? Math.ceil(Math.max(end, T + rev * (H - T - (small ? 64 : 70)) / Math.max(rev, ni) * (small ? 0.62 : 0.66) + 12)) : Math.ceil(Math.max(H, foot));
     box.innerHTML = `<svg width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(label)}"><defs>${d}</defs>${g}</svg>`;
     return true;
   }
@@ -304,10 +322,38 @@
     const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
     put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
     const paint = i => {
-      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
+      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
     };
     paint(null);
     draw(q('.kf-c'), paint);
+  }
+
+  // ── Cards ───────────────────────────────────────────────────────────────
+  // A row of companies or funds. list: [{ sym, name, v: the figure, c: its class, s: a word under it, pic }]
+  const ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>';
+  function cards(host, list) {
+    if (!host._row) {
+      host.classList.add('kcd'); host.innerHTML = `<div class="kcd-s"></div><button type="button" class="kcd-a l" aria-label="Back" hidden>${ARROW}</button><button type="button" class="kcd-a r" aria-label="More" hidden>${ARROW}</button>`;
+      const s = host._row = host.firstElementChild, [l, r] = host.querySelectorAll('.kcd-a');
+      const at = host._at = () => { l.hidden = s.scrollLeft < 8; r.hidden = s.scrollLeft + s.clientWidth > s.scrollWidth - 8; };
+      s.addEventListener('scroll', at, { passive: true }); if ('ResizeObserver' in window) new ResizeObserver(at).observe(s);
+      [l, r].forEach((b, k) => { b.onclick = () => s.scrollBy({ left: (k ? 1 : -1) * (s.clientWidth + 16), behavior: 'smooth' }); });
+    }
+    const h = list.map(x => `<a class="kcd-c" href="stock.html?s=${encodeURIComponent(x.sym)}"><span class="kcd-h"><b>${esc(x.sym)}</b><b class="${x.c || ''}">${x.v || ''}</b></span><span class="kcd-n"><span title="${esc(x.name || '')}">${esc(x.name || '')}</span><span>${esc(x.s || '')}</span></span><span class="kcd-p" aria-hidden="true">${x.pic || ''}</span></a>`).join('');
+    if (host._h !== h) { host._h = h; host._row.innerHTML = h; host._at(); }
+  }
+  // Pictures for the cards, stretched to the card's width. Violet is the company this page is about.
+  // race: a price path (green or red by where it ended) and this company's over the same time
+  function race(them, us) {
+    const p = a => a && a.length > 1 ? a.map(v => v / a[0] - 1) : null, a = p(them), b = p(us); if (!a) return '';
+    const all = a.concat(b || []), hi = Math.max(...all), lo = Math.min(...all), Y = v => 5 + (hi - v) / (hi - lo || 1) * 50, path = q => q.map((v, i) => `${i ? 'L' : 'M'}${f1(i / (q.length - 1) * 200)},${f1(Y(v))}`).join(''), up = a[a.length - 1] >= 0, id = 'k' + (++uid);
+    return `<svg viewBox="0 0 200 64" preserveAspectRatio="none"><defs>${grad(id, up ? 'kg-up' : 'kg-r')}</defs><path d="${path(a)}V64H0Z" fill="url(#${id})"/>${b ? `<path d="${path(b)}" class="kcd-us"/>` : ''}<path d="${path(a)}" class="kcd-l ${up ? 'up' : 'dn'}"/></svg>`;
+  }
+  // place: a fund's biggest holdings, largest first, with this company among them (or after them, further down the list)
+  function place(big, rank, w) {
+    const n = big.length; if (n < 3) return '';
+    const far = !(rank <= n), slots = n + (far ? 2 : 0), st = 200 / slots, top = Math.max(...big, w || 0), bar = (v, i, us) => { const h = Math.max(us ? 3 : 1.5, v / top * 58); return `<rect x="${f1(i * st + st * 0.14)}" y="${f1(64 - h)}" width="${f1(st * 0.72)}" height="${f1(h)}"${us ? ' class="us"' : ''}/>`; };
+    return `<svg viewBox="0 0 200 64" preserveAspectRatio="none" class="kcd-b">${big.map((v, i) => bar(v, i, i + 1 === rank)).join('')}${far && w ? bar(w, slots - 1, true) : ''}</svg>`;
   }
 
   // ── Explanation card ────────────────────────────────────────────────────
@@ -343,5 +389,5 @@
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
 
-  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, cols, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();
