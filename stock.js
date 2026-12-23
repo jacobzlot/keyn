@@ -30,20 +30,32 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function big(v, dollar = true) {
+  function big(v, dollar = true, cur = '$') {
     if (v == null || !isFinite(v)) return NA;
-    const a = Math.abs(v), sign = v < 0 ? '-' : '', d = dollar ? '$' : '';
+    const a = Math.abs(v), sign = v < 0 ? '-' : '', d = dollar ? cur : '';
     if (a >= 1e12) return `${sign}${d}${(a / 1e12).toFixed(2)}T`;
     if (a >= 1e9)  return `${sign}${d}${(a / 1e9).toFixed(2)}B`;
     if (a >= 1e6)  return `${sign}${d}${(a / 1e6).toFixed(2)}M`;
     if (a >= 1e3)  return `${sign}${d}${(a / 1e3).toFixed(1)}K`;
     return `${sign}${d}${a.toFixed(dollar ? 2 : 0)}`;
   }
-  const CUR = SYM.startsWith('^') ? '' : '$';   // indexes are points, not dollars
+  const POINTS = SYM.startsWith('^');   // indexes are points, not money
+  let cur = KEYN.currency('USD');       // what the price is in; the quote and the chart both say
+  const setCurrency = code => { if (code) cur = KEYN.currency(code); };
+  // Listed outside the US (0700.HK): what the company reports its earnings in, which is not always what it trades in.
+  // Null for US listings, which have rules of their own (KeynKit.epsCur).
+  const abroad = /\.[A-Z]+$/.test(SYM);
+  function homeCur() {
+    if (!abroad) return null;
+    const c = KEYN.currency((prof && prof.earnings && prof.earnings.currency) || cur.code);
+    KeynKit.SIGN[c.code] = KeynKit.SIGN[c.code] || c.sign;
+    return c.code;
+  }
   function money(v) {
     if (v == null || !isFinite(v)) return NA;
     const dp = Math.abs(v) >= 1000 ? 2 : Math.abs(v) < 1 ? 4 : 2;
-    return CUR + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    const s = v.toLocaleString('en-US', { minimumFractionDigits: cur.whole && !POINTS ? 0 : dp, maximumFractionDigits: dp });
+    return POINTS ? s : cur.price(s);
   }
   const num = (v, dp = 2) => v == null || !isFinite(v) ? NA : v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
   const ratio = v => v == null || !isFinite(v) ? NA : v.toFixed(2);
@@ -56,6 +68,10 @@
     const d = new Date(s.length === 10 ? s + 'T12:00:00' : s);
     return isNaN(d) ? NA : d.toLocaleDateString('en-US', opts);
   }
+
+  // Executive pay comes without a currency. Abroad it gets a sign only where there is just one it can be: Shell reports
+  // in dollars, trades in pounds and could pay in either.
+  const pay = v => !abroad ? big(v) : homeCur() === cur.code ? big(v, true, cur.sign) : big(v, false);
 
   // ── State ─────────────────────────────────────────────────────────────────
   let stock = null;          // /api/stock payload (null if not in DB)
@@ -370,11 +386,11 @@
   async function loadLive() {
     try {
       const q = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/live`);
-      if (q && q.price != null) live = q;
+      if (q && q.price != null) { live = q; setCurrency(q.currency); }
     } catch (e) {
       try {  // fall back to the lighter quote endpoint
         const q = (await getJSON(`/api/quotes?symbols=${encodeURIComponent(SYM)}`))[SYM];
-        if (q && q.price != null) live = Object.assign(live || {}, q);
+        if (q && q.price != null) { live = Object.assign(live || {}, q); setCurrency(q.currency); }
       } catch (e2) { /* keep last */ }
     }
     if (chartData && !morph && range === '1D' && dayBase() != null && chartData.day && Math.abs(chartData.base - dayBase()) > 1e-6) { chartData.base = dayBase(); drawChart(); }
@@ -428,7 +444,7 @@
     return t + ', ' + d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', year: 'numeric' });
   }
   // Figma style: "-0.98 -0.28%"
-  function deltaPair(chg, pct, fa = v => v.toFixed(2)) {
+  function deltaPair(chg, pct, fa = v => (cur.whole && !POINTS ? String(+v.toFixed(2)) : v.toFixed(2))) {
     if (chg == null || pct == null || !isFinite(pct)) return '';
     const sgn = v => v > 0 ? '+' : v < 0 ? '-' : '';
     return `<span class="${dirCls(chg)}">${sgn(chg)}${fa(Math.abs(chg))}</span><span class="${dirCls(chg)}">${sgn(pct)}${Math.abs(pct).toFixed(2)}%</span>`;
@@ -528,7 +544,7 @@
       const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm, cap = L.marketCap ?? q.market_cap;
       const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, usd = v => v != null ? money(v) : null;
       if (!isIndex) {
-        add(isEtf ? 'Net assets' : 'Market cap', isEtf ? (st.net_assets ? big(st.net_assets) : null) : cap ? big(cap) : null);
+        add(isEtf ? 'Net assets' : 'Market cap', isEtf ? (st.net_assets ? big(st.net_assets, true, cur.sign) : null) : cap ? big(cap, true, cur.sign) : null);
         add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null);
         add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null));
       }
@@ -569,6 +585,7 @@
       let pts = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0, c: cmpC[i] })).filter(x => x.p != null);
       if (isKeyn) pts = pts.map(x => ({ ...x, p: x.p * KEYN_USD, c: x.c == null ? null : x.c * KEYN_USD }));
       const meta = result?.meta || {};
+      setCurrency(meta.currency);
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
         && ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(meta.instrumentType);
       if (range === '5D' && usEquity) {
@@ -2089,7 +2106,7 @@
       return;
     }
     document.title = `Keyn | ${SYM}`;
-    $('sk-symbol').textContent = (CUR || '') + SYM;
+    $('sk-symbol').textContent = (POINTS ? '' : '$') + SYM;   // a cashtag, not a currency
     document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
 
     const livePromise = loadLive();
@@ -2119,7 +2136,7 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs,
+    const ctx = { SYM, isOther, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs,
       get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, extras, compare, moat: moatData }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);

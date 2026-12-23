@@ -2585,6 +2585,7 @@ def _load_profile(sym):
             "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
             "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
             "next_quarter": ec.get("currentCalendarQuarter"),
+            "currency": (r.get("earnings") or {}).get("financialCurrency"),   # what the company reports in
             "history": hist,
         },
         "stats": {

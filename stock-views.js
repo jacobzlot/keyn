@@ -25,7 +25,7 @@
   const isEtf = () => !!(S.stock && S.stock.is_etf);
   // three sources, three currencies: statements are in dollars, the fiscal years behind the life cycle in the currency
   // of the filing, and analysts' sales estimates in the one the company reports in
-  const cash = v => money(v), histCur = () => (S.phase && S.phase.currency) || 'USD', finCur = () => (S.stock && S.stock.quote && S.stock.quote.fin_currency) || histCur();
+  const cash = v => money(v), histCur = () => (S.phase && S.phase.currency) || 'USD', finCur = () => cx.homeCur() || (S.stock && S.stock.quote && S.stock.quote.fin_currency) || histCur();
   // banks and insurers: customers' money runs through their cash flow and debt, so those figures say nothing
   // a lender or insurer; one that reports an operating profit (Coinbase, Strategy) is read like any other company
   const isBank = () => (!!(S.phase && S.phase.financial) || /^financ/i.test((S.stock && S.stock.sector) || '')) && !fin((all('A').slice(-1)[0] || {}).operating_income);
@@ -211,7 +211,7 @@
 
   // ── Financials: Earnings ────────────────────────────────────────────────
   const qLabel = q => { const m = /^(\d)Q(\d{4})$/.exec(q || ''); return m ? `Q${m[1]} ${m[2]}` : (q || ''); };
-  const est2 = v => K.perShare(v, K.epsCur(S.stock));   // analysts' figures per share
+  const est2 = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock));   // analysts' figures per share
   const day = (t, o = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => new Date(t * 1000).toLocaleDateString('en-US', o);
   function earnings() {
     const e = S.prof && S.prof.earnings; if (!e) return;

@@ -496,15 +496,13 @@
     }
 
     // ── Pointing at a tile
-    const SIGN = { USD: '$', HKD: 'HK$', CAD: 'C$', AUD: 'A$', SGD: 'S$', JPY: '¥', CNY: '¥', MYR: 'RM ' };
-    const sign = c => SIGN[c] ?? (c ? c + ' ' : '$');
-    const cap = v => sign(data.currency) + String(fmtCap(v)).replace(/^\$/, '');
+    const cap = v => KEYN.currency(data.currency).sign + String(fmtCap(v)).replace(/^\$/, '');
     function stockTip(it) {
       const size = MAP_SETS[set].size;
       return `<div class="hm-tip-tk">${esc(it.lb || it.s)} <span class="${dirOf(it.ch)}">${fmtPct(it.ch)}</span></div>
         <div>${esc(it.n)}${it.lb && it.lb !== it.s ? ` <span class="hm-tip-muted">${esc(it.s)}</span>` : ''}</div>
         <div class="hm-tip-muted">${esc(it.ind || it.sec || '')}</div>
-        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>${set === 'futures' ? '' : sign(it.cur || data.currency)}${fmtPrice(it.p)}</b></div>
+        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>${set === 'futures' ? fmtPrice(it.p) : KEYN.currency(it.cur || data.currency).price(fmtPrice(it.p))}</b></div>
         ${size ? `<div class="hm-tip-row"><span>${size}</span><b>${cap(it.mc)}</b></div>` : ''}`;
     }
     function groupTip(g) {

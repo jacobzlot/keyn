@@ -831,6 +831,19 @@
     return r.json();
   }
 
+  // ── Currencies ────────────────────────────────────────────────────────────
+  // KEYN.currency(code) → how to write amounts in the currency Yahoo quotes a stock in:
+  //   price(text)  a share price: "$" + text, "HK$" + text, or text + "p" for London, which trades in pence
+  //   code, sign   before large amounts (market cap), which Yahoo gives in whole pounds even then
+  //   whole        true where prices have no cents: "¥3,012", not "¥3,012.00"
+  const CUR_SIGN = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', INR: '₹', KRW: '₩', HKD: 'HK$', CAD: 'C$', AUD: 'A$',
+    SGD: 'S$', NZD: 'NZ$', TWD: 'NT$', MXN: 'MX$', BRL: 'R$', MYR: 'RM ', THB: '฿', PHP: '₱', ILS: '₪', TRY: '₺', ZAR: 'R ' };
+  const CUR_CENTS = { GBp: ['GBP', 'p'], GBX: ['GBP', 'p'], USX: ['USD', '¢'], ZAc: ['ZAR', 'c'], ILA: ['ILS', ' ag.'] };
+  function currency(code) {
+    const [main, unit] = CUR_CENTS[code] || [code || 'USD', ''], sign = CUR_SIGN[main] || main + ' ';
+    return { code: main, sign, price: s => (unit ? s + unit : sign + s), whole: ['JPY', 'KRW', 'VND', 'CLP', 'IDR'].includes(main) };
+  }
+
   // ── Public API ────────────────────────────────────────────────────────────
 
   window.KEYN = {
@@ -852,6 +865,7 @@
     },
 
     auth: auth,
+    currency: currency,
     stockCard: stockCard,
     drawCards: drawCards,
     loadCards: loadCards,
