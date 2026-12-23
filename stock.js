@@ -551,19 +551,40 @@
   }
 
   // ── Price chart ───────────────────────────────────────────────────────────
+  // bars, range, name, and coarser bars for symbols without the fine ones (e.g. mutual funds)
   const RANGES = {
-    '1D': ['5m', '1d', 'Today'], '5D': ['15m', '5d', 'Past 5 days'], '1M': ['60m', '1mo', 'Past month'],
-    '3M': ['1d', '3mo', 'Past 3 months'], '6M': ['1d', '6mo', 'Past 6 months'], 'YTD': ['1d', 'ytd', 'Year to date'],
-    '1Y': ['1d', '1y', 'Past year'], '5Y': ['1wk', '5y', 'Past 5 years'], 'ALL': ['1mo', 'max', 'All time'],
+    '1D': ['1m', '1d', 'Today', '5m'], '5D': ['5m', '5d', 'Past 5 days', '15m'], '1M': ['15m', '1mo', 'Past month', '1d'],
+    '3M': ['60m', '3mo', 'Past 3 months', '1d'], '6M': ['60m', '6mo', 'Past 6 months', '1d'], 'YTD': ['60m', 'ytd', 'Year to date', '1d'],
+    '1Y': ['60m', '1y', 'Past year', '1d'], '5Y': ['1d', '5y', 'Past 5 years', '1wk'], 'ALL': ['1wk', 'max', 'All time', '1mo'],
   };
+  async function bars(interval, r) {
+    const hours = interval.endsWith('m') && r !== '1d' ? '&hours=regular' : '';
+    return (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}${hours}`))?.chart?.result?.[0];
+  }
+  // More prices than the screen can show: keep each short stretch's low and high, so no peak or dip is lost.
+  function thin(pts, width) {
+    const most = Math.max(200, Math.floor(width / 1.5)), n = pts.length; if (n <= most) return pts;
+    const per = (n - 2) / (most / 2 - 1), keep = [pts[0]]; let vol = 0, from = 1;
+    for (let k = 1; from < n - 1; k++) {
+      const to = Math.min(n - 1, Math.max(from + 1, Math.round(1 + k * per))); let a = from, b = from;
+      for (let i = from; i < to; i++) { if (pts[i].p < pts[a].p) a = i; if (pts[i].p > pts[b].p) b = i; }
+      const at = a === b ? [a] : [Math.min(a, b), Math.max(a, b)];
+      for (let i = from; i < to; i++) { vol += pts[i].v; if (at.includes(i)) { keep.push({ ...pts[i], v: vol }); vol = 0; } }
+      from = to;
+    }
+    keep.push({ ...pts[n - 1], v: pts[n - 1].v + vol }); return keep;
+  }
   let chartReq = 0;
   async function loadChart(silent) {
     const id = ++chartReq;
-    const [interval, r] = RANGES[range];
+    const [fine, r, , coarse] = RANGES[range];
     if (!silent && !chartData) { $('sk-chart-skel').hidden = false; $('sk-chart-msg').hidden = true; }   // placeholder chart
     try {
-      const result = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}`))?.chart?.result?.[0];
+      let result = null, err = null;
+      try { result = await bars(fine, r); } catch (e) { err = e; }
       if (id !== chartReq) return;
+      if (range !== '1D' && !isKeyn && (result?.timestamp || []).length < 15 || err) { result = await bars(coarse, r); if (id !== chartReq) return; }
+      if (range === 'ALL' && !isKeyn && (result?.timestamp || []).length < 250) { result = await bars('1d', '5y').catch(() => null) || result; if (id !== chartReq) return; }   // listed under five years ago: day by day
       const ts = result?.timestamp || [];
       const qd = result?.indicators?.quote?.[0] || {};
       const close = qd.close || [], vol = qd.volume || [];
@@ -576,11 +597,13 @@
       if (range === '5D' && usEquity) {
         pts = pts.filter(x => { const m = etMinutes(x.t); return m >= 570 && m <= 960; }); // 9:30–16:00 ET
       }
+      // a month and longer start at the first day's close, like the daily figures elsewhere on the page
+      if (!['1D', '5D'].includes(range) && pts.length > 2) { const d = etDay(pts[0].t), k = pts.findIndex(x => etDay(x.t) !== d); if (k > 1) pts = pts.slice(k - 1); }
       // 1D on US stocks: the whole day, pre-market (4:00) to after hours (20:00), Robinhood-style
       let session = null, base = null, prior = false;
       if (range === '1D' && usEquity) {
         if (pts.length < 2) {   // no trades yet today (before 4 am, or a thin stock before the open): the last day
-          const r5 = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=5m&range=5d`))?.chart?.result?.[0];
+          const r5 = (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=2m&range=5d`))?.chart?.result?.[0];
           if (id !== chartReq) return;
           ({ pts, base } = lastDay(r5));
           prior = pts.length > 0 && etDay(pts[pts.length - 1].t) !== etDay(Date.now() / 1000);
@@ -595,10 +618,12 @@
       if (pts.length < 2) throw new Error('no data');
       const day = range === '1D' && !prior;
       base = (day ? dayBase() : null) ?? base ?? (day ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
+      const intraday = pts.length > 2 && etDay(pts[1].t) === etDay(pts[2].t);
+      pts = thin(pts, $('sk-chart-wrap').clientWidth || 1000);
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
       const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase, abs: isKeyn } : null;
-      chartData = { pts, base, session, cmp, prior, day, intraday: ['1D', '5D', '1M'].includes(range) };
+      chartData = { pts, base, session, cmp, prior, day, intraday };
       sel = null;
       $('sk-chart-msg').hidden = $('sk-chart-skel').hidden = true;
     } catch (e) {
@@ -630,25 +655,8 @@
   let geom = null, hoverI = null, sel = null, dragging = false;
   const BG = '#ffffff';
 
-  // Smooth line through the points (monotone cubic: no overshoot past real highs/lows)
-  function smoothPath(ctx, xs, ys) {
-    const n = xs.length;
-    ctx.moveTo(xs[0], ys[0]);
-    if (n < 3) { for (let i = 1; i < n; i++) ctx.lineTo(xs[i], ys[i]); return; }
-    const d = [], m = new Array(n);
-    for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-6));
-    m[0] = d[0]; m[n - 1] = d[n - 2];
-    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
-    for (let i = 0; i < n - 1; i++) {
-      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
-      const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
-      if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
-    }
-    for (let i = 0; i < n - 1; i++) {
-      const h = (xs[i + 1] - xs[i]) / 3;
-      ctx.bezierCurveTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1]);
-    }
-  }
+  // Straight from price to price, so every move shows
+  function linePath(ctx, xs, ys) { ctx.moveTo(xs[0], ys[0]); for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]); }
 
   // Chart height: about 30% of the window (like Robinhood), at least 180px
   function fitChart() {
@@ -727,7 +735,7 @@
     grad.addColorStop(1, 'rgba(16,24,40,0.0)');
     ctx.save();
     if (hv != null && hv < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hv], H); ctx.clip(); }
-    ctx.beginPath(); smoothPath(ctx, xs, ys);
+    ctx.beginPath(); linePath(ctx, xs, ys);
     ctx.lineTo(xs[n - 1], H); ctx.lineTo(xs[0], H); ctx.closePath();
     ctx.fillStyle = grad; ctx.fill();
     ctx.restore();
@@ -736,7 +744,7 @@
       const cy = cv.map(y);
       ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(134,134,139,0.5)';   // the benchmark: present, not competing
-      ctx.beginPath(); smoothPath(ctx, xs, cy); ctx.stroke();
+      ctx.beginPath(); linePath(ctx, xs, cy); ctx.stroke();
       if (hv != null) {
         ctx.fillStyle = 'rgba(134,134,139,0.95)';
         ctx.beginPath(); ctx.arc(xs[hv], cy[hv], 4, 0, Math.PI * 2); ctx.fill();
@@ -745,20 +753,20 @@
     ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (session) {   // 1D: pre-market and after hours in a lighter shade, the regular session in full colour
       ctx.strokeStyle = up ? 'rgba(10,159,60,0.38)' : 'rgba(217,45,32,0.38)';
-      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      ctx.beginPath(); linePath(ctx, xs, ys); ctx.stroke();
       const x0 = PADX + dayFrac(session, session.open) * plotW, x1 = PADX + dayFrac(session, session.close) * plotW;
       ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, H); ctx.clip();
     }
     ctx.strokeStyle = color;
-    ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+    ctx.beginPath(); linePath(ctx, xs, ys); ctx.stroke();
     if (session) ctx.restore();
     if (hv != null && hv < n - 1) {     // grey out the part after the cursor
       ctx.save();
       ctx.beginPath(); ctx.rect(xs[hv], 0, W - xs[hv], H); ctx.clip();
       ctx.strokeStyle = BG; ctx.lineWidth = 4;
-      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      ctx.beginPath(); linePath(ctx, xs, ys); ctx.stroke();
       ctx.strokeStyle = 'rgba(134,134,139,0.55)'; ctx.lineWidth = 3;
-      ctx.beginPath(); smoothPath(ctx, xs, ys); ctx.stroke();
+      ctx.beginPath(); linePath(ctx, xs, ys); ctx.stroke();
       ctx.restore();
     }
 
@@ -883,7 +891,7 @@
       ? d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }) + ', ' : '')
       + d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
     return chartData && chartData.intraday
-      ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', ...(range === '1Y' ? { year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' })
       : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
@@ -2115,7 +2123,7 @@
     setTimeout(settleTabs, 4000);   // a slow call must not hold the tab bar
     setTimeout(loaded, 20000);   // a call that hangs must not leave placeholders up for good
     setInterval(loadLive, 30000);
-    setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
+    setInterval(() => { if (range === '1D') loadChart(true); }, 60000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
     const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES,

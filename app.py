@@ -620,9 +620,16 @@ def _fetch_quote(sym):
         now = meta.get("regularMarketTime")
         closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
         for t, c in zip(reversed(res.get("timestamp") or []), reversed(closes)):
-            if c is not None and now and day(t) < day(now):
-                prev_close = c
-                break
+            if not now or day(t) >= day(now):
+                continue
+            if c is None:   # Yahoo sometimes lacks the last session's bar: its one-day chart still has that close
+                one = _safe(yahoo_get, f"/v8/finance/chart/{sym}", {"interval": "1d", "range": "1d"})
+                prev_close = (((((one or {}).get("chart") or {}).get("result") or [{}])[0]).get("meta") or {}).get("chartPreviousClose")
+                if prev_close:
+                    break
+                continue
+            prev_close = c
+            break
         prev_close = prev_close or meta.get("chartPreviousClose")
     change     = round(price - prev_close, 4) if price is not None and prev_close else None
     change_pct = round((change / prev_close) * 100, 4) if change is not None and prev_close else None
@@ -754,15 +761,18 @@ def api_chart():
     if interval not in INTERVALS or rng not in RANGES:
         return jsonify({"error": "invalid interval or range"}), 400
     ttl = chart_ttl(interval)
+    regular = request.args.get("hours") == "regular"   # leave out pre-market and after hours
     if symbol.upper() == KEYN_SYM:
         try:
             return json_response(cached(f"chart:{KEYN_SYM}:{interval}:{rng}", 30, lambda: _keyn_chart(interval, rng)), 30)
         except Exception as e:
             return error_response(e)
     try:
-        data = cached(f"chart:{symbol}:{interval}:{rng}", ttl, lambda: yahoo_get(
+        # weekly over a stock's whole life: Yahoo only gives quarters for "max", so ask by date
+        span = {"period1": 0, "period2": int(time.time())} if (interval, rng) == ("1wk", "max") else {"range": rng}
+        data = cached(f"chart:{symbol}:{interval}:{rng}" + (":reg" if regular else ""), ttl, lambda: yahoo_get(
             f"/v8/finance/chart/{symbol}",
-            {"interval": interval, "range": rng, "includePrePost": "true"}))
+            {"interval": interval, **span, "includePrePost": "false" if regular else "true"}))
         return json_response(data, ttl)
     except Exception as e:
         try:
