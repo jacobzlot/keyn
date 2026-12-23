@@ -11,6 +11,8 @@ import re
 import statistics
 from datetime import date
 
+import customer_split
+
 # S&P 500 peak -> trough of the last three bear markets
 CRASHES = [("2008 crash", date(2007, 10, 9), date(2009, 3, 9)),
            ("2020 crash", date(2020, 2, 19), date(2020, 3, 23)),
@@ -20,8 +22,6 @@ RECESSIONS = [("2008–09", date(2008, 7, 1), date(2010, 6, 30)),
               ("2020", date(2020, 4, 1), date(2021, 6, 30))]
 RECURRING_RE = re.compile(r"subscri|service|recurring|maintenance|support|membership|saas|cloud|"
                           r"royalt|rental|lease|fee|interest|premium|insurance|contract", re.I)
-WORDS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-GROUP_RE = re.compile(r"^(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(largest\s+)?customers", re.I)
 FINANCIAL_RE = re.compile(r"bank|savings|insur|broker|credit|financ|lending|mortgage|trust", re.I)
 
 
@@ -168,7 +168,9 @@ def predictability(hist, quarters=()):
         # sharp margin drops hurt; steady improvement doesn't
         if min(b - a for a, b in zip(margins, margins[1:])) < -0.08 and grade:
             grade -= 1
-    return _item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows, tip)
+    # growth: each period's own figure, for the little chart
+    return {**_item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows, tip),
+            "growth": [round(g, 3) for g in growth]}
 
 
 RECURRING_TIP = ("Revenue that repeats without a new sale: subscriptions, services, rent, premiums and "
@@ -186,7 +188,7 @@ INDUSTRY_RECURRING = [
 
 
 def recurring(mix, facts, industry=None, industry_grade=None):
-    item = _recurring(mix, facts)
+    item = _recurring(mix, facts, industry)
     if item["grade"] is not None:
         return item
     for pat, grade, what in INDUSTRY_RECURRING:
@@ -200,11 +202,22 @@ def recurring(mix, facts, industry=None, industry_grade=None):
     return item
 
 
-def _recurring(mix, facts):
+# a maker's "Cloud" line is hardware sold to cloud companies, not a subscription
+MAKER_RE = re.compile(r"storage devices|semiconductor|electronic computers|office equipment|communications equipment|circuit|"
+                      r"electronic components|optical instruments", re.I)
+
+
+def _repeats(label, industry):
+    if MAKER_RE.search(industry or ""):
+        label = re.sub("cloud", "", label, flags=re.I)
+    return bool(RECURRING_RE.search(label))
+
+
+def _recurring(mix, facts, industry=None):
     rows, share = [], None
     prod = mix.get("product") or mix.get("segment")
     if prod:
-        share = sum(x["share"] for x in prod["items"] if RECURRING_RE.search(x["label"]))
+        share = sum(x["share"] for x in prod["items"] if _repeats(x["label"], industry))
         rows.append(["Subscriptions and services", _fmt_pct(share, False)])
     rev = facts.get("revenue")
     cover = None
@@ -223,26 +236,27 @@ def _recurring(mix, facts):
 
 def concentration(mix, customers, annual_read=False):
     rows, grades = [], []
-    if customers:
-        top = customers[0]
-        # filings sometimes give a group ("Four customers"): grade the average per customer
-        m = GROUP_RE.match(top["label"])
-        n = (WORDS.index(m.group(1).lower()) + 2 if not m.group(1).isdigit() else int(m.group(1))) if m else 1
-        rows.append([f"Top {n} customers" if n > 1 else "Largest customer", f"{round(top['pct'] * 100)}%"])
-        each = top["pct"] / n
+    who = customer_split.split(customers)
+    top = who["parts"][0] if who and who["parts"] else None
+    if top and top["n"]:
+        # filings sometimes give only a group ("Ten largest customers"): grade the average per customer
+        n = top["n"]
+        rows.append([f"Top {n} customers" if n > 1 else "Largest customer", f"{top['pct']}%"])
+        each = top["pct"] / 100 / n
         grades.append(2 if each < 0.1 else 1 if each < 0.25 else 0)
+    none_big = who is not None and not (top and top["n"])
     prod = mix.get("product") or mix.get("segment")
     if prod and prod["items"]:
         top = prod["items"][0]
         rows.append(["Largest product line", f"{round(top['share'] * 100)}%"])
         grades.append(2 if top["share"] < 0.4 else 1 if top["share"] < 0.75 else 0)
-        if not customers:
+        if none_big:
             rows.insert(0, ["Customers over 10%", "None"])
     elif annual_read:
         # the annual report breaks revenue into no products or segments: one line of business
         rows.append(["Business segments", "One"])
         grades.append(1)
-        if not customers:
+        if none_big:
             rows.insert(0, ["Customers over 10%", "None"])
     geo = mix.get("geo")
     if geo and geo["items"]:

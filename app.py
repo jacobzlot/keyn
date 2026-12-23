@@ -25,8 +25,10 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from werkzeug.security import safe_join
 
 import business_score
+import customer_split
 import phase_score
 import moat_score
+import rivals
 import screener_data
 import technical
 import tech_analysis
@@ -1075,28 +1077,51 @@ def _load_analysts(sym):
             "actions": acts, "history": hist}
 
 
-def _load_peers(sym, industry, sector, mcap, is_etf, n=10):
-    """~n companies like this one: same industry and similar size first, then the
-    same sector at similar size, then the rest of the sector by closeness in size."""
-    if not mcap or is_etf:
+def _find_rivals(sym, k=6):
+    """Symbols of the companies sym competes with, closest first: the written list (rivals.py), then the most alike
+    business descriptions, and for a company without a description its own industry by size."""
+    me = _db_rows("""SELECT t.symbol, t.industry AS sic, q.market_cap::float8 AS cap, ct.summary, ct.yahoo_industry AS industry,
+                            ct.themes
+                     FROM tickers t JOIN quotes q USING (symbol) LEFT JOIN company_text ct USING (symbol)
+                     WHERE t.symbol = %s""", (sym,))
+    if not me or not me[0]["cap"]:
         return []
-    sql = """SELECT t.symbol, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
-             FROM tickers t JOIN quotes q USING (symbol)
-             WHERE t.active AND NOT t.is_etf AND t.{col} = %s AND t.symbol <> %s
-               AND q.market_cap BETWEEN %s AND %s AND q.price IS NOT NULL
-             ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s"""
-    rows, have = [], {sym}
-    tiers = [("industry", industry, (mcap / 20, mcap * 20)),
-             ("sector", sector, (mcap / 20, mcap * 20)),
-             ("sector", sector, (1e8, 1e16))]
-    for col, val, band in tiers:
-        if len(rows) >= n or not val:
-            continue
-        for r in _db_rows(sql.format(col=col), (val, sym, *band, mcap, n * 2)):
-            if r["symbol"] not in have and len(rows) < n:
-                have.add(r["symbol"])
-                rows.append(r)
-    return [_jsonable(r) for r in rows]
+    me = me[0]
+    caps = cached("rival_caps", 3600, lambda: {r["symbol"]: r["cap"] for r in _db_rows(
+        """SELECT t.symbol, q.market_cap::float8 AS cap FROM tickers t JOIN quotes q USING (symbol)
+           WHERE t.active AND NOT t.is_etf AND q.price IS NOT NULL AND q.market_cap > 0 AND t.symbol = ANY(%s)""",
+        (sorted({*rivals.LISTED, *rivals.NAMED_BY}),))})
+    out = rivals.pick(sym, {**caps, sym: me["cap"]}, k)
+    if len(out) >= 5:
+        return out
+    if me["summary"]:
+        pool = _db_rows("""SELECT t.symbol, ct.summary, ct.yahoo_industry AS industry, q.market_cap::float8 AS cap
+                           FROM tickers t JOIN quotes q USING (symbol) JOIN company_text ct USING (symbol)
+                           WHERE t.active AND NOT t.is_etf AND q.price IS NOT NULL AND q.market_cap >= %s
+                             AND ct.summary IS NOT NULL AND t.symbol <> ALL(%s)
+                             AND (ct.yahoo_industry = %s OR t.industry = %s OR ct.themes && %s::text[])
+                           ORDER BY ct.yahoo_industry IS DISTINCT FROM %s, abs(ln(q.market_cap) - ln(%s)) LIMIT 400""",
+                        (max(5e7, me["cap"] / 200), [sym, *out], me["industry"], me["sic"], me["themes"] or [],
+                         me["industry"], me["cap"]))
+        out += rivals.match(me, pool, k=5 - len(out))
+    if len(out) < 2 and me["sic"]:
+        out += [r["symbol"] for r in _db_rows(
+            """SELECT t.symbol FROM tickers t JOIN quotes q USING (symbol)
+               WHERE t.active AND NOT t.is_etf AND t.industry = %s AND t.symbol <> ALL(%s) AND q.price IS NOT NULL
+                 AND q.market_cap BETWEEN %s AND %s ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s""",
+            (me["sic"], [sym, *out], me["cap"] / 20, me["cap"] * 20, me["cap"], 5 - len(out)))]
+    return out
+
+
+def _load_peers(sym, is_etf):
+    """The rivals of a company with their names and quotes, closest first."""
+    if is_etf:
+        return []
+    syms = cached(f"rivals:{sym}", 3600, lambda: _find_rivals(sym))
+    rows = {r["symbol"]: r for r in _db_rows(
+        """SELECT t.symbol, t.cik, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
+           FROM tickers t JOIN quotes q USING (symbol) WHERE t.symbol = ANY(%s)""", (syms,))} if syms else {}
+    return [_jsonable(rows[s]) for s in syms if s in rows]
 
 
 def _insider_summary(cik):
@@ -1152,8 +1177,7 @@ def _load_stock(sym):
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
     try:
-        out["peers"] = _load_peers(sym, out.get("industry"), out.get("sector"),
-                                   (out["quote"] or {}).get("market_cap"), out["is_etf"])
+        out["peers"] = _load_peers(sym, out.get("is_etf"))
     except Exception as e:
         print(f"[peers] {sym}: {type(e).__name__}: {e}", flush=True)
         out["peers"] = []
@@ -3010,7 +3034,7 @@ def _recurring_baselines():
             f = facts.get(t["cik"])
             if not f:
                 continue
-            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f)["grade"]
+            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f, t["industry"])["grade"]
             if g is not None:
                 groups.setdefault(t["industry"], []).append(g)
         return {k: round(statistics.median(v)) for k, v in groups.items() if len(v) >= 5}
@@ -3059,7 +3083,7 @@ def _load_business(sym):
         "fiscal_end": facts["fiscal_end"].isoformat() if facts.get("fiscal_end") else None,
         "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
-        "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
+        "buyers": customer_split.split(facts.get("customers")), "mix": mix, "scorecard": score,
         "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
         "partial": partial,
     }
@@ -3186,17 +3210,12 @@ def _load_moat(sym):
     if group is None:
         group, scores = "all companies", [r["score"] for r in allm["res"].values() if r.get("score") is not None]
     out["rank"] = {"pct": moat_score.percentile(out["score"], scores), "group": group, "n": len(scores)}
-    rows = _db_rows("""SELECT DISTINCT ON (t.cik) t.cik, t.symbol, t.name, q.market_cap::float8 AS cap
-                       FROM tickers t JOIN quotes q USING (symbol)
-                       WHERE t.industry = %s AND t.active AND NOT t.is_etf AND t.cik IS NOT NULL
-                       ORDER BY t.cik, q.market_cap DESC NULLS LAST""", (ind,))
-    scored = [r for r in rows if (allm["res"].get(r["cik"]) or {}).get("score") is not None]
-    me = next((r for r in rows if r["cik"] == cik), None)
-    near = moat_score.closest_peers(cik, me and me["cap"], [(r["cik"], r["cap"]) for r in scored])
-    by = {r["cik"]: r for r in scored}
-    peers = [{"symbol": by[c]["symbol"], "name": by[c]["name"], "cap": by[c]["cap"],
-              "score": allm["res"][c]["score"], "level": allm["res"][c]["level"]} for c in near]
-    peers.append({"symbol": sym, "name": me["name"] if me else sym, "cap": me and me["cap"],
+    # its rivals (rivals.py), those that have a score
+    near = [p for p in _load_peers(sym, False) if (allm["res"].get(p["cik"]) or {}).get("score") is not None and p["cik"] != cik][:5]
+    peers = [{"symbol": p["symbol"], "name": p["name"], "cap": p["market_cap"],
+              "score": allm["res"][p["cik"]]["score"], "level": allm["res"][p["cik"]]["level"]} for p in near]
+    own = _db_rows("SELECT t.name, q.market_cap::float8 AS cap FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.symbol = %s", (sym,))
+    peers.append({"symbol": sym, "name": own[0]["name"] if own else sym, "cap": own[0]["cap"] if own else None,
                   "score": out["score"], "level": out["level"], "self": True})
     out["peers"] = sorted(peers, key=lambda p: (-p["score"], -(p["cap"] or 0)))
     out["industry"] = group if group != "all companies" else _nice_industry(ind)
@@ -3291,8 +3310,9 @@ def api_stock_news(sym):
             res = sorted(((n.get("thumbnail") or {}).get("resolutions") or []),
                          key=lambda r: r.get("width") or 0)
             thumb = next((r["url"] for r in res if (r.get("width") or 0) >= 140), None)
+            full = next((r["url"] for r in res if r.get("tag") == "original"), None)   # the story's own picture, uncut
             out.append({"title": n["title"], "publisher": n.get("publisher"), "link": n["link"],
-                        "time": n.get("providerPublishTime"), "thumb": thumb,
+                        "time": n.get("providerPublishTime"), "thumb": thumb, "img": full,
                         "tickers": (n.get("relatedTickers") or [])[:6]})
         return {"news": out}
     try:

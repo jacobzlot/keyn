@@ -386,34 +386,70 @@
     $('bz-mix').style.setProperty('--n', it.length);
     chart('business', 'bz-stream', box => K.split(box, { rows: it, H: $('bz-mix').querySelector('.kmx-l').offsetHeight, shade: i => shade(i, it.length) }));
   }
-  // Filings often hide customer names ("Customer A"); those are labelled by rank instead
-  const ANON = /^(one |a )?(largest |second largest |third largest )?(customer|distributor|reseller|client)( ?([a-z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten))?( ?member)?$/i;
-  const MANY = /\b(customers|distributors|borrowers|partners)\b|^(top|two|three|four|five|ten)\b/i, ORD = ['Largest', '2nd largest', '3rd largest', '4th largest', '5th largest', '6th largest'];
+  // Each of the hundred bars is 1% of sales. The parts come from the server without overlap, in the order they are drawn
   function customers() {
     const b = S.biz; if (!b) return;
-    const c = (b.customers || []).filter(x => x.pct > 0).slice(0, 6).sort((x, y) => y.pct - x.pct), nested = c.some(x => MANY.test(x.label)), known = c.length || b.form;
-    show('sk-biz-cust', !!known); if (!known) return;
-    let left = 100;
-    const rows = c.map((x, i) => ({ name: ANON.test(x.label.trim()) ? `${ORD[i] || 'Large'} ${(x.label.match(/distributor|reseller|client/i) || ['customer'])[0].toLowerCase()}` : x.label, pct: Math.min(1, x.pct), i }));
-    // each bar is one of every hundred dollars of sales; a group ("five largest") already holds its members, so it is drawn around them
-    const who = Array(100).fill(-1);
-    if (nested) [...rows].sort((a, z) => z.pct - a.pct).forEach(r => { for (let k = 0; k < Math.round(r.pct * 100); k++) who[k] = r.i; });
-    else { let at = 0; rows.forEach(r => { const n = Math.min(left, Math.round(r.pct * 100)); for (let k = 0; k < n; k++) who[at++] = r.i; left -= n; }); }
-    const rest = who.filter(x => x < 0).length;
-    put($('sk-biz-cust-body'), `<div class="kc100" role="img" aria-label="${rows.length ? rows.map(r => `${esc(r.name)} ${Math.round(r.pct * 100)}%`).join(', ') + ` of sales` : 'No single customer buys 10% or more of sales'}">${who.map(x => `<i${x < 0 ? '' : ` data-i="${x}" style="background:${shade(x, Math.max(2, rows.length))}"`}></i>`).join('')}</div>
-      <div class="kc100-l">${rows.map(r => `<span data-i="${r.i}"><i style="background:${shade(r.i, Math.max(2, rows.length))}"></i><b>${Math.round(r.pct * 100)}%</b><em>${esc(r.name)}</em></span>`).join('')}<span><i class="rest"></i><b>${rows.length ? rest + '%' : 'All'}</b><em>${rows.length ? 'Everyone else' : 'No customer buys 10% or more'}</em></span></div>`);
+    const c = b.buyers, parts = (c && c.parts) || [];
+    show('sk-biz-cust', !!(c && (parts.length || b.form))); if (!c) return;
+    const rest = 100 - parts.reduce((a, p) => a + p.pct, 0), n = Math.max(2, parts.length);
+    const all = [...parts.map((p, i) => ({ ...p, bg: shade(i, n) })), ...(rest ? [{ name: parts.length ? 'Everyone else' : `No customer buys ${pct(c.none || 0.1)} or more`, pct: rest }] : [])];
+    put($('sk-biz-cust-body'), `<div class="kc100" role="img" aria-label="${all.map(p => `${esc(p.name)} ${p.pct}%`).join(', ')}">${all.map((p, i) => `<i data-i="${i}"${p.bg ? ` style="background:${p.bg}"` : ''}></i>`.repeat(p.pct)).join('')}</div>
+      <div class="kc100-l">${all.map((p, i) => `<span data-i="${i}"><i${p.bg ? ` style="background:${p.bg}"` : ' class="rest"'}></i><b>${parts.length ? p.pct + '%' : 'All'}</b><em>${esc(p.name)}</em></span>`).join('')}</div>`);
+  }
+
+  const VT = ['bad', 'ok', 'good'];
+
+  // ── Business: quality ───────────────────────────────────────────────────
+  // Six answers, each as one small picture of the figure behind it (the edges on the Moat page look the same)
+  function quality() {
+    const by = Object.fromEntries(((S.biz && S.biz.scorecard) || []).map(c => [c.key, c])), out = [];
+    const num = t => { const m = /[−-]?[\d.]+/.exec(t || ''); return m ? parseFloat(m[0].replace('−', '-')) : null; };
+    const row = (c, re) => (c.rows || []).find(r => re.test(r[0])), lbl = t => `<span class="kf-n">${esc(t)}</span>`;
+    const bar = (l, w, v, c = 'v') => `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${c}" style="width:${Math.max(1.5, Math.min(100, w)).toFixed(1)}%"></i></span><b>${esc(v)}</b></div>`;
+    const share = (w, v, d) => `<div class="kb-share"><i style="width:${Math.max(1, Math.min(100, w)).toFixed(1)}%"></i></div><div class="kb-two"><b>${esc(v)}</b><span>${esc(d)}</span></div>`;
+    const add = (c, title, body) => { if (c && body) out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(c.tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(3, c.grade == null ? -1 : c.grade, c.grade == null ? 'na' : VT[c.grade], c.grade == null ? 'No data' : c.label, (c.labels || [])[0], (c.labels || [])[2])}</div>`); };
+    const rec = by.recession, pre = by.predictable, rep = by.recurring, div = by.diversified, cap = by.capital, cash = by.cash, sea = by.seasonal;
+    if (rec) {
+      const s = (rec.rows || []).filter(r => /sales in/i.test(r[0])), debt = row(rec, /net debt/i), run = row(rec, /runway/i), crash = (rec.rows || []).map(r => [r[0], /^([−+-]?\d+)% vs/.exec(r[1])]).filter(r => r[1]);
+      add(rec, 'Recession resistance', s.length ? lbl(/industry/i.test(s[0][0]) ? 'Its industry’s sales in past recessions' : 'Sales in past recessions') + s.map(r => bar(/industry/i.test(r[0]) ? 'Industry' : r[0].replace(/sales in /i, ''), Math.abs(num(r[1])) * 2, r[1], num(r[1]) < 0 ? 'neg' : 'v')).join('') + (s.length < 2 && debt ? `<div class="kb-two"><span>${/cash/i.test(debt[1]) ? 'More cash than debt' : `Debt ${esc(debt[1])}`}</span></div>` : '')
+        : crash.length ? lbl('Stock in past crashes') + crash.slice(-2).map(r => bar(r[0], Math.abs(num(r[1][1])), r[1][1] + '%', num(r[1][1]) < 0 ? 'neg' : 'v')).join('') : run ? lbl('Cash runway') + share(num(run[1]) * 10, run[1], 'at the current pace') : debt ? lbl('Net debt') + `<div class="kb-two"><b>${esc(debt[1])}</b></div>` : '');
+    }
+    if (pre) {
+      const g = pre.growth || [], fell = row(pre, /sales fell/i), mx = Math.max(...g.map(Math.abs), 0.01), top = Math.min(mx, 0.6), peak = sea && sea.grade === 0 && row(sea, /peak/i), unit = fell && /quarter/i.test(fell[0]) ? 'quarter' : 'year', m = fell && /(\d+) of (\d+)/.exec(fell[1]);
+      const lo = g.some(x => x < 0), hi = g.some(x => x > 0), z = lo && hi ? 62 : lo ? 0 : 100;   // where zero sits
+      add(pre, 'Predictability', m && (g.length ? lbl(`Sales growth each ${unit}`) + `<div class="kb-gr" style="--z:${z}%">${g.map(x => { const h = Math.max(4, Math.min(1, Math.abs(x) / top) * (x < 0 ? 100 - z : z)); return `<span><i class="${x < 0 ? 'dn' : ''}" style="top:${(x < 0 ? z : z - h).toFixed(1)}%;height:${h.toFixed(1)}%"></i></span>`; }).join('')}</div>` : lbl(`Sales by ${unit}`)) + `<div class="kb-two"><b>${+m[1] ? `Fell in ${m[1]} of ${m[2]}` : `Grew all ${m[2]}`}</b><span>${unit}s${peak ? `, busiest around ${esc(peak[1])}` : ''}</span></div>`);
+    }
+    if (rep) {
+      const sub = row(rep, /subscriptions/i), ahead = [row(rep, /backlog/i), row(rep, /advance/i)].filter(Boolean).map(r => ({ l: r[0], x: /×/.test(r[1]) ? num(r[1]) * 100 : num(r[1]), v: r[1].replace(/ (of )?yearly sales/, '') })).sort((a, z) => z.x - a.x)[0], other = (rep.rows || [])[0];
+      add(rep, 'Recurring revenue', sub && (num(sub[1]) > 0 || !ahead) && (!ahead || num(sub[1]) >= ahead.x) ? lbl('Subscriptions and services') + share(num(sub[1]), sub[1], 'of sales') : ahead ? lbl(/backlog/i.test(ahead.l) ? 'Signed, not yet delivered' : 'Paid in advance') + share(ahead.x, ahead.v, ahead.v.includes('×') ? 'a year of sales' : 'of yearly sales') : other ? lbl(other[0]) + `<div class="kb-two"><b>${esc(other[1])}</b></div>` : '');
+    }
+    if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
+    if (cap && row(cap, /spending/i)) { const w = num(row(cap, /spending/i)[1]); add(cap, 'Capital needs', lbl('Reinvested in plants and equipment') + share(w, `${w}¢`, 'of every $1 of sales')); }
+    if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
+    show('sk-biz-score', out.length > 0);
+    put($('sk-biz-grid'), out.join('')); $('sk-biz-grid').className = 'kv-grid n' + (out.length % 3 === 0 ? 3 : out.length % 4 === 0 ? 4 : out.length > 3 ? 3 : out.length);
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────
-  const LEVELS = [['None', 2, 5], ['Thin', 5, 6.5], ['Narrow', 6.5, 7.5], ['Wide', 7.5, 10]], VERD = ['None', 'Some', 'Strong'], VT = ['bad', 'ok', 'good'];
+  const LEVELS = [['None', 2, 5], ['Thin', 5, 6.5], ['Narrow', 6.5, 7.5], ['Wide', 7.5, 10]], VERD = ['None', 'Some', 'Strong'];
   const pair = (me, them, f = v => pct(v)) => { const mx = Math.max(Math.abs(me), Math.abs(them), 0.01), bar = (n, v, c) => `<div class="kb-r"><span>${n}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${f(v)}</b></div>`; return bar(esc(cx.SYM), me, 'v') + bar('Industry', them, 'g'); };
   const months = x => { const m = Math.round(x * 12); return m < 1 ? 'Under a month' : m === 1 ? '1 month' : m < 24 ? `${m} months` : `${x.toFixed(1)} years`; };
+  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled, its dot in the middle
+  function moatShape(box, score, on) {
+    const n = LEVELS.length, H = innerWidth < 760 ? 170 : 240;
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map(([l], i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
+    const el = box.firstChild, W = Math.round(el.clientWidth); if (W < 80) return;
+    const half = u => 1.5 + (H / 2 - 4) * Math.pow(u, 1.8), mid = H / 2, at = Array.from({ length: 61 }, (_, i) => i / 60);
+    const band = (a, b) => { const u = [a, ...at.filter(x => x > a && x < b), b], p = (x, s) => `${(x * W).toFixed(1)},${(mid + s * half(x)).toFixed(1)}`; return `M${u.map(x => p(x, -1)).join('L')}L${[...u].reverse().map(x => p(x, 1)).join('L')}Z`; };
+    const [, lo, hi] = LEVELS[on], x = Math.max(8, Math.min(W - 8, (on + Math.max(0, Math.min(1, (score - lo) / (hi - lo)))) / n * W));
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on][0])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/><circle cx="${x.toFixed(1)}" cy="${mid}" r="6.5" class="kn-d"/></svg>`;
+  }
   function moat() {
     const d = S.moat; show('sk-moat-card', !!d); if (!d) return;
     if (d.score == null) { put($('mt-top'), topline('Moat', 'Too early to tell', '', `FY${d.fy}`)); return; }
-    const lv = LEVELS.findIndex(l => l[0] === d.level), h = S.compare && S.compare.hills && S.compare.hills.moat;
+    const lv = LEVELS.findIndex(l => l[0] === d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
-    if (h) chart('moat', 'mt-hill', b => ranked(b, { hill: [d.score, ...h.slice(1)], steps: LEVELS, on: lv, name: cx.SYM, fmt: () => '', H: 280 }));
+    if (lv >= 0) chart('moat', 'mt-hill', b => moatShape(b, d.score, lv));
     // the four edges, each as one picture
     const src = (d.sources || []).filter(s => s.pair || s.years || s.share != null);
     show('mt-src-card', src.length > 0);
@@ -482,7 +518,7 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [overview, mix, customers, moat, phase, summary, statements, ratios, earnings, dividends, risk, growth, valuation];
+  const PAGES = [overview, mix, customers, quality, moat, phase, summary, statements, ratios, earnings, dividends, risk, growth, valuation];
   function sync() { S = cx.get(); if (S.compare !== cmpSeen) { cmpSeen = S.compare; byKey = {}; ((S.compare && S.compare.groups) || []).forEach(g => g.rows.forEach(m => { byKey[m.key] = m; })); } }
   function render() { if (!cx) return; sync(); (cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
   function draw(page) { if (!cx) return; Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) try { fn(b); } catch (e) { console.error('[stock-views]', id, e); } }); }

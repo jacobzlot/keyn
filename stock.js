@@ -358,7 +358,7 @@
     renderPeers();
     renderAbout();
     initActions();
-    if (ratings) renderSnap();
+    if (ratings) renderKeyn();
     updateTabs();
     loadExtras();
   }
@@ -542,7 +542,7 @@
       if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
       else if (!isIndex) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
     }
-    const html = items.length ? `<h2 class="sk-sec-title">Key statistics</h2><dl class="ko-g n${items.length}">${items.join('')}</dl>` : '';
+    const html = items.length ? `<dl class="ko-g n${items.length}">${items.join('')}</dl>` : '';
     if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; }
     $('sk-quick').hidden = !html;
   }
@@ -984,7 +984,7 @@
     if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1.${d.points ? ' The rating follows 0–1,000 points that carry over from day to day: each night they move part of the way toward what that day’s data says, further on big news, and a rating changes only once the points are clear of its edge, so a quiet day can’t flip it.' : ''} In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
     else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score-why').hidden = false;
-    if (ratings) renderSnap();
+    if (ratings) renderKeyn();
     updateTabs();
   }
 
@@ -1159,7 +1159,7 @@
   function renderBizAbout() {
     const text = prof && prof.profile && prof.profile.summary;
     if (!text || (stock && stock.is_etf)) return;   // a fund's one paragraph is on the Overview already
-    const el = $('sk-biz-text'), LIM = 420;
+    const el = $('sk-biz-text'), LIM = 620;
     const paint = open => {
       if (text.length <= LIM + 80) { el.textContent = text; return; }
       const cut = text.slice(0, LIM).replace(/\s+\S*$/, '');
@@ -1325,45 +1325,10 @@
     }
   }
 
-  const BIZ_Q = {
-    recession: 'Does it hold up in a recession?', predictable: 'Are its sales steady and predictable?',
-    recurring: 'How much of its revenue repeats?', diversified: 'Is it spread across customers and products?',
-    pricing: 'Can it charge more than its rivals?', capital: 'Can it grow without heavy spending?',
-    cash: 'Do profits turn into real cash?', seasonal: 'Are sales steady through the year?',
-  };
-
-  function renderBizScore() {
-    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
-    if (!items.length) return;
-    const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
-    $('sk-biz-grid').innerHTML = items.map(c => {
-      const labels = c.labels || [];
-      const meter = [0, 1, 2].map(g => `<i class="${c.grade === g ? tone(c) : ''}"></i>`).join('');
-      const pop = `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button>
-          <span class="sk-pop">${c.tip ? `<span class="sk-pop-tip">${esc(c.tip)}</span>` : ''}
-          ${(c.rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
-      return `<div class="sk-biz-q">
-        <div class="sk-biz-q-head">
-          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)} ${pop}</div>
-          <div class="sk-biz-q-name">${esc(c.name)}</div>
-        </div>
-        <div class="sk-biz-q-ind">
-          <div class="sk-biz-q-grade ${tone(c)}">${esc(c.label)}</div>
-          <div class="sk-biz-meter">${meter}</div>
-          <div class="sk-biz-meter-l"><span>${esc(labels[0] || '')}</span><span>${esc(labels[2] || '')}</span></div>
-        </div>
-      </div>`;
-    }).join('');
-    $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
-      + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
-    $('sk-biz-score').hidden = false;
-  }
-
   function renderBusiness() {
     if (!biz) return;
     renderBizGeo();
     renderBizLocked();
-    renderBizScore();
     renderBizAbout();
   }
 
@@ -1447,7 +1412,6 @@
   // ── Ratings: Keyn Score, technical rating, Wall Street, grades vs sector ──
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
-  const FAIL_CLS = { 'Low': 'sb', 'Elevated': 'h', 'High': 's', 'Very high': 'ss' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
   const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
@@ -1469,7 +1433,7 @@
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
     renderTech(ratings.technical);
     renderKeynBacktest(ratings.keyn);
-    renderSnap();
+    renderKeyn();
     updateTabs();
   }
 
@@ -1482,7 +1446,7 @@
     const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
     return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
   }
-  // ── The Keyn badge by the name, and the three ratings at the foot of the Overview ──
+  // ── The Keyn badge by the name, and the rating's own page ──
   // glance: plain verdicts on the business, the ones the screener filters on (/api/stock/<sym>/glance)
   let glance = null;
   const WARM = [5, 5, 10, 15, 25];   // seconds between tries while the server builds its tables after an update
@@ -1505,17 +1469,9 @@
     el.setAttribute('aria-label', `Keyn Rating ${k.label}, ${k.score} out of 10`);
     el.hidden = false;
   }
-  function renderSnap() {
-    const r = ratings || {}, k = r.keyn, cells = [];
+  function renderKeyn() {
+    const k = ratings && ratings.keyn;
     renderBadge(k);
-    const cell = (go, l, word, cls, sub) => cells.push(`<button type="button" class="ko-r" data-goto="${go}"><span>${l}</span><b class="${cls}">${esc(word)}</b><em>${sub}</em></button>`);
-    if (k) cell('score', 'Keyn', k.label, KEYN_CLS(k.score), `${k.score}/10`);
-    if (r.wall_street) cell('forecast', 'Wall Street', r.wall_street.label, RT_CLS[r.wall_street.label] || 'h', r.wall_street.analysts ? `${r.wall_street.analysts} analysts` : '');
-    if (r.technical) cell('technicals', 'Technical', r.technical.label, RT_CLS[r.technical.label] || 'h', `${r.technical.rating.toFixed(1)}/5`);
-    const fr = k && k.failure;
-    if (fr && fr.level && fr.level !== 'Low') cell('risk', 'Failure risk', fr.level, FAIL_CLS[fr.level] || 's', `${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% delisted in a year`);
-    $('sk-snap').innerHTML = cells.length ? `<h2 class="sk-sec-title">Ratings</h2><div class="ko-rs n${cells.length}">${cells.join('')}</div>` : '';
-    $('sk-snap').hidden = !cells.length;
     // the rating's own page: the word, then where it sits on the ten steps
     if (k) $('sk-score-hero').innerHTML = `<div class="ksc ${KEYN_CLS(k.score)}"><div class="ksc-w"><b>${esc(k.label)}</b><span>${k.score}<small>/10</small></span></div><div class="ksc-b" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 === k.score ? 'on' : ''}"><span>${i + 1}</span></i>`).join('')}</div></div>`;
     $('sk-score').hidden = !k;
@@ -1829,7 +1785,8 @@
   function renderOvNews(items) {
     const lead = items.find(n => n.thumb) || items[0], rest = items.filter(n => n !== lead).slice(0, 4);
     const link = n => /^https?:\/\//.test(n.link) ? esc(n.link) : '#', meta = n => `<em>${esc(n.publisher || '')}${n.time ? `<span class="sk-sep"></span>${ago(n.time)}` : ''}</em>`;
-    const img = n => n.thumb ? `<img src="${esc(n.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    // Yahoo's thumbnail is a blurry square cut from the story's own picture: show that picture, and the cut only if it fails
+    const img = n => n.thumb ? `<img src="${esc(n.img || n.thumb)}" data-alt="${esc(n.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.alt&&this.src!==this.dataset.alt)this.src=this.dataset.alt;else this.remove()">` : '';
     const one = (n, c) => `<a class="ko-n ${c}" href="${link(n)}" target="_blank" rel="noopener">${img(n)}<span><b>${esc(n.title)}</b>${meta(n)}</span></a>`;
     $('ov-news-list').innerHTML = one(lead, 'lead' + (lead.thumb ? '' : ' bare')) + (rest.length ? `<div>${rest.map(n => one(n, '')).join('')}</div>` : '');
     $('ov-news').hidden = false;

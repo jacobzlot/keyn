@@ -28,11 +28,10 @@ import math
 import re
 import statistics
 
+import customer_split
 from phase_score import FINANCIAL_RE
 
 GOOD = 0.10   # a return most investors would call good (above a typical cost of money)
-GROUP_RE = re.compile(r"\b(two|three|four|five|customers|clients|top \d+)\b", re.I)
-ANON_RE = re.compile(r"\b(customer|company|client|one|bottler)\b\s*([a-z]|one|two|three|\d+)?$", re.I)
 
 # signal: (weight, higher is better). Fitted in research/moat/model.py; see research/moat/fit.json
 WEIGHTS = {
@@ -151,12 +150,11 @@ def stats(hist, financial, facts=None):
     if facts.get("revenue") and facts["revenue"] > 0:
         a = max(facts.get("rpo") or 0, facts.get("deferred_revenue") or 0)
         ahead = a / facts["revenue"] if a else None
-    top = max(((c.get("pct") or 0, c.get("label")) for c in (facts.get("customers") or [])
-               if not GROUP_RE.search(c.get("label") or "")), default=(0, None))
+    top = customer_split.largest(facts.get("customers"))
     return {"fy": hist[-1]["fiscal_year"], "financial": financial, "series": s,
             "rets": [x["ret"] for x in s if x["ret"] is not None],
             "revenue": hist[-1].get("revenue"), "ahead": ahead,
-            "top_customer": top if top[0] >= 0.10 else None}
+            "top_customer": top if top and top[0] >= 0.10 else None}
 
 
 def industry_context(all_stats, meta):
@@ -347,7 +345,7 @@ def sources(st, sig, ctx, grp, cik):
         tc = st.get("top_customer")
         if tc and tc[0] >= 0.25:
             v = min(v, 1)
-            who = "Its largest customer" if not tc[1] or ANON_RE.search(tc[1]) else tc[1]
+            who = _buyer(tc[1])
             pts.append({"lead": "Depends on one buyer", "text": f"{who} brings in {_p(tc[0])} of sales, which gives that buyer leverage."})
         out.append({"key": "lockin", "title": "Customer lock-in", "q": "How hard is it to leave?", "verdict": v,
                     "value": f"{_months(ahead)} of sales signed ahead" if ahead else
@@ -482,7 +480,7 @@ def score(st, ctx=None, industry_name=None, cik=None, ref=None, usd=True, name="
         watch.append({"lead": say[x["key"]][0], "text": say[x["key"]][1]})
     tc = st.get("top_customer")
     if tc and tc[0] <= 1:
-        who = "Its largest customer" if not tc[1] or ANON_RE.search(tc[1]) else tc[1]
+        who = _buyer(tc[1])
         watch.append({"lead": "One big customer", "text": f"{who} brings in {_p(tc[0])} of sales. Losing it would hurt."})
     if not strong:
         watch.append({"lead": "Signs of an edge forming", "text": "A gross or operating margin pulling above the industry's, "
@@ -530,6 +528,10 @@ def score_all(stats_by_cik, meta):
     return out, ctx, ref
 
 
+def _buyer(name):
+    return "Its largest customer" if not name else f"The {name}" if name == "US government" else name
+
+
 def percentile(value, values):
     """Share of values below `value` (ties count half)."""
     if not values:
@@ -537,11 +539,3 @@ def percentile(value, values):
     below = sum(v < value for v in values)
     same = sum(v == value for v in values)
     return (below + same / 2) / len(values)
-
-
-def closest_peers(cik, cap, members, k=5):
-    """members: [(cik, cap)] in the same industry. The k closest by market cap (log scale)."""
-    if not cap or cap <= 0:
-        return []
-    others = [(abs(math.log(c / cap)), m) for m, c in members if m != cik and c and c > 0]
-    return [m for _, m in sorted(others)[:k]]
