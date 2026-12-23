@@ -272,7 +272,7 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
         a, e = hist[-1].get("a"), hist[-1].get("e")
         r["eps_surprise"] = (a - e) / abs(e) if a is not None and e else None
         n = 0
-        for h in reversed(hist):
+        for h in reversed(hist[-4:]):
             if h.get("a") is None or h.get("e") is None or h["a"] <= h["e"]:
                 break
             n += 1

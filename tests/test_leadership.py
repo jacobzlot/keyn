@@ -73,10 +73,23 @@ class Read(unittest.TestCase):
              ("ceo", "cik"): [{"key": "7", "name": "C D", "start": "2020-01-01T00:00:00Z"}], ("ceo", "ticker"): []}
         self.assertEqual(L.parse(t, {"BRK-B": 7}), {7: {"founders": ["A B"], "ceos": [{"n": "C D", "s": "2020-01-01", "e": None}]}})
 
-    def test_eps_rows(self):
-        r = lambda d, e, a, k="2": {"startdatetime": d + "T20:00:00.000Z", "epsestimate": e, "epsactual": a, "eventtype": k}
-        got = L.eps_record([r("2027-01-28", 7.1, None), r("2026-10-29", 5.8, 6.2), r("2026-10-28", 5.8, 6.2, "1"), r("2026-07-30", 4.3, 4.1), r("2026-07-28", 4.3, 4.1)])
-        self.assertEqual([(x["at"], x["a"]) for x in got], [("2026-07-28", 4.1), ("2026-10-29", 6.2)])
+    def test_quarters_are_kept(self):
+        x = lambda q, a, e: {"q": q, "a": a, "e": e}
+        kept = [x("2025-09-30", 1.0, 1.1), x("2025-12-31", 2.0, 1.8)]
+        new = [x("2025-12-31", 2.0, 1.8), x("2026-03-31", 2.2, 2.1)]
+        self.assertEqual([y["q"] for y in L.quarters(kept, new)], ["2025-09-30", "2025-12-31", "2026-03-31"])
+        self.assertEqual(L.quarters(None, new), new)
+        self.assertEqual(L.quarters('[{"q": "2025-09-30", "a": 1.0, "e": 1.1}]', None), kept[:1])
+        self.assertEqual(len(L.quarters([x(f"20{y:02}-03-31", 1, 1) for y in range(0, 26)], new)), 20)
+
+    def test_calendar_quarters(self):
+        self.assertEqual([L.quarter_end(q) for q in ("4Q2025", "3Q2026", "", None)], ["2025-12-31", "2026-09-30", None, None])
+
+    def test_quarters_after_a_split(self):
+        x = lambda q, a, e: {"q": q, "a": a, "e": e}
+        got = L.quarters([x("2025-09-30", 10.0, 12.0), x("2025-12-31", 20.0, 18.0)], [x("2025-12-31", 2.0, 1.8)])
+        self.assertAlmostEqual(got[0]["a"], 1.0)
+        self.assertEqual(got[1]["a"], 2.0)
 
 
 if __name__ == "__main__":

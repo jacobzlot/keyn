@@ -10,6 +10,7 @@ name and age: a founder's son with the same surname is not the founder.
            False  someone else did, or the company is older than anyone alive
            None   not known, and the page then says nothing about it
 """
+import json
 import re
 import unicodedata
 from datetime import date
@@ -154,17 +155,25 @@ def read(sym, officers, leaders, founded):
             "founder": True if True in f else False if f and None not in f else None}
 
 
-def eps_record(rows, keep=20):
-    """Yahoo's calendar rows, newest first -> [{"at", "e", "a"}] oldest first, one per report."""
-    out = {}
-    for r in rows:
-        day, e, a = str(r.get("startdatetime") or "")[:10], r.get("epsestimate"), r.get("epsactual")
-        if day and e is not None and a is not None and str(r.get("eventtype") or "2") in ("2", "earnings", "Earnings"):
-            out.setdefault(day, {"at": day, "e": e, "a": a})
-    days = sorted(out)
-    # the same report is sometimes listed twice, a few days apart
-    return [out[d] for i, d in enumerate(days)
-            if i == 0 or (date.fromisoformat(d) - date.fromisoformat(days[i - 1])).days > 20][-keep:]
+def quarter_end(label):
+    """'3Q2026' -> '2026-09-30'. Yahoo files a fiscal quarter under a calendar one (Nvidia's to October is 3Q), and the
+    profile job stores that calendar quarter's last day."""
+    m = re.match(r"([1-4])Q(\d{4})$", label or "")
+    return f"{m[2]}-{('03-31', '06-30', '09-30', '12-31')[int(m[1]) - 1]}" if m else None
+
+
+def quarters(kept, new, keep=20):
+    """Reported and expected EPS by quarter, [{"q": quarter's last day, "a", "e"}] oldest first. Yahoo only gives the
+    last four, so earlier ones are kept as they came. After a share split the kept ones go on the new share basis."""
+    kept = {x["q"]: x for x in (json.loads(kept) if isinstance(kept, str) else kept) or [] if x.get("q")}
+    new = {x["q"]: x for x in new or [] if x.get("q") and x.get("a") is not None}
+    both = [q for q in kept if q in new and kept[q].get("e") and new[q].get("e")]
+    if both:
+        f = new[max(both)]["e"] / kept[max(both)]["e"]
+        if f > 0 and not 0.7 < f < 1.4:
+            kept = {q: {**x, "a": x["a"] * f, "e": x["e"] * f if x.get("e") is not None else None} for q, x in kept.items()}
+    out = {**kept, **new}
+    return [out[q] for q in sorted(out)][-keep:]
 
 
 def parse(tables, by_ticker):

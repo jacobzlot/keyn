@@ -2610,42 +2610,21 @@ def api_stock_profile(sym):
         return error_response(e)
 
 
-def _eps_record(sym):
-    """Every report Yahoo has an estimate for, oldest first: [{"at", "e", "a"}] (last 20 quarters)."""
-    body = {"size": 60, "query": {"operator": "eq", "operands": ["ticker", sym]}, "sortField": "startdatetime",
-            "sortType": "DESC", "entityIdType": "earnings",
-            "includeFields": ["startdatetime", "epsestimate", "epsactual", "eventtype"]}
-    for attempt in (0, 1):
-        r = http.post(f"{YAHOO_BASE}/v1/finance/visualization", json=body, headers=YAHOO_HEADERS, timeout=8,
-                      params={"lang": "en-US", "region": "US", "crumb": _get_crumb(force=attempt == 1)})
-        if r.status_code not in (401, 403):
-            break
-    if not r.ok:
-        raise UpstreamError(f"Yahoo returned {r.status_code}", r.status_code)
-    doc = ((((r.json().get("finance") or {}).get("result") or [{}])[0]).get("documents") or [{}])[0]
-    cols = [c.get("id") for c in doc.get("columns") or []]
-    return leadership.eps_record([dict(zip(cols, x)) for x in doc.get("rows") or []])
-
-
 @app.route("/api/stock/<sym>/leaders")
 def api_stock_leaders(sym):
     """Who is in charge, whether they founded the company, and how often it missed the expected EPS."""
     sym = valid_symbol(sym).upper()
-
     try:
         prof = cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))
-        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded
+        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded, p.earnings
                            FROM tickers t LEFT JOIN sec_events s USING (cik) LEFT JOIN company_profile p USING (symbol)
                            WHERE t.symbol = %s""", (sym,)) or [{}])[0]
     except Exception as e:
         return error_response(e)
     out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
-    try:
-        out["eps"] = cached(f"eps_record:{sym}", 43200, lambda: _eps_record(sym))
-    except Exception as e:   # the page then shows the four quarters /profile has
-        print(f"[leaders] {sym}: no EPS record: {e}", flush=True)
-        out["eps"] = []
-    return json_response(out, 3600 if out["eps"] else 300)
+    now = [{"q": leadership.quarter_end(x["quarter"]), "a": x["actual"], "e": x["estimate"]} for x in prof["earnings"]["history"]]
+    out["eps"] = leadership.quarters(row.get("earnings"), now)
+    return json_response(out, 3600)
 
 
 # ── Stock page extras: short interest vs 12M avg, put/call, size rank ────────
