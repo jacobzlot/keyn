@@ -309,7 +309,8 @@ def sources(st, sig, ctx, grp, cik):
                         "text": "Customers don't pay more here than at rivals, so nothing shows a brand or product "
                                 "they'd pay extra for."})
         out.append({"key": "pricing", "title": "Pricing power", "q": "Can it charge more than rivals?",
-                    "verdict": v, "value": f"{_pts(g)} gross margin vs. industry", "points": pts})
+                    "verdict": v, "value": f"{_pts(g)} gross margin vs. industry", "points": pts,
+                    "pair": {"name": "Gross margin", "me": last["gm"], "them": lm["gm"]}})
 
     # Cost edge: keeps more of each sale than rivals, beyond what pricing explains
     c, og = sig.get("cost_gap"), sig.get("om_gap")
@@ -326,7 +327,9 @@ def sources(st, sig, ctx, grp, cik):
                         f"After the cost of what it sells, its other costs take {abs(round(c * 100))} points "
                         f"{'less' if c > 0 else 'more'} of sales than the typical rival's."})
         out.append({"key": "cost", "title": "Cost edge", "q": "Can it make it cheaper?",
-                    "verdict": v, "value": f"{_pts(og)} operating margin vs. industry", "points": pts})
+                    "verdict": v, "value": f"{_pts(og)} operating margin vs. industry", "points": pts,
+                    "pair": {"name": "Profit margin" if st["financial"] else "Operating margin",
+                             "me": last["om"], "them": lm["om"]}})
 
     # Customer lock-in: money signed or paid ahead, and sales that rarely fall
     ahead, down, gr = st.get("ahead"), sig.get("rev_down"), _n_growth(s)
@@ -349,7 +352,7 @@ def sources(st, sig, ctx, grp, cik):
         out.append({"key": "lockin", "title": "Customer lock-in", "q": "How hard is it to leave?", "verdict": v,
                     "value": f"{_months(ahead)} of sales signed ahead" if ahead else
                              ("Sales grew every year" if not down else f"Sales fell in {sum(x < 0 for x in gr)} of {len(gr)} years"),
-                    "points": pts[:3]})
+                    "points": pts[:3], "ahead": ahead, "years": [x >= 0 for x in gr]})
 
     # Scale: a big share of the industry's sales, and margins that rise as it grows
     sh, rank, count = sig.get("share"), ((ctx or {}).get("rank") or {}).get(cik), (ctx or {}).get("count") or 0
@@ -366,7 +369,7 @@ def sources(st, sig, ctx, grp, cik):
                         "text": f"Share of industry sales {'up' if sig['d_share'] > 0 else 'down'} "
                                 f"{abs(round(sig['d_share'] * 100, 1))} points over 3 years."})
         out.append({"key": "scale", "title": "Scale", "q": "Does size help?", "verdict": v,
-                    "value": f"{_p(sh)} of industry sales", "points": pts[:3]})
+                    "value": f"{_p(sh)} of industry sales", "points": pts[:3], "share": sh, "place": rank, "of": count})
     return out
 
 
@@ -381,16 +384,18 @@ def direction(st, ctx):
 
     def gap(rows, k):
         return _mean([x[k] - med[x["fy"]][k] for x in rows if x[k] is not None and (med.get(x["fy"]) or {}).get(k) is not None])
-    moves, pts = [], []
+    moves, pts, nums = [], [], []   # nums: each measure 3 years ago and now, against the industry
     a, b = gap(then, "ret"), gap(now, "ret")
     if None not in (a, b):
         moves.append(1 if b - a >= 0.03 else -1 if b - a <= -0.03 else 0)
+        nums.append({"key": "ret", "then": a, "now": b, "move": moves[-1]})
         pts.append({"lead": "Returns pulling ahead" if moves[-1] > 0 else "Returns slipping back" if moves[-1] < 0 else "Returns holding",
                     "text": f"Return on capital ran {_pts(b, 'points')} against the industry over the last 3 years, "
                             f"from {_pts(a, 'points')} in the 3 before."})
     a, b = gap(then, "gm"), gap(now, "gm")
     if None not in (a, b) and not st["financial"]:
         moves.append(1 if b - a >= 0.02 else -1 if b - a <= -0.02 else 0)
+        nums.append({"key": "gm", "then": a, "now": b, "move": moves[-1]})
         pts.append({"lead": "Pricing edge growing" if moves[-1] > 0 else "Pricing edge shrinking" if moves[-1] < 0 else "Pricing edge steady",
                     "text": f"Gross margin {_pts(b, 'points')} against the industry, from {_pts(a, 'points')}."})
     share = lambda x: x["rev"] / tot[x["fy"]] if x["rev"] and tot.get(x["fy"]) else None
@@ -398,6 +403,7 @@ def direction(st, ctx):
     if None not in (sa, sb) and max(sa, sb) >= 0.005:
         d, step = sb - sa, max(0.005, 0.1 * sa)
         moves.append(1 if d >= step else -1 if d <= -step else 0)
+        nums.append({"key": "share", "then": sa, "now": sb, "move": moves[-1]})
         pts.append({"lead": "Taking share" if moves[-1] > 0 else "Losing share" if moves[-1] < 0 else "Share steady",
                     "text": f"{_p(sb)} of industry sales, from {_p(sa)} three years earlier."})
     if not moves:
@@ -406,7 +412,7 @@ def direction(st, ctx):
     level = ("Widening" if m >= 2 or (m >= 1 and -1 not in moves) else
              "Narrowing" if m <= -2 or (m <= -1 and 1 not in moves) else "Stable")
     summary = {"Widening": "The edge is growing", "Narrowing": "The edge is shrinking", "Stable": "Little has changed"}[level]
-    return {"level": level, "summary": summary + " against the industry over the last 3 years.", "points": pts}
+    return {"level": level, "summary": summary + " against the industry over the last 3 years.", "points": pts, "nums": nums}
 
 
 def score(st, ctx=None, industry_name=None, cik=None, ref=None, usd=True, name="It"):

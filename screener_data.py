@@ -553,6 +553,8 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         p, cap = b["price"], b["market_cap"]
         if (f.get("cash") or 0) > 50 * cap:   # cash 50x the company's value: a units or currency error in the filing
             f = {}
+        if f.get("period_end") and (dt.date.today() - f["period_end"]).days > 550:   # stopped filing in dollars: old, not current
+            f = {}
         # annual_history is in the filer's own currency (TLK: rupiah). Its dollar amounts only go
         # against a USD market cap when the USD fundamentals cover the same period
         usd_h = bool(f.get("period_end") and h.get("hist_end") and abs((f["period_end"] - h["hist_end"]).days) <= 400)

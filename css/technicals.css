@@ -28,9 +28,6 @@ html.tx-dark {
 html.tx-dark .sk-nav-in { border-bottom-color: rgba(255,255,255,0.16); }
 html.tx-dark .sk-nav.stuck .sk-nav-in { background: rgba(23,26,33,0.86); border-color: rgba(255,255,255,0.12); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
 html.tx-dark .sk-nav.stuck .sk-nav-tab.active { background: rgba(255,255,255,0.14); }
-html.tx-dark .sk-sub { background: rgba(255,255,255,0.08); color: #98a2b3; }
-html.tx-dark .sk-sub:hover { background: rgba(255,255,255,0.14); color: var(--text); }
-html.tx-dark .sk-sub.active { background: #f2f4f7; color: #0b0d11; }
 html.tx-dark .sk-tag { background: rgba(255,255,255,0.08); border-color: transparent; color: #d0d5dd; }
 html.tx-dark .sk-card-note { color: #98a2b3; }
 html.tx-dark .sk-sx-tbl th { border-color: rgba(255,255,255,0.12); color: #98a2b3; }

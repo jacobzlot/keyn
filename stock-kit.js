@@ -1,0 +1,347 @@
+/**
+ * Stock page drawing kit (window.KeynKit): the few pieces every page is built from.
+ *
+ * One look, taken from the life-cycle chart on Business > Phase: soft filled shapes with a firm line on top,
+ * grey for context, violet for this company, hairlines instead of boxes. Green, amber and red only ever
+ * mean good, fair and poor. Nothing is explained on the page; hovering a figure explains it.
+ *
+ *   figure(host, {...})   a titled chart whose headline numbers follow the pointer
+ *   cols, lines           bars and lines over periods
+ *   stream, income        where money comes from, and what is left of it
+ *   hill                  how a whole industry is spread out, with this company marked on it
+ *   meter, rail           a verdict on a short scale; a rank from worst to best
+ *   card(...)             the explanation card for anything with data-m="metric"
+ * Charts are SVG at the box's own pixel width, so text is never scaled.
+ */
+(function () {
+  'use strict';
+  const fin = v => v != null && isFinite(v);
+  const NA = '–';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const f1 = v => v.toFixed(1);
+
+  // ── Numbers ─────────────────────────────────────────────────────────────
+  const SIGN = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', INR: '₹', KRW: '₩' };
+  // Analysts' figures per share come in dollars for most foreign companies but in the home currency for some, and the
+  // data doesn't say which. The forward P/E does: its earnings are always in dollars, so the gap between the two is
+  // either nothing or an exchange rate. The rates only have to be close enough to tell those apart.
+  const RATE = { EUR: 0.87, GBP: 0.76, CHF: 0.82, CAD: 1.38, AUD: 1.5, CNY: 7, JPY: 150, TWD: 31, KRW: 1400, HKD: 7.8, INR: 88, DKK: 6.5, SEK: 9.6, NOK: 10.2, BRL: 5.5, MXN: 18.5, ZAR: 17.5, ILS: 3.4, SGD: 1.3, IDR: 16500, TRY: 42, PLN: 3.7, CLP: 950, COP: 4000, ARS: 1450, PHP: 58, THB: 33, MYR: 4.2, VND: 26000 };
+  function epsCur(stock) {
+    const q = (stock && stock.quote) || {}, cur = q.fin_currency || 'USD', y = (((stock && stock.analysts) || {}).estimates || []).find(e => e.period === '+1y');
+    if (cur === 'USD' || !y || !(y.eps_avg > 0) || !(q.eps_fwd > 0)) return 'USD';
+    const r = y.eps_avg / q.eps_fwd;
+    return Math.abs(r - 1) > 0.03 && Math.abs(Math.log(r / (RATE[cur] || r))) < Math.abs(Math.log(r)) ? cur : 'USD';
+  }
+  const perShare = (v, cur = 'USD') => !fin(v) ? NA : (v < 0 ? '−' : '') + (SIGN[cur] || '') + Math.abs(v).toFixed(2) + (SIGN[cur] ? '' : ' ' + cur);
+  const minus = s => s.replace('-', '−');
+  function short(v) {   // 81.6B, 3.24T, 420M
+    const a = Math.abs(v), [n, u] = a >= 1e12 ? [a / 1e12, 'T'] : a >= 1e9 ? [a / 1e9, 'B'] : a >= 1e6 ? [a / 1e6, 'M'] : a >= 1e4 ? [a / 1e3, 'K'] : [a, ''];
+    return (v < 0 ? '−' : '') + (n >= 100 || (!u && n >= 10) ? Math.round(n).toLocaleString('en-US') : +n.toFixed(n >= 10 ? 1 : 2)) + u;
+  }
+  function money(v, cur = 'USD') {
+    if (!fin(v)) return NA;
+    const s = short(Math.abs(v)), g = SIGN[cur];
+    return (v < 0 ? '−' : '') + (g ? g + s : `${s} ${cur}`);
+  }
+  const pct = (v, dp = 0) => { if (!fin(v)) return NA; const t = Math.abs(v * 100).toFixed(dp); return (v < 0 && +t ? '−' : '') + (+t >= 1000 ? (+t).toLocaleString('en-US') : t) + '%'; };
+  const spct = (v, dp = 0) => { if (!fin(v)) return NA; const t = Math.abs(v * 100).toFixed(dp); return (+t === 0 ? '' : v > 0 ? '+' : '−') + (+t >= 1000 ? (+t).toLocaleString('en-US') : t) + '%'; };
+  const mult = v => !fin(v) ? NA : (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : minus(v.toFixed(1))) + '×';
+  // a metric's value in its own unit (formats of industry_compare.py)
+  function val(v, fmt, cur) {
+    if (!fin(v)) return NA;
+    if (fmt === 'usd') return money(v, cur);
+    if (fmt === 'x') return mult(v);
+    if (fmt === 'pct') return pct(v, Math.abs(v) < 0.1 ? 1 : 0);
+    if (fmt === 'int') return String(Math.round(v));
+    if (fmt === 'days') return `${Math.round(v)} days`.replace('-', '−');
+    if (fmt === 'count') return Math.round(v).toLocaleString('en-US');
+    return minus(Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2));
+  }
+  const dir = v => !fin(v) || Math.abs(v) < 5e-4 ? '' : v > 0 ? 'up' : 'dn';
+  // rank 0-100 -> verdict colour; metrics with no better side are never judged
+  const tone = m => !m || m.better == null || m.rank == null ? 'na' : m.rank >= 67 ? 'good' : m.rank >= 34 ? 'ok' : 'bad';
+  const TONE_WORD = { good: 'Better than most', ok: 'Around the middle', bad: 'Worse than most', na: '' };
+
+  // ── Shapes ──────────────────────────────────────────────────────────────
+  function ticks(lo, hi, n) {
+    const raw = (hi - lo) / n || 1, mag = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw * 0.999);
+    const out = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + st * 1e-6; v += st) out.push(Math.abs(v) < st * 1e-6 ? 0 : v);
+    return out;
+  }
+  // A smooth line through the points that never swings past them
+  function curve(p) {
+    const n = p.length; if (!n) return '';
+    if (n < 3) return p.map(([x, y], i) => `${i ? 'L' : 'M'}${f1(x)},${f1(y)}`).join('');
+    const d = [], m = [];
+    for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0] || 1));
+    for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]));
+    let s = `M${f1(p[0][0])},${f1(p[0][1])}`;
+    for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; s += `C${f1(p[i][0] + h)},${f1(p[i][1] + m[i] * h)} ${f1(p[i + 1][0] - h)},${f1(p[i + 1][1] - m[i + 1] * h)} ${f1(p[i + 1][0])},${f1(p[i + 1][1])}`; }
+    return s;
+  }
+  let uid = 0;
+  const grad = (id, cls, down = true) => `<linearGradient id="${id}" class="${cls}" x1="0" y1="${down ? 0 : 1}" x2="0" y2="${down ? 1 : 0}"><stop offset="0"/><stop offset="1"/></linearGradient>`;
+  // looks: soft (faded body, firm edge), solid, est (faded, dashed edge)
+  function column(x, w, y0, y1, look, ids, neg) {
+    const h = Math.abs(y1 - y0), up = y1 <= y0;
+    if (look === 'soft' || look === 'est') {
+      const t = Math.min(y0, y1);
+      return `<rect x="${f1(x)}" y="${f1(t)}" width="${f1(w)}" height="${f1(Math.max(0, h))}" fill="url(#${ids[neg ? 1 : 0]})"/>`
+        + `<line x1="${f1(x)}" x2="${f1(x + w)}" y1="${f1(y1)}" y2="${f1(y1)}" class="kx-edge${neg ? ' neg' : ''}${look === 'est' ? ' est' : ''}"/>`;
+    }
+    const c = `kx-${look}${neg ? ' neg' : ''}`, r = Math.min(3, w / 2, h);
+    if (h < 1) return `<rect x="${f1(x)}" y="${f1(y0 - 1)}" width="${f1(w)}" height="1.5" class="${c}"/>`;
+    return `<path class="${c}" d="${up ? `M${f1(x)},${f1(y0)}V${f1(y1 + r)}Q${f1(x)},${f1(y1)} ${f1(x + r)},${f1(y1)}H${f1(x + w - r)}Q${f1(x + w)},${f1(y1)} ${f1(x + w)},${f1(y1 + r)}V${f1(y0)}Z`
+      : `M${f1(x)},${f1(y0)}V${f1(y1 - r)}Q${f1(x)},${f1(y1)} ${f1(x + r)},${f1(y1)}H${f1(x + w - r)}Q${f1(x + w)},${f1(y1)} ${f1(x + w)},${f1(y1 - r)}V${f1(y0)}Z`}"/>`;
+  }
+
+  // Which column the pointer is on; fingers can drag across. Leaving goes back to the latest.
+  function track(svg, n, at, pick) {
+    let cur = null;
+    const go = i => { if (i !== cur) { cur = i; pick(i); } };
+    const mv = e => { const i = at(e.clientX - svg.getBoundingClientRect().left); go(i >= 0 && i < n ? i : null); };
+    svg.onpointermove = mv; svg.onpointerdown = mv; svg.onpointerleave = () => go(null); svg.onpointercancel = () => go(null);
+  }
+
+  // ── Bars over periods ───────────────────────────────────────────────────
+  // items: [{ l: axis label, est }]; series: [{ v: [...], look }]
+  // mode: nest (drawn inside one another), stack, side (next to each other)
+  function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor }) {
+    const W = Math.round(box.clientWidth), n = items.length;
+    if (W < 80 || !n) return;
+    const small = W < 460, T = top ? 26 : 12, id = 'k' + (++uid);
+    const sum = i => mode === 'stack' ? series.reduce((a, s) => a + (s.v[i] || 0), 0) : Math.max(0, ...series.map(s => s.v[i] || 0));
+    const vals = items.flatMap((_, i) => mode === 'stack' ? [sum(i)] : series.map(s => s.v[i])).filter(fin);
+    let hi = Math.max(0, ...vals), lo = Math.min(0, floor || 0, ...vals);
+    if (hi === lo) hi = 1;
+    const tk = axis ? ticks(lo, hi, 3) : [0], low = lo < 0;
+    if (axis && tk.length) hi = Math.max(hi, tk[tk.length - 1]);
+    const R = axis ? Math.max(small ? 42 : 52, 12 + 6.8 * Math.max(...tk.map(v => axis(v).length))) : 0;   // room for the longest number on the scale
+    const B = H - 28 - (low && top ? 18 : 0), Y = v => T + (hi - v) / (hi - lo) * (B - T), step = (W - R) / n, k = mode === 'side' ? series.length : 1;
+    const bw = Math.max(4, Math.min(mode === 'side' ? 30 : 64, step * (mode === 'side' ? 0.62 / k : 0.6))), longest = Math.max(...items.map(x => String(x.l).length)), every = Math.ceil(Math.max(small ? 38 : 46, longest * 6.4 + 8) / step);
+    let g = '';
+    items.forEach((it, i) => {
+      const cx = step * (i + 0.5);
+      let a = 0, s = '';
+      series.forEach((r, j) => {
+        const v = r.v[i]; if (!fin(v)) return;
+        const look = it.est && r.look === 'soft' ? 'est' : r.look;
+        if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0); }
+        else if (mode === 'side') s += column(cx - (bw * k + 3 * (k - 1)) / 2 + j * (bw + 3), bw, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0 && r.look !== 'grey' && !r.plain);
+        else { const w = r.look === 'soft' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0); }
+      });
+      const t = top && step >= (small ? 34 : 40) ? top(i) : '';
+      if (t) {   // side by side, the label belongs to the first bar: this company
+        const own = mode === 'side', m = own ? series[0].v[i] || 0 : sum(i), least = own ? m : Math.min(...series.map(r => r.v[i] || 0)), dn = m <= 0 && least < 0;
+        s += `<text x="${f1(own ? cx - (bw * k + 3 * (k - 1)) / 2 + bw / 2 : cx)}" y="${f1(dn ? Y(least) + 17 : Y(m) - 9)}" class="kx-top">${t}</text>`;
+      }
+      g += `<g class="kx-col${it.est ? ' est' : ''}" data-i="${i}">${s}</g>`;
+      if ((n - 1 - i) % every === 0) g += `<text x="${f1(cx)}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(it.l)}</text>`;
+    });
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}${grad(id + 'b', 'kg-r', false)}</defs>
+      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${axis ? `<text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>` : ''}`).join('')}${g}</svg>`;
+    hover(box, n, x => Math.floor(x / step), pick);
+  }
+  function hover(box, n, at, pick) {
+    const svg = box.querySelector('svg');
+    track(svg, n, at, i => {
+      svg.classList.toggle('on', i != null);
+      svg.querySelectorAll('[data-i],[data-x]').forEach(e => e.classList.toggle('cur', i != null && (e.dataset.i === String(i) || e.dataset.x === String(i))));
+      if (pick) pick(i);
+    });
+  }
+
+  // ── Lines over periods ──────────────────────────────────────────────────
+  // series: [{ name, v: [...], look: main | grey | thin }]; gap: shade between the first two; ends: name the lines at their end
+  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix }) {
+    const W = Math.round(box.clientWidth), n = items.length;
+    if (W < 80 || n < 2) return;
+    const small = W < 460, endW = ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
+    const vals = series.flatMap(s => s.v).filter(fin); if (!vals.length) return;
+    let hi = hiFix ?? Math.max(...vals), lo = loFix ?? Math.min(...vals), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.1 || 1;
+    if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else lo -= pad;
+    hi += pad * 0.4;
+    const tk = axis ? ticks(lo, hi, 3) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
+    const pts = s => s.v.map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
+    const P = series.map(pts);
+    let g = '';
+    if (gap && P[0].length > 1 && P[1] && P[1].length > 1) {   // only where both are known
+      const both = items.map((_, i) => i).filter(i => fin(series[0].v[i]) && fin(series[1].v[i]));
+      const up = both.map(i => [X(i), Y(series[0].v[i])]), dn = both.map(i => [X(i), Y(series[1].v[i])]).reverse();
+      if (up.length > 1) g += `<path d="${curve(up)}L${curve(dn).slice(1)}Z" class="kx-gap"/>`;
+    } else if (area && P[0].length > 1) g += `<path d="${curve(P[0])}L${f1(P[0][P[0].length - 1][0])},${f1(base)}L${f1(P[0][0][0])},${f1(base)}Z" fill="url(#${id}a)"/>`;
+    for (let k = series.length - 1; k >= 0; k--) if (P[k].length > 1) g += `<path d="${curve(P[k])}" class="kx-l ${series[k].look || (k ? 'grey' : 'main')}"/>`;
+    if (P[0].length) { const e = P[0][P[0].length - 1]; g += `<circle cx="${f1(e[0])}" cy="${f1(e[1])}" r="5" class="kx-dot"/>`; }
+    if (ends) {   // names at the line ends, moved apart where they would touch
+      const E = series.map((s, k) => P[k].length ? { s, k, x: P[k][P[k].length - 1][0], y: P[k][P[k].length - 1][1], v: s.v.filter(fin).pop() } : null).filter(Boolean).sort((a, b) => a.y - b.y);
+      const need = small ? 28 : 32; for (let k = 1; k < E.length; k++) E[k].y = Math.max(E[k].y, E[k - 1].y + need);
+      const over = E.length ? E[E.length - 1].y - (B - 8) : 0; if (over > 0) for (let k = E.length - 1; k >= 0; k--) E[k].y = Math.min(E[k].y - (k === E.length - 1 ? over : 0), k < E.length - 1 ? E[k + 1].y - need : 1e9);
+      g += E.map(e => `<text x="${W - endW + 8}" y="${f1(e.y)}" class="kx-end ${e.s.look || (e.k ? 'grey' : 'main')}"><tspan>${esc(e.s.name)}</tspan><tspan x="${W - endW + 8}" dy="15" class="v">${fmt(e.v)}</tspan></text>`).join('');
+    }
+    const every = Math.ceil(Math.max(small ? 40 : 56, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 10) / ((W - endW) / n));
+    g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
+      ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y">${axis(v)}</text>`}`).join('')}${g}
+      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"/>`).join('')}</svg>`;
+    const cross = box.querySelector('.kx-cross'), hd = [...box.querySelectorAll('.kx-hd')];
+    hover(box, n, x => Math.round((x - x0) / (xw / (n - 1))), i => {
+      cross.classList.toggle('on', i != null);
+      if (i != null) { cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); }
+      hd.forEach((c, k) => { const v = i == null ? null : series[k].v[i]; c.classList.toggle('on', fin(v)); if (fin(v)) { c.setAttribute('cx', X(i)); c.setAttribute('cy', Y(v)); } });
+      if (pick) pick(i);
+    });
+  }
+
+  // ── Streams ─────────────────────────────────────────────────────────────
+  const band = (x0, a0, a1, x1, b0, b1) => { const m = (x0 + x1) / 2; return `M${f1(x0)},${f1(a0)}C${f1(m)},${f1(a0)} ${f1(m)},${f1(b0)} ${f1(x1)},${f1(b0)}V${f1(b1)}C${f1(m)},${f1(b1)} ${f1(m)},${f1(a1)} ${f1(x0)},${f1(a1)}Z`; };
+  // Total sales splitting into its lines. rows: [{ share }], drawn beside a list whose rows are rowH apart.
+  function split(box, { rows, H, shade }) {
+    const W = Math.round(box.clientWidth); if (W < 60) return;
+    const n = rows.length, id = 'k' + (++uid), tot = rows.reduce((a, r) => a + r.share, 0) || 1, rowH = H / n;
+    const max = Math.max(...rows.map(r => r.share)) / tot, trunk = Math.min(H * 0.62, (rowH - 8) / max);   // no stream taller than its row
+    let y = (H - trunk) / 2;
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>${rows.map((_, i) => `<linearGradient id="${id}${i}" x1="0" x2="1"><stop offset="0" stop-color="${shade(i)}" stop-opacity=".16"/><stop offset="1" stop-color="${shade(i)}" stop-opacity=".62"/></linearGradient>`).join('')}</defs>
+      ${rows.map((r, i) => { const h = r.share / tot * trunk, c = rowH * (i + 0.5), h1 = Math.max(2, h), s = `<g data-i="${i}"><path d="${band(4, y, y + h, W - 5, c - h1 / 2, c + h1 / 2)}" fill="url(#${id}${i})"/><rect x="${W - 5}" y="${f1(c - h1 / 2)}" width="5" height="${f1(h1)}" rx="1.5" fill="${shade(i)}"/></g>`; y += h; return s; }).join('')}
+      <rect x="0" y="${f1((H - trunk) / 2)}" width="4" height="${f1(trunk)}" rx="2" class="ks-trunk"/></svg>`;
+    return trunk;
+  }
+  // Sales on the left, what is left of them after each cost on the right. A company losing money has
+  // no profit to follow, so its costs are drawn against its sales plus the loss that covers the rest.
+  function income(box, { rev, gp, oi, ni, fmt, label, H: h0 }) {
+    const W = Math.round(box.clientWidth); if (W < 80 || !(rev > 0) || !fin(ni)) return false;
+    let end = 0; const small = W < 620, id = 'k' + (++uid), H = h0 || (small ? 300 : 360), T = small ? 44 : 48, cap = 4;
+    const steps = []; let left = rev;
+    const profit = ni >= 0 && (oi == null || oi >= 0) && (gp == null || gp >= 0);
+    const lab = (x, y, name, v, anchor, c, below) => `<text x="${f1(x)}" y="${f1(y)}" class="ks-n ${c}" style="text-anchor:${anchor}"><tspan>${name}</tspan><tspan x="${f1(x)}" dy="${small ? 14 : 18}" class="v">${fmt(v)}</tspan>${small && below !== 2 ? '' : `<tspan dx="6" class="p">${pct(Math.abs(v) / rev)}</tspan>`}</text>`;
+    let g = '', d = '';
+    if (profit) {
+      if (gp != null && gp < rev) { steps.push([small ? 'Gross' : 'Gross profit', gp, small ? 'Product' : 'Making the product', left - gp]); left = gp; }
+      if (oi != null && oi < left) { steps.push([small ? 'Operating' : 'Operating profit', oi, small ? 'Running' : 'Running the business', left - oi]); left = oi; }
+      const extra = Math.max(0, ni - left);
+      steps.push(['Net profit', ni, extra ? null : !steps.length ? (small ? 'Costs' : 'All costs and tax') : small ? 'Tax' : 'Tax and interest', Math.max(0, left - ni), extra]);
+      const n = steps.length, top = Math.max(rev, ni), maxCost = Math.max(...steps.map(s => s[3] || 0)), roomy = H - T - (small ? 64 : 70), sc = roomy / (top + maxCost * 0) * (small ? 0.62 : 0.66);
+      const x = i => i / n * (W - (small ? 80 : 120)), yT = T, main = v => v * sc;
+      d += `<linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" class="ks-a"/><stop offset="1" class="ks-b"/></linearGradient><linearGradient id="${id}c" x1="0" x2="1"><stop offset="0" class="ks-c"/><stop offset="1" class="ks-d"/></linearGradient>`;
+      g += `<rect x="0" y="${yT}" width="${cap}" height="${f1(main(rev))}" rx="2" class="ks-cap"/>` + lab(0, 14, 'Sales', rev, 'start', 'k');
+      let cur = rev;
+      steps.forEach(([name, v, cost, cv, extra2], i) => {
+        const x0 = x(i) + cap, x1 = x(i + 1), kept = Math.min(cur, v), hk = main(kept), hc = main(cv || 0), drop = small ? 26 : 34, yc = yT + main(cur) - hc + drop + (main(rev) - main(cur)) * 0.35;
+        g += `<path d="${band(x0, yT, yT + hk, x1, yT, yT + hk)}" fill="url(#${id}m)" class="ks-keep"/>`;
+        if (cost && cv > 0) {
+          const xe = x0 + (x1 - x0) * (small ? 0.86 : 0.7), hh = Math.max(2, hc), y1 = Math.min(H - (small ? 34 : 42) - hh, yc);
+          g += `<path d="${band(x0, yT + hk, yT + main(cur), xe, y1, y1 + hh)}" fill="url(#${id}c)"/><rect x="${f1(xe)}" y="${f1(y1)}" width="3" height="${f1(hh)}" rx="1.5" class="ks-cost"/>` + lab(xe + 3, y1 + hh + (small ? 14 : 18), cost, -cv, 'end', 'c'); end = Math.max(end, y1 + hh + (small ? 34 : 44));
+        }
+        if (extra2 > 0) {
+          const he = main(extra2), xs = x0 + (x1 - x0) * 0.42, ys = yT + hk + (small ? 24 : 34);
+          if (he > 0.4) g += `<path d="${band(xs, ys, ys + Math.max(2, he), x1, yT + hk, yT + hk + he)}" fill="url(#${id}m)" opacity=".6"/>`;
+          if (extra2 / rev > 0.004) g += lab(xs, ys + Math.max(2, he) + (small ? 14 : 18), small ? 'Other' : 'Other income', extra2, 'start', 'c');
+        }
+        g += `<rect x="${f1(x1)}" y="${yT}" width="${cap}" height="${f1(Math.max(2, main(v)))}" rx="2" class="ks-cap${i === n - 1 ? ' last' : ''}"/>` + lab(x1, 14, name, v, 'start', i === n - 1 ? 'k last' : 'k', i === n - 1 ? 2 : 0);
+        cur = v;
+      });
+    } else {
+      const parts = [], cogs = gp != null ? rev - gp : 0, op = oi != null ? (gp ?? rev) - oi : 0, rest = (oi ?? gp ?? rev) - ni;
+      if (cogs > 0) parts.push(['Making the product', cogs]);
+      if (op > 0) parts.push(['Running the business', op]);
+      if (rest > 0) parts.push([parts.length ? 'Tax, interest and other' : 'All costs', rest]);
+      const total = parts.reduce((a, p) => a + p[1], 0), gain = Math.max(0, -Math.min(0, rest)), loss = Math.max(0, total - rev), gapY = small ? 40 : 44, hh = H - T - gapY * Math.max(1, parts.length - 1) - 10, sc = hh / Math.max(total, rev);
+      const xe = W - (small ? 116 : 220), srcGap = loss > 0 ? gapY : 0;
+      d += `<linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" class="ks-a"/><stop offset="1" class="ks-c"/></linearGradient><linearGradient id="${id}l" x1="0" x2="1"><stop offset="0" class="ks-l"/><stop offset="1" class="ks-c"/></linearGradient>`;
+      const src = [[rev, T, 'm']]; if (loss > 0) src.push([loss, T + rev * sc + srcGap, 'l']);
+      g += `<rect x="0" y="${T}" width="${cap}" height="${f1(rev * sc)}" rx="2" class="ks-cap"/>` + lab(0, 14, 'Sales', rev, 'start', 'k');
+      if (loss > 0) g += `<rect x="0" y="${f1(src[1][1])}" width="${cap}" height="${f1(loss * sc)}" rx="2" class="ks-cap neg"/>` + `<text x="${cap + 10}" y="${f1(src[1][1] - 20)}" class="ks-n neg" style="text-anchor:start"><tspan>Not covered by sales</tspan><tspan x="${cap + 10}" dy="15" class="v">${fmt(-loss)}</tspan></text>`;
+      let si = 0, used = 0, y = T;
+      parts.forEach(([name, v]) => {
+        let need = v, yy = y;
+        while (need > 1e-9 && si < src.length) { const take = Math.min(need, src[si][0] - used), a = src[si][1] + used * sc; g += `<path d="${band(cap, a, a + take * sc, xe, yy, yy + take * sc)}" fill="url(#${id}${src[si][2]})"/>`; yy += take * sc; used += take; need -= take; if (used >= src[si][0] - 1e-9 * v) { si++; used = 0; } }
+        g += `<rect x="${xe}" y="${f1(y)}" width="3" height="${f1(Math.max(2, v * sc))}" rx="1.5" class="ks-cost"/><text x="${xe + 14}" y="${f1(y + v * sc / 2 - 4)}" class="ks-n c" style="text-anchor:start"><tspan>${small ? name.replace('Making the product', 'Product').replace('Running the business', 'Running it').replace('Tax, interest and other', 'Tax, other') : name}</tspan><tspan x="${xe + 14}" dy="17" class="v">${fmt(-v)}</tspan></text>`;
+        y += v * sc + gapY;
+      });
+      if (gain > 0 && !loss) return false;
+    }
+    const Hh = end ? Math.ceil(Math.max(end, T + rev * (H - T - (small ? 64 : 70)) / Math.max(rev, ni) * (small ? 0.62 : 0.66) + 12)) : H;
+    box.innerHTML = `<svg width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(label)}"><defs>${d}</defs>${g}</svg>`;
+    return true;
+  }
+
+  // ── Hill: how many companies sit where, this one marked ─────────────────
+  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle
+  function hill(box, { spread, v, mid, fmt, H = 120, name, midName = 'Industry', tone: tn = 'na', label, slice, foot = true, wide }) {
+    const W = Math.round(box.clientWidth); if (W < 80 || !spread) return;
+    const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - (foot ? 24 : 4);
+    const N = c.reduce((a, b) => a + b, 0), soft = wide ? 5 : N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
+    const s = c.map((_, i) => { let a = 0, w = 0; for (let k = -7; k <= 7; k++) if (i + k >= 0 && i + k < n) { const q = Math.exp(-k * k / soft); a += c[i + k] * q; w += q; } return a / w; }), mx = Math.max(...s) || 1;
+    const X = x => (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * W, Y = q => B - q / mx * (B - T);
+    const p = [[0, Y(s[0] * 0.92)], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(s[n - 1] * 0.92)]];
+    const yAt = x => { for (let i = 1; i < p.length; i++) if (p[i][0] >= x) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1); return p[p.length - 1][1]; };
+    const line = curve(p), area = `${line}L${W},${B}L0,${B}Z`;
+    const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = slice ? X(slice[0]) : xv == null ? 0 : Math.max(0, xv - W * 0.035), b = slice ? X(slice[1]) : xv == null ? 0 : Math.min(W, xv + W * 0.035);
+    const side = xv == null ? 'middle' : xv < 60 ? 'start' : xv > W - 60 ? 'end' : 'middle', xm = fin(mid) ? X(mid) : null;
+    const showMid = xm != null && foot;
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label || '')}"><defs>${grad(id + 'g', 'kg-g')}${grad(id + 'v', 'kg-t ' + tn)}<clipPath id="${id}c"><rect x="${f1(a)}" y="0" width="${f1(Math.max(0, b - a))}" height="${H}"/></clipPath></defs>
+      <path d="${area}" fill="url(#${id}g)"/><path d="${line}" class="kn-l"/>
+      ${xv == null ? '' : `<g clip-path="url(#${id}c)"><path d="${area}" fill="url(#${id}v)"/><path d="${line}" class="kn-l on ${tn}"/></g>`}
+      <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="kx-g z"/>
+      ${showMid ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
+      ${xv == null ? '' : `<line x1="${f1(xv)}" x2="${f1(xv)}" y1="${f1(yAt(xv))}" y2="${B}" class="kn-v ${tn}"/><circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
+        <text x="${f1(side === 'start' ? 0 : side === 'end' ? W : xv)}" y="${f1(Math.max(12, yAt(xv) - 13))}" class="kn-t" style="text-anchor:${side}">${name ? esc(name) + ' ' : ''}${fmt ? fmt(v) : ''}</text>`}</svg>`;
+  }
+
+  // ── Small parts ─────────────────────────────────────────────────────────
+  // A verdict on a short scale: word above, one lit step, the two ends named
+  const meter = (n, on, tn, word, a, b) => `<div class="km"><b class="km-w ${tn}">${esc(word)}</b><span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
+  // Worst on the left, best on the right
+  const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.better == null ? `Higher than ${m.rank}%` : `Better than ${m.rank}%`} of its industry"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
+
+  // ── A titled chart with headline numbers that follow the pointer ────────
+  // read(i): [{ k: name, sw: swatch class, v: value, d: small print, c: class }], when(i): period; i null = latest
+  function figure(host, { title, right = '', read, when, draw, tip }) {
+    if (!host._fig) {
+      host.classList.add('kf');
+      host.innerHTML = `<div class="kf-h"><h3 class="kf-t"></h3><div class="kf-o"></div></div><div class="kf-r"></div><div class="kf-c"></div>`;
+      host._fig = true;
+    }
+    const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+    put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
+    const paint = i => {
+      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
+    };
+    paint(null);
+    draw(q('.kf-c'), paint);
+  }
+
+  // ── Explanation card ────────────────────────────────────────────────────
+  // One card for the whole page. Any element with data-m="key" opens it; look(key, el) says what it holds.
+  let pop = null, popFor = null, popT = 0, look = null, touch = false;
+  function card(fn) {
+    look = fn;
+    if (pop) return;
+    pop = document.createElement('div'); pop.className = 'kp'; pop.id = 'kp'; pop.setAttribute('role', 'tooltip'); pop.hidden = true;
+    document.body.appendChild(pop);
+    const near = e => e.target.closest && e.target.closest('[data-m]');
+    document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = near(e); if (el === popFor) return clearTimeout(popT); clearTimeout(popT); if (el) popT = setTimeout(() => open(el), popFor ? 40 : 120); else if (popFor && !e.target.closest('.kp')) popT = setTimeout(close, 80); });
+    document.addEventListener('focusin', e => { const el = near(e); if (el && !touch) { clearTimeout(popT); popT = setTimeout(() => open(el), 90); } });   // after the page has scrolled to it
+    document.addEventListener('focusout', e => { if (near(e) && !touch) close(); });
+    document.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; });
+    document.addEventListener('click', e => { if (!touch) return; const el = near(e); if (el && el !== popFor && !(e.target.closest('button,a') && e.target.closest('button,a') !== el)) open(el); else close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    addEventListener('scroll', () => popFor && close(), { passive: true });
+    addEventListener('resize', close);
+  }
+  function close() { clearTimeout(popT); if (popFor) { popFor.classList.remove('kp-on'); popFor.removeAttribute('aria-describedby'); } popFor = null; if (pop) pop.hidden = true; }
+  function open(el) {
+    const c = look && look(el.dataset.m, el); if (!c) return close();
+    if (popFor && popFor !== el) { popFor.classList.remove('kp-on'); popFor.removeAttribute('aria-describedby'); }
+    popFor = el; el.classList.add('kp-on'); el.setAttribute('aria-describedby', 'kp');
+    pop.innerHTML = c.html; pop.hidden = false; pop.style.left = pop.style.top = '0px';
+    if (c.draw) c.draw(pop);
+    const r = (el.querySelector('[data-at]') || el).getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, V = document.documentElement.clientWidth, U = innerHeight, g = 12;
+    let x, y;
+    if (r.right + g + w <= V - 8) { x = r.right + g; y = r.top + r.height / 2 - h / 2; }
+    else if (r.left - g - w >= 8) { x = r.left - g - w; y = r.top + r.height / 2 - h / 2; }
+    else { x = Math.max(8, Math.min(V - w - 8, r.left)); y = r.bottom + g + h <= U ? r.bottom + g : r.top - g - h; }
+    pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
+  }
+
+  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, cols, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+})();
