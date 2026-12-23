@@ -231,6 +231,7 @@
   function updateTabs() {
     if (window.KeynViews) KeynViews.render();
     if (window.KeynPages) KeynPages.render();
+    if (window.KeynOverview) KeynOverview.render();
     if (tabsFinal) applyTabs(); else markMenus();
     const want = location.hash.slice(1);
     if (!hashDone && want && want !== tab && resolve(want)) goTo(want, false);
@@ -285,6 +286,7 @@
     if (tab === 'score' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
     if (window.KeynViews) KeynViews.draw(tab);
     if (window.KeynPages) KeynPages.draw(tab);
+    if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
   }
 
   // ── Technicals: the page is dark while the tab is open; its Chart page is drawn by technicals.js ──
@@ -1417,7 +1419,7 @@
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
-  const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
+  const sgnPct = v => { const n = Math.round(v * 100); return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`; };
   // no text without the stock's own measure; without the S&P 500's, just no comparison
   const vsSpy = (v, spy, f, what) => Number.isFinite(v) ? `${f(v)} ${what}${Number.isFinite(spy) ? ` (S&P 500 ${f(spy)})` : ''}` : '';
   const TECH_PARTS = {
@@ -1752,13 +1754,16 @@
       .replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
   }
 
+  let relRun = 0;
   async function renderRelated() {
+    const run = ++relRun;   // drawn once with the profile and again with the stock: only the last one counts
     const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
     const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
     $('sk-related-wrap').hidden = !syms.length;
     if (!syms.length) return;
     let quotes = {};
     try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }
+    if (run !== relRun) return;
     $('sk-related').innerHTML = syms.map(s => {
       return peerChip(s, (quotes[s] || {}).changePct);
     }).join('');
@@ -2119,10 +2124,11 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs,
+    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES, techParts: TECH_PARTS,
       get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, extras, compare, moat: moatData }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
+    if (window.KeynOverview) KeynOverview.init(ctx);
     if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
     initMenus();
     document.addEventListener('click', e => {

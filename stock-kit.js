@@ -116,7 +116,7 @@
     if (hi === lo) hi = 1;
     const tk = axis ? ticks(lo, hi, 3) : [0], low = lo < 0;
     if (axis && tk.length) hi = Math.max(hi, tk[tk.length - 1]);
-    const R = axis ? Math.max(small ? 42 : 52, 12 + 6.8 * Math.max(...tk.map(v => axis(v).length))) : 0;   // room for the longest number on the scale
+    const R = axis ? Math.max(small ? 42 : 52, 16 + 7.2 * Math.max(...tk.map(v => axis(v).length))) : 0;   // room for the longest number on the scale
     const B = H - 28 - (low && top ? 18 : 0), Y = v => T + (hi - v) / (hi - lo) * (B - T), step = (W - R) / n, k = mode === 'side' ? series.length : 1;
     const bw = Math.max(4, Math.min(mode === 'side' ? 30 : 64, step * (mode === 'side' ? 0.62 / k : 0.6))), longest = Math.max(...items.map(x => String(x.l).length)), every = Math.ceil(Math.max(small ? 38 : 46, longest * 6.4 + 8) / step);
     let g = '';
@@ -152,8 +152,8 @@
   }
 
   // ── Lines over periods ──────────────────────────────────────────────────
-  // series: [{ name, v: [...], look: main | grey | thin }]; gap: shade between the first two; ends: name the lines at their end
-  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix }) {
+  // series: [{ name, v: [...], look: main | grey | thin | past, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
+  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
     const small = W < 460, endW = ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
@@ -162,9 +162,9 @@
     if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else lo -= pad;
     hi += pad * 0.4;
     const tk = axis ? ticks(lo, hi, 3) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
-    const pts = s => s.v.map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
+    const pts = s => (s.d || s.v).map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
     const P = series.map(pts);
-    let g = '';
+    let g = !marks ? '' : marks.map(([i, l]) => `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${T}" y2="${B}" class="kx-g"/><text x="${f1(X(i) + 6)}" y="${H - 7}" class="kx-x" style="text-anchor:start">${esc(small ? l[0] : l)}</text>`).join('');
     if (gap && P[0].length > 1 && P[1] && P[1].length > 1) {   // only where both are known
       const both = items.map((_, i) => i).filter(i => fin(series[0].v[i]) && fin(series[1].v[i]));
       const up = both.map(i => [X(i), Y(series[0].v[i])]), dn = both.map(i => [X(i), Y(series[1].v[i])]).reverse();
@@ -179,7 +179,7 @@
       g += E.map(e => `<text x="${W - endW + 8}" y="${f1(e.y)}" class="kx-end ${e.s.look || (e.k ? 'grey' : 'main')}"><tspan>${esc(e.s.name)}</tspan><tspan x="${W - endW + 8}" dy="15" class="v">${fmt(e.v)}</tspan></text>`).join('');
     }
     const every = Math.ceil(Math.max(small ? 40 : 56, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 10) / ((W - endW) / n));
-    g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
+    if (!marks) g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
       ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y">${axis(v)}</text>`}`).join('')}${g}
       <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"/>`).join('')}</svg>`;
@@ -212,7 +212,7 @@
     let end = 0; const small = W < 620, id = 'k' + (++uid), H = h0 || (small ? 300 : 360), T = small ? 44 : 48, cap = 4;
     const steps = []; let left = rev;
     const profit = ni >= 0 && (oi == null || oi >= 0) && (gp == null || gp >= 0);
-    const lab = (x, y, name, v, anchor, c, below) => `<text x="${f1(x)}" y="${f1(y)}" class="ks-n ${c}" style="text-anchor:${anchor}"><tspan>${name}</tspan><tspan x="${f1(x)}" dy="${small ? 14 : 18}" class="v">${fmt(v)}</tspan>${small && below !== 2 ? '' : `<tspan dx="6" class="p">${pct(Math.abs(v) / rev)}</tspan>`}</text>`;
+    const lab = (x, y, name, v, anchor, c, below) => `<text x="${f1(x)}" y="${f1(y)}" class="ks-n ${c}" style="text-anchor:${anchor}"><tspan>${name}</tspan><tspan x="${f1(x)}" dy="${small ? 17 : 18}" class="v">${fmt(v)}</tspan>${small && below !== 2 ? '' : `<tspan dx="6" class="p">${pct(Math.abs(v) / rev)}</tspan>`}</text>`;
     let g = '', d = '';
     if (profit) {
       if (gp != null && gp < rev) { steps.push([small ? 'Gross' : 'Gross profit', gp, small ? 'Product' : 'Making the product', left - gp]); left = gp; }
@@ -220,7 +220,7 @@
       const extra = Math.max(0, ni - left);
       steps.push(['Net profit', ni, extra ? null : !steps.length ? (small ? 'Costs' : 'All costs and tax') : small ? 'Tax' : 'Tax and interest', Math.max(0, left - ni), extra]);
       const n = steps.length, top = Math.max(rev, ni), maxCost = Math.max(...steps.map(s => s[3] || 0)), roomy = H - T - (small ? 64 : 70), sc = roomy / (top + maxCost * 0) * (small ? 0.62 : 0.66);
-      const x = i => i / n * (W - (small ? 80 : 120)), yT = T, main = v => v * sc;
+      const x = i => i / n * (W - (small ? 92 : 120)), yT = T, main = v => v * sc;
       d += `<linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" class="ks-a"/><stop offset="1" class="ks-b"/></linearGradient><linearGradient id="${id}c" x1="0" x2="1"><stop offset="0" class="ks-c"/><stop offset="1" class="ks-d"/></linearGradient>`;
       g += `<rect x="0" y="${yT}" width="${cap}" height="${f1(main(rev))}" rx="2" class="ks-cap"/>` + lab(0, 14, 'Sales', rev, 'start', 'k');
       let cur = rev;

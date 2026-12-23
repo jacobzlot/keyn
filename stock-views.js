@@ -91,8 +91,8 @@
     ['6M', 'Past 6 months', d => d.setMonth(d.getMonth() - 6)], ['YTD', 'This year', d => { d.setMonth(0, 1); d.setHours(0, 0, 0, 0); d.setTime(d.getTime() - 1); }], ['1Y', 'Past year', d => d.setFullYear(d.getFullYear() - 1)]];
   function loadPerf() {
     if (perfReq || cx.isKeyn) return;
-    const get = s => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1d&range=2y`).then(closes);
-    perfReq = Promise.all([get(cx.SYM), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); }).catch(() => { perfReq = null; });
+    const get = (s, range = '2y') => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1d&range=${range}`).then(closes);
+    perfReq = Promise.all([get(cx.SYM, '5y'), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); cx.changed(); }).catch(() => { perfReq = null; });
   }
   function overview() {
     if (perf && perf.a.length > 5) {
@@ -110,6 +110,20 @@
     show('ov-trend-card', yr.length > 1);
     if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
     const two = $('ov-two'); if (two) two.hidden = $('ov-perf-card').hidden && $('ov-trend-card').hidden;
+    if (!cx.isOther) numbers();
+  }
+  // Yearly or quarterly, for the four pictures under Financials on the Overview
+  let ovp = 'A';
+  function numbers() {
+    const rows = !S.stock || isEtf() ? [] : withGrowth(ovp, ovp === 'A' ? 6 : 8), r = rows[rows.length - 1], e = S.prof && S.prof.earnings, hist = reported(e);
+    const ep = !S.stock || isEtf() ? [] : ovp === 'A' ? yearly('eps_diluted', 'eps_avg') : [];
+    const figs = { 'ov-flow': r && !apart(r) && fin(r.net_income) ? b => flowFig(b, r) : null, 'ov-debt': rows.length > 1 ? debtFig(rows, 250, true) : null, 'ov-margin': rows.length > 1 ? marginFig(rows, 250) : null,
+      'ov-eps': ovp === 'A' ? ep.length > 1 ? yearFig('Earnings per share', ep, v => K.perShare(v, ep.cur), 250) : null : hist.length ? epsFig(hist, e, 'Earnings per share', 250) : null };
+    const on = Object.values(figs).filter(Boolean).length;
+    show('ov-fin', on > 1); if (on < 2) return;
+    put($('ov-fin-sw'), switcher(ovp, [['A', 'Yearly'], ['Q', 'Quarterly']], 'ovp'));
+    $('ov-fin-g').className = 'ko-four n' + on;
+    Object.entries(figs).forEach(([id, fn]) => { show(id, !!fn); if (fn) chart('overview', id, fn); else delete drawn[id]; });
   }
 
   // ── Financials: rows by period ──────────────────────────────────────────
@@ -138,31 +152,40 @@
     put($('fs-top'), `<div class="kv-top"><h2 class="sk-card-title">Financials</h2>${switcher(period, [['Q', 'Quarterly'], ['A', 'Yearly']], 'period')}</div>`);
     const last = rows.length - 1, bank = isBank();
     let shown = -1;
-    // profit or loss from something other than sales (a bitcoin holding) says nothing about a sale
-    const apart = r => Math.max(Math.abs(r.net_income || 0), Math.abs(r.operating_income || 0)) > 3 * r.revenue;
     show('fs-flow', !apart(rows[last]));
-    const flow = i => { const k = i == null ? last : i, r = rows[k], b = $('fs-flow'); if (!b || !b.offsetParent || shown === k || apart(r)) return; shown = k;
-      K.figure(b, { title: 'What is left of each sale', right: `<span class="kf-w">${esc(r.t)}</span>`, draw: box => { if (!K.income(box, { rev: r.revenue, gp: r.gross_profit, oi: r.operating_income, ni: r.net_income, fmt: v => cash(v), label: `From ${cash(r.revenue)} of sales to ${cash(r.net_income)} of profit` })) put(box, ''); else box._h = null; } }); };
+    const flow = i => { const k = i == null ? last : i, r = rows[k], b = $('fs-flow'); if (!b || !b.offsetParent || shown === k || apart(r)) return; shown = k; flowFig(b, r); };
     chart('financials', 'fs-sales', b => salesFig(b, rows, period, 280, flow));
     chart('financials', 'fs-flow', () => { shown = -1; flow(null); });
-    const mg = [['Gross', 'gross_profit', 'thin'], ['Operating', 'operating_income', 'main'], ['Net', 'net_income', 'grey']].map(([name, k, look]) => ({ name, look, v: rows.map(r => r.revenue > 0 && fin(r[k]) ? r[k] / r.revenue : null) })).filter(s => s.v.filter(fin).length > 1 && !(Math.abs(s.v[last]) > 3));
-    const mm = v => pct(v), lead = mg.find(s => s.look === 'main') || mg[mg.length - 1];
-    show('fs-margin', mg.length > 0);
-    if (mg.length) { const ord = [lead, ...mg.filter(s => s !== lead)], cap = Math.max(...mg.flatMap(s => s.v).filter(fin)), low = Math.max(-1, Math.min(0, ...mg.flatMap(s => s.v).filter(fin)));
-      chart('financials', 'fs-margin', b => K.figure(b, { title: 'Margins', tip: 'The share of each sale left after the cost of the product (gross), after running the business (operating), and after everything (net).',
-        read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
-        draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H: 210, lo: low, hi: cap, label: 'Margins by period', pick }) })); }
+    const mg = marginFig(rows, 210), debt = debtFig(rows, 210);
+    show('fs-margin', !!mg); if (mg) chart('financials', 'fs-margin', mg);
     const fcf = !bank && rows.filter(r => fin(r.free_cash_flow)).length > 1;
     show('fs-fcf', fcf);
     if (fcf) chart('financials', 'fs-fcf', b => K.figure(b, { title: 'Free cash flow', tip: FIN_BY.free_cash_flow[3],
       read: i => { const r = rows[i == null ? last : i]; return [{ k: r.t, v: cash(r.free_cash_flow), d: r.revenue > 0 && fin(r.free_cash_flow) ? `${pct(r.free_cash_flow / r.revenue)} of sales` : '' }]; },
       draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.free_cash_flow), look: 'soft' }], axis: v => cash(v), H: 210, label: 'Free cash flow by period', pick }) }));
-    const debt = !bank && rows.filter(r => fin(r.cash) || fin(r.total_debt)).length > 1;
-    show('fs-debt', debt);
-    if (debt) chart('financials', 'fs-debt', b => K.figure(b, { title: 'Cash and debt',
-      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }]; }, when: i => rows[i == null ? last : i].t,
-      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.cash), look: 'solid' }, { v: rows.map(r => fin(r.total_debt) ? -Math.abs(r.total_debt) : null), look: 'grey' }], axis: v => cash(Math.abs(v)), H: 210, label: 'Cash above the line and debt below it, by period', pick }) }));
-    const n = [mg.length > 0, fcf, debt].filter(Boolean).length; $('fs-three').className = 'kv-grid n' + n; $('fs-three').hidden = !n;
+    show('fs-debt', !!debt); if (debt) chart('financials', 'fs-debt', debt);
+    const n = [mg, fcf, debt].filter(Boolean).length; $('fs-three').className = 'kv-grid n' + n; $('fs-three').hidden = !n;
+  }
+
+  // profit or loss from something other than sales (a bitcoin holding) says nothing about a sale
+  const apart = r => !(r.revenue > 0) || Math.max(Math.abs(r.net_income || 0), Math.abs(r.operating_income || 0)) > 3 * r.revenue;
+  function flowFig(b, r) {
+    K.figure(b, { title: 'What is left of each sale', right: `<span class="kf-w">${esc(r.t)}</span>`, draw: box => { if (!K.income(box, { rev: r.revenue, gp: r.gross_profit, oi: r.operating_income, ni: r.net_income, fmt: v => cash(v), label: `From ${cash(r.revenue)} of sales to ${cash(r.net_income)} of profit` })) put(box, ''); else box._h = null; } });
+  }
+  function marginFig(rows, H) {   // null when there is nothing to draw
+    const last = rows.length - 1, mm = v => pct(v);
+    const mg = [['Gross', 'gross_profit', 'thin'], ['Operating', 'operating_income', 'main'], ['Net', 'net_income', 'grey']].map(([name, k, look]) => ({ name, look, v: rows.map(r => r.revenue > 0 && fin(r[k]) ? r[k] / r.revenue : null) })).filter(s => s.v.filter(fin).length > 1 && !(Math.abs(s.v[last]) > 3));
+    if (!mg.length) return null;
+    const lead = mg.find(s => s.look === 'main') || mg[mg.length - 1], ord = [lead, ...mg.filter(s => s !== lead)], every = mg.flatMap(s => s.v).filter(fin), cap = Math.max(...every), low = Math.max(-1, Math.min(0, ...every));
+    return b => K.figure(b, { title: 'Margins', tip: 'The share of each sale left after the cost of the product (gross), after running the business (operating), and after everything (net).',
+      read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
+      draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H, lo: low, hi: cap, label: 'Margins by period', pick }) });
+  }
+  function debtFig(rows, H, free) {
+    const last = rows.length - 1; if (isBank() || rows.filter(r => fin(r.cash) || fin(r.total_debt)).length < 2) return null;
+    return b => K.figure(b, { title: 'Cash and debt',
+      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }, free && fin(r.free_cash_flow) ? { k: 'Free cash flow', v: cash(r.free_cash_flow), c: r.free_cash_flow < 0 ? 'dn' : '' } : null]; }, when: i => rows[i == null ? last : i].t,
+      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.cash), look: 'solid' }, { v: rows.map(r => fin(r.total_debt) ? -Math.abs(r.total_debt) : null), look: 'grey' }], axis: v => cash(Math.abs(v)), H, label: 'Cash above the line and debt below it, by period', pick }) });
   }
 
   // ── Financials: Statements ──────────────────────────────────────────────
@@ -213,9 +236,17 @@
   const qLabel = q => { const m = /^(\d)Q(\d{4})$/.exec(q || ''); return m ? `Q${m[1]} ${m[2]}` : (q || ''); };
   const est2 = v => K.perShare(v, K.epsCur(S.stock));   // analysts' figures per share
   const day = (t, o = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => new Date(t * 1000).toLocaleDateString('en-US', o);
+  const reported = e => ((e && e.history) || []).filter(x => fin(x.actual) || fin(x.estimate));
+  function epsFig(hist, e, title, H) {
+    const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null })), last = hist.length - 1;
+    if (fin(e.eps_est)) items.push({ l: qLabel(e.next_quarter) || 'Next', t: 'Next report', e: e.eps_est, a: null, est: true });
+    return b => K.figure(b, { title,
+      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: 'v', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: 'vs', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
+      draw: (box, pick) => K.cols(box, { items, series: [{ v: items.map(r => r.e), look: 'soft' }, { v: items.map(r => r.a), look: 'solid' }], axis: est2, top: i => fin(items[i].s) ? `<tspan class="${dir(items[i].s)}">${spct(items[i].s, 1)}</tspan>` : '', H, label: 'Reported and expected earnings per share by quarter', pick }) });
+  }
   function earnings() {
     const e = S.prof && S.prof.earnings; if (!e) return;
-    const hist = (e.history || []).filter(x => fin(x.actual) || fin(x.estimate)), soon = e.next_date && e.next_date * 1000 > Date.now() - 864e5;
+    const hist = reported(e), soon = e.next_date && e.next_date * 1000 > Date.now() - 864e5;
     show('sk-next-card', !!soon);
     if (soon) {
       const d = Math.ceil((e.next_date * 1000 - Date.now()) / 864e5);
@@ -223,12 +254,7 @@
         stat('Quarter', e.next_quarter ? qLabel(e.next_quarter) : null), stat('Expected EPS', fin(e.eps_est) ? est2(e.eps_est) : null, fin(e.eps_low) ? `Earnings per share. Analysts’ guesses run from ${est2(e.eps_low)} to ${est2(e.eps_high)}.` : ''), stat('Expected sales', fin(e.rev_est) ? money(e.rev_est, finCur()) : null)])}</div>`);
     }
     show('sk-eps-card', hist.length > 0); if (!hist.length) return;
-    const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null }));
-    if (fin(e.eps_est)) items.push({ l: qLabel(e.next_quarter) || 'Next', t: 'Next report', e: e.eps_est, a: null, est: true });
-    const last = hist.length - 1;
-    chart('earnings', 'er-chart', b => K.figure(b, { title: 'Reported against expected',
-      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: 'v', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: 'vs', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
-      draw: (box, pick) => K.cols(box, { items, series: [{ v: items.map(r => r.e), look: 'soft' }, { v: items.map(r => r.a), look: 'solid' }], axis: est2, top: i => fin(items[i].s) ? `<tspan class="${dir(items[i].s)}">${spct(items[i].s, 1)}</tspan>` : '', H: 270, label: 'Reported and expected earnings per share by quarter', pick }) }));
+    chart('earnings', 'er-chart', epsFig(hist, e, 'Reported against expected', 270));
     put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + hist.slice().reverse().map(x => {
       const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
       return `<tr><td><b>${esc(qLabel(x.quarter))}</b>${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? cx.date(new Date(x.reported * 1000).toISOString()) : NA}</td><td>${est2(x.estimate)}</td><td><b>${est2(x.actual)}</b></td>
@@ -320,6 +346,11 @@
     c.forEach((x, i) => { const p = i && c[i - 1].v; x.g = p > 0 ? x.v / p - 1 : null; });
     return c;
   }
+  function yearFig(title, c, f, H) {
+    const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
+    return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
+      draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
+  }
   const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'ok'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {
     const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || [];
@@ -327,9 +358,7 @@
     const N = ['Past year', '3 years', '5 years', 'Expected'], sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], N), ev = vs(['eps_growth', 'eps_3y', 'eps_fwd'], ['Past year', '3 years', 'Expected']);
     show('gr-card', rev.length > 1 || ep.length > 1); if (rev.length < 2 && ep.length < 2) return;
     put($('gr-top'), topline('Growth', w[0], w[1]));
-    const fig = (id, title, c, f) => { show(id, c.length > 1); if (c.length < 2) return; const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
-      chart('growth', id, b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
-        draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H: 260, label: title + ' by fiscal year, with estimates', pick }) })); };
+    const fig = (id, title, c, f) => { show(id, c.length > 1); if (c.length > 1) chart('growth', id, yearFig(title, c, f, 260)); };
     fig('gr-rev', 'Sales', rev, v => money(v, rev.cur)); fig('gr-eps', 'Earnings per share', ep, v => K.perShare(v, ep.cur));
     // a tiny base makes some growth rates huge; such a bar is cut at 300% and its number still shown in full
     const cap = v => Math.max(-1, Math.min(3, v)), cmp = (id, title, c) => { show(id, c.length > 1); if (c.length < 2) return;
@@ -532,10 +561,11 @@
     init(c) {
       cx = c; K.card(lookup);
       document.addEventListener('click', e => {
-        const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]');
+        const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]'), o = e.target.closest('[data-ovp]');
+        if (o) { ovp = o.dataset.ovp; numbers(); }
         if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('financials'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
         else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
-        if (p || a || l) { const k = p ? 'period' : a ? 'axis' : 'line', q = (p || a || l).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
+        if (p || a || l || o) { const k = p ? 'period' : a ? 'axis' : o ? 'ovp' : 'line', q = (p || a || l || o).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
       });
       // pointing at a line lights up its stream or its bars
       document.addEventListener('pointerover', e => {
@@ -545,7 +575,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats, shareRun, sharesFig },
+    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => perf && perf.a,
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
   };
 })();
