@@ -7,6 +7,8 @@
  *
  *   figure(host, {...})   a titled chart whose headline numbers follow the pointer
  *   cols, lines           bars and lines over periods
+ *   dots                  expected (ring) against reported (dot) per period
+ *   cards                 a row of companies or funds, turned with the arrows at its ends
  *   stream, income        where money comes from, and what is left of it
  *   hill                  how a whole industry is spread out, with this company marked on it
  *   meter, rail           a verdict on a short scale; a rank from worst to best
@@ -106,10 +108,11 @@
   // ── Bars over periods ───────────────────────────────────────────────────
   // items: [{ l: axis label, est }]; series: [{ v: [...], look }]
   // mode: nest (drawn inside one another), stack, side (next to each other)
-  function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor }) {
+  // over: { v, fmt } a share of the bars, drawn as a line above them on a scale of its own, with every value written out
+  function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor, over }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || !n) return;
-    const small = W < 460, T = top ? 26 : 12, id = 'k' + (++uid);
+    const small = W < 460, T = over ? 92 : top ? 26 : 12, id = 'k' + (++uid);
     const sum = i => mode === 'stack' ? series.reduce((a, s) => a + (s.v[i] || 0), 0) : Math.max(0, ...series.map(s => s.v[i] || 0));
     const vals = items.flatMap((_, i) => mode === 'stack' ? [sum(i)] : series.map(s => s.v[i])).filter(fin);
     let hi = Math.max(0, ...vals), lo = Math.min(0, floor || 0, ...vals);
@@ -139,7 +142,30 @@
       if ((n - 1 - i) % every === 0) g += `<text x="${f1(cx)}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(it.l)}</text>`;
     });
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}${grad(id + 'b', 'kg-r', false)}</defs>
-      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${axis ? `<text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>` : ''}`).join('')}${g}</svg>`;
+      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${axis ? `<text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>` : ''}`).join('')}${g}${over ? overLine(over, i => step * (i + 0.5)) : ''}</svg>`;
+    hover(box, n, x => Math.floor(x / step), pick);
+  }
+  function overLine({ v, fmt }, X) {
+    const ok = v.filter(fin), hi = Math.max(0, ...ok), lo = Math.min(0, ...ok), Y = y => 26 + (hi - y) / (hi - lo || 1) * 42, runs = [[]], dip = i => fin(v[i - 1]) && fin(v[i + 1]) && Math.min(Y(v[i]) - Y(v[i - 1]), Y(v[i]) - Y(v[i + 1])) > 9;   // a value in a dip is written under it
+    v.forEach((y, i) => { if (fin(y)) runs[runs.length - 1].push([X(i), Y(y)]); else if (runs[runs.length - 1].length) runs.push([]); });
+    return runs.filter(r => r.length > 1).map(r => `<path d="${r.map(([x, y], i) => `${i ? 'L' : 'M'}${f1(x)},${f1(y)}`).join('')}" class="kx-ol"/>`).join('')
+      + v.map((y, i) => fin(y) ? `<g class="kx-col" data-i="${i}"><circle cx="${f1(X(i))}" cy="${f1(Y(y))}" r="4" class="kx-od"/><text x="${f1(X(i))}" y="${f1(Y(y) + (dip(i) ? 20 : -11))}" class="kx-top">${fmt(y)}</text></g>` : '').join('');
+  }
+
+  // ── Expected against reported ───────────────────────────────────────────
+  // items: [{ l, e: expected, a: reported }]; a ring is what was expected, a dot what came: green at or above it, red below,
+  // violet when nothing was expected. A ring in violet is still to come.
+  function dots(box, { items, axis, H = 260, label, pick }) {
+    const W = Math.round(box.clientWidth), n = items.length; if (W < 80 || !n) return;
+    const small = W < 460, vals = items.flatMap(r => [r.e, r.a]).filter(fin); if (!vals.length) return;
+    let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals); if (hi === lo) hi = 1;
+    const tk = ticks(lo, hi, 3), T = 34, B = H - 28 - (lo < 0 ? 14 : 0), R = Math.max(small ? 42 : 52, 16 + 7.2 * Math.max(...tk.map(v => axis(v).length))), step = (W - R) / n, Y = v => T + (hi - v) / (hi - lo) * (B - T);
+    const every = Math.ceil(Math.max(small ? 38 : 46, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 8) / step);
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/><text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>`).join('')}
+      ${items.map((r, i) => { const x = f1(step * (i + 0.5)), next = !fin(r.a), at = Math.min(...[r.e, r.a].filter(fin).map(Y)); if (!isFinite(at)) return '';
+        return `<g class="kx-col" data-i="${i}">${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${!fin(r.e) ? '' : r.a >= r.e ? 'good' : 'bad'}"/>`}<text x="${x}" y="${f1(at - 16)}" class="kx-top${next ? ' next' : ''}">${step < 44 ? '' : axis(next ? r.e : r.a)}</text></g>`
+          + ((n - 1 - i) % every ? '' : `<text x="${x}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(r.l)}</text>`); }).join('')}</svg>`;
     hover(box, n, x => Math.floor(x / step), pick);
   }
   function hover(box, n, at, pick) {
@@ -152,7 +178,7 @@
   }
 
   // ── Lines over periods ──────────────────────────────────────────────────
-  // series: [{ name, v: [...], look: main | grey | thin | past, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
+  // series: [{ name, v: [...], look: main | grey | thin | past, c: a colour of its own, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
   function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
@@ -170,7 +196,7 @@
       const up = both.map(i => [X(i), Y(series[0].v[i])]), dn = both.map(i => [X(i), Y(series[1].v[i])]).reverse();
       if (up.length > 1) g += `<path d="${curve(up)}L${curve(dn).slice(1)}Z" class="kx-gap"/>`;
     } else if (area && P[0].length > 1) g += `<path d="${curve(P[0])}L${f1(P[0][P[0].length - 1][0])},${f1(base)}L${f1(P[0][0][0])},${f1(base)}Z" fill="url(#${id}a)"/>`;
-    for (let k = series.length - 1; k >= 0; k--) if (P[k].length > 1) g += `<path d="${curve(P[k])}" class="kx-l ${series[k].look || (k ? 'grey' : 'main')}"/>`;
+    for (let k = series.length - 1; k >= 0; k--) if (P[k].length > 1) g += `<path d="${curve(P[k])}" class="kx-l ${series[k].look || (k ? 'grey' : 'main')}"${series[k].c ? ` style="stroke:${series[k].c}"` : ''} data-s="${k}"/>`;
     if (P[0].length) { const e = P[0][P[0].length - 1]; g += `<circle cx="${f1(e[0])}" cy="${f1(e[1])}" r="5" class="kx-dot"/>`; }
     if (ends) {   // names at the line ends, moved apart where they would touch
       const E = series.map((s, k) => P[k].length ? { s, k, x: P[k][P[k].length - 1][0], y: P[k][P[k].length - 1][1], v: s.v.filter(fin).pop() } : null).filter(Boolean).sort((a, b) => a.y - b.y);
@@ -182,7 +208,7 @@
     if (!marks) g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
       ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y">${axis(v)}</text>`}`).join('')}${g}
-      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"/>`).join('')}</svg>`;
+      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"${s.c ? ` style="fill:${s.c}"` : ''}/>`).join('')}</svg>`;
     const cross = box.querySelector('.kx-cross'), hd = [...box.querySelectorAll('.kx-hd')];
     hover(box, n, x => Math.round((x - x0) / (xw / (n - 1))), i => {
       cross.classList.toggle('on', i != null);
@@ -304,10 +330,25 @@
     const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
     put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
     const paint = i => {
-      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
+      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
     };
     paint(null);
     draw(q('.kf-c'), paint);
+  }
+
+  // ── Cards ───────────────────────────────────────────────────────────────
+  // A row of companies or funds. list: [{ sym, name, rows: [[label, value html, class]] }]
+  const ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>';
+  function cards(host, list) {
+    if (!host._row) {
+      host.classList.add('kcd'); host.innerHTML = `<div class="kcd-s"></div><button type="button" class="kcd-a l" aria-label="Back" hidden>${ARROW}</button><button type="button" class="kcd-a r" aria-label="More" hidden>${ARROW}</button>`;
+      const s = host._row = host.firstElementChild, [l, r] = host.querySelectorAll('.kcd-a');
+      const at = host._at = () => { l.hidden = s.scrollLeft < 8; r.hidden = s.scrollLeft + s.clientWidth > s.scrollWidth - 8; };
+      s.addEventListener('scroll', at, { passive: true }); if ('ResizeObserver' in window) new ResizeObserver(at).observe(s);
+      [l, r].forEach((b, k) => { b.onclick = () => s.scrollBy({ left: (k ? 1 : -1) * (s.clientWidth + 16), behavior: 'smooth' }); });
+    }
+    const h = list.map(x => `<a class="kcd-c" href="stock.html?s=${encodeURIComponent(x.sym)}"><span class="kcd-h"><i aria-hidden="true">${esc(x.sym.replace(/[^A-Z0-9]/gi, '').slice(0, 2))}</i><span><b>${esc(x.sym)}</b><em title="${esc(x.name || '')}">${esc(x.name || '')}</em></span></span>${x.rows.map(([k, v, c]) => `<span class="kcd-r">${esc(k)} <b class="${c || ''}">${v}</b></span>`).join('')}</a>`).join('');
+    if (host._h !== h) { host._h = h; host._row.innerHTML = h; host._at(); }
   }
 
   // ── Explanation card ────────────────────────────────────────────────────
@@ -343,5 +384,5 @@
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
 
-  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, cols, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, cols, dots, cards, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();

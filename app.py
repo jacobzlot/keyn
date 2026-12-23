@@ -2643,16 +2643,15 @@ _BET_FUND = re.compile(r"\b([\d.]+x|ultra\w*|leveraged?|inverse|bulls?|bears?|sh
 
 
 def _load_etf_holders(sym):
-    """ETFs by how much of the stock they hold and by how much of the fund it is. A fund's report is up to five
+    """The ETFs that own the most of the stock, and how much of each fund it is. A fund's report is up to five
     months old, so both are brought to today's prices: a holding moves with the stock, its weight with the
     stock against the fund. Checked against SPY and XLK's own files, that lands within 2% of the real weight."""
     rows = _db_rows("""
         WITH h AS (SELECT h.etf, h.weight, h.value, r.period, t.name FROM etf_holdings h
                    JOIN etf_reports r ON r.symbol = h.etf JOIN tickers t ON t.symbol = h.etf WHERE h.symbol = %(s)s),
-             top AS (SELECT * FROM h ORDER BY value DESC LIMIT 60),
-             big AS (SELECT * FROM h ORDER BY weight DESC LIMIT 90)
+             x AS (SELECT * FROM h ORDER BY value DESC LIMIT 40)
         SELECT x.*, s0.close AS s0, s1.close AS s1, e0.close AS e0, e1.close AS e1, (SELECT count(*) FROM h) AS n
-        FROM (SELECT * FROM top UNION SELECT * FROM big) x
+        FROM x
         LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = %(s)s AND day <= x.period ORDER BY day DESC LIMIT 1) s0 ON true
         LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = %(s)s ORDER BY day DESC LIMIT 1) s1 ON true
         LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = x.etf AND day <= x.period ORDER BY day DESC LIMIT 1) e0 ON true
@@ -2665,8 +2664,7 @@ def _load_etf_holders(sym):
         fund = r["e1"] / r["e0"] if r["e0"] and r["e1"] else None
         out.append({"symbol": r["etf"], "name": re.sub(r",? Series \d+$|\s+-\s+.*$", "", r["name"] or ""), "period": r["period"].isoformat(),
                     "weight": round(min(1, r["weight"] * (moved / fund if fund else 1)), 6), "value": round(r["value"] * moved)})
-    return {"n": rows[0]["n"] if rows else 0, "most": sorted(out, key=lambda x: -x["value"])[:10],
-            "heaviest": sorted(out, key=lambda x: -x["weight"])[:10]}
+    return {"n": rows[0]["n"] if rows else 0, "etfs": sorted(out, key=lambda x: -x["value"])[:15]}
 
 
 @app.route("/api/stock/<sym>/etfs")

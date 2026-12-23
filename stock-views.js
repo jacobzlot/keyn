@@ -92,7 +92,7 @@
   function loadPerf() {
     if (perfReq || cx.isKeyn) return;
     const get = (s, range = '2y') => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1d&range=${range}`).then(closes);
-    perfReq = Promise.all([get(cx.SYM, '5y'), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); cx.changed(); }).catch(() => { perfReq = null; });
+    perfReq = Promise.all([get(cx.SYM, '10y'), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); cx.changed(); }).catch(() => { perfReq = null; });
   }
   function overview() {
     if (perf && perf.a.length > 5) {
@@ -113,15 +113,15 @@
     if (!cx.isOther) numbers();
   }
   // Yearly or quarterly, for the four pictures under Financials on the Overview
-  let ovp = 'A';
+  let ovp = 'Q';
   function numbers() {
     const rows = !S.stock || isEtf() ? [] : withGrowth(ovp, ovp === 'A' ? 6 : 8), r = rows[rows.length - 1], e = S.prof && S.prof.earnings, hist = reported(e);
     const ep = !S.stock || isEtf() ? [] : ovp === 'A' ? yearly('eps_diluted', 'eps_avg') : [];
-    const figs = { 'ov-flow': r && !apart(r) && fin(r.net_income) ? b => flowFig(b, r) : null, 'ov-debt': rows.length > 1 ? debtFig(rows, 250, true) : null, 'ov-margin': rows.length > 1 ? marginFig(rows, 250) : null,
-      'ov-eps': ovp === 'A' ? ep.length > 1 ? yearFig('Earnings per share', ep, v => K.perShare(v, ep.cur), 250) : null : hist.length ? epsFig(hist, e, 'Earnings per share', 250) : null };
+    const figs = { 'ov-flow': r && !apart(r) && fin(r.net_income) ? b => flowFig(b, r) : null, 'ov-debt': rows.length > 1 ? debtFig(rows, 270, true) : null, 'ov-margin': rows.length > 1 ? profitFig(rows, 270) : null,
+      'ov-eps': ovp === 'A' ? ep.length > 1 ? yearDots(ep, 270) : null : hist.length ? epsFig(hist, e, 'Earnings per share', 270) : null };
     const on = Object.values(figs).filter(Boolean).length;
     show('ov-fin', on > 1); if (on < 2) return;
-    put($('ov-fin-sw'), switcher(ovp, [['A', 'Yearly'], ['Q', 'Quarterly']], 'ovp'));
+    put($('ov-fin-sw'), switcher(ovp, [['Q', 'Quarterly'], ['A', 'Yearly']], 'ovp'));
     $('ov-fin-g').className = 'ko-four n' + on;
     Object.entries(figs).forEach(([id, fn]) => { show(id, !!fn); if (fn) chart('overview', id, fn); else delete drawn[id]; });
   }
@@ -180,6 +180,14 @@
     return b => K.figure(b, { title: 'Margins', tip: 'The share of each sale left after the cost of the product (gross), after running the business (operating), and after everything (net).',
       read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
       draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H, lo: low, hi: cap, label: 'Margins by period', pick }) });
+  }
+  // Sales and profit side by side, with the profit as a share of the sales on a line above them
+  function profitFig(rows, H) {
+    const last = rows.length - 1, m = rows.map(r => r.revenue > 0 && fin(r.net_income) && Math.abs(r.net_income) <= 3 * r.revenue ? r.net_income / r.revenue : null);   // beyond that the line would be flat everywhere else
+    if (rows.filter(r => fin(r.revenue) && fin(r.net_income)).length < 2) return null;
+    return b => K.figure(b, { title: 'Profit margin', tip: 'How much of the sales is left as profit after every cost.',
+      read: i => { const k = i == null ? last : i, r = rows[k]; return [{ k: 'Sales', sw: 'vs', v: cash(r.revenue) }, { k: 'Profit', sw: 'v', v: cash(r.net_income) }, { k: 'Margin', sw: 'ln', v: r.revenue > 0 && fin(r.net_income) ? pct(r.net_income / r.revenue) : NA }]; }, when: i => rows[i == null ? last : i].t,
+      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.revenue), look: 'soft' }, { v: rows.map(r => r.net_income), look: 'solid' }], mode: 'side', over: m.some(fin) ? { v: m, fmt: v => pct(v) } : null, axis: v => cash(v), H, label: 'Sales, profit and profit margin by period', pick }) });
   }
   function debtFig(rows, H, free) {
     const last = rows.length - 1; if (isBank() || rows.filter(r => fin(r.cash) || fin(r.total_debt)).length < 2) return null;
@@ -241,8 +249,8 @@
     const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null })), last = hist.length - 1;
     if (fin(e.eps_est)) items.push({ l: qLabel(e.next_quarter) || 'Next', t: 'Next report', e: e.eps_est, a: null, est: true });
     return b => K.figure(b, { title,
-      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: 'v', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: 'vs', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
-      draw: (box, pick) => K.cols(box, { items, series: [{ v: items.map(r => r.e), look: 'soft' }, { v: items.map(r => r.a), look: 'solid' }], axis: est2, top: i => fin(items[i].s) ? `<tspan class="${dir(items[i].s)}">${spct(items[i].s, 1)}</tspan>` : '', H, label: 'Reported and expected earnings per share by quarter', pick }) });
+      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: r.s < 0 ? 'dt bad' : 'dt good', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: r.est ? 'rg next' : 'rg', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
+      draw: (box, pick) => K.dots(box, { items, axis: est2, H, label: 'Reported and expected earnings per share by quarter', pick }) });
   }
   function earnings() {
     const e = S.prof && S.prof.earnings; if (!e) return;
@@ -350,6 +358,11 @@
     const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
     return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
       draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
+  }
+  function yearDots(c, H) {   // there is no record of what was expected of a past year
+    const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i], f = v => K.perShare(v, c.cur);
+    return b => K.figure(b, { title: 'Earnings per share', read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 'rg next' : 'dt', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
+      draw: (box, pick) => K.dots(box, { items: c.map(x => ({ l: x.l, e: x.est ? x.v : null, a: x.est ? null : x.v })), axis: f, H, label: 'Earnings per share by fiscal year, with estimates', pick }) });
   }
   const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'ok'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {

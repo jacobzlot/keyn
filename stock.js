@@ -1730,28 +1730,26 @@
   }
 
   // ── Overview: peers + related ─────────────────────────────────────────────
-  function peerChip(sym, pct, title) {
-    return `<button type="button" class="sk-chip-btn" data-ticker="${esc(sym)}"${title ? ` title="${esc(title)}"` : ''}><b>${esc(sym)}</b>${pct != null ? ` <span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}</button>`;
-  }
+  const symCard = (sym, name, q) => ({ sym, name: shortName(name), rows: [['Price', q && q.price != null ? money(q.price) : '–'], ['Today', q && q.changePct != null ? KeynKit.spct(q.changePct / 100, 2) : '–', q && q.changePct != null ? dirCls(q.changePct) : '']] });
 
   async function renderPeers() {
     const peers = (stock && stock.peers) || [];
     if (!peers.length) return;
-    const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
-    paint();   // stored % first, then live quotes
+    let live = {};
+    const paint = () => KeynKit.cards($('sk-peers'), peers.map(r => symCard(r.symbol, r.name, live[r.symbol] || { price: r.price, changePct: r.change_pct })));
+    paint();   // stored prices first, then live quotes
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar companies';
     $('sk-peers').hidden = false;   // hidden when the profile came first
     $('sk-peers-card').hidden = false;
     try {
-      const q = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
-      peers.forEach(r => { const x = q[r.symbol]; if (x && x.changePct != null) r.change_pct = x.changePct; });
+      live = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
       paint();
-    } catch (e) { /* keep stored % */ }
+    } catch (e) { /* keep the stored prices */ }
   }
 
   function shortName(s) {
     return (s || '').replace(/\s+(American depositary shares|Common Stock|Class [A-C] Common Stock|Ordinary Shares).*$/i, '')
-      .replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
+      .replace(/[\s,–-]+$/, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
   }
 
   let relRun = 0;
@@ -1759,16 +1757,13 @@
     const run = ++relRun;   // drawn once with the profile and again with the stock: only the last one counts
     const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
     const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
-    $('sk-related-wrap').hidden = !syms.length;
-    if (!syms.length) return;
+    if (syms.length < (shown.size ? 3 : 1)) { $('sk-related-wrap').hidden = true; return; }   // one or two cards don't make a row
     let quotes = {};
-    try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }
+    try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* cards without prices */ }
     if (run !== relRun) return;
-    $('sk-related').innerHTML = syms.map(s => {
-      return peerChip(s, (quotes[s] || {}).changePct);
-    }).join('');
+    KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, quotes[s])));
     $('sk-related-wrap').hidden = false;
-    if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): chips only
+    if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): only these
       $('sk-peers').hidden = true;
       $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Related';
       $('sk-peers-card').hidden = false;
@@ -2124,7 +2119,7 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 120000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES, techParts: TECH_PARTS,
+    const ctx = { SYM, isOther, isKeyn, money, big, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES,
       get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, extras, compare, moat: moatData }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);

@@ -1,10 +1,10 @@
 /**
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
- *   Technicals, Analysts   a dial each: the rating, and what it is made of
- *   Seasonals              this year's price path over the last two years'
- *   Money in and out       dollars bought and sold per day, estimated (money_flow.py)
- *   ETFs that hold it      the biggest holders, and the funds it weighs most in
+ *   Technicals, Analysts   a dial each
+ *   Seasonals              this year's price path over those of the nine years before
+ *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the period, a bar per day
+ *   ETFs that hold it      the biggest holders
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, draw() after a resize. The last two
  * have their own data, asked for when the reader comes near them. A section with nothing to say stays hidden.
@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const K = window.KeynKit, { fin, NA, esc, money, spct, pct, dir } = K;
+  const K = window.KeynKit, { fin, NA, esc, money, spct, pct, dir } = K, rad = Math.PI / 180;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   let cx = null, S = {};
   const f1 = v => v.toFixed(1);
@@ -22,42 +22,33 @@
   function chart(id, fn) { drawn[id] = fn; const b = $(id); if (b && b.offsetParent) fn(b); }
 
   // ── Dials ───────────────────────────────────────────────────────────────
-  const TONE = { 'Strong Sell': 'bad', Sell: 'bad', Hold: 'ok', Buy: 'good', 'Strong Buy': 'good' };
-  // A half ring of fine marks, one stretch per verdict. The verdict's own stretch is lit and the hand rests on the rating.
+  // Five stretches from Strong Sell to Strong Buy and a hand on the rating
   function dial(box, r, label) {
-    const W = 232, H = 132, cx0 = W / 2, cy = 118, N = 11, Z = cx.zones, k = Math.max(0, Z.findIndex(z => z[0] === label)), t = TONE[label];
-    const at = (deg, rad) => [cx0 - Math.cos(deg * Math.PI / 180) * rad, cy - Math.sin(deg * Math.PI / 180) * rad];
-    const span = 180 / Z.length, gap = 3.2, inner = (span - gap) / (N - 1);
-    const deg = z => u => z * span + gap / 2 + u * (span - gap);
-    const mark = (d, a, b, c) => { const p = at(d, a), q = at(d, b); return `<line x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(q[0])}" y2="${f1(q[1])}" class="${c}"/>`; };
-    const [, lo, hi] = Z[k], u = Math.max(0, Math.min(1, (r - lo) / (hi - lo))), hand = deg(k)(u), tip = at(hand, 72), l = at(hand - 90, 3.4), m = at(hand + 90, 3.4);
+    const W = 300, H = 166, c = W / 2, cy = 150, R = 134, Z = cx.zones, span = 180 / Z.length, k = Math.max(0, Z.findIndex(z => z[0] === label)), CAP = 3.1;
+    const at = (deg, d) => [c - Math.cos(deg * rad) * d, cy - Math.sin(deg * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`;
+    const [, lo, hi] = Z[k], u = Math.max(0, Math.min(1, (r - lo) / (hi - lo))), hand = (k + 0.12 + u * 0.76) * span;
+    // the hand: one shape, a round foot running straight into a fine tip
+    const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = at(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}, ${r.toFixed(1)} on a scale from 1 to 5">
-      ${Z.map((_, z) => Array.from({ length: N }, (_, i) => mark(z * span + gap / 2 + i * inner, z === k ? 86 : 91, z === k ? 112 : 107, 'kdl' + (z === k ? ' ' + t : ''))).join('')).join('')}
-      <path d="M${f1(l[0])},${f1(l[1])}L${f1(tip[0])},${f1(tip[1])}L${f1(m[0])},${f1(m[1])}Z" class="kdl-h"/><circle cx="${cx0}" cy="${cy}" r="7" class="kdl-c"/></svg>`;
+      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl z${z}"/>`).join('')}
+      <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
   }
-  const line = (name, tip, w, t, v) => `<li><span class="kd-n">${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${esc(name)}</span>` : esc(name)}</span><span class="kd-b"><i class="${t}" style="width:${Math.max(w > 0 ? 2 : 0, w * 100).toFixed(1)}%"></i></span><b>${v}</b></li>`;
-  function face(id, r, label, rows, foot) {
-    const el = $(id);
-    put(el.querySelector('.kd-w'), `<b class="kv-word ${TONE[label]}">${esc(label)}</b>`);
-    put(el.querySelector('.kd-l'), rows.join('') + (foot || ''));
-    const d = el.querySelector('.kd-d'); if (d._r !== label + r) { d._r = label + r; dial(d, r, label); }
+  function face(id, r, label) {
+    const el = $(id), d = el.querySelector('.kd-d'); put(el.querySelector('.kd-w'), esc(label));
+    if (d._r !== label + r) { d._r = label + r; dial(d, r, label); }
   }
   function dials() {
-    const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, c = (S.stock && S.stock.analysts && S.stock.analysts.consensus) || {};
-    const okT = !!(t && fin(t.rating) && TONE[t.label]), okW = !!(w && fin(w.rating) && TONE[w.label] && w.analysts > 0);
+    const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, has = (x, on) => { const i = x && fin(x.rating) && on && cx.zones.some(z => z[0] === x.label); return !!i; };
+    const okT = has(t, true), okW = has(w, w && w.analysts > 0);
     show('ov-tech', okT); show('ov-ana', okW); show('ov-dials', okT || okW);
-    if (okT) face('ov-tech', t.rating, t.label, Object.entries(cx.techParts).filter(([k]) => fin(t.parts && t.parts[k])).map(([k, [name, text, tip]]) => {
-      const p = t.parts[k], v = text(t.raw || {});
-      return line(name, `${tip}${v ? ` Now: ${v}.` : ''}`, p, p >= 0.6 ? 'good' : p < 0.4 ? 'bad' : 'ok', ''); }));
-    if (okW) {
-      const n = [(c.strong_buy || 0) + (c.buy || 0), c.hold || 0, (c.sell || 0) + (c.strong_sell || 0)], all = n[0] + n[1] + n[2], now = (S.live && S.live.price) || c.price, up = c.target_mean > 0 && now > 0 ? c.target_mean / now - 1 : null;
-      face('ov-ana', w.rating, w.label, all ? [line('Buy', '', n[0] / all, 'good', n[0]), line('Hold', '', n[1] / all, 'ok', n[1]), line('Sell', '', n[2] / all, 'bad', n[2])] : [],
-        up == null ? '' : `<li class="kd-t"><span class="kd-n">Price target</span><b>${cx.money(c.target_mean)} <em class="${dir(up)}">${spct(up)}</em></b></li>`);
-    }
+    if (okT) face('ov-tech', t.rating, t.label);
+    if (okW) face('ov-ana', w.rating, w.label);
   }
 
   // ── Seasonals ───────────────────────────────────────────────────────────
   const START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];   // the first of each month in a leap year
+  // the past years, from violet for the last one to grey for the oldest
+  const shade = u => `rgb(${[[163, 113, 247], [150, 170, 214], [203, 209, 219]].reduce((a, _, i, q) => a || (u <= (i + 1) / 2 ? q[i].map((v, j) => Math.round(v + (q[i + 1][j] - v) * (u - i / 2) * 2)) : null), null).join()})`;
   let seasFrom = null;
   function seasonals() {
     const p = window.KeynViews.prices(); if (!p || p === seasFrom) return; seasFrom = p;
@@ -67,43 +58,53 @@
       if (!by[y]) { by[y] = []; base[y] = prev || c; }   // measured from the last close of the year before, or from the first day of trading
       by[y][START[d.getMonth()] + d.getDate() - 1] = c; prev = c;
     });
-    const years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a).slice(0, 3);
+    const years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a).slice(0, 10);
     show('ov-seas', years.length > 1); if (years.length < 2) return;
-    const looks = [['main', 'v'], ['thin', 'vl'], ['past', 'g2']], end = y => { let k = by[y].length - 1; while (k > 0 && !fin(by[y][k])) k--; return k; };
+    const end = y => { let k = by[y].length - 1; while (k > 0 && !fin(by[y][k])) k--; return k; };
     // every day of the year; a day without trading keeps the close before it, days still to come stay empty
     const path = y => { const last = y === years[0] ? end(y) : 365, fresh = y === +Object.keys(by)[0]; let v = fresh ? null : 0; return Array.from({ length: 366 }, (_, i) => { if (i > last) return null; if (fin(by[y][i])) v = by[y][i] / base[y] - 1; return v; }); };
-    const rows = years.map((y, k) => ({ y, v: path(y), d: Array.from({ length: 366 }, (_, i) => fin(by[y][i]) ? by[y][i] / base[y] - 1 : null), look: looks[k][0], sw: looks[k][1] })), today = end(years[0]);
+    const rows = years.map((y, k) => ({ y, v: path(y), d: Array.from({ length: 366 }, (_, i) => fin(by[y][i]) ? by[y][i] / base[y] - 1 : null), look: k ? 'past' : 'main', c: k ? shade((k - 1) / Math.max(1, years.length - 2)) : null })), today = end(years[0]);
     const day = i => { let m = 11; while (START[m] > i) m--; return `${MONTHS[m]} ${i - START[m] + 1}`; };
-    chart('ov-seas-fig', b => K.figure(b, { title: '',
-      read: i => rows.map(r => { const v = r.v[i == null ? (r.y === years[0] ? today : 365) : i]; return { k: String(r.y), sw: r.sw, v: fin(v) ? spct(v, 1) : NA, c: dir(v) }; }), when: i => i == null ? '' : day(i),
-      draw: (box, pick) => K.lines(box, { items: rows[0].v.map(() => ({ l: '' })), series: rows, axis: v => pct(v), fmt: v => pct(v), ends: false, H: box.clientWidth < 460 ? 250 : 310, marks: START.map((s, m) => [s, MONTHS[m]]), label: `Price since the start of the year, ${years.slice().reverse().join(', ')}`, pick }) }));
+    chart('ov-seas-fig', b => { K.figure(b, { title: '',
+      read: i => rows.map(r => { const v = r.v[i == null ? (r.y === years[0] ? today : 365) : i]; return { k: String(r.y), sw: r.c ? 'c' : 'v', sc: r.c, v: fin(v) ? spct(v, 1) : NA, c: dir(v) }; }), when: i => i == null ? '' : day(i),
+      draw: (box, pick) => K.lines(box, { items: rows[0].v.map(() => ({ l: '' })), series: rows, axis: v => pct(v), fmt: v => pct(v), ends: false, H: box.clientWidth < 460 ? 260 : 340, marks: START.map((s, m) => [s, MONTHS[m]]), label: `Price since the start of the year, ${years.slice().reverse().join(', ')}`, pick }) }); single(b); });
+  }
+  // pointing at a year brings its line to the front
+  function single(b) {
+    const r = b.querySelector('.kf-r'); if (r._one) return; r._one = true;
+    const on = e => { const k = e.target.closest('.kf-k'), svg = b.querySelector('.kf-c svg'), i = k ? [...r.querySelectorAll('.kf-k')].indexOf(k) : -1; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
+    r.addEventListener('pointerover', on); r.addEventListener('pointerleave', on);
   }
 
   // ── Money in and out ────────────────────────────────────────────────────
-  let flow = null;
+  let flow = null, span = 'D';
+  // What came in on the left, what went out on the right, the difference in the middle
+  function ring(box, x, name) {
+    const W = Math.round(box.clientWidth), small = W < 440, H = small ? 220 : 268, c = W / 2, cy = H / 2 - 13, R = small ? 76 : 106, r = small ? 53 : 73, all = x.in + x.out; if (W < 80 || !(all > 0)) return;
+    const w = Math.max(0.005, Math.min(0.995, x.out / all)), at = (u, d) => [c + Math.sin(u * 360 * rad) * d, cy - Math.cos(u * 360 * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`, net = x.in - x.out;
+    const part = (a, b, k) => { const g = b - a > 0.5 ? 1 : 0; return `<path d="M${xy(at(a, R))}A${R},${R} 0 ${g} 1 ${xy(at(b, R))}L${xy(at(b, r))}A${r},${r} 0 ${g} 0 ${xy(at(a, r))}Z" class="kd-${k}"/>`; };
+    const note = (u, s, name, v, k) => { const p = at(u, R + 5), e = c + s * (R + (small ? 16 : 40)), x0 = f1(e + s * 8); return `<path d="M${xy(p)}H${f1(e)}" class="kd-ld ${k}"/><text x="${x0}" y="${f1(p[1] - 2)}" class="kd-tx" style="text-anchor:${s < 0 ? 'end' : 'start'}"><tspan class="v">${money(v)}</tspan><tspan x="${x0}" dy="19">${name} ${Math.round(v / all * 100)}%</tspan></text>`; }, even = w > 0.3 && w < 0.7;
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}: ${money(x.in)} in, ${money(x.out)} out">${part(0, w, 'out')}${part(w, 1, 'in')}${note(even ? 0.25 : w / 2, 1, 'Out', x.out, 'out')}${note(even ? 0.75 : (1 + w) / 2, -1, 'In', x.in, 'in')}
+      <text x="${c}" y="${cy - 9}" class="kd-nt">Net ${net < 0 ? 'out' : 'in'}</text><text x="${c}" y="${cy + 17}" class="kd-nv">${money(Math.abs(net))}</text><text x="${c}" y="${H - 7}" class="kd-pd">${esc(name)}</text></svg>`;
+  }
   function moneyFlow() {
     const d = flow || []; show('ov-flow-sec', d.length > 4); if (d.length < 5) return;
     const last = d.length - 1, sum = n => d.slice(-n).reduce((a, x) => ({ in: a.in + x.in, out: a.out + x.out }), { in: 0, out: 0 });
-    const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), name = (x, o = { weekday: 'short', month: 'short', day: 'numeric' }) => x.d === ny ? 'Today' : cx.date(x.d, o);
-    const net = x => `<b class="${dir((x.in - x.out) / (x.in + x.out))}">${x.in >= x.out ? '+' : ''}${money(x.in - x.out)}</b>`;
-    const row = (l, x) => { const w = x.in / (x.in + x.out) * 100; return `<div class="kmf-h"><span>${esc(l)}</span>${net(x)}</div><div class="kmf-b" role="img" aria-label="${Math.round(w)}% in"><i style="width:${w.toFixed(1)}%"></i></div><div class="kmf-f"><span>In ${money(x.in)}</span><span>Out ${money(x.out)}</span></div>`; };
-    put($('ov-flow-now'), [[name(d[last]), sum(1)], ['Past week', sum(5)], ['Past month', sum(d.length)]].map(([l, x]) => `<div class="kmf">${row(l, x)}</div>`).join(''));
-    // pointing at a day puts it in the first row
+    const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), name = x => x.d === ny ? 'Today' : cx.date(x.d, { weekday: 'short', month: 'short', day: 'numeric' });
+    put($('ov-flow-sw'), `<span class="kv-sw" role="group">${[['D', 'Day'], ['W', 'Week'], ['M', 'Month']].map(([k, l]) => `<button type="button" data-span="${k}" aria-pressed="${k === span}" class="${k === span ? 'on' : ''}">${l}</button>`).join('')}</span>`);
+    const rest = { D: [sum(1), name(d[last])], W: [sum(5), 'Past week'], M: [sum(d.length), 'Past month'] }[span];
+    chart('ov-flow-now', b => ring(b, ...rest));
+    // pointing at a day puts it in the ring
     chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, { month: 'short', day: 'numeric' }) })), series: [{ v: d.map(x => x.in - x.out), look: 'soft' }], axis: v => money(v), H: 262, label: 'Money in minus money out by day, over the past month',
-      pick: i => { const x = d[i == null ? last : i]; put($('ov-flow-now').firstElementChild, row(name(x), x)); } }));
+      pick: i => ring($('ov-flow-now'), ...(i == null ? rest : [d[i], name(d[i])])) }));
   }
 
   // ── ETFs that hold it ───────────────────────────────────────────────────
   let etfs = null;
   function holders() {
-    const e = etfs || {}, most = (e.most || []).slice(0, 5), by = (e.heaviest || []).slice(0, 5);
-    show('ov-etfs', most.length > 2); if (most.length < 3) return;
-    const w = v => pct(v, v < 0.01 ? 2 : v < 0.1 ? 1 : 0);
-    const list = (title, tip, rows, v, max, text) => `<div><h3 class="kf-t"><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><ol class="kef">${rows.map(r =>
-      `<li><a href="stock.html?s=${encodeURIComponent(r.symbol)}"><span class="kef-n"><b>${esc(r.symbol)}</b><em>${esc(r.name)}</em></span><span class="kef-b"><i style="width:${Math.max(1.5, v(r) / max * 100).toFixed(1)}%"></i></span><span class="kef-v">${text(r)}</span></a></li>`).join('')}</ol></div>`;
-    put($('ov-etfs-n'), `Held by ${e.n.toLocaleString('en-US')} ETFs`);
-    put($('ov-etfs-body'), list('Own the most of it', 'What each fund’s shares are worth. From the funds’ latest reports to the SEC, brought to today’s price.', most, r => r.value, most[0].value, r => money(r.value))
-      + list('Bet the most on it', 'How much of the fund’s money is in this stock. From the funds’ latest reports to the SEC, brought to today’s prices. Funds that trade options or multiply daily moves are left out.', by, r => r.weight, by[0].weight, r => w(r.weight)));
+    const e = etfs || {}, l = e.etfs || []; show('ov-etfs', l.length > 2); if (l.length < 3) return;
+    put($('ov-etfs-n'), `${e.n.toLocaleString('en-US')} ETFs`);
+    K.cards($('ov-etfs-body'), l.map(r => ({ sym: r.symbol, name: r.name, rows: [['Weight', pct(r.weight, r.weight < 0.1 ? 2 : 1)], ['Market value', money(r.value)]] })));
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
@@ -123,6 +124,7 @@
   window.KeynOverview = {
     init(c) {
       cx = c; const mark = $('ov-mark');
+      $('ov-flow-sw').addEventListener('click', e => { const b = e.target.closest('[data-span]'); if (!b) return; span = b.dataset.span; moneyFlow(); if (e.detail === 0) $('ov-flow-sw').querySelector('.on').focus(); });
       if (!('IntersectionObserver' in window)) { near = true; return; }
       const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { near = true; io.disconnect(); ask(); } }, { rootMargin: '900px 0px' });
       io.observe(mark);
