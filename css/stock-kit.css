@@ -73,6 +73,15 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .ko-n.lead b { font-size: 21px; line-height: 1.28; letter-spacing: -.02em; -webkit-line-clamp: 3; }
 .sk-skel .ko-news { display: flex; flex-direction: column; gap: 20px; }
 
+/* ── Management ── */
+.kv-word.ink { color: var(--k-ink); }
+.kv-s b .mg-by { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.4; }
+.mg-bars { display: grid; align-content: start; gap: 6px; } .mg-bars .kb-r { font-size: 14.5px; } .mg-bars .kb-r b { font-size: 21px; letter-spacing: -.02em; } .mg-bars .kb-t { height: 14px; border-radius: 4px; background: var(--k-hair); }
+.kb-t i.gd { background: var(--k-good); }
+.mg-tr { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--k-line); } .mg-tr:first-child { padding-top: 0; } .mg-tr:last-child { border-bottom: 0; }
+.mg-tr span { display: grid; gap: 3px; min-width: 0; align-content: start; } .mg-tr span + span { flex: none; text-align: right; }
+.mg-tr b { font-size: 15px; font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; } .mg-tr b.up { color: var(--k-good); } .mg-tr small { font-size: 13px; color: var(--k-mute); }
+
 /* ── Page parts ── */
 .kv-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 34px; margin-bottom: 20px; }
 .kv-top .sk-card-note { margin-left: auto; font-size: 13px; color: var(--k-mute); }

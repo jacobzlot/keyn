@@ -356,6 +356,7 @@
     renderInstitutions();
     renderInsiders();
     renderPeers();
+    if (prof) renderRelated();   // the profile came first: drop what Similar companies now shows
     renderAbout();
     initActions();
     if (ratings) renderKeyn();
@@ -1308,6 +1309,8 @@
       r.onmouseenter = () => hl(r.dataset.z); r.onmouseleave = () => hl(null);
     });
     $('sk-biz-geo').hidden = false;
+    const top = zones.find(z => !z.unmapped && z.name !== 'Rest of world');
+    if (top) { biz.top_zone = top.share; if (window.KeynViews) KeynViews.render(); }   // Business quality names the same share as the map
     updateTabs();
   }
 
@@ -1735,6 +1738,7 @@
     const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
     paint();   // stored % first, then live quotes
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar companies';
+    $('sk-peers').hidden = false;   // hidden when the profile came first
     $('sk-peers-card').hidden = false;
     try {
       const q = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
@@ -1749,7 +1753,9 @@
   }
 
   async function renderRelated() {
-    const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s)).slice(0, 8);
+    const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
+    const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
+    $('sk-related-wrap').hidden = !syms.length;
     if (!syms.length) return;
     let quotes = {};
     try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }

@@ -26,6 +26,7 @@ from werkzeug.security import safe_join
 
 import business_score
 import customer_split
+import leadership
 import phase_score
 import moat_score
 import rivals
@@ -1137,7 +1138,14 @@ def _insider_summary(cik):
           count(DISTINCT owner_name) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 365) AS buyers_365,
           count(DISTINCT owner_name) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 365) AS sellers_365
         FROM insider_trades WHERE issuer_cik = %s""", (cik,))
-    return _jsonable(r[0]) if r else None
+    if not r:
+        return None
+    out = _jsonable(r[0])
+    out["people"] = [_jsonable(x) for x in _db_rows(
+        """SELECT owner_name, max(relationship) AS relationship, code, sum(value) AS value, max(trade_date) AS last_trade
+           FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S') AND value > 0 AND trade_date >= CURRENT_DATE - 365
+           GROUP BY owner_name, code ORDER BY code, value DESC LIMIT 5""", (cik,))] if r[0]["trades"] else []
+    return out
 
 
 def _load_stock(sym):
@@ -1177,7 +1185,7 @@ def _load_stock(sym):
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
     try:
-        out["peers"] = _load_peers(sym, out.get("is_etf"))
+        out["peers"] = [{k: v for k, v in p.items() if k != "cik"} for p in _load_peers(sym, out.get("is_etf"))]
     except Exception as e:
         print(f"[peers] {sym}: {type(e).__name__}: {e}", flush=True)
         out["peers"] = []
@@ -2531,74 +2539,113 @@ def api_stock_sections(sym):
     return json_response(out, 600)
 
 
+def _load_profile(sym):
+    """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
+    d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
+                  {"modules": "assetProfile,summaryProfile,earnings,calendarEvents,"
+                              "summaryDetail,defaultKeyStatistics"},
+                  crumb=True, timeout=10)
+    r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
+    ap = r.get("assetProfile") or r.get("summaryProfile") or {}
+    sd, ks = r.get("summaryDetail") or {}, r.get("defaultKeyStatistics") or {}
+    ce = (r.get("calendarEvents") or {}).get("earnings") or {}
+    ec = (r.get("earnings") or {}).get("earningsChart") or {}
+    dates = [_yraw(x) for x in ce.get("earningsDate") or [] if _yraw(x)]
+    hist = []
+    for q in ec.get("quarterly") or []:
+        hist.append({"quarter": q.get("calendarQuarter") or q.get("date"),
+                     "fiscal_quarter": q.get("fiscalQuarter"),
+                     "period_end": _yraw(q.get("periodEndDate")),
+                     "reported": _yraw(q.get("reportedDate")),
+                     "actual": _yraw(q.get("actual")), "estimate": _yraw(q.get("estimate"))})
+    officers = [{"name": o.get("name"), "title": o.get("title"), "age": o.get("age"),
+                 "pay": _yraw(o.get("totalPay"))} for o in (ap.get("companyOfficers") or [])[:10]]
+    related = []
+    try:
+        rec = yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", timeout=6)
+        res = ((rec.get("finance") or {}).get("result") or [{}])[0]
+        related = [x["symbol"] for x in res.get("recommendedSymbols") or [] if x.get("symbol")][:8]
+    except Exception:
+        pass
+    return {
+        "profile": {
+            "summary": ap.get("longBusinessSummary"), "sector": ap.get("sectorDisp") or ap.get("sector"),
+            "industry": ap.get("industryDisp") or ap.get("industry"),
+            "employees": ap.get("fullTimeEmployees"), "website": ap.get("website"),
+            "city": ap.get("city"), "state": ap.get("state"), "country": ap.get("country"),
+            "officers": officers,
+        },
+        "earnings": {
+            "next_date": dates[0] if dates else None,
+            "next_end": dates[1] if len(dates) > 1 else None,
+            "next_is_estimate": ce.get("isEarningsDateEstimate"),
+            "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
+            "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
+            "next_quarter": ec.get("currentCalendarQuarter"),
+            "history": hist,
+        },
+        "stats": {
+            "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
+            "dividend_rate": _yraw(sd.get("dividendRate")),
+            "ex_dividend": _yraw(sd.get("exDividendDate")),
+            "payout_ratio": _yraw(sd.get("payoutRatio")),
+            "float_shares": _yraw(ks.get("floatShares")),
+            "short_pct_float": _yraw(ks.get("shortPercentOfFloat")),
+            "short_ratio": _yraw(ks.get("shortRatio")),
+            "insiders_pct": _yraw(ks.get("heldPercentInsiders")),
+            "institutions_pct": _yraw(ks.get("heldPercentInstitutions")),
+            "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
+            "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
+        },
+        "related": related,
+    }
+
+
 @app.route("/api/stock/<sym>/profile")
 def api_stock_profile(sym):
-    """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
     sym = valid_symbol(sym).upper()
-
-    def load():
-        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
-                      {"modules": "assetProfile,summaryProfile,earnings,calendarEvents,"
-                                  "summaryDetail,defaultKeyStatistics"},
-                      crumb=True, timeout=10)
-        r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
-        ap = r.get("assetProfile") or r.get("summaryProfile") or {}
-        sd, ks = r.get("summaryDetail") or {}, r.get("defaultKeyStatistics") or {}
-        ce = (r.get("calendarEvents") or {}).get("earnings") or {}
-        ec = (r.get("earnings") or {}).get("earningsChart") or {}
-        dates = [_yraw(x) for x in ce.get("earningsDate") or [] if _yraw(x)]
-        hist = []
-        for q in ec.get("quarterly") or []:
-            hist.append({"quarter": q.get("calendarQuarter") or q.get("date"),
-                         "fiscal_quarter": q.get("fiscalQuarter"),
-                         "period_end": _yraw(q.get("periodEndDate")),
-                         "reported": _yraw(q.get("reportedDate")),
-                         "actual": _yraw(q.get("actual")), "estimate": _yraw(q.get("estimate"))})
-        officers = [{"name": o.get("name"), "title": o.get("title"), "age": o.get("age"),
-                     "pay": _yraw(o.get("totalPay"))} for o in (ap.get("companyOfficers") or [])[:6]]
-        related = []
-        try:
-            rec = yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", timeout=6)
-            res = ((rec.get("finance") or {}).get("result") or [{}])[0]
-            related = [x["symbol"] for x in res.get("recommendedSymbols") or [] if x.get("symbol")][:8]
-        except Exception:
-            pass
-        return {
-            "profile": {
-                "summary": ap.get("longBusinessSummary"), "sector": ap.get("sectorDisp") or ap.get("sector"),
-                "industry": ap.get("industryDisp") or ap.get("industry"),
-                "employees": ap.get("fullTimeEmployees"), "website": ap.get("website"),
-                "city": ap.get("city"), "state": ap.get("state"), "country": ap.get("country"),
-                "officers": officers,
-            },
-            "earnings": {
-                "next_date": dates[0] if dates else None,
-                "next_end": dates[1] if len(dates) > 1 else None,
-                "next_is_estimate": ce.get("isEarningsDateEstimate"),
-                "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
-                "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
-                "next_quarter": ec.get("currentCalendarQuarter"),
-                "history": hist,
-            },
-            "stats": {
-                "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
-                "dividend_rate": _yraw(sd.get("dividendRate")),
-                "ex_dividend": _yraw(sd.get("exDividendDate")),
-                "payout_ratio": _yraw(sd.get("payoutRatio")),
-                "float_shares": _yraw(ks.get("floatShares")),
-                "short_pct_float": _yraw(ks.get("shortPercentOfFloat")),
-                "short_ratio": _yraw(ks.get("shortRatio")),
-                "insiders_pct": _yraw(ks.get("heldPercentInsiders")),
-                "institutions_pct": _yraw(ks.get("heldPercentInstitutions")),
-                "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
-                "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
-            },
-            "related": related,
-        }
     try:
-        return json_response(cached(f"profile:{sym}", 3600, load), 600)
+        return json_response(cached(f"profile:{sym}", 3600, lambda: _load_profile(sym)), 600)
     except Exception as e:
         return error_response(e)
+
+
+def _eps_record(sym):
+    """Every report Yahoo has an estimate for, oldest first: [{"at", "e", "a"}] (last 20 quarters)."""
+    body = {"size": 60, "query": {"operator": "eq", "operands": ["ticker", sym]}, "sortField": "startdatetime",
+            "sortType": "DESC", "entityIdType": "earnings",
+            "includeFields": ["startdatetime", "epsestimate", "epsactual", "eventtype"]}
+    for attempt in (0, 1):
+        r = http.post(f"{YAHOO_BASE}/v1/finance/visualization", json=body, headers=YAHOO_HEADERS, timeout=8,
+                      params={"lang": "en-US", "region": "US", "crumb": _get_crumb(force=attempt == 1)})
+        if r.status_code not in (401, 403):
+            break
+    if not r.ok:
+        raise UpstreamError(f"Yahoo returned {r.status_code}", r.status_code)
+    doc = ((((r.json().get("finance") or {}).get("result") or [{}])[0]).get("documents") or [{}])[0]
+    cols = [c.get("id") for c in doc.get("columns") or []]
+    return leadership.eps_record([dict(zip(cols, x)) for x in doc.get("rows") or []])
+
+
+@app.route("/api/stock/<sym>/leaders")
+def api_stock_leaders(sym):
+    """Who is in charge, whether they founded the company, and how often it missed the expected EPS."""
+    sym = valid_symbol(sym).upper()
+
+    try:
+        prof = cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))
+        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded
+                           FROM tickers t LEFT JOIN sec_events s USING (cik) LEFT JOIN company_profile p USING (symbol)
+                           WHERE t.symbol = %s""", (sym,)) or [{}])[0]
+    except Exception as e:
+        return error_response(e)
+    out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
+    try:
+        out["eps"] = cached(f"eps_record:{sym}", 43200, lambda: _eps_record(sym))
+    except Exception as e:   # the page then shows the four quarters /profile has
+        print(f"[leaders] {sym}: no EPS record: {e}", flush=True)
+        out["eps"] = []
+    return json_response(out, 3600 if out["eps"] else 300)
 
 
 # ── Stock page extras: short interest vs 12M avg, put/call, size rank ────────

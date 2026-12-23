@@ -254,13 +254,19 @@
         read: i => { const r = items[i == null ? n : i], s = r.d + r.b; return [{ k: 'Dividends', sw: 'v', v: cash(r.d) }, { k: 'Buybacks', sw: 'vs', v: cash(r.b) }, r.f > 0 && s > 0 && !isBank() ? { k: 'Of free cash flow', v: pct(s / r.f), c: s > r.f ? 'dn' : '' } : null]; }, when: i => items[i == null ? n : i].t,
         draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: [{ v: items.map(r => r.d), look: 'solid' }, { v: items.map(r => r.b), look: 'soft' }], axis: v => cash(v), H: 260, label: 'Dividends and buybacks by fiscal year', pick }) }));
     }
-    // share count: only the stretch on one share basis
-    const sh = []; for (const x of ser.filter(z => z.shares > 0).reverse()) { const n = sh[0]; if (n && (n.shares / x.shares > 1.9 || n.shares / x.shares < 1 / 1.9)) break; sh.unshift(x); }
-    show('dv-shares', sh.length > 2);
-    if (sh.length > 2) { const items = sh.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, v: x.shares })), n = items.length - 1, mid = Math.max(...sh.map(x => x.shares)), lo = Math.min(...sh.map(x => x.shares)), room = Math.max(mid - lo, mid * 0.04);
-      chart('dividends', 'dv-shares', b => K.figure(b, { title: 'Number of shares', tip: 'When it falls, each share owns a larger piece of the company.',
-        read: i => { const r = items[i == null ? n : i], c = r.v / items[0].v - 1; return [{ k: r.t, v: K.short(r.v), d: i === 0 ? '' : `${spct(c, 1)} since fiscal ${sh[0].fy}`, dc: dir(-c) }]; },
-        draw: (box, pick) => K.lines(box, { items, series: [{ v: items.map(r => r.v), look: 'main' }], axis: v => K.short(v), fmt: v => K.short(v), ends: false, zero: false, area: false, lo: lo - room * 0.35, hi: mid + room * 0.2, H: 210, label: 'Number of shares by fiscal year', pick }) })); }
+    const sh = shareRun(); show('dv-shares', sh.length > 2);
+    if (sh.length > 2) chart('dividends', 'dv-shares', b => sharesFig(b, sh, 'Number of shares'));
+  }
+  // Share count by year: only the stretch on one share basis. The Management page draws it too
+  function shareRun() {
+    const sh = []; for (const x of ((S.phase && S.phase.series) || []).filter(z => z.shares > 0).reverse()) { const n = sh[0]; if (n && (n.shares / x.shares > 1.9 || n.shares / x.shares < 1 / 1.9)) break; sh.unshift(x); }
+    return sh;
+  }
+  function sharesFig(b, sh, title) {
+    const items = sh.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, v: x.shares })), n = items.length - 1, mid = Math.max(...sh.map(x => x.shares)), lo = Math.min(...sh.map(x => x.shares)), room = Math.max(mid - lo, mid * 0.04);
+    K.figure(b, { title, tip: 'When it falls, each share owns a larger piece of the company.',
+      read: i => { const r = items[i == null ? n : i], c = r.v / items[0].v - 1; return [{ k: r.t, v: K.short(r.v), d: i === 0 ? '' : `${spct(c, 1)} since fiscal ${sh[0].fy}`, dc: dir(-c) }]; },
+      draw: (box, pick) => K.lines(box, { items, series: [{ v: items.map(r => r.v), look: 'main' }], axis: v => K.short(v), fmt: v => K.short(v), ends: false, zero: false, area: false, lo: lo - room * 0.35, hi: mid + room * 0.2, H: 210, label: 'Number of shares by fiscal year', pick }) });
   }
 
   // ── Financials: Risk ────────────────────────────────────────────────────
@@ -392,7 +398,7 @@
     const c = b.buyers, parts = (c && c.parts) || [];
     show('sk-biz-cust', !!(c && (parts.length || b.form))); if (!c) return;
     const rest = 100 - parts.reduce((a, p) => a + p.pct, 0), n = Math.max(2, parts.length);
-    const all = [...parts.map((p, i) => ({ ...p, bg: shade(i, n) })), ...(rest ? [{ name: parts.length ? 'Everyone else' : `No customer buys ${pct(c.none || 0.1)} or more`, pct: rest }] : [])];
+    const all = [...parts.map((p, i) => ({ ...p, bg: shade(i, n) })), ...(rest ? [{ name: parts.length ? 'Everyone else' : `No customer buys ${pct(c.none || 0.1)} or more`, pct: rest, bg: parts.length ? '' : 'var(--k-vs, #c4b0f5)' }] : [])];
     put($('sk-biz-cust-body'), `<div class="kc100" role="img" aria-label="${all.map(p => `${esc(p.name)} ${p.pct}%`).join(', ')}">${all.map((p, i) => `<i data-i="${i}"${p.bg ? ` style="background:${p.bg}"` : ''}></i>`.repeat(p.pct)).join('')}</div>
       <div class="kc100-l">${all.map((p, i) => `<span data-i="${i}"><i${p.bg ? ` style="background:${p.bg}"` : ' class="rest"'}></i><b>${parts.length ? p.pct + '%' : 'All'}</b><em>${esc(p.name)}</em></span>`).join('')}</div>`);
   }
@@ -423,7 +429,7 @@
       const sub = row(rep, /subscriptions/i), ahead = [row(rep, /backlog/i), row(rep, /advance/i)].filter(Boolean).map(r => ({ l: r[0], x: /×/.test(r[1]) ? num(r[1]) * 100 : num(r[1]), v: r[1].replace(/ (of )?yearly sales/, '') })).sort((a, z) => z.x - a.x)[0], other = (rep.rows || [])[0];
       add(rep, 'Recurring revenue', sub && (num(sub[1]) > 0 || !ahead) && (!ahead || num(sub[1]) >= ahead.x) ? lbl('Subscriptions and services') + share(num(sub[1]), sub[1], 'of sales') : ahead ? lbl(/backlog/i.test(ahead.l) ? 'Signed, not yet delivered' : 'Paid in advance') + share(ahead.x, ahead.v, ahead.v.includes('×') ? 'a year of sales' : 'of yearly sales') : other ? lbl(other[0]) + `<div class="kb-two"><b>${esc(other[1])}</b></div>` : '');
     }
-    if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
+    if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => [l, l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
     if (cap && row(cap, /spending/i)) { const w = num(row(cap, /spending/i)[1]); add(cap, 'Capital needs', lbl('Reinvested in plants and equipment') + share(w, `${w}¢`, 'of every $1 of sales')); }
     if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
     show('sk-biz-score', out.length > 0);
@@ -539,7 +545,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats },
+    render, draw, parts: { topline, stat, stats, shareRun, sharesFig },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
   };
 })();

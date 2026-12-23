@@ -7,7 +7,7 @@ the wrong rivals. Two sources instead:
            hand for the larger US listings. A company listed as somebody's rival counts the other way round too, and
            names that stop trading are skipped, so nothing breaks as the list ages.
   match()  for every company the list doesn't cover: how alike the business descriptions are, helped by the same
-           industry and a similar size. research/rivals_backtest.py measures it against RIVALS.
+           industry and a similar size. research/rivals_backtest.py measures it, and the old way, against RIVALS.
 """
 import math
 import re
