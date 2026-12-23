@@ -168,14 +168,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 
 /* ── Overview: peers / news ────────────────────────────────────────────── */
 .sk-peers td:first-child b { color: var(--text); }
-.sk-related-lbl { margin: 20px 0 10px; }
-.sk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.sk-chip-btn {
-  font-family: inherit; font-size: 14px; color: var(--text); cursor: pointer;
-  background: var(--panel); border: 1px solid transparent;
-  border-radius: 8px; padding: 6px 12px; transition: border-color 0.15s;
-}
-.sk-chip-btn:hover { border-color: rgba(var(--accent-rgb), 0.4); }
 .sk-link-btn { font-family: inherit; font-size: 14px; font-weight: 700; color: var(--accent); background: none; border: none; cursor: pointer; }
 .sk-link-btn:hover { text-decoration: underline; }
 
@@ -305,7 +297,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 /* Earnings (overview) */
 
 /* Financials (overview) */
-.sk-peer-chips { margin: 4px 0 24px; }
 
 /* Profitability vs industry */
 

@@ -219,7 +219,7 @@
         stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')]));
     }
     // reported against expected
-    const rec = (ld ? ld.eps.map(x => ({ l: `Q${Math.ceil(+x.q.slice(5, 7) / 3)} ${x.q.slice(0, 4)}`, e: x.e, a: x.a }))
+    const rec = (ld ? ld.eps.map(x => ({ l: x.l, e: x.e, a: x.a }))
       : ((S.prof && S.prof.earnings && S.prof.earnings.history) || []).map(x => { const m = /^(\d)Q(\d{4})$/.exec(x.quarter || ''); return { l: m ? `Q${m[1]} ${m[2]}` : x.quarter || '', e: x.estimate, a: x.actual }; }))
       .filter(x => fin(x.a) && fin(x.e)).map(x => ({ ...x, miss: Math.round(x.a * 100) < Math.round(x.e * 100), s: x.e ? (x.a - x.e) / Math.abs(x.e) : 0 }));
     const n = rec.length, miss = rec.filter(x => x.miss).length;

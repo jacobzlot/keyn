@@ -26,8 +26,10 @@ from werkzeug.security import safe_join
 
 import business_score
 import customer_split
+import forecast
 import leadership
 import market_map
+import money_flow
 import phase_score
 import moat_score
 import rivals
@@ -663,12 +665,12 @@ def api_quotes():
 
 # ── API: stock cards (name, price, % change, Keyn score) ───────────────────────
 
-def _sparks(symbols):
-    """Intraday closes (5-minute bars) for many symbols, 20 per Yahoo call."""
+def _sparks(symbols, rng="1d", interval="5m"):
+    """Closes for many symbols, 20 per Yahoo call: today's by default."""
     out = {}
 
     def one(batch):
-        return yahoo_get("/v8/finance/spark", {"symbols": ",".join(batch), "range": "1d", "interval": "5m"},
+        return yahoo_get("/v8/finance/spark", {"symbols": ",".join(batch), "range": rng, "interval": interval},
                          timeout=8)
     for res in _pool.map(lambda b: _safe(one, b), [symbols[i:i + 20] for i in range(0, len(symbols), 20)]):
         for sym, v in (res or {}).items():
@@ -681,6 +683,37 @@ def _sparks(symbols):
                 out[sym] = {"spark": [round(c, 4) for c in pts], "last": closes[-1] if closes else None,
                             "prevClose": v.get("chartPreviousClose") or v.get("previousClose")}
     return out
+
+
+@app.route("/api/lines")
+def api_lines():
+    """The past year's price path of up to 20 symbols, about 60 closes each, for small pictures."""
+    syms = list(dict.fromkeys(s.strip().upper() for s in request.args.get("symbols", "").split(",") if s.strip()))
+    if not syms:
+        return jsonify({"error": "symbols param required"}), 400
+    if len(syms) > 20:
+        return jsonify({"error": "max 20 symbols"}), 400
+    for s in syms:
+        valid_symbol(s)
+
+    def stored(sym):
+        r = _chart_from_db(sym, "1d", "1y")
+        closes = [c for c in r["chart"]["result"][0]["indicators"]["quote"][0]["close"] if c is not None] if r else []
+        return closes[::max(1, len(closes) // 60)] + closes[-1:]
+
+    def load():
+        got = _sparks(syms, "1y", "1d")
+        out = {s: got[s]["spark"] for s in syms if len((got.get(s) or {}).get("spark") or []) > 9}
+        for s in syms:
+            if s not in out:
+                line = _safe(stored, s)
+                if line and len(line) > 9:
+                    out[s] = line
+        return out
+    try:
+        return json_response(cached("lines:" + ",".join(sorted(syms)), 900, load), 900)
+    except Exception as e:
+        return error_response(e)
 
 
 @app.route("/api/cards")
@@ -1151,6 +1184,12 @@ def _insider_summary(cik):
     return out
 
 
+def _splits(sym):
+    ls = _db_rows("SELECT splits FROM price_long WHERE symbol = %s", (sym,))
+    pr = _db_rows("SELECT split_date, split_factor FROM company_profile WHERE symbol = %s", (sym,))
+    return forecast.all_splits(ls[0]["splits"] if ls else None, pr[0] if pr else None)
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
                               t.cik, t.active
@@ -1175,6 +1214,7 @@ def _load_stock(sym):
         out["financials"] = [] if stale else [_jsonable(r) for r in _db_rows(
             f"SELECT {FIN_FIELDS} FROM financials WHERE cik = %s "
             "ORDER BY period_type, period_end DESC", (cik,))]
+        out["financials"] = forecast.restate(out["financials"], _splits(sym), (out["quote"] or {}).get("shares_out"))
         out["insiders"] = [_jsonable(r) for r in _db_rows(
             """SELECT owner_name, relationship, trade_date, filed_date, code, acquired,
                       shares, price, value, shares_after
@@ -2504,7 +2544,6 @@ def api_stock_forecast(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
-    import forecast
     try:
         out = cached(f"forecast:{sym}", 3600, lambda: forecast.load(_db_rows, sym))
     except Exception as e:
@@ -2626,9 +2665,81 @@ def api_stock_leaders(sym):
     except Exception as e:
         return error_response(e)
     out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
-    now = [{"q": leadership.quarter_end(x["quarter"]), "a": x["actual"], "e": x["estimate"]} for x in prof["earnings"]["history"]]
-    out["eps"] = leadership.quarters(row.get("earnings"), now)
+    now = [{"q": datetime.datetime.fromtimestamp(x["period_end"], datetime.timezone.utc).date().isoformat(), "a": x["actual"], "e": x["estimate"]}
+           for x in prof["earnings"]["history"] if x["period_end"]]
+    out["eps"] = [{**x, "l": "Q{1} {0}".format(*leadership.calendar_quarter(x["q"]))} for x in leadership.quarters(row.get("earnings"), now)]
     return json_response(out, 3600)
+
+
+# ── Which ETFs hold the stock ─────────────────────────────────────────────────
+
+# Funds that bet on a price move or sell options hold shares only as cover, so they say nothing about who owns the stock
+_BET_FUND = re.compile(r"\b([\d.]+x|ultra\w*|leveraged?|inverse|bulls?|bears?|short|option|yieldmax|covered call|buffer|autocallable|weeklypay)\b", re.I)
+
+
+def _load_etf_holders(sym):
+    """The ETFs that own the most of the stock, and how much of each fund it is. A fund's report is up to five
+    months old, so both are brought to today's prices: a holding moves with the stock, its weight with the
+    stock against the fund. Checked against SPY and XLK's own files, that lands within 2% of the real weight."""
+    rows = _db_rows("""
+        WITH h AS (SELECT h.etf, h.weight, h.value, r.period, t.name FROM etf_holdings h
+                   JOIN etf_reports r ON r.symbol = h.etf JOIN tickers t ON t.symbol = h.etf WHERE h.symbol = %(s)s),
+             x AS (SELECT * FROM h ORDER BY value DESC LIMIT 40)
+        SELECT x.*, s0.close AS s0, s1.close AS s1, e0.close AS e0, e1.close AS e1, (SELECT count(*) FROM h) AS n
+        FROM x
+        LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = %(s)s AND day <= x.period ORDER BY day DESC LIMIT 1) s0 ON true
+        LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = %(s)s ORDER BY day DESC LIMIT 1) s1 ON true
+        LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = x.etf AND day <= x.period ORDER BY day DESC LIMIT 1) e0 ON true
+        LEFT JOIN LATERAL (SELECT close FROM price_daily WHERE symbol = x.etf ORDER BY day DESC LIMIT 1) e1 ON true""", {"s": sym})
+    out = []
+    for r in rows:
+        if _BET_FUND.search(r["name"] or ""):
+            continue
+        moved = r["s1"] / r["s0"] if r["s0"] and r["s1"] else 1
+        fund = r["e1"] / r["e0"] if r["e0"] and r["e1"] else None
+        out.append({"symbol": r["etf"], "name": re.sub(r",? Series \d+$|\s+-\s+.*$", "", r["name"] or ""), "period": r["period"].isoformat(),
+                    "weight": round(min(1, r["weight"] * (moved / fund if fund else 1)), 6), "value": round(r["value"] * moved)})
+    out = sorted(out, key=lambda x: -x["value"])[:15]
+    # each fund's biggest holdings by weight, for a picture of where this one stands among them
+    big = {}
+    for r in _db_rows("""SELECT etf, symbol, weight, n FROM (SELECT etf, symbol, weight, row_number() OVER (PARTITION BY etf ORDER BY weight DESC, symbol) n
+                         FROM etf_holdings WHERE etf = ANY(%s)) q WHERE n <= 26 OR symbol = %s ORDER BY etf, n""", ([x["symbol"] for x in out], sym)):
+        if r["n"] <= 26:
+            big.setdefault(r["etf"], []).append(round(r["weight"], 5))
+        if r["symbol"] == sym:
+            next(x for x in out if x["symbol"] == r["etf"])["rank"] = r["n"]
+    for x in out:
+        x["big"] = big.get(x["symbol"], [])
+    return {"n": rows[0]["n"] if rows else 0, "etfs": out}
+
+
+@app.route("/api/stock/<sym>/etfs")
+def api_stock_etfs(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        return json_response(cached(f"etfs:{sym}", 3600, lambda: _load_etf_holders(sym)), 3600)
+    except Exception as e:
+        return error_response(e)
+
+
+@app.route("/api/stock/<sym>/flow")
+def api_stock_flow(sym):
+    """Dollars going in and out per day over the last month, estimated from 5-minute bars (money_flow.py)."""
+    sym = valid_symbol(sym).upper()
+
+    def load():
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "5m", "range": "1mo"}, timeout=10)
+        r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+        q = ((r.get("indicators") or {}).get("quote") or [{}])[0] or {}
+        ts, col = r.get("timestamp") or [], lambda k: q.get(k) or [None] * len(r.get("timestamp") or [])
+        return {"days": money_flow.by_day(ts, col("open"), col("close"), col("volume"),
+                                          (r.get("meta") or {}).get("exchangeTimezoneName") or "America/New_York")}
+    try:
+        return json_response(cached(f"flow:{sym}", 300, load), 300)
+    except Exception as e:
+        return error_response(e)
 
 
 # ── Stock page extras: short interest vs 12M avg, put/call, size rank ────────

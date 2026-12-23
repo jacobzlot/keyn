@@ -13,7 +13,7 @@ name and age: a founder's son with the same surname is not the founder.
 import json
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 
 WIKIDATA = "https://query.wikidata.org/sparql"
 _US = "VALUES ?ex { wd:Q13677 wd:Q82059 wd:Q19811902 } "   # NYSE, Nasdaq, NYSE American
@@ -155,25 +155,25 @@ def read(sym, officers, leaders, founded):
             "founder": True if True in f else False if f and None not in f else None}
 
 
-def quarter_end(label):
-    """'3Q2026' -> '2026-09-30'. Yahoo files a fiscal quarter under a calendar one (Nvidia's to October is 3Q), and the
-    profile job stores that calendar quarter's last day."""
-    m = re.match(r"([1-4])Q(\d{4})$", label or "")
-    return f"{m[2]}-{('03-31', '06-30', '09-30', '12-31')[int(m[1]) - 1]}" if m else None
+def calendar_quarter(q):
+    """The calendar quarter Yahoo files a fiscal one under, from its last day: Nvidia's to 2026-10-31 is (2026, 3)."""
+    d = date.fromisoformat(q) - timedelta(days=45)
+    return d.year, (d.month + 2) // 3
 
 
 def quarters(kept, new, keep=20):
     """Reported and expected EPS by quarter, [{"q": quarter's last day, "a", "e"}] oldest first. Yahoo only gives the
     last four, so earlier ones are kept as they came. After a share split the kept ones go on the new share basis."""
-    kept = {x["q"]: x for x in (json.loads(kept) if isinstance(kept, str) else kept) or [] if x.get("q")}
-    new = {x["q"]: x for x in new or [] if x.get("q") and x.get("a") is not None}
-    both = [q for q in kept if q in new and kept[q].get("e") and new[q].get("e")]
+    kept = (json.loads(kept) if isinstance(kept, str) else kept) or []
+    kept = {calendar_quarter(x["q"]): x for x in kept if x.get("q")}
+    new = {calendar_quarter(x["q"]): x for x in new or [] if x.get("q") and x.get("a") is not None}
+    both = [k for k in kept if k in new and kept[k].get("e") and new[k].get("e")]
     if both:
         f = new[max(both)]["e"] / kept[max(both)]["e"]
         if f > 0 and not 0.7 < f < 1.4:
-            kept = {q: {**x, "a": x["a"] * f, "e": x["e"] * f if x.get("e") is not None else None} for q, x in kept.items()}
+            kept = {k: {**x, "a": x["a"] * f, "e": x["e"] * f if x.get("e") is not None else None} for k, x in kept.items()}
     out = {**kept, **new}
-    return [out[q] for q in sorted(out)][-keep:]
+    return [out[k] for k in sorted(out)][-keep:]
 
 
 def parse(tables, by_ticker):

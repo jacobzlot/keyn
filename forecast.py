@@ -7,6 +7,7 @@ from before a stock split as they were published, so they are divided by the spl
 """
 import bisect
 import datetime
+import math
 
 VALID_DAYS = 365          # a target is for the next 12 months; after that it no longer counts
 MIN_FIRMS = 3             # fewer targets than this don't make an average
@@ -117,6 +118,26 @@ def top_firms(firms, last_split, price, min_stars):
           and (not last_split or datetime.date.fromisoformat(f["at"][:10]) >= last_split)
           and (not price or SANE[0] * price <= f["target"] <= SANE[1] * price)]
     return {"n": len(ts), "target": round(sum(ts) / len(ts), 2)} if ts else None
+
+
+def restate(rows, splits, shares_now):
+    """Statements (dicts with period_end, net_income, eps_diluted, shares_out) with the per-share figures on today's
+    share count. A filing gives them as they were on its day, and later filings restate only some of the older ones,
+    so each figure is changed only when that brings its share count nearer to today's."""
+    if not splits or not shares_now or shares_now <= 0:
+        return rows
+    near = lambda n: abs(math.log(n / shares_now))
+    for r in rows:   # a split in the last weeks of a period can be missing from its filing too
+        end = datetime.date.fromisoformat(str(r["period_end"])) - datetime.timedelta(days=45)
+        f = math.prod(k for d, k in splits if d > end)
+        if f <= 0 or f == 1:
+            continue
+        eps, ni, sh = r.get("eps_diluted"), r.get("net_income"), r.get("shares_out")
+        if eps and ni and ni / eps > 0 and near(ni / eps * f) < near(ni / eps):
+            r["eps_diluted"] = round(eps / f, 4)
+        if sh and sh > 0 and near(sh * f) < near(sh):
+            r["shares_out"] = sh * f
+    return rows
 
 
 def load(q, sym, today=None):
