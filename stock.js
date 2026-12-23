@@ -356,9 +356,10 @@
     renderInstitutions();
     renderInsiders();
     renderPeers();
+    if (prof) renderRelated();   // the profile came first: drop what Similar companies now shows
     renderAbout();
     initActions();
-    if (ratings) renderSnap();
+    if (ratings) renderKeyn();
     updateTabs();
     loadExtras();
   }
@@ -495,7 +496,6 @@
     if (isOther || (stock && stock.is_etf)) return;
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
     renderOwnershipExtra();   // its short interest is the newer figure
-    renderQuick();
     renderTags();
     updateTabs();
   }
@@ -511,50 +511,40 @@
 
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
 
-  // Key stats under the chart: one short grid, the same twelve cells a broker's opening page has
+  // Key statistics under the chart: a name with its figure right below it, twelve to a stock, nothing else
   function renderQuick() {
-    const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {}, ex = extras || {};
-    const price = L.price ?? q.price, isEtf = stock && stock.is_etf, items = [];
-    const add = (l, v, tip) => { if (v != null && v !== '' && v !== NA) items.push(`<div class="ko-q"><span>${tip ? `<span class="sk-dotted"${tipAttr(tip)}>${l}</span>` : l}</span><b>${v}</b></div>`); };
-    const span = (lo, hi) => {   // low, high and where the price sits between them
-      if (lo == null || hi == null || hi <= lo) return null;
-      const at = price == null ? null : Math.min(100, Math.max(0, (price - lo) / (hi - lo) * 100)), m = v => money(v).replace(/^\$/, '');
-      return `<span class="ko-rg"><em>${m(lo)}</em><i>${at == null ? '' : `<u style="left:${at.toFixed(1)}%"></u>`}</i><em>${m(hi)}</em></span>`;
-    };
+    const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {};
+    const isEtf = stock && stock.is_etf, items = [];
+    const add = (l, v) => { if (v != null && v !== '' && v !== NA) items.push(`<div class="ko-q"><dt>${l}</dt><dd>${v}</dd></div>`); };
     if (isKeyn) {
       if (keyn) {
         const s = keyn.stats || {}, h = keyn.holdings || [], since = keyn.dates[0].slice(0, 4), yr = v => v != null ? signed(v * 100, x => x.toFixed(1) + '%') : null;
         add('Holdings', num(h.length, 0));
-        add(`A year since ${since}`, yr(s.cagr), 'Yearly return including the backtest');
-        add(`S&amp;P 500 since ${since}`, yr(s.spy_cagr), 'Yearly return of the S&P 500 with dividends');
-        add('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null, 'Largest fall from a high since the start');
+        add(`A year since ${since}`, yr(s.cagr));
+        add(`S&amp;P 500 a year since ${since}`, yr(s.spy_cagr));
+        add('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null);
       }
     } else {
-      const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm;
-      const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, si = ex.short_interest;
-      const pc = L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close;   // the close the price above is measured from
-      add('Previous close', pc != null ? money(pc) : null);
-      add('Open', L.open != null || q.open != null ? money(L.open ?? q.open) : null);
-      add('Volume', vol ? big(vol, false) : null, avg ? `3-month average: ${big(avg, false)}` : '');
-      add('Day range', span(L.dayLow ?? q.day_low, L.dayHigh ?? q.day_high));
+      const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm, cap = L.marketCap ?? q.market_cap;
+      const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, usd = v => v != null ? money(v) : null;
       if (!isIndex) {
-        if (isEtf) add('Net assets', st.net_assets ? big(st.net_assets) : null);
-        else add('Market cap', (L.marketCap ?? q.market_cap) ? big(L.marketCap ?? q.market_cap) : null, ex.size ? `#${num(ex.size.rank, 0)} among US-listed stocks` : '');
-        add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null, 'Price ÷ earnings per share over the past year');
-        add('Earnings per share', q.eps_ttm != null ? money(q.eps_ttm).replace('$-', '−$') : null, 'Over the past year');
+        add(isEtf ? 'Net assets' : 'Market cap', isEtf ? (st.net_assets ? big(st.net_assets) : null) : cap ? big(cap) : null);
+        add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null);
+        add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null));
       }
-      add('52-week range', span(L.low52 ?? q.low_52w, L.high52 ?? q.high_52w));
-      if (!isIndex) {
-        if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null, 'Yearly fund fee as a share of assets');
-        add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null), st.dividend_rate ? `${money(st.dividend_rate)} a share per year` : '');
-        add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
-        const t = stock && !isEtf ? wsTarget() : null;
-        add('Average target', t ? `${money(t.target)} <em class="${dirCls(t.up)}">${t.up >= 0 ? '+' : '−'}${Math.abs(t.up * 100).toFixed(1)}%</em>` : null, 'The average of analysts’ 12-month price targets, and how far it is from today’s price');
-        add('Short interest', si ? si.current_pct.toFixed(2) + '%' : st.short_pct_float != null ? pctFrac(st.short_pct_float) : null, `Shares sold short as a share of those that trade${si ? `, as of ${date(si.as_of)}` : ''}`);
-      }
+      const V = () => add('Volume', vol ? big(vol, false) : null), A = () => add('Average volume', avg ? big(avg, false) : null);
+      const range = () => { add('52-week high', usd(L.high52 ?? q.high_52w)); add('52-week low', usd(L.low52 ?? q.low_52w)); };
+      const close = () => add('Previous close', usd(L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close));   // the close the price above is measured from
+      const today = () => { add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); add('Open price', usd(L.open ?? q.open)); };
+      // rows of four for a stock, a fund or an index, of three for a coin
+      if (isIndex) { today(); close(); range(); V(); A(); }
+      else if (isOther) { V(); A(); today(); range(); close(); }
+      else { A(); today(); V(); range(); close(); }
+      if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
+      else if (!isIndex) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
     }
-    const html = items.join('');
-    if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; $('sk-quick').className = 'ko-stats n' + items.length; }
+    const html = items.length ? `<dl class="ko-g n${items.length}">${items.join('')}</dl>` : '';
+    if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; }
     $('sk-quick').hidden = !html;
   }
 
@@ -995,7 +985,7 @@
     if (v3 && oc) $('sk-score-note').innerHTML = `Each section scores its data points against sector peers; the score weighs them ${Object.entries(d.weights).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${esc(k)} ${Math.round(w * 100)}%`).join(', ')}. Only the top and bottom 2% of stocks score 10 or 1.${d.points ? ' The rating follows 0–1,000 points that carry over from day to day: each night they move part of the way toward what that day’s data says, further on big news, and a rating changes only once the points are clear of its edge, so a quiet day can’t flip it.' : ''} In ${b.period} tests on stocks worth $300M+, those rated Buy or better beat the typical stock their size over the next 12 months <b>${pc0(oc['Buy or better'].beat_peers)}%</b> of the time vs. <b>${pc0(oc['Sell or worse'].beat_peers)}%</b> for Sell or worse, and lost half their value <b>${pc0(oc['Buy or better'].halved)}%</b> vs. <b>${pc0(oc['Sell or worse'].halved)}%</b> of the time.${d.weights['Estimate Revisions'] ? ' Estimate Revisions joined the score in Dec 2026 and are not in these test results: Yahoo keeps no history of past estimates, so Keyn is building its own.' : ''}`;
     else $('sk-score-note').innerHTML = `Combines ${g.length} factor groups. Only the top and bottom 2% of stocks score 10 or 1. In ${b.period} tests, stocks scoring <b>10</b> beat the S&amp;P 500 over the next 12 months <b>${Math.round(br['10'] * 100)}%</b> of the time and those scoring <b>1</b> only <b>${Math.round(br['1'] * 100)}%</b> (all stocks: ${Math.round(b.base_beat_rate * 100)}%).${d.c && d.c['Estimate Revisions'] != null ? ' Estimate revisions were added in Dec 2026 and are not in these test results yet.' : ''}`;
     $('sk-score-why').hidden = false;
-    if (ratings) renderSnap();
+    if (ratings) renderKeyn();
     updateTabs();
   }
 
@@ -1170,7 +1160,7 @@
   function renderBizAbout() {
     const text = prof && prof.profile && prof.profile.summary;
     if (!text || (stock && stock.is_etf)) return;   // a fund's one paragraph is on the Overview already
-    const el = $('sk-biz-text'), LIM = 420;
+    const el = $('sk-biz-text'), LIM = 620;
     const paint = open => {
       if (text.length <= LIM + 80) { el.textContent = text; return; }
       const cut = text.slice(0, LIM).replace(/\s+\S*$/, '');
@@ -1319,6 +1309,8 @@
       r.onmouseenter = () => hl(r.dataset.z); r.onmouseleave = () => hl(null);
     });
     $('sk-biz-geo').hidden = false;
+    const top = zones.find(z => !z.unmapped && z.name !== 'Rest of world');
+    if (top) { biz.top_zone = top.share; if (window.KeynViews) KeynViews.render(); }   // Business quality names the same share as the map
     updateTabs();
   }
 
@@ -1336,45 +1328,10 @@
     }
   }
 
-  const BIZ_Q = {
-    recession: 'Does it hold up in a recession?', predictable: 'Are its sales steady and predictable?',
-    recurring: 'How much of its revenue repeats?', diversified: 'Is it spread across customers and products?',
-    pricing: 'Can it charge more than its rivals?', capital: 'Can it grow without heavy spending?',
-    cash: 'Do profits turn into real cash?', seasonal: 'Are sales steady through the year?',
-  };
-
-  function renderBizScore() {
-    const items = (biz.scorecard || []).filter(c => c.grade != null || (c.rows || []).length);
-    if (!items.length) return;
-    const tone = c => c.grade == null ? 'na' : c.key === 'seasonal' && c.grade === 0 ? 'ok' : ['bad', 'ok', 'good'][c.grade];
-    $('sk-biz-grid').innerHTML = items.map(c => {
-      const labels = c.labels || [];
-      const meter = [0, 1, 2].map(g => `<i class="${c.grade === g ? tone(c) : ''}"></i>`).join('');
-      const pop = `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button>
-          <span class="sk-pop">${c.tip ? `<span class="sk-pop-tip">${esc(c.tip)}</span>` : ''}
-          ${(c.rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
-      return `<div class="sk-biz-q">
-        <div class="sk-biz-q-head">
-          <div class="sk-biz-q-ask">${esc(BIZ_Q[c.key] || c.name)} ${pop}</div>
-          <div class="sk-biz-q-name">${esc(c.name)}</div>
-        </div>
-        <div class="sk-biz-q-ind">
-          <div class="sk-biz-q-grade ${tone(c)}">${esc(c.label)}</div>
-          <div class="sk-biz-meter">${meter}</div>
-          <div class="sk-biz-meter-l"><span>${esc(labels[0] || '')}</span><span>${esc(labels[2] || '')}</span></div>
-        </div>
-      </div>`;
-    }).join('');
-    $('sk-biz-foot').textContent = (biz.pre_revenue ? 'No meaningful sales yet, so only recession resistance applies. ' : '')
-      + `Source: SEC filings${biz.form ? ` (${biz.form})` : ''}, Yahoo Finance.`;
-    $('sk-biz-score').hidden = false;
-  }
-
   function renderBusiness() {
     if (!biz) return;
     renderBizGeo();
     renderBizLocked();
-    renderBizScore();
     renderBizAbout();
   }
 
@@ -1458,7 +1415,6 @@
   // ── Ratings: Keyn Score, technical rating, Wall Street, grades vs sector ──
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
-  const FAIL_CLS = { 'Low': 'sb', 'Elevated': 'h', 'High': 's', 'Very high': 'ss' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
   const sgnPct = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
@@ -1480,7 +1436,7 @@
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
     renderTech(ratings.technical);
     renderKeynBacktest(ratings.keyn);
-    renderSnap();
+    renderKeyn();
     updateTabs();
   }
 
@@ -1493,14 +1449,7 @@
     const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
     return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
   }
-  function wsTarget() {
-    const c = stock && stock.analysts && stock.analysts.consensus;
-    const price = (live && live.price) ?? (stock && stock.quote && stock.quote.price);
-    if (c && c.target_mean != null && price) return { target: c.target_mean, up: c.target_mean / price - 1 };
-    const up = scoreData && scoreData.k && scoreData.k.an_upside;   // median target, from the nightly score
-    return up != null && price ? { target: price * (1 + up), up } : null;
-  }
-  // ── The Keyn badge by the name, and the three ratings at the foot of the Overview ──
+  // ── The Keyn badge by the name, and the rating's own page ──
   // glance: plain verdicts on the business, the ones the screener filters on (/api/stock/<sym>/glance)
   let glance = null;
   const WARM = [5, 5, 10, 15, 25];   // seconds between tries while the server builds its tables after an update
@@ -1523,17 +1472,9 @@
     el.setAttribute('aria-label', `Keyn Rating ${k.label}, ${k.score} out of 10`);
     el.hidden = false;
   }
-  function renderSnap() {
-    const r = ratings || {}, k = r.keyn, cells = [];
+  function renderKeyn() {
+    const k = ratings && ratings.keyn;
     renderBadge(k);
-    const cell = (go, l, word, cls, sub) => cells.push(`<button type="button" class="ko-r" data-goto="${go}"><span>${l}</span><b class="${cls}">${esc(word)}</b><em>${sub}</em></button>`);
-    if (k) cell('score', 'Keyn', k.label, KEYN_CLS(k.score), `${k.score}/10`);
-    if (r.wall_street) cell('forecast', 'Wall Street', r.wall_street.label, RT_CLS[r.wall_street.label] || 'h', r.wall_street.analysts ? `${r.wall_street.analysts} analysts` : '');
-    if (r.technical) cell('technicals', 'Technical', r.technical.label, RT_CLS[r.technical.label] || 'h', `${r.technical.rating.toFixed(1)}/5`);
-    const fr = k && k.failure;
-    if (fr && fr.level && fr.level !== 'Low') cell('risk', 'Failure risk', fr.level, FAIL_CLS[fr.level] || 's', `${fr.rate < 0.01 ? (fr.rate * 100).toFixed(1) : Math.round(fr.rate * 100)}% delisted in a year`);
-    $('sk-snap').innerHTML = cells.length ? `<h2 class="sk-sec-title">Ratings</h2><div class="ko-rs n${cells.length}">${cells.join('')}</div>` : '';
-    $('sk-snap').hidden = !cells.length;
     // the rating's own page: the word, then where it sits on the ten steps
     if (k) $('sk-score-hero').innerHTML = `<div class="ksc ${KEYN_CLS(k.score)}"><div class="ksc-w"><b>${esc(k.label)}</b><span>${k.score}<small>/10</small></span></div><div class="ksc-b" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 === k.score ? 'on' : ''}"><span>${i + 1}</span></i>`).join('')}</div></div>`;
     $('sk-score').hidden = !k;
@@ -1797,6 +1738,7 @@
     const paint = () => { $('sk-peers').innerHTML = peers.map(r => peerChip(r.symbol, r.change_pct, shortName(r.name))).join(''); };
     paint();   // stored % first, then live quotes
     $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Similar companies';
+    $('sk-peers').hidden = false;   // hidden when the profile came first
     $('sk-peers-card').hidden = false;
     try {
       const q = await getJSON(`/api/quotes?symbols=${peers.map(r => encodeURIComponent(r.symbol)).join(',')}`);
@@ -1811,7 +1753,9 @@
   }
 
   async function renderRelated() {
-    const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s)).slice(0, 8);
+    const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
+    const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
+    $('sk-related-wrap').hidden = !syms.length;
     if (!syms.length) return;
     let quotes = {};
     try { quotes = await getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`); } catch (e) { /* chips without prices */ }
@@ -1847,7 +1791,8 @@
   function renderOvNews(items) {
     const lead = items.find(n => n.thumb) || items[0], rest = items.filter(n => n !== lead).slice(0, 4);
     const link = n => /^https?:\/\//.test(n.link) ? esc(n.link) : '#', meta = n => `<em>${esc(n.publisher || '')}${n.time ? `<span class="sk-sep"></span>${ago(n.time)}` : ''}</em>`;
-    const img = n => n.thumb ? `<img src="${esc(n.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    // Yahoo's thumbnail is a blurry square cut from the story's own picture: show that picture, and the cut only if it fails
+    const img = n => n.thumb ? `<img src="${esc(n.img || n.thumb)}" data-alt="${esc(n.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.alt&&this.src!==this.dataset.alt)this.src=this.dataset.alt;else this.remove()">` : '';
     const one = (n, c) => `<a class="ko-n ${c}" href="${link(n)}" target="_blank" rel="noopener">${img(n)}<span><b>${esc(n.title)}</b>${meta(n)}</span></a>`;
     $('ov-news-list').innerHTML = one(lead, 'lead' + (lead.thumb ? '' : ' bare')) + (rest.length ? `<div>${rest.map(n => one(n, '')).join('')}</div>` : '');
     $('ov-news').hidden = false;

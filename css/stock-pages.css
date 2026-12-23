@@ -1,5 +1,5 @@
 /* ── Stock page: pages drawn by stock-pages.js ───────────────────────────────
-   One header for every page (.pg-hd: the answer, then its figures), then charts and tables.
+   Charts, tables and lists of Forecast, Management, Short interest, Seasonals, Options and Filings.
    Colours come from the tokens below, so the same pages work on the dark Technicals tab.
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
@@ -12,23 +12,8 @@ html.tx-dark {
 }
 
 /* Header: the answer, one sentence, the figures */
-.pg-hd { display: grid; gap: 22px; }
-.pg-v b { font-size: clamp(24px, 2.1vw, 32px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
-.pg-v p { margin: 8px 0 0; max-width: 72ch; font-size: 16px; line-height: 1.5; color: var(--pg-mute); text-wrap: balance; }
-.pg-v .t5, .pg-v .t4 { color: var(--pg-t4); }
-.pg-v .t2 { color: var(--pg-t2); }
-.pg-v .t1 { color: var(--pg-t1); }
-.pg-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--pg-line); border-radius: 14px; }
-.pg-tiles.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.pg-tiles.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pg-t { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 16px 18px; }
-.pg-t + .pg-t { border-left: 1px solid var(--pg-line); }
-.pg-tl { align-self: flex-start; font-size: 13px; color: var(--pg-mute); line-height: 1.3; }
-.pg-t b { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.pg-t b small { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--pg-mute); }
-.pg-t b.up, em.up { color: var(--green); }
-.pg-t b.dn, em.dn { color: var(--red); }
-.pg-ts { font-size: 13px; color: var(--pg-mute); line-height: 1.35; }
+em.up { color: var(--green); }
+em.dn { color: var(--red); }
 .sk-pg + .sk-card, .sk-pg ~ .sk-card { padding-top: 48px; }
 .pg-load { padding: 40px 0; color: var(--pg-mute); font-size: 15px; }
 .pg-empty { padding: 48px 24px; text-align: center; border: 1px dashed var(--pg-line); border-radius: 14px; }
@@ -65,7 +50,6 @@ html.tx-dark {
 .pg-rb { fill: var(--pg-rb); background: var(--pg-rb); }
 .pg-rh { fill: var(--pg-rh); background: var(--pg-rh); }
 .pg-rs { fill: var(--pg-rs); background: var(--pg-rs); }
-.pg-ts em { font-style: normal; font-weight: 600; }
 .pg-price { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .pg-pdot { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
 .pg-cone { fill: var(--pg-b1); opacity: .08; }
@@ -162,14 +146,8 @@ html.tx-dark .pg-chain td.itm { background: rgba(162,123,240,.13); }
 
 @media (max-width: 900px) {
   .pg-two { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .pg-tiles, .pg-tiles.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pg-t:nth-child(odd) { border-left: 0; }
-  .pg-t:nth-child(n+3) { border-top: 1px solid var(--pg-line); }
-  .pg-tiles.n3 .pg-t:last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .pg-t { padding: 13px 14px; }
-  .pg-t b { font-size: 19px; }
   .pg-om, .pg-chain .g6 { display: none; }
   .pg-firms .pg-on { display: block; }
   .pg-firms td, .pg-firms th { padding-left: 6px; padding-right: 6px; }

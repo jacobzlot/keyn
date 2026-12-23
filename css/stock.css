@@ -166,15 +166,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-fact a { color: var(--accent); text-decoration: none; }
 .sk-fact a:hover { text-decoration: underline; }
 
-/* ── Overview: snapshot tiles ──────────────────────────────────────────── */
-.sk-snap {
-  font-family: inherit; text-align: left; color: var(--text); cursor: pointer;
-  background: var(--panel); border: 1px solid transparent; border-radius: 8px;
-  padding: 18px 20px 14px;; display: flex; flex-direction: column; gap: 4px;
-  transition: border-color 0.15s;
-}
-.sk-snap:hover { border-color: rgba(var(--accent-rgb), 0.4); }
-
 /* ── Overview: peers / news ────────────────────────────────────────────── */
 .sk-peers td:first-child b { color: var(--text); }
 .sk-related-lbl { margin: 20px 0 10px; }
@@ -429,7 +420,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-tab > .sk-sec:not([hidden]) ~ .sk-sec { border-top: 1px dashed rgba(134, 134, 139, 0.35); }
 
 /* ── Business tab ───────────────────────────────────────────────────────── */
-.sk-biz-text { font-size: var(--fs-18); line-height: 1.6; color: rgba(16,24,40,0.85); max-width: 900px; }
+.sk-biz-text { font-size: var(--fs-18); line-height: 1.6; color: rgba(16,24,40,0.85); }
 /* revenue: total, then one thick bar per line */
 .sk-biz-sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .sk-biz-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -455,31 +446,11 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-biz-lock-v { font-size: var(--fs-24); font-weight: 700; font-variant-numeric: tabular-nums; }
 .sk-biz-lock-l { font-size: 15px; font-weight: 600; margin-top: 4px; }
 .sk-biz-lock-w { font-size: 13.5px; color: rgba(16,24,40,0.6); line-height: 1.45; margin-top: 4px; max-width: 420px; }
-/* business quality: one thick row per question */
-.sk-biz-qs { display: flex; flex-direction: column; }
-.sk-biz-q {
-  display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 32px; align-items: center;
-  padding: 22px 0; border-bottom: 1px dashed rgba(134, 134, 139, 0.35);
-}
-.sk-biz-q:first-child { padding-top: 4px; }
-.sk-biz-q-ask { font-size: var(--fs-20); font-weight: 600; line-height: 1.3; }
-.sk-biz-q-name { font-size: 12px; color: #86868b; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
 .sk-info {
   display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%;
   border: 1.5px solid #a3a3ad; color: #86868b; font-size: 10px; font-weight: 700; font-style: normal;
   vertical-align: 2px; cursor: help; margin-left: 2px;
 }
-.sk-biz-q-grade { font-size: var(--fs-20); font-weight: 700; margin-bottom: 8px; }
-.sk-biz-q-grade.good { color: var(--green); }
-.sk-biz-q-grade.ok { color: #b77900; }
-.sk-biz-q-grade.bad { color: var(--red); }
-.sk-biz-q-grade.na { color: #86868b; font-weight: 600; }
-.sk-biz-meter { display: flex; gap: 3px; }
-.sk-biz-meter i { flex: 1; height: 8px; border-radius: 4px; background: #e6e7ea; }
-.sk-biz-meter i.good { background: var(--green); }
-.sk-biz-meter i.ok { background: #f2a600; }
-.sk-biz-meter i.bad { background: var(--red); }
-.sk-biz-meter-l { display: flex; justify-content: space-between; font-size: 11px; color: #a3a3ad; margin-top: 5px; }
 .sk-pop-wrap { position: relative; display: inline-block; }
 .sk-info { background: none; padding: 0; font-family: inherit; }
 .sk-pop {
@@ -493,12 +464,10 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-biz-ev b { font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 1100px) {
   .sk-biz-geo { grid-template-columns: 1fr; gap: 16px; }
-  .sk-biz-q { grid-template-columns: minmax(0, 1fr) 200px; gap: 16px 24px; }
 }
 @media (max-width: 760px) {
   .sk-pop { width: min(300px, calc(100vw - 48px)); left: auto; right: -12px; }
   .sk-biz-lock + .sk-biz-lock { margin: 20px 0 0; }
-  .sk-biz-q { grid-template-columns: 1fr; gap: 12px; }
 }
 
 /* ── Phase tab ──────────────────────────────────────────────────────────── */

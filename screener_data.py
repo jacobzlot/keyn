@@ -11,6 +11,7 @@ import datetime as dt
 import math
 
 import business_score
+import customer_split
 import phase_score
 import screener_more
 
@@ -493,9 +494,9 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     top_cust, read10k = {}, set()
     for r in q("SELECT cik, customers FROM business_facts WHERE accession IS NOT NULL"):
         read10k.add(r["cik"])
-        c = r["customers"] or []
-        if c and c[0].get("pct") is not None:
-            top_cust[r["cik"]] = c[0]["pct"]
+        share = customer_split.floor(r["customers"])
+        if share:
+            top_cust[r["cik"]] = share
     cons = {r["symbol"]: r for r in q(
         """SELECT DISTINCT ON (symbol) symbol, rating_mean, analysts FROM analyst_consensus
            WHERE day >= CURRENT_DATE - 14 ORDER BY symbol, day DESC""")}

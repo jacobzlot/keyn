@@ -25,8 +25,11 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from werkzeug.security import safe_join
 
 import business_score
+import customer_split
+import leadership
 import phase_score
 import moat_score
+import rivals
 import screener_data
 import technical
 import tech_analysis
@@ -1075,28 +1078,51 @@ def _load_analysts(sym):
             "actions": acts, "history": hist}
 
 
-def _load_peers(sym, industry, sector, mcap, is_etf, n=10):
-    """~n companies like this one: same industry and similar size first, then the
-    same sector at similar size, then the rest of the sector by closeness in size."""
-    if not mcap or is_etf:
+def _find_rivals(sym, k=6):
+    """Symbols of the companies sym competes with, closest first: the written list (rivals.py), then the most alike
+    business descriptions, and for a company without a description its own industry by size."""
+    me = _db_rows("""SELECT t.symbol, t.industry AS sic, q.market_cap::float8 AS cap, ct.summary, ct.yahoo_industry AS industry,
+                            ct.themes
+                     FROM tickers t JOIN quotes q USING (symbol) LEFT JOIN company_text ct USING (symbol)
+                     WHERE t.symbol = %s""", (sym,))
+    if not me or not me[0]["cap"]:
         return []
-    sql = """SELECT t.symbol, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
-             FROM tickers t JOIN quotes q USING (symbol)
-             WHERE t.active AND NOT t.is_etf AND t.{col} = %s AND t.symbol <> %s
-               AND q.market_cap BETWEEN %s AND %s AND q.price IS NOT NULL
-             ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s"""
-    rows, have = [], {sym}
-    tiers = [("industry", industry, (mcap / 20, mcap * 20)),
-             ("sector", sector, (mcap / 20, mcap * 20)),
-             ("sector", sector, (1e8, 1e16))]
-    for col, val, band in tiers:
-        if len(rows) >= n or not val:
-            continue
-        for r in _db_rows(sql.format(col=col), (val, sym, *band, mcap, n * 2)):
-            if r["symbol"] not in have and len(rows) < n:
-                have.add(r["symbol"])
-                rows.append(r)
-    return [_jsonable(r) for r in rows]
+    me = me[0]
+    caps = cached("rival_caps", 3600, lambda: {r["symbol"]: r["cap"] for r in _db_rows(
+        """SELECT t.symbol, q.market_cap::float8 AS cap FROM tickers t JOIN quotes q USING (symbol)
+           WHERE t.active AND NOT t.is_etf AND q.price IS NOT NULL AND q.market_cap > 0 AND t.symbol = ANY(%s)""",
+        (sorted({*rivals.LISTED, *rivals.NAMED_BY}),))})
+    out = rivals.pick(sym, {**caps, sym: me["cap"]}, k)
+    if len(out) >= 5:
+        return out
+    if me["summary"]:
+        pool = _db_rows("""SELECT t.symbol, ct.summary, ct.yahoo_industry AS industry, q.market_cap::float8 AS cap
+                           FROM tickers t JOIN quotes q USING (symbol) JOIN company_text ct USING (symbol)
+                           WHERE t.active AND NOT t.is_etf AND q.price IS NOT NULL AND q.market_cap >= %s
+                             AND ct.summary IS NOT NULL AND t.symbol <> ALL(%s)
+                             AND (ct.yahoo_industry = %s OR t.industry = %s OR ct.themes && %s::text[])
+                           ORDER BY ct.yahoo_industry IS DISTINCT FROM %s, abs(ln(q.market_cap) - ln(%s)) LIMIT 400""",
+                        (max(5e7, me["cap"] / 200), [sym, *out], me["industry"], me["sic"], me["themes"] or [],
+                         me["industry"], me["cap"]))
+        out += rivals.match(me, pool, k=5 - len(out))
+    if len(out) < 2 and me["sic"]:
+        out += [r["symbol"] for r in _db_rows(
+            """SELECT t.symbol FROM tickers t JOIN quotes q USING (symbol)
+               WHERE t.active AND NOT t.is_etf AND t.industry = %s AND t.symbol <> ALL(%s) AND q.price IS NOT NULL
+                 AND q.market_cap BETWEEN %s AND %s ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s""",
+            (me["sic"], [sym, *out], me["cap"] / 20, me["cap"] * 20, me["cap"], 5 - len(out)))]
+    return out
+
+
+def _load_peers(sym, is_etf):
+    """The rivals of a company with their names and quotes, closest first."""
+    if is_etf:
+        return []
+    syms = cached(f"rivals:{sym}", 3600, lambda: _find_rivals(sym))
+    rows = {r["symbol"]: r for r in _db_rows(
+        """SELECT t.symbol, t.cik, t.name, q.price, q.change_pct, q.market_cap, q.pe_ttm
+           FROM tickers t JOIN quotes q USING (symbol) WHERE t.symbol = ANY(%s)""", (syms,))} if syms else {}
+    return [_jsonable(rows[s]) for s in syms if s in rows]
 
 
 def _insider_summary(cik):
@@ -1112,7 +1138,14 @@ def _insider_summary(cik):
           count(DISTINCT owner_name) FILTER (WHERE code = 'P' AND trade_date >= CURRENT_DATE - 365) AS buyers_365,
           count(DISTINCT owner_name) FILTER (WHERE code = 'S' AND trade_date >= CURRENT_DATE - 365) AS sellers_365
         FROM insider_trades WHERE issuer_cik = %s""", (cik,))
-    return _jsonable(r[0]) if r else None
+    if not r:
+        return None
+    out = _jsonable(r[0])
+    out["people"] = [_jsonable(x) for x in _db_rows(
+        """SELECT owner_name, max(relationship) AS relationship, code, sum(value) AS value, max(trade_date) AS last_trade
+           FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S') AND value > 0 AND trade_date >= CURRENT_DATE - 365
+           GROUP BY owner_name, code ORDER BY code, value DESC LIMIT 5""", (cik,))] if r[0]["trades"] else []
+    return out
 
 
 def _load_stock(sym):
@@ -1152,8 +1185,7 @@ def _load_stock(sym):
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
     try:
-        out["peers"] = _load_peers(sym, out.get("industry"), out.get("sector"),
-                                   (out["quote"] or {}).get("market_cap"), out["is_etf"])
+        out["peers"] = [{k: v for k, v in p.items() if k != "cik"} for p in _load_peers(sym, out.get("is_etf"))]
     except Exception as e:
         print(f"[peers] {sym}: {type(e).__name__}: {e}", flush=True)
         out["peers"] = []
@@ -2507,74 +2539,113 @@ def api_stock_sections(sym):
     return json_response(out, 600)
 
 
+def _load_profile(sym):
+    """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
+    d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
+                  {"modules": "assetProfile,summaryProfile,earnings,calendarEvents,"
+                              "summaryDetail,defaultKeyStatistics"},
+                  crumb=True, timeout=10)
+    r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
+    ap = r.get("assetProfile") or r.get("summaryProfile") or {}
+    sd, ks = r.get("summaryDetail") or {}, r.get("defaultKeyStatistics") or {}
+    ce = (r.get("calendarEvents") or {}).get("earnings") or {}
+    ec = (r.get("earnings") or {}).get("earningsChart") or {}
+    dates = [_yraw(x) for x in ce.get("earningsDate") or [] if _yraw(x)]
+    hist = []
+    for q in ec.get("quarterly") or []:
+        hist.append({"quarter": q.get("calendarQuarter") or q.get("date"),
+                     "fiscal_quarter": q.get("fiscalQuarter"),
+                     "period_end": _yraw(q.get("periodEndDate")),
+                     "reported": _yraw(q.get("reportedDate")),
+                     "actual": _yraw(q.get("actual")), "estimate": _yraw(q.get("estimate"))})
+    officers = [{"name": o.get("name"), "title": o.get("title"), "age": o.get("age"),
+                 "pay": _yraw(o.get("totalPay"))} for o in (ap.get("companyOfficers") or [])[:10]]
+    related = []
+    try:
+        rec = yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", timeout=6)
+        res = ((rec.get("finance") or {}).get("result") or [{}])[0]
+        related = [x["symbol"] for x in res.get("recommendedSymbols") or [] if x.get("symbol")][:8]
+    except Exception:
+        pass
+    return {
+        "profile": {
+            "summary": ap.get("longBusinessSummary"), "sector": ap.get("sectorDisp") or ap.get("sector"),
+            "industry": ap.get("industryDisp") or ap.get("industry"),
+            "employees": ap.get("fullTimeEmployees"), "website": ap.get("website"),
+            "city": ap.get("city"), "state": ap.get("state"), "country": ap.get("country"),
+            "officers": officers,
+        },
+        "earnings": {
+            "next_date": dates[0] if dates else None,
+            "next_end": dates[1] if len(dates) > 1 else None,
+            "next_is_estimate": ce.get("isEarningsDateEstimate"),
+            "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
+            "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
+            "next_quarter": ec.get("currentCalendarQuarter"),
+            "history": hist,
+        },
+        "stats": {
+            "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
+            "dividend_rate": _yraw(sd.get("dividendRate")),
+            "ex_dividend": _yraw(sd.get("exDividendDate")),
+            "payout_ratio": _yraw(sd.get("payoutRatio")),
+            "float_shares": _yraw(ks.get("floatShares")),
+            "short_pct_float": _yraw(ks.get("shortPercentOfFloat")),
+            "short_ratio": _yraw(ks.get("shortRatio")),
+            "insiders_pct": _yraw(ks.get("heldPercentInsiders")),
+            "institutions_pct": _yraw(ks.get("heldPercentInstitutions")),
+            "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
+            "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
+        },
+        "related": related,
+    }
+
+
 @app.route("/api/stock/<sym>/profile")
 def api_stock_profile(sym):
-    """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
     sym = valid_symbol(sym).upper()
-
-    def load():
-        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
-                      {"modules": "assetProfile,summaryProfile,earnings,calendarEvents,"
-                                  "summaryDetail,defaultKeyStatistics"},
-                      crumb=True, timeout=10)
-        r = ((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}
-        ap = r.get("assetProfile") or r.get("summaryProfile") or {}
-        sd, ks = r.get("summaryDetail") or {}, r.get("defaultKeyStatistics") or {}
-        ce = (r.get("calendarEvents") or {}).get("earnings") or {}
-        ec = (r.get("earnings") or {}).get("earningsChart") or {}
-        dates = [_yraw(x) for x in ce.get("earningsDate") or [] if _yraw(x)]
-        hist = []
-        for q in ec.get("quarterly") or []:
-            hist.append({"quarter": q.get("calendarQuarter") or q.get("date"),
-                         "fiscal_quarter": q.get("fiscalQuarter"),
-                         "period_end": _yraw(q.get("periodEndDate")),
-                         "reported": _yraw(q.get("reportedDate")),
-                         "actual": _yraw(q.get("actual")), "estimate": _yraw(q.get("estimate"))})
-        officers = [{"name": o.get("name"), "title": o.get("title"), "age": o.get("age"),
-                     "pay": _yraw(o.get("totalPay"))} for o in (ap.get("companyOfficers") or [])[:6]]
-        related = []
-        try:
-            rec = yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", timeout=6)
-            res = ((rec.get("finance") or {}).get("result") or [{}])[0]
-            related = [x["symbol"] for x in res.get("recommendedSymbols") or [] if x.get("symbol")][:8]
-        except Exception:
-            pass
-        return {
-            "profile": {
-                "summary": ap.get("longBusinessSummary"), "sector": ap.get("sectorDisp") or ap.get("sector"),
-                "industry": ap.get("industryDisp") or ap.get("industry"),
-                "employees": ap.get("fullTimeEmployees"), "website": ap.get("website"),
-                "city": ap.get("city"), "state": ap.get("state"), "country": ap.get("country"),
-                "officers": officers,
-            },
-            "earnings": {
-                "next_date": dates[0] if dates else None,
-                "next_end": dates[1] if len(dates) > 1 else None,
-                "next_is_estimate": ce.get("isEarningsDateEstimate"),
-                "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
-                "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
-                "next_quarter": ec.get("currentCalendarQuarter"),
-                "history": hist,
-            },
-            "stats": {
-                "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
-                "dividend_rate": _yraw(sd.get("dividendRate")),
-                "ex_dividend": _yraw(sd.get("exDividendDate")),
-                "payout_ratio": _yraw(sd.get("payoutRatio")),
-                "float_shares": _yraw(ks.get("floatShares")),
-                "short_pct_float": _yraw(ks.get("shortPercentOfFloat")),
-                "short_ratio": _yraw(ks.get("shortRatio")),
-                "insiders_pct": _yraw(ks.get("heldPercentInsiders")),
-                "institutions_pct": _yraw(ks.get("heldPercentInstitutions")),
-                "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
-                "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
-            },
-            "related": related,
-        }
     try:
-        return json_response(cached(f"profile:{sym}", 3600, load), 600)
+        return json_response(cached(f"profile:{sym}", 3600, lambda: _load_profile(sym)), 600)
     except Exception as e:
         return error_response(e)
+
+
+def _eps_record(sym):
+    """Every report Yahoo has an estimate for, oldest first: [{"at", "e", "a"}] (last 20 quarters)."""
+    body = {"size": 60, "query": {"operator": "eq", "operands": ["ticker", sym]}, "sortField": "startdatetime",
+            "sortType": "DESC", "entityIdType": "earnings",
+            "includeFields": ["startdatetime", "epsestimate", "epsactual", "eventtype"]}
+    for attempt in (0, 1):
+        r = http.post(f"{YAHOO_BASE}/v1/finance/visualization", json=body, headers=YAHOO_HEADERS, timeout=8,
+                      params={"lang": "en-US", "region": "US", "crumb": _get_crumb(force=attempt == 1)})
+        if r.status_code not in (401, 403):
+            break
+    if not r.ok:
+        raise UpstreamError(f"Yahoo returned {r.status_code}", r.status_code)
+    doc = ((((r.json().get("finance") or {}).get("result") or [{}])[0]).get("documents") or [{}])[0]
+    cols = [c.get("id") for c in doc.get("columns") or []]
+    return leadership.eps_record([dict(zip(cols, x)) for x in doc.get("rows") or []])
+
+
+@app.route("/api/stock/<sym>/leaders")
+def api_stock_leaders(sym):
+    """Who is in charge, whether they founded the company, and how often it missed the expected EPS."""
+    sym = valid_symbol(sym).upper()
+
+    try:
+        prof = cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))
+        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded
+                           FROM tickers t LEFT JOIN sec_events s USING (cik) LEFT JOIN company_profile p USING (symbol)
+                           WHERE t.symbol = %s""", (sym,)) or [{}])[0]
+    except Exception as e:
+        return error_response(e)
+    out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
+    try:
+        out["eps"] = cached(f"eps_record:{sym}", 43200, lambda: _eps_record(sym))
+    except Exception as e:   # the page then shows the four quarters /profile has
+        print(f"[leaders] {sym}: no EPS record: {e}", flush=True)
+        out["eps"] = []
+    return json_response(out, 3600 if out["eps"] else 300)
 
 
 # ── Stock page extras: short interest vs 12M avg, put/call, size rank ────────
@@ -3010,7 +3081,7 @@ def _recurring_baselines():
             f = facts.get(t["cik"])
             if not f:
                 continue
-            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f)["grade"]
+            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f, t["industry"])["grade"]
             if g is not None:
                 groups.setdefault(t["industry"], []).append(g)
         return {k: round(statistics.median(v)) for k, v in groups.items() if len(v) >= 5}
@@ -3059,7 +3130,7 @@ def _load_business(sym):
         "fiscal_end": facts["fiscal_end"].isoformat() if facts.get("fiscal_end") else None,
         "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
-        "customers": facts.get("customers") or [], "mix": mix, "scorecard": score,
+        "buyers": customer_split.split(facts.get("customers")), "mix": mix, "scorecard": score,
         "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
         "partial": partial,
     }
@@ -3186,17 +3257,12 @@ def _load_moat(sym):
     if group is None:
         group, scores = "all companies", [r["score"] for r in allm["res"].values() if r.get("score") is not None]
     out["rank"] = {"pct": moat_score.percentile(out["score"], scores), "group": group, "n": len(scores)}
-    rows = _db_rows("""SELECT DISTINCT ON (t.cik) t.cik, t.symbol, t.name, q.market_cap::float8 AS cap
-                       FROM tickers t JOIN quotes q USING (symbol)
-                       WHERE t.industry = %s AND t.active AND NOT t.is_etf AND t.cik IS NOT NULL
-                       ORDER BY t.cik, q.market_cap DESC NULLS LAST""", (ind,))
-    scored = [r for r in rows if (allm["res"].get(r["cik"]) or {}).get("score") is not None]
-    me = next((r for r in rows if r["cik"] == cik), None)
-    near = moat_score.closest_peers(cik, me and me["cap"], [(r["cik"], r["cap"]) for r in scored])
-    by = {r["cik"]: r for r in scored}
-    peers = [{"symbol": by[c]["symbol"], "name": by[c]["name"], "cap": by[c]["cap"],
-              "score": allm["res"][c]["score"], "level": allm["res"][c]["level"]} for c in near]
-    peers.append({"symbol": sym, "name": me["name"] if me else sym, "cap": me and me["cap"],
+    # its rivals (rivals.py), those that have a score
+    near = [p for p in _load_peers(sym, False) if (allm["res"].get(p["cik"]) or {}).get("score") is not None and p["cik"] != cik][:5]
+    peers = [{"symbol": p["symbol"], "name": p["name"], "cap": p["market_cap"],
+              "score": allm["res"][p["cik"]]["score"], "level": allm["res"][p["cik"]]["level"]} for p in near]
+    own = _db_rows("SELECT t.name, q.market_cap::float8 AS cap FROM tickers t LEFT JOIN quotes q USING (symbol) WHERE t.symbol = %s", (sym,))
+    peers.append({"symbol": sym, "name": own[0]["name"] if own else sym, "cap": own[0]["cap"] if own else None,
                   "score": out["score"], "level": out["level"], "self": True})
     out["peers"] = sorted(peers, key=lambda p: (-p["score"], -(p["cap"] or 0)))
     out["industry"] = group if group != "all companies" else _nice_industry(ind)
@@ -3291,8 +3357,9 @@ def api_stock_news(sym):
             res = sorted(((n.get("thumbnail") or {}).get("resolutions") or []),
                          key=lambda r: r.get("width") or 0)
             thumb = next((r["url"] for r in res if (r.get("width") or 0) >= 140), None)
+            full = next((r["url"] for r in res if r.get("tag") == "original"), None)   # the story's own picture, uncut
             out.append({"title": n["title"], "publisher": n.get("publisher"), "link": n["link"],
-                        "time": n.get("providerPublishTime"), "thumb": thumb,
+                        "time": n.get("providerPublishTime"), "thumb": thumb, "img": full,
                         "tickers": (n.get("relatedTickers") or [])[:6]})
         return {"news": out}
     try:

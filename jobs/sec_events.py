@@ -7,15 +7,18 @@ Facts from each company's SEC filings for the screener (sec_events):
                  and companies that listed elsewhere first
   emp, emp_prev  employee counts stated in the last two annual reports (10-K, 20-F, 40-F)
   founded_wd     Wikidata's inception year (P571) for the company's CIK (P5531)
+  leaders        founders, and chief executives with their dates, from Wikidata too (leadership.py)
 
 Each company is read once in full (BACKFILL a run), then again when the SEC daily index shows a
 new 8-K, annual report or prospectus. Safe to re-run.
 """
 import html
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
+import leadership
 from jobs import sec_index
 from jobs.common import get, log, sec_get
 
@@ -213,6 +216,20 @@ def wikidata(conn, ciks):
     log(f"sec_events: Wikidata founding years for {len(years)} companies")
 
 
+def leaders(conn, ciks):
+    """Founders and chief executives for our companies, by CIK or ticker."""
+    by_ticker = dict(conn.execute("SELECT symbol, cik FROM tickers WHERE active AND NOT is_etf AND cik IS NOT NULL").fetchall())
+    got = {c: v for c, v in leadership.fetch(get, by_ticker, "StockScreener/1.0 (founders and chief executives by SEC CIK)").items()
+           if c in ciks}
+    if len(got) < 500:   # a cut-off answer must not replace a full one
+        raise RuntimeError(f"only {len(got)} companies in Wikidata's answer")
+    with conn.cursor() as cur:
+        cur.executemany("INSERT INTO sec_events (cik, leaders) VALUES (%s, %s) "
+                        "ON CONFLICT (cik) DO UPDATE SET leaders = EXCLUDED.leaders", [(c, json.dumps(v)) for c, v in got.items()])
+    conn.commit()
+    log(f"sec_events: Wikidata founders and chief executives for {len(got)} companies")
+
+
 FIELDS = ("earnings_at", "ipo_checked", "ipo_filed", "ipo_price", "ipo_url", "emp_acc", "emp", "emp_fy",
           "emp_prev", "emp_prev_fy")
 
@@ -232,11 +249,12 @@ def run(conn, limit=None, backfill=BACKFILL, lookback=10):
            WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL GROUP BY t.cik ORDER BY t.cik""")}
     if limit:
         cos = dict(list(cos.items())[:limit])
-    try:
-        wikidata(conn, set(cos))
-    except Exception as e:   # founding years are a fill-in: the filings still get read
-        conn.rollback()
-        log(f"sec_events: Wikidata failed: {type(e).__name__}: {e}")
+    for fill in (wikidata, leaders):   # fill-ins: the filings still get read without them
+        try:
+            fill(conn, set(cos))
+        except Exception as e:
+            conn.rollback()
+            log(f"sec_events: Wikidata {fill.__name__} failed: {type(e).__name__}: {e}")
     have = {r[0]: dict(zip([c.name for c in conn.execute("SELECT * FROM sec_events LIMIT 0").description], r))
             for r in conn.execute("SELECT * FROM sec_events")}
     todo = [c for c in cos if not (have.get(c) or {}).get("checked_at")][:backfill]

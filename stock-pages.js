@@ -24,19 +24,10 @@
   const cls = v => !fin(v) || Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'dn';
   const row = (sec, key) => { const x = S.sections && (S.sections.sections || []).find(s => s.key === sec); return (x && x.rows.find(r => r.key === key)) || {}; };
   const priceNow = () => (S.live && S.live.price) ?? (S.stock && S.stock.quote && S.stock.quote.price);
-  const K = window.KeynKit, { topline, stat, stats } = window.KeynViews.parts;
+  const K = window.KeynKit, { topline, stat, stats, shareRun, sharesFig } = window.KeynViews.parts;
   // set markup only when it changed, so a data refresh never resets a scroll or an open tooltip
   function put(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
   function show(id, on) { const el = $(id); if (el && el.hidden === !!on) el.hidden = !on; }
-
-  // The top of Management: the answer in words, one sentence of evidence, then the figures behind it
-  function head(id, { word, tone, text, tiles }) {
-    const el = $(id), t = (tiles || []).filter(x => x && x[1] != null && x[1] !== NA);
-    const on = !!word && (t.length > 1 || !!text);
-    if (on) put(el, `<div class="pg-hd"><div class="pg-v"><b class="t${tone || 0}">${esc(word)}</b>${text ? `<p>${text}</p>` : ''}</div>${t.length > 1 ? `
-      <div class="pg-tiles n${t.length}">${t.map(([l, v, s, c, tip]) => `<div class="pg-t"><span class="pg-tl${tip ? ' sk-dotted' : ''}"${cx.tipAttr(tip)}>${l}</span><b class="${c || ''}">${v}</b>${s ? `<span class="pg-ts">${s}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`);
-    show(id, on);
-  }
 
   // ── Charts: SVG at the box's own pixel width, so text is never scaled ──
   const drawn = {};   // box id -> [page, draw]
@@ -195,20 +186,70 @@
   }
 
   // ── Management ──────────────────────────────────────────────────────────
+  // Who is in charge and whether they founded it, how often they miss what was expected of them,
+  // what happens to the share count, and what insiders do with their own money
+  let ld = null, ldReq = null, ldFail = false;
+  function loadLeaders() {
+    if (ldReq) return;
+    ldFail = false;
+    ldReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/leaders`).then(j => { ld = j; }).catch(() => { ldFail = true; ldReq = null; }).then(() => { S = cx.get(); management(); draw('management'); });
+  }
+  const person = s => (s || '').replace(/\s+/g, ' ').replace(/^(Mr|Ms|Mrs|Dr|Prof|Sir)\.?\s/, '').trim();
+  // SEC forms put the surname first: "TETER TIMOTHY S." is Timothy S. Teter. Firms and two-word surnames stay as filed
+  const filed = s => {
+    const w = (s || '').trim().split(/\s+/).map(x => x === x.toUpperCase() && !/^(LLC|LP|II|III|IV)$/.test(x) ? x[0] + x.slice(1).toLowerCase() : x), tail = /^(jr|sr|ii|iii|iv)\.?$/i.test(w[w.length - 1]) ? w.pop() : '';
+    const flip = w.length > 1 && w.length < 4 && !/\b(llc|lp|inc|corp|trust|fund|partners|capital|holdings?|group|company|co|ltd|plc|management|foundation)\b/i.test(s) && !/^(van|von|de|del|della|di|da|la|le|el|st|ter|den|dos|du)$/i.test(w[0]);
+    return [...(flip ? [...w.slice(1), w[0]] : w), tail].filter(Boolean).join(' ');
+  };
+  const both = (l, f) => l.length && l.every(x => x != null) ? l.map(f).join(' and ') : null;
+  const isCeo = o => /\bCEO\b|chief executive/i.test(o.title || '') && !/(CEO|chief executive( officer)?) of (?!the (company|board))/i.test(o.title);
   function management() {
-    const g = S.glance || {}, ppl = ((S.prof && S.prof.profile && S.prof.profile.officers) || []).filter(o => o.name)
-      .sort((a, b) => /\bCEO\b|chief executive/i.test(b.title) - /\bCEO\b|chief executive/i.test(a.title));
-    const w = { Excellent: 5, Good: 4, Average: 3, Mixed: 3, Weak: 2, Poor: 1 }, roic = row('capital', 'roic_chg_3y'), sh = row('capital', 'shares_1y'), mg = row('capital', 'mgmt_score');
-    const bought = S.stock && S.stock.insider_summary;
-    head('pg-management', { word: g.mgmt ? `${g.mgmt} use of money` : null, tone: w[g.mgmt] || 3,
-      text: 'How well the people in charge invest the company’s cash and treat its shareholders.',
-      tiles: [['Keyn capital score', fin(mg.value) ? `${mg.value.toFixed(0)}<small>/100</small>` : NA, fin(mg.median) ? `Sector ${mg.median.toFixed(0)}` : ''],
-        ['Return on investment, 3 years', fin(roic.value) ? `${roic.value >= 0 ? '+' : '−'}${Math.abs(roic.value * 100).toFixed(0)}<small> pts</small>` : NA, 'Change in ROIC', cls(roic.value), 'Whether each dollar put into the business earns more or less profit than 3 years ago.'],
-        ['Share count, past year', spct(sh.value, 1), sh.value < 0 ? 'Fewer shares: good for owners' : sh.value > 0.001 ? 'More shares: dilutes owners' : '', cls(-sh.value)],
-        ['Insider buying, 90 days', bought && bought.trades ? cx.big(bought.buys_90).replace(/\.00$/, '') : NA, bought ? `${cx.big(bought.sells_90).replace(/\.00$/, '')} sold` : '', bought && bought.buys_90 > 0 ? 'up' : '']] });
+    const ppl = ((S.prof && S.prof.profile && S.prof.profile.officers) || []).filter(o => o.name).sort((a, b) => isCeo(b) - isCeo(a)), known = !!ld || ldFail;
+    const own = S.prof && S.prof.stats && S.prof.stats.insiders_pct;
+    // the chief executive
+    const ceos = ld && ld.ceos.length ? ld.ceos : ppl.filter(isCeo).slice(0, 1).map(o => ({ ...o, name: person(o.name) }));
+    show('mg-ceo', known && ceos.length > 0);
+    if (known && ceos.length) {
+      const by = ((ld && ld.founders) || []).slice(0, 3), f = ld && ld.founder, now = new Date().getFullYear(), yrs = ceos.map(c => c.since || null);
+      put($('mg-ceo'), topline(ceos.length > 1 ? 'Chief executives' : 'Chief executive', ceos.map(c => c.name).join(' and '), 'ink') + stats([
+        f == null ? '' : stat('Founder still in charge', f ? 'Yes' : `No${by.length ? `<small class="mg-by">Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</small>` : ''}`),
+        stat('In charge since', both(yrs, y => y) && both(yrs, y => y) + (yrs.length === 1 && now - yrs[0] > 0 ? `<small class="mg-by">${now - yrs[0]} year${now - yrs[0] === 1 ? '' : 's'}</small>` : '')),
+        stat('Age', both(ceos.map(c => c.age || null), a => a)),
+        stat('Pay last year', both(ceos.map(c => c.pay || null), p => cx.big(p)), 'Salary, bonus and other pay in the latest yearly report. Stock awards are often not counted.'),
+        stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')]));
+    }
+    // reported against expected
+    const rec = (ld && ld.eps && ld.eps.length > 4 ? ld.eps.map(x => ({ t: x.at, l: new Date(x.at + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: '2-digit' }).replace(' ', ' ’'), e: x.e, a: x.a }))
+      : ((S.prof && S.prof.earnings && S.prof.earnings.history) || []).map(x => { const m = /^(\d)Q(\d{4})$/.exec(x.quarter || ''); return { l: m ? `Q${m[1]} ${m[2]}` : x.quarter || '', e: x.estimate, a: x.actual }; }))
+      .filter(x => fin(x.a) && fin(x.e)).map(x => ({ ...x, miss: Math.round(x.a * 100) < Math.round(x.e * 100), s: x.e ? (x.a - x.e) / Math.abs(x.e) : 0 }));
+    const n = rec.length, miss = rec.filter(x => x.miss).length;
+    show('mg-eps', known && n > 1);
+    if (known && n > 1) {
+      put($('mg-eps-top'), topline('Do they miss earnings?', miss ? `${miss} of ${n}` : 'Never', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
+      const TOP = 0.5, eps = v => K.perShare(v, K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
+      chart('management', 'mg-eps-chart', b => K.figure(b, { title: `Last ${n} quarters`, tip: 'Earnings per share each quarter, above or below what analysts expected.', when: i => at(i).t ? cx.date(at(i).t) : at(i).l,
+        read: i => [{ k: 'Reported', v: eps(at(i).a), d: spct(at(i).s, 1), dc: at(i).miss ? 'dn' : 'up' }, { k: 'Expected', v: eps(at(i).e) }],
+        draw: (box, pick) => K.cols(box, { items: rec, series: [{ v: rec.map(x => Math.max(-TOP, Math.min(TOP, x.s))), look: 'solid' }], axis: v => spct(v, Math.abs(v * 100 % 1) > 0.01 && Math.abs(v * 100 % 1) < 0.99 ? 1 : 0), top: n <= 8 ? i => spct(rec[i].s) : null, H: 210, label: 'Reported earnings against expected, by quarter', pick }) }));
+    }
+    // share count
+    const sh = shareRun(); show('mg-shares', sh.length > 2);
+    if (sh.length > 2) {
+      const last = sh.slice(-6), a = Math.pow(last[last.length - 1].shares / last[0].shares, 1 / (last.length - 1)) - 1;   // a year, over the last five
+      put($('mg-shares-top'), topline('Are they diluting you?', a < 0.005 ? 'No' : a < 0.03 ? 'Slightly' : 'Yes', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
+      chart('management', 'mg-shares-chart', b => sharesFig(b, sh, 'Number of shares'));
+    }
+    show('mg-two', (known && n > 1) || sh.length > 2); $('mg-two-g').className = 'kv-grid' + (known && n > 1 && sh.length > 2 ? '' : ' n1');
+    // insiders
+    const t = S.stock && S.stock.insider_summary, on = !!(t && t.first_trade); show('mg-ins', on);
+    if (on) {
+      const buy = t.buys_365 || 0, sell = t.sells_365 || 0, mx = Math.max(buy, sell, 1), from = new Date(Math.max(Date.parse(t.first_trade + 'T12:00:00'), Date.now() - 365 * 864e5)).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const l = t.people || [], bar = (k, v, c) => `<div class="kb-r"><span>${k}</span><span class="kb-t"><i class="${c}" style="width:${(v / mx * 100).toFixed(1)}%"></i></span><b>${v ? cx.big(v) : '$0'}</b></div>`;
+      put($('mg-ins'), topline('Are insiders buying?', buy > sell ? 'Yes' : sell ? 'No, selling' : 'No trades', buy > sell ? 'good' : '', `Since ${from}`)
+        + (buy || sell ? `<div class="kv-grid${l.length ? '' : ' n1'}"><div class="mg-bars">${bar('Bought', buy, 'gd')}${bar('Sold', sell, 'v')}</div>${l.length ? `<div>${l.map(x => `<div class="mg-tr"><span><b>${esc(filed(x.owner_name))}</b><small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : ''}">${x.code === 'P' ? 'Bought' : 'Sold'} ${cx.big(x.value)}</b><small>${cx.date(x.last_trade)}</small></span></div>`).join('')}</div>` : ''}</div>` : ''));
+    }
     show('pg-people', ppl.length > 0);
-    if (ppl.length) put($('pg-people-table'), `<thead><tr><th>Name</th><th>Role</th><th>Age</th><th>Pay</th></tr></thead><tbody>${ppl.map(o =>
-      `<tr><td><b>${esc(o.name.replace(/\s+/g, ' ').replace(/^(Mr|Ms|Mrs|Dr|Prof)\.?\s/, ''))}</b></td><td>${esc(o.title || NA)}</td><td>${o.age || NA}</td><td>${o.pay ? cx.big(o.pay) : NA}</td></tr>`).join('')}</tbody>`);
+    if (ppl.length) put($('pg-people-table'), `<thead><tr><th>Name</th><th>Role</th><th>Age</th><th>Pay last year</th></tr></thead><tbody>${ppl.map(o =>
+      `<tr><td><b>${esc((ceos.find(c => c.filed === o.name) || {}).name || person(o.name))}</b></td><td>${esc(o.title || NA)}</td><td>${o.age || NA}</td><td>${o.pay ? cx.big(o.pay) : NA}</td></tr>`).join('')}</tbody>`);
   }
 
   // ── Short interest ──────────────────────────────────────────────────────
@@ -334,7 +375,7 @@
 
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, management, shorts];
-  const OPEN = { forecast: loadForecast, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
+  const OPEN = { forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();
