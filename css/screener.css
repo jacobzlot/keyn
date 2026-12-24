@@ -449,7 +449,7 @@ body.ss-lock { overflow: hidden; }
 /* plain-language tags */
 .sc-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: #344054; white-space: nowrap; }
 .sc-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c4c8cf; flex: none; }
-.sc-tag.t-g::before { background: var(--green); } .sc-tag.t-f::before { background: #7cc142; } .sc-tag.t-m::before { background: #f0b400; } .sc-tag.t-l::before { background: #fb923c; }
+.sc-tag.t-g::before { background: var(--green); } .sc-tag.t-f::before { background: #7cc142; } .sc-tag.t-m::before { background: #8d97a8; } .sc-tag.t-l::before { background: #ee8a80; }
 .sc-tag.t-b::before { background: var(--red); } .sc-tag.t-n { color: #667085; }
 .sc-tag.t-p1::before { background: #98a2b3; } .sc-tag.t-p2::before { background: #7c3aed; } .sc-tag.t-p3::before { background: #2f6bdc; }
 .sc-tag.t-p4::before { background: var(--green); } .sc-tag.t-p5::before { background: #0e9384; } .sc-tag.t-p6::before { background: var(--red); }

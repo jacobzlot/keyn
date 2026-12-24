@@ -79,29 +79,42 @@ class Backfill(unittest.TestCase):
         with mock.patch.object(I, "sec_get", get), mock.patch.object(I, "log"):
             return I.backfill(conn, {320193}, today), got
 
-    def test_the_four_quarters_before_the_daily_filings(self):
+    def test_the_quarters_before_the_daily_filings(self):
         c = Conn(first=date(2026, 11, 3))
-        after, got = self.run_it(c)
-        self.assertEqual(got, ["2025q4", "2026q1", "2026q2", "2026q3"])
-        self.assertEqual(after, date(2026, 10, 1))   # the daily index then covers from here
-        self.assertEqual(self.run_it(c)[1], [])      # once each
+        (written, failed), got = self.run_it(c)
+        self.assertEqual(got, ["2026q3", "2026q2", "2026q1", "2025q4", "2025q3", "2025q2", "2025q1"])
+        self.assertEqual((written, failed), (len(c.rows), []))
+        self.assertEqual(self.run_it(c), ((0, []), []))      # once each
+
+    def test_older_quarters_keep_only_buys_and_sales(self):
+        c = Conn(first=date(2026, 11, 3))
+        self.run_it(c)
+        grants = [r for r in c.rows if r[9] == "A"]          # one in the file, read for each of 7 quarters
+        self.assertEqual(len(grants), 4)
+        self.assertEqual(len([r for r in c.rows if r[9] == "S"]), 7)
 
     def test_nothing_to_load_once_daily_filings_cover_the_year(self):
-        self.assertEqual(self.run_it(Conn(first=date(2025, 1, 2))), (None, []))
+        self.assertEqual(self.run_it(Conn(first=date(2025, 1, 1))), ((0, []), []))
 
     def test_a_missing_file_is_tried_again(self):
         c = Conn(first=date(2026, 11, 3))
-        after, _ = self.run_it(c, fail="2026q3")
-        self.assertEqual(after, date(2026, 7, 1))
+        (_, failed), got = self.run_it(c, fail="2026q3")
+        self.assertEqual((failed, len(got)), (["2026q3: HTTPError: 404"], 7))   # the others still load
         self.assertEqual(self.run_it(c)[1], ["2026q3"])
 
+    def test_the_job_fails_when_a_file_does(self):   # so that the nightly run tries again
+        with mock.patch.object(I, "_known", lambda c: set()), mock.patch.object(I, "run") as days, \
+                mock.patch.object(I, "backfill", lambda c, k: (5, ["2026q3: HTTPError: 404"])):
+            self.assertRaises(RuntimeError, I.past, None)
+            days.assert_called_once()
+
     def test_filings_already_held_are_skipped(self):
-        c = Conn(first=date(2026, 11, 3), done=[date(2025, 10, 1), date(2026, 4, 1), date(2026, 7, 1)], have=["a1"])
+        c = Conn(first=date(2026, 11, 3), done=[d for d in I.quarter_starts(date(2026, 12, 24)) if d != date(2026, 1, 1)], have=["a1"])
         self.run_it(c)
         self.assertEqual({r[0] for r in c.rows}, {"a4"})
 
     def test_quarters_over_a_year_end(self):
-        self.assertEqual(I.quarter_starts(date(2027, 1, 5))[0], date(2026, 1, 1))
+        self.assertEqual(I.quarter_starts(date(2027, 1, 5))[-4], date(2026, 1, 1))
         self.assertEqual(I.next_quarter(date(2026, 10, 1)), date(2027, 1, 1))
 
 

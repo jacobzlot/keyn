@@ -149,7 +149,7 @@
       const sum = k => months.reduce((a, m) => a + (m[k] || 0), 0), all = { buys: sum('buys'), sells: sum('sells') };
       const paint = () => K.figure($('so-ins-chart'), { title: 'Bought and sold on the market', when: i => i == null ? `${mLabel(months[0].month)} to ${mLabel(months[months.length - 1].month)}` : mLabel(months[i].month),
         read: i => { const m = i == null ? all : months[i]; return [{ k: 'Bought', sw: 'gd', v: big(m.buys || 0) }, { k: 'Sold', sw: 'r', v: big(m.sells || 0) }]; },
-        draw: (box, pick) => K.cols(box, { items: months.map(m => ({ l: mLabel(m.month) })), series: [{ v: months.map(m => m.buys || 0), look: 'good' }, { v: months.map(m => -(m.sells || 0)), look: 'solid' }], axis: v => big(Math.abs(v)), H: 240, label: 'What insiders bought and sold each month', pick }) });
+        draw: (box, pick) => K.cols(box, { items: months.map(m => ({ l: mLabel(m.month) })), mode: 'split', series: [{ v: months.map(m => m.buys || 0), look: 'good' }, { v: months.map(m => -(m.sells || 0)), look: 'solid' }], axis: v => big(Math.abs(v)), H: 240, label: 'What insiders bought and sold each month', pick }) });
       paint(); addEventListener('resize', paint);
     }
     const draw = () => {
