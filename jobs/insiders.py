@@ -4,9 +4,9 @@ F-5: insider transactions from SEC Form 4.
 Each night we read the SEC daily index for new Form 4 / 4-A filings, keep the
 ones whose issuer is in our universe, download the filing and store each
 non-derivative transaction (buys, sells, grants, option exercises, ...).
-First run backfills INSIDER_BACKFILL_DAYS (default 30). The year before that comes from
-SEC's quarterly data sets (one file per quarter), and the days between the newest of
-those files and the first day read here from the daily index.
+First run backfills INSIDER_BACKFILL_DAYS (default 30). The quarters before that come from
+SEC's quarterly data sets (one file per quarter; past(), a job of its own), and the days between
+the newest of those files and the first day read here from the daily index.
 
 Transaction codes: P buy, S sale, A grant/award, M option exercise,
 F tax withholding, G gift, D disposition to issuer, C conversion, X exercise.
@@ -29,7 +29,7 @@ FORMS = {"4", "4/A"}
 ARCHIVE = "https://www.sec.gov/Archives/"
 QUARTER_URL = ("https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/"
                "{y}q{q}_form345.zip")
-QUARTERS = 4            # whole quarters before this one
+QUARTERS = 7     # before this one; the site shows 8
 XML_RE = re.compile(r"<XML>(.*?)</XML>", re.S | re.I)
 
 
@@ -185,13 +185,28 @@ def parse_quarter(data, known):
     return rows + [r for r in amended if (r[2], r[5], r[7], r[9], r[11], r[12]) not in seen]
 
 
+def _known(conn):
+    return {r[0] for r in conn.execute("SELECT DISTINCT cik FROM tickers WHERE active AND cik IS NOT NULL")}
+
+
+def past(conn, limit=None):
+    """The quarters before the daily filings begin, then the days in between. Fails when a file can't be read,
+    after loading the others, so that it is tried again."""
+    rows, failed = backfill(conn, _known(conn))
+    if rows and not limit:
+        run(conn)
+    if failed:
+        raise RuntimeError("; ".join(failed))
+    return rows
+
+
 def backfill(conn, known, today=None):
-    """Loads the quarters before the daily filings begin, once each. Returns the first day after the newest
-    quarter loaded this way, or None. A file that can't be read is tried again the next night."""
+    """Loads the quarters before the daily filings begin, once each. -> (transactions written, [what failed])."""
     today = today or date.today()
     first = conn.execute("SELECT min(day) FROM sec_index_done WHERE job = 'insiders'").fetchone()[0]
     done = {r[0] for r in conn.execute("SELECT day FROM sec_index_done WHERE job = 'insider_quarters'")}
-    for start in quarter_starts(today):
+    written, failed, starts = 0, [], quarter_starts(today)
+    for start in reversed(starts):   # newest first: a gap hides everything before it
         if start in done or (first and first <= start):
             continue
         name = f"{start.year}q{(start.month + 2) // 3}"
@@ -199,7 +214,10 @@ def backfill(conn, known, today=None):
             rows = parse_quarter(sec_get(QUARTER_URL.format(y=start.year, q=(start.month + 2) // 3), timeout=120).content, known)
         except (requests.RequestException, zipfile.BadZipFile, KeyError, StopIteration, RuntimeError) as e:
             log(f"  insiders {name}: not loaded, {type(e).__name__}: {e}")
+            failed.append(f"{name}: {type(e).__name__}: {e}")
             continue
+        if start < starts[-4]:   # older than any 12-month figure on the site: only what the quarterly chart needs
+            rows = [r for r in rows if r[9] in ("P", "S")]
         have = {r[0] for r in conn.execute(
             "SELECT DISTINCT accession FROM insider_trades WHERE filed_date >= %s AND filed_date < %s",
             (start, next_quarter(start)))}
@@ -208,18 +226,17 @@ def backfill(conn, known, today=None):
             for i in range(0, len(rows), 5000):
                 cur.executemany(INSERT, rows[i:i + 5000])
         sec_index.mark_done(conn, "insider_quarters", start)   # commits the rows with it
-        done.add(start)
+        written += len(rows)
         log(f"  insiders {name}: {len(rows)} transactions from the quarterly file")
-    return next_quarter(max(done)) if done else None
+    return written, failed
 
 
 def run(conn, lookback=None, limit=None):
     lookback = lookback or int(os.environ.get("INSIDER_BACKFILL_DAYS", "30"))
-    known = {r[0] for r in conn.execute(
-        "SELECT DISTINCT cik FROM tickers WHERE active AND cik IS NOT NULL")}
-    after = None if limit else backfill(conn, known)
-    if after:   # the days between the last quarterly file and the first daily one
-        lookback = max(lookback, min(200, (date.today() - after).days))
+    known = _known(conn)
+    last = conn.execute("SELECT max(day) FROM sec_index_done WHERE job = 'insider_quarters'").fetchone()[0]
+    if last and not limit:   # the days between the last quarterly file and the first daily one
+        lookback = max(lookback, min(200, (date.today() - next_quarter(last)).days))
     written = failed = 0
     for day in sec_index.pending_days(conn, "insiders", lookback):
         rows = sec_index.filings(day)

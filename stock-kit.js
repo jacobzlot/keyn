@@ -106,7 +106,7 @@
 
   // ── Bars over periods ───────────────────────────────────────────────────
   // items: [{ l: axis label, est }]; series: [{ v: [...], look }]
-  // mode: nest (drawn inside one another), stack, side (next to each other)
+  // mode: nest (drawn inside one another), stack, side (next to each other), split (one series up from the line, one down)
   function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || !n) return;
@@ -125,11 +125,11 @@
       const cx = step * (i + 0.5);
       let a = 0, s = '';
       series.forEach((r, j) => {
-        const v = r.v[i]; if (!fin(v)) return;
+        const v = r.v[i]; if (!fin(v) || (mode === 'split' && !v)) return;
         const look = it.est && r.look === 'soft' ? 'est' : r.look;
         if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0, series.slice(j + 1).some(q => q.v[i])); }
         else if (mode === 'side') s += column(cx - (bw * k + 3 * (k - 1)) / 2 + j * (bw + 3), bw, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0 && r.look !== 'grey' && !r.plain);
-        else { const w = r.look === 'soft' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b', id + 'c'], v < 0); }
+        else { const w = r.look === 'soft' || mode === 'split' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b', id + 'c'], v < 0); }
       });
       const t = top && step >= (small ? 34 : 40) ? top(i) : '';
       if (t) {   // side by side, the label belongs to the first bar: this company
@@ -155,8 +155,8 @@
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
       ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/><text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>`).join('')}
       ${items.map((r, i) => { const x = f1(step * (i + 0.5)), next = !fin(r.a), at = Math.min(...[r.e, r.a].filter(fin).map(Y)); if (!isFinite(at)) return '';
-        return `<g class="kx-col" data-i="${i}">${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${!fin(r.e) ? '' : r.a >= r.e ? 'good' : 'bad'}"/>`}<text x="${x}" y="${f1(at - 16)}" class="kx-top${next ? ' next' : ''}">${step < 44 ? '' : axis(next ? r.e : r.a)}</text></g>`
-          + ((n - 1 - i) % every ? '' : `<text x="${x}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(r.l)}</text>`); }).join('')}</svg>`;
+        return `<g class="kx-col" data-i="${i}">${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${r.filed ? 'filed' : !fin(r.e) ? '' : r.a >= r.e ? 'good' : 'bad'}"/>`}<text x="${x}" y="${f1(at - 16)}" class="kx-top${next ? ' next' : ''}">${step < 44 ? '' : axis(next ? r.e : r.a)}</text></g>`
+          + ((n - 1 - i) % every ? '' : `<text x="${small ? Math.max(20, x) : x}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(W < 460 ? r.l.replace(' 20', ' ’') : r.l)}</text>`); }).join('')}</svg>`;
     hover(box, n, x => Math.floor(x / step), pick);
   }
   function hover(box, n, at, pick) {
@@ -282,8 +282,8 @@
   }
 
   // ── Hill: how many companies sit where, this one marked ─────────────────
-  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle
-  function hill(box, { spread, v, mid, fmt, H = 120, name, midName = 'Industry', tone: tn = 'na', label, slice, foot = true, wide }) {
+  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle; mark: a dot and the figure on the curve
+  function hill(box, { spread, v, mid, fmt, H = 120, mark = true, midName = 'Industry', tone: tn = 'na', label, slice, foot = true, wide }) {
     const W = Math.round(box.clientWidth); if (W < 80 || !spread) return;
     const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - (foot ? 24 : 4);
     const N = c.reduce((a, b) => a + b, 0), soft = wide ? 5 : N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
@@ -300,8 +300,8 @@
       ${xv == null ? '' : `<g clip-path="url(#${id}c)"><path d="${area}" fill="url(#${id}v)"/><path d="${line}" class="kn-l on ${tn}"/></g>`}
       <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="kx-g z"/>
       ${showMid ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
-      ${xv == null ? '' : `<line x1="${f1(xv)}" x2="${f1(xv)}" y1="${f1(yAt(xv))}" y2="${B}" class="kn-v ${tn}"/><circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
-        <text x="${f1(side === 'start' ? 0 : side === 'end' ? W : xv)}" y="${f1(Math.max(12, yAt(xv) - 13))}" class="kn-t" style="text-anchor:${side}">${name ? esc(name) + ' ' : ''}${fmt ? fmt(v) : ''}</text>`}</svg>`;
+      ${xv == null || !mark ? '' : `<circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
+        <text x="${f1(side === 'start' ? 0 : side === 'end' ? W : xv)}" y="${f1(Math.max(12, yAt(xv) - 13))}" class="kn-t" style="text-anchor:${side}">${fmt ? fmt(v) : ''}</text>`}</svg>`;
   }
 
   // ── Small parts ─────────────────────────────────────────────────────────

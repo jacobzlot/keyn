@@ -533,7 +533,7 @@
     scale_adv: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     predictability: [['Steady', 'g'], ['Mixed', 'm'], ['Volatile', 'b']],
     val_view: [['Cheap', 'g'], ['Slightly cheap', 'f'], ['In line', 'm'], ['Slightly expensive', 'l'], ['Expensive', 'b']],
-    growth_view: [['Hypergrowth', 'g'], ['Fast', 'g'], ['Steady', 'f'], ['Slow', 'l'], ['Shrinking', 'b']],
+    growth_view: [['Hypergrowth', 'g'], ['Fast', 'g'], ['Steady', 'f'], ['Slow', 'm'], ['Shrinking', 'b']],
     profitable: [['Yes', 'g'], ['No', 'b']],
     health: [['Strong', 'g'], ['Solid', 'f'], ['Fair', 'm'], ['Weak', 'l'], ['Distressed', 'b']],
     risk: [['Low', 'g'], ['Moderate', 'm'], ['High', 'l'], ['Very high', 'b']],

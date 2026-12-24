@@ -63,7 +63,7 @@ a.pt-sym:hover .pt-sym-t b { color: var(--accent); }
 .pt-w-v { font-size: 12.5px; color: var(--cm-sub); }
 .pt-score { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 12.5px; font-weight: 700; }
 .pt-score.hi { background: #e7f6ec; color: #087a32; }
-.pt-score.mid { background: #fef6e7; color: #93600a; }
+.pt-score.mid { background: #f2f4f7; color: #475467; }
 .pt-score.lo { background: #fdecea; color: #b42318; }
 .pt-cash-row td { background: #fcfcfd; }
 .pt-tbl .cm-btn.icon.sm { --b-fg: #98a2b3; }

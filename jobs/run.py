@@ -19,6 +19,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run markets       # companies on the stock market maps (9 markets), weekly
   python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
+  python -m jobs.run insiders_past # insider trades of the 7 quarters before this one, once each (SEC quarterly files)
   python -m jobs.run sec_events    # SEC filing facts: last earnings release, IPO offer price, employees; + Wikidata founded
   python -m jobs.run premarket     # premarket prices, weekday mornings (the site's worker runs it on its own)
   python -m jobs.run pricestats    # screener price statistics from stored prices (returns, risk, RSI)
@@ -44,7 +45,7 @@ from jobs import (analyst_scores, analysts, brokers, business, etf_holdings, fin
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
-        "financials": financials.run, "insiders": insiders.run,
+        "financials": financials.run, "insiders": insiders.run, "insiders_past": insiders.past,
         "institutions": institutions.run, "etf_holdings": etf_holdings.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
@@ -174,7 +175,7 @@ def check():
 WEEKLY = ["universe", "sp500", "indexes", "markets"]
 NIGHTLY = ["prices",
            # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
-           "financials", "business", "sec_events", "insiders", "institutions", "analysts", "news",
+           "financials", "business", "sec_events", "insiders_past", "insiders", "institutions", "analysts", "news",
            "profiles",      # before longhistory: a new split there queues a re-fetch
            "history",       # the longest Yahoo job, and nothing above needs it
            "longhistory",

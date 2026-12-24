@@ -26,6 +26,7 @@ from werkzeug.security import safe_join
 
 import business_score
 import customer_split
+import earnings_history
 import forecast
 import leadership
 import market_map
@@ -1179,17 +1180,12 @@ def _insider_summary(cik):
     if not r:
         return None
     out = _jsonable(r[0])
-    out["people"] = [_jsonable(x) for x in _db_rows(
-        """SELECT owner_name, max(relationship) AS relationship, code, sum(value) AS value, max(trade_date) AS last_trade
-           FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S') AND value > 0
-             AND trade_date >= date_trunc('quarter', CURRENT_DATE) - interval '9 months'
-           GROUP BY owner_name, code ORDER BY code, value DESC LIMIT 5""", (cik,))] if r[0]["trades"] else []
     out.update(_insider_quarters(cik) if r[0]["trades"] else {"quarters": [], "quarters_from": None})
     return out
 
 
 def _insider_quarters(cik):
-    """What insiders bought and sold on the market in this quarter and the 3 before it. Quarters from before the
+    """What insiders bought and sold on the market in this quarter and the 7 before it. Quarters from before the
     trades we hold are left out: nothing stored is not the same as nothing traded."""
     done = _db_rows("""SELECT min(day) FILTER (WHERE job = 'insiders') AS daily,
                               array_agg(day) FILTER (WHERE job = 'insider_quarters') AS quarters
@@ -1199,8 +1195,9 @@ def _insider_quarters(cik):
           coalesce(sum(t.value) FILTER (WHERE t.code = 'P'), 0) AS buys,
           coalesce(sum(t.value) FILTER (WHERE t.code = 'S'), 0) AS sells,
           count(DISTINCT t.owner_name) FILTER (WHERE t.code = 'P') AS buyers,
-          count(DISTINCT t.owner_name) FILTER (WHERE t.code = 'S') AS sellers
-        FROM generate_series(date_trunc('quarter', CURRENT_DATE) - interval '9 months',
+          count(DISTINCT t.owner_name) FILTER (WHERE t.code = 'S') AS sellers,
+          count(DISTINCT (t.owner_name, t.code, t.trade_date)) FILTER (WHERE t.code IS NOT NULL) AS trades
+        FROM generate_series(date_trunc('quarter', CURRENT_DATE) - interval '21 months',
                              date_trunc('quarter', CURRENT_DATE), interval '3 months') q
         LEFT JOIN insider_trades t ON t.issuer_cik = %s AND t.code IN ('P', 'S')
               AND t.trade_date >= q AND t.trade_date < q + interval '3 months'
@@ -1214,6 +1211,36 @@ def _insider_quarters(cik):
     first = held[0]["start"] if held else None
     return {"quarters": [_jsonable(r) for r in held],
             "quarters_from": first and (first if first in loaded else max(first, daily)).isoformat()}
+
+
+TRADES_SHOWN = 150   # per quarter
+
+
+def _load_insider_trades(sym):
+    """Each buy and sale on the market in this quarter and the 7 before it, newest first. A person's sales of one day
+    are one trade here: a filing lists every price they were done at."""
+    t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"]:
+        return []
+    return [_jsonable(r) for r in _db_rows(
+        """SELECT quarter, owner_name, relationship, code, trade_date, shares, value FROM (
+             SELECT date_trunc('quarter', trade_date)::date AS quarter, owner_name, max(relationship) AS relationship, code,
+                    trade_date, sum(shares) AS shares, sum(value) AS value,
+                    row_number() OVER (PARTITION BY date_trunc('quarter', trade_date)
+                                       ORDER BY trade_date DESC, sum(value) DESC NULLS LAST, owner_name) AS n
+             FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S')
+               AND trade_date >= date_trunc('quarter', CURRENT_DATE) - interval '21 months' AND trade_date <= CURRENT_DATE
+             GROUP BY owner_name, code, trade_date) x
+           WHERE n <= %s ORDER BY quarter DESC, n""", (t[0]["cik"], TRADES_SHOWN))]
+
+
+@app.route("/api/stock/<sym>/insider-trades")
+def api_stock_insider_trades(sym):
+    sym = valid_symbol(sym).upper()
+    try:
+        return json_response({"trades": cached(f"instrades:{sym}", 1800, lambda: _load_insider_trades(sym))}, 900)
+    except Exception as e:
+        return error_response(e)
 
 
 def _splits(sym):
@@ -2613,6 +2640,51 @@ def api_stock_sections(sym):
     return json_response(out, 600)
 
 
+def _eps_rows(hist):
+    """The profile's last quarters as leadership.quarters() takes them."""
+    return [{"q": datetime.datetime.fromtimestamp(x["period_end"], datetime.timezone.utc).date().isoformat(), "a": x["actual"], "e": x["estimate"]}
+            for x in hist if x["period_end"]]
+
+
+_calendar_pause = 0   # until then the calendar isn't asked: it refused, and every try also renews the Yahoo session
+
+
+def _earnings_calendar(sym):
+    global _calendar_pause
+    if time.time() < _calendar_pause:
+        return []
+    try:
+        return earnings_history.parse_calendar(yahoo_get(
+            earnings_history.CALENDAR, {"lang": "en-US", "region": "US"}, crumb=True, timeout=5,
+            body=earnings_history.calendar_query(sym)))
+    except Exception as e:
+        _calendar_pause = time.time() + 6 * 3600
+        log.warning("earnings calendar %s, not asked again for 6 hours: %s: %s", sym, type(e).__name__, e)
+        return []
+
+
+def _past_earnings(sym, hist, currency):
+    """Every past report we can find (earnings_history.py). Each source may be missing; the page still loads."""
+    cal, kept, filings = _earnings_calendar(sym), None, []
+    try:
+        if db.enabled():
+            p = _db_rows("SELECT earnings FROM company_profile WHERE symbol = %s", (sym,))
+            kept = p[0]["earnings"] if p else None
+            if currency == "USD":   # filings are stored in dollars; analysts' figures are in the company's own currency
+                filings = [_jsonable(r) for r in _db_rows(
+                    """SELECT f.period_end, f.fiscal_year, f.fiscal_period, f.net_income, f.eps_diluted, f.shares_out, f.filed
+                       FROM financials f JOIN tickers t USING (cik) WHERE t.symbol = %s AND f.period_type = 'Q'""", (sym,))]
+                q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
+                filings = forecast.restate(filings, _splits(sym), q[0]["shares_out"] if q else None)
+    except Exception as e:
+        log.warning("past earnings %s: %s: %s", sym, type(e).__name__, e)
+    try:
+        return earnings_history.past(hist, leadership.quarters(kept, _eps_rows(hist)), cal, filings)
+    except Exception as e:   # odd figures from one source must not take the whole profile down
+        log.warning("past earnings %s: %s: %s", sym, type(e).__name__, e)
+        return [dict(h, filed=None, as_filed=False) for h in hist]
+
+
 def _load_profile(sym):
     """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
     d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
@@ -2657,7 +2729,8 @@ def _load_profile(sym):
             "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
             "next_quarter": ec.get("currentCalendarQuarter"),
             "currency": (r.get("earnings") or {}).get("financialCurrency"),   # what the company reports in
-            "history": hist,
+            "history": hist,   # the last four
+            "past": _past_earnings(sym, hist, (r.get("earnings") or {}).get("financialCurrency")),
         },
         "stats": {
             "beta": _yraw(sd.get("beta")) or _yraw(ks.get("beta")),
@@ -2680,7 +2753,12 @@ def _load_profile(sym):
 def api_stock_profile(sym):
     sym = valid_symbol(sym).upper()
     try:
-        return json_response(cached(f"profile:{sym}", 3600, lambda: _load_profile(sym)), 600)
+        out = cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))
+        if not viewer_has("full_history"):
+            from features.plans import FREE_HISTORY_YEARS
+            past = out["earnings"].get("past") or []   # copies saved before this field existed can still be served
+            out = dict(out, earnings=dict(out["earnings"], past=past[-4 * FREE_HISTORY_YEARS:] or None))
+        return per_viewer(json_response(out, 600), 600)
     except Exception as e:
         return error_response(e)
 
@@ -2691,15 +2769,14 @@ def api_stock_leaders(sym):
     sym = valid_symbol(sym).upper()
     try:
         prof = cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))
-        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded, p.earnings
+        row = (_db_rows("""SELECT s.leaders, coalesce(p.founded, s.founded_wd) AS founded
                            FROM tickers t LEFT JOIN sec_events s USING (cik) LEFT JOIN company_profile p USING (symbol)
                            WHERE t.symbol = %s""", (sym,)) or [{}])[0]
     except Exception as e:
         return error_response(e)
     out = leadership.read(sym, prof["profile"]["officers"], row.get("leaders"), row.get("founded"))
-    now = [{"q": datetime.datetime.fromtimestamp(x["period_end"], datetime.timezone.utc).date().isoformat(), "a": x["actual"], "e": x["estimate"]}
-           for x in prof["earnings"]["history"] if x["period_end"]]
-    out["eps"] = [{**x, "l": "Q{1} {0}".format(*leadership.calendar_quarter(x["q"]))} for x in leadership.quarters(row.get("earnings"), now)]
+    out["eps"] = [{"a": x["actual"], "e": x["estimate"], "l": f"Q{x['quarter'][0]} {x['quarter'][2:]}"}
+                  for x in prof["earnings"].get("past") or [h for h in prof["earnings"]["history"] if h["quarter"]] if x["estimate"] is not None][-20:]
     return json_response(out, 3600)
 
 

@@ -274,12 +274,13 @@
   const qLabel = q => { const m = /^(\d)Q(\d{4})$/.exec(q || ''); return m ? `Q${m[1]} ${m[2]}` : (q || ''); };
   const est2 = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock));   // analysts' figures per share
   const day = (t, o = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => new Date(t * 1000).toLocaleDateString('en-US', o);
-  const reported = e => ((e && e.history) || []).filter(x => fin(x.actual) || fin(x.estimate));
+  const reported = e => ((e && (e.past || e.history)) || []).filter(x => fin(x.actual) || fin(x.estimate));
+  let pastAll = false;
   function epsFig(hist, e, title, H) {
-    const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null })), last = hist.length - 1;
+    const items = hist.map(x => ({ l: qLabel(x.quarter), t: qLabel(x.quarter), e: x.estimate, a: x.actual, filed: x.as_filed, s: fin(x.actual) && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null })), last = hist.length - 1;
     if (fin(e.eps_est)) items.push({ l: qLabel(e.next_quarter) || 'Next', t: 'Next report', e: e.eps_est, a: null, est: true });
     return b => K.figure(b, { title,
-      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: 'Reported', sw: r.s < 0 ? 'dt bad' : 'dt good', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: r.est ? 'rg next' : 'rg', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
+      read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: r.filed ? 'Reported, as filed' : 'Reported', sw: r.filed ? 'dt filed' : r.s == null ? 'dt' : r.s < 0 ? 'dt bad' : 'dt good', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: r.est ? 'rg next' : 'rg', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
       draw: (box, pick) => K.dots(box, { items, axis: est2, H, label: 'Reported and expected earnings per share by quarter', pick }) });
   }
   function earnings() {
@@ -292,10 +293,16 @@
         stat('Quarter', e.next_quarter ? qLabel(e.next_quarter) : null), stat('Expected EPS', fin(e.eps_est) ? est2(e.eps_est) : null, fin(e.eps_low) ? `Earnings per share. Analysts’ guesses run from ${est2(e.eps_low)} to ${est2(e.eps_high)}.` : ''), stat('Expected sales', fin(e.rev_est) ? money(e.rev_est, finCur()) : null)])}</div>`);
     }
     show('sk-eps-card', hist.length > 0); if (!hist.length) return;
-    chart('earnings', 'er-chart', epsFig(hist, e, 'Reported against expected', 270));
-    put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + hist.slice().reverse().map(x => {
+    chart('earnings', 'er-chart', epsFig(hist.slice(-8), e, 'Reported against expected', 270));
+    put($('er-note'), hist.slice(-8).some(x => x.as_filed) ? 'Grey: as the company filed it, with one-off gains and costs that analysts leave out.' : '');
+    // how often it beat, over the quarters where the expected figure is known
+    const both = hist.filter(x => fin(x.actual) && fin(x.estimate) && x.estimate), beat = both.filter(x => Math.round(x.actual * 100) >= Math.round(x.estimate * 100)).length, sup = both.map(x => (x.actual - x.estimate) / Math.abs(x.estimate)).sort((a, b) => a - b), mid = sup.length % 2 ? sup[(sup.length - 1) / 2] : (sup[sup.length / 2 - 1] + sup[sup.length / 2]) / 2;
+    put($('er-stats'), both.length > 1 ? stats([stat('Met or beat', `${beat} of ${both.length}`, 'Quarters with earnings at or above what analysts expected, of those where both are known.'), stat('Typical surprise', spct(mid, 1), 'The middle one of all the differences between reported and expected.', dir(mid)), stat('Biggest beat', sup[sup.length - 1] > 0 ? spct(sup[sup.length - 1], 1) : null), stat('Biggest miss', sup[0] < 0 ? spct(sup[0], 1) : null)]) : '');
+    const rows = hist.slice().reverse(), SHOW = 12, shown = pastAll ? rows : rows.slice(0, SHOW);
+    put($('er-more'), rows.length > SHOW ? `<button type="button" class="sk-read-more">${pastAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''); $('er-more').onclick = ev => { if (ev.target.closest('button')) { pastAll = !pastAll; earnings(); } };
+    put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + shown.map(x => {
       const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
-      return `<tr><td><b>${esc(qLabel(x.quarter))}</b>${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? cx.date(new Date(x.reported * 1000).toISOString()) : NA}</td><td>${est2(x.estimate)}</td><td><b>${est2(x.actual)}</b></td>
+      return `<tr><td><b>${esc(qLabel(x.quarter))}</b>${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? cx.date(new Date(x.reported * 1000).toISOString()) : x.filed ? `${cx.date(x.filed)}<span class="ke-fq">Filed</span>` : NA}</td><td>${fin(x.estimate) ? est2(x.estimate) : NA}</td><td>${x.as_filed ? `<span class="ke-fq f"><span class="sk-dotted"${cx.tipAttr('From the company’s own filing. It includes one-off gains and costs that analysts leave out, so it can’t be set against the quarters above.')}>As filed</span></span>` : ''}<b>${est2(x.actual)}</b></td>
         <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d >= 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
     show('sk-earn-hist-card', true);
   }
@@ -335,18 +342,18 @@
 
   // ── Financials: Risk ────────────────────────────────────────────────────
   // A hill of every company with named stretches under it, like the life-cycle chart. steps: [name, from, to]
-  function ranked(box, { hill, steps, on, fmt, H = 270, tn = 'v', name }) {
+  function ranked(box, { hill, steps, on, H = 270, tn = 'v', name }) {
     const [v, lo0, hi, c] = hill, lo = Math.max(lo0, steps[0][1]), cut = Math.round((lo - lo0) / (hi - lo0) * c.length), span = hi - lo;
     box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:${steps.map(([, a, b]) => `${((b - a) / span * 100).toFixed(3)}fr`).join(' ')}">${steps.map(([l], i) => `<div class="${i === on ? 'on ' + tn : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${esc(l)}</em></div>`).join('')}</div>`;
-    K.hill(box.firstChild, { spread: [lo, hi, c.slice(cut)], v, fmt, H: innerWidth < 760 ? 190 : H, name, tone: tn, slice: on >= 0 ? [steps[on][1], steps[on][2]] : null, foot: false, wide: true, label: `${name} among all companies` });
+    K.hill(box.firstChild, { spread: [lo, hi, c.slice(cut)], v, H: innerWidth < 760 ? 190 : H, mark: false, tone: tn, slice: on >= 0 ? [steps[on][1], steps[on][2]] : null, foot: false, wide: true, label: `${name} among all companies` });
   }
-  const RISKS = [['Low', 0, 20], ['Moderate', 20, 40], ['High', 40, 60], ['Very high', 60, 100]], RISK_TN = ['good', 'ok', 'bad', 'bad'];
+  const RISKS = [['Low', 0, 20], ['Moderate', 20, 40], ['High', 40, 60], ['Very high', 60, 100]], RISK_TN = ['good', 'ok', 'weak', 'bad'];
   function risk() {
     const g = S.glance || {}, h = S.compare && S.compare.hills && S.compare.hills.risk, k = RISKS.findIndex(r => r[0] === g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
     show('rk-card', !!(h && k >= 0));
-    if (h && k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k][0]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => ranked(b, { hill: h, steps: RISKS, on: k, tn: RISK_TN[k], name: cx.SYM, fmt: () => '' })); }
+    if (h && k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k][0]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => ranked(b, { hill: h, steps: RISKS, on: k, tn: RISK_TN[k], name: cx.SYM })); }
     const rows = [['vol_1y'], ['beta_1y'], ['mdd_1y'], ['mdd_5y'], ['short_float'], ...(isBank() ? [] : [['debt_ebitda'], ['int_cover'], ['altman_z']]), ['profit_years']].map(([x]) => M(x)).filter(m => m.key);
-    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : 'bad'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
+    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : f.level === 'High' ? 'weak' : 'bad'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
     show('rk-why', rows.length > 1);
     if (rows.length > 1) { const half = Math.ceil((rows.length + (fail ? 1 : 0)) / 2), H = `<div class="kt-h"><span class="kt-n"></span><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl txt"><i>Riskier</i><i>Safer</i></span></div>`;
       put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
@@ -407,7 +414,7 @@
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────
-  const VAL = { Cheap: 'good', 'Slightly cheap': 'fair', 'In line': 'ok', 'Slightly expensive': 'ok', Expensive: 'bad' };
+  const VAL = { Cheap: 'good', 'Slightly cheap': 'fair', 'In line': 'ok', 'Slightly expensive': 'weak', Expensive: 'bad' };
   function valuation() {
     const g = S.glance || {}, p = price(), bank = isBank();
     // each yardstick as a price range: what the stock would cost if it were valued like the middle half of its industry
