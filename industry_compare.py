@@ -34,6 +34,7 @@ GROUPS = [
         ("pb", "Price / book", "low", "x", None, "The price compared with what the company owns minus what it owes.", "Under 1 means it costs less than its net assets."),
         ("p_fcf", "Price / free cash flow", "low", "x", _loss("fcf"), "What you pay for $1 of cash left after all spending.", "Harder to flatter than the P/E, because it counts cash."),
         ("p_ocf", "Price / operating cash flow", "low", "x", _loss("ocf"), "What you pay for $1 of cash the business brings in, before investment.", "Lower is cheaper."),
+        ("p_ffo", "Price / FFO", "low", "x", None, "For property trusts: the price against funds from operations, their profit before wear on buildings.", "Under 15 is cheap for most, over 20 is expensive."),
         ("ev_sales", "EV / sales", "low", "x", None, "The whole company, debt included, compared with its yearly sales.", "Fairer than price / sales when debt is large."),
         ("ev_ebitda", "EV / EBITDA", "low", "x", _loss("ebitda"), "The whole company, debt included, compared with profit before interest, tax and wear.", "Around 10 is common. Fast growers sit higher."),
         ("ev_ebit", "EV / EBIT", "low", "x", _loss("ebit"), "The whole company, debt included, compared with its operating profit.", "Stricter than EV / EBITDA, because wear counts as a cost."),

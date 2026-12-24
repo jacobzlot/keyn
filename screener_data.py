@@ -675,7 +675,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     quality_value(cols)
     screener_more.finish(cols, [b["cik"] for b in base])
     counts = {k: sum(v is not None for v in cols[k]) for k in keys}   # stocks with a value, per column
-    return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts}
+    return {"as_of": score.get("as_of"), "n": len(base), "keys": keys, "cols": cols, "counts": counts, "rates": more["rates"]}
 
 
 # ── Screens on the server ───────────────────────────────────────────────────
