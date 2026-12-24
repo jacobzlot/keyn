@@ -444,40 +444,55 @@
   // ── Valuation: Fair value ───────────────────────────────────────────────
   const VAL = { Cheap: 'good', 'Slightly cheap': 'fair', 'In line': 'ok', 'Slightly expensive': 'weak', Expensive: 'bad' };
   function valuation() {
-    const g = S.glance || {}, p = price(), bank = isBank();
-    // each yardstick as a price range: what the stock would cost if it were valued like the middle half of its industry
-    const w = [], ok = m => m.value > 0 && m.median > 0;
-    const add = (l, tip, a, mid, b) => { if (fin(mid) && mid > 0) { [a, b] = [Math.min(a, b), Math.max(a, b)]; w.push({ l, tip, a: Math.max(0, a), mid, b }); } };
-    const by = (k, l) => { const m = M(k); if (ok(m) && m.low > 0 && m.high > 0) add(l, `The price if it cost ${mult(m.low)} to ${mult(m.high)} like the middle half of its industry. It costs ${mult(m.value)} now.`, p * m.low / m.value, p * m.median / m.value, p * m.high / m.value); };
-    if (p && !isEtf()) {
-      by('pe_ttm', 'P/E'); by('pe_fwd', 'Forward P/E'); by('ps', 'Price / sales');
-      if (!bank) { by('p_fcf', 'Price / free cash flow'); const eb = M('ev_ebitda'), es = M('ev_sales'), ps = M('ps');
-        if (ok(eb) && eb.low > 0 && ok(es) && ok(ps)) { const ev = es.value / ps.value, at = x => p * (ev * x / eb.value - (ev - 1)); add('EV / EBITDA', `The price at ${mult(eb.low)} to ${mult(eb.high)} EBITDA, debt taken into account. It is at ${mult(eb.value)} now.`, at(eb.low), at(eb.median), at(eb.high)); } }
-      if (g.pe_avg_5y > 0 && M('pe_ttm').value > 0) { const m = p * g.pe_avg_5y / M('pe_ttm').value; add('Its own 5-year P/E', `The price at ${mult(g.pe_avg_5y)} earnings, its average over 5 years.`, m, m, m); }
-      const c = S.stock && S.stock.analysts && S.stock.analysts.consensus;
-      if (c && c.target_mean) add('Wall Street targets', `Analysts’ 12-month targets, from the lowest to the highest${c.analysts ? `. ${c.analysts} analysts` : ''}.`, c.target_low || c.target_mean, c.target_mean, c.target_high || c.target_mean);
-    }
-    const hills = [['pe_ttm', 'P/E'], ['pe_fwd', 'Forward P/E'], ['ps', 'Price / sales'], ['fcf_yield', 'Free cash flow yield'], ['ev_ebitda', 'EV / EBITDA'], ['pb', 'Price / book']].filter(([k]) => !(bank && /fcf|ev_/.test(k))).map(([k]) => M(k)).filter(m => m.spread && fin(m.value)).slice(0, 4);
-    show('vl-card', w.length > 1 || hills.length > 0);
-    const mids = w.map(x => x.mid).sort((a, b) => a - b), half = mids.length >> 1, up = mids.length > 1 && p ? (mids.length % 2 ? mids[half] : (mids[half - 1] + mids[half]) / 2) / p - 1 : null;   // the answer the rows below add up to
-    const say = up == null ? g.val_view : up > 0.25 ? 'Cheap' : up > 0.1 ? 'Slightly cheap' : up >= -0.1 ? 'In line' : up >= -0.25 ? 'Slightly expensive' : 'Expensive';
-    put($('vl-top'), topline('What is it worth?', { Cheap: 'Looks cheap', Expensive: 'Looks expensive', 'In line': 'Fairly priced' }[say] || say, VAL[say]));
-    show('vl-field', w.length > 1);
-    if (w.length > 1) chart('valuation', 'vl-field', b => field(b, w, p));
+    // every method, which of them fit this company and the middle of those come from the server (fair_value.py)
+    const g = S.glance || {}, p = price(), f = (!isEtf() && S.compare && S.compare.fair) || {}, w = p ? f.models || [] : [], a = p ? f.answer : null, bank = isBank(), kind = f.kind;
+    const hills = [...(kind === 'reit' ? [['p_ffo'], ['ev_ebitda'], ['pb']] : [['pe_ttm'], ['pe_fwd'], ...(M('pe_ttm').value > 0 ? [] : [['ps']]), ['fcf_yield'], ['ev_ebitda'], ['pb']])].filter(([k]) => !(bank && /fcf|ev_/.test(k))).map(([k]) => M(k)).filter(m => m.spread && fin(m.value)).slice(0, 4);
+    show('vl-card', w.length > 0 || hills.length > 0);
+    const up = a ? a.value / p - 1 : null;
+    const say = !a ? g.val_view : !a.sure ? 'Hard to say' : up > 0.25 ? 'Cheap' : up > 0.1 ? 'Slightly cheap' : up >= -0.1 ? 'In line' : up >= -0.25 ? 'Slightly expensive' : 'Expensive';
+    put($('vl-top'), topline('What is it worth?', { Cheap: 'Looks cheap', Expensive: 'Looks expensive', 'In line': 'Fairly priced' }[say] || say, VAL[say] || 'ok')
+      + (a ? stats([stat('Fair value', pm(a.value), `The middle of the ${a.n} methods below that suit this company. It is a guide, not a price target.`), stat('Upside', spct(up), 'Fair value against today’s price.', dir(up)),
+        stat('Likely range', `${pm(a.low)} to ${pm(a.high)}`, 'Where the middle half of the methods land.'),
+        kind === 'bank' ? stat('Cost of equity', f.cost ? pct(f.cost.cost, 1) : null, 'The yearly return its owners ask for, from bond yields and how much the stock moves with the market.')
+          : stat('WACC', fin(f.wacc) ? pct(f.wacc, 1) : null, 'Weighted average cost of capital: the yearly return its owners and lenders ask for together. Higher means future profit is worth less today.')]) : ''));
+    show('vl-field', w.length > 0);
+    if (w.length) chart('valuation', 'vl-field', b => field(b, w, p));
+    behind(f, a, p);
     show('vl-hills', hills.length > 0);
     put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">Against its ${than().toLowerCase()}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
     hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
-  // One row per yardstick on a shared price scale, with today's price running through all of them
-  function field(box, w, p) {
-    const s = w.map(x => x.mid).sort((a, b) => a - b), mid = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2, up = mid / p - 1;
+  const pm = v => v >= 100 ? cx.money(Math.round(v)).replace(/\.\d+$/, '') : cx.money(v);
+  // One row per method on a shared price scale, with today's price running through all of them. A formula made for
+  // another kind of company says why in place of its mark, and doesn't count
+  const METHODS = [['industry', 'What investors usually pay'], ['formula', 'Fair value formulas'], ['street', 'Wall Street']];
+  function field(box, all, p) {
+    const w = all.filter(x => x.fits), off = all.filter(x => !x.fits);
     // a stray range must not squeeze the others: the scale ends a little past the middle values
-    const top = Math.max(p * 1.25, Math.min(Math.max(...w.map(x => x.b)), Math.max(...w.map(x => x.mid)) * 1.35, p * 6)) * 1.04, X = v => Math.max(0, Math.min(100, v / top * 100)), tk = K.ticks(0, top, innerWidth < 760 ? 3 : 6).filter(v => v && X(v) < 97);
-    const m = v => cx.money(v).replace(/\.\d+$/, d => v >= 100 ? '' : d);
-    box.innerHTML = `<div class="kw-r head"><span></span><span class="kw-t"><b class="kw-now" style="left:${X(p)}%"><i>Today ${cx.money(p)}</i></b></span><span></span></div>
-      ${w.map(x => `<div class="kw-r"><span class="kw-l"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${esc(x.l)}</span></span><span class="kw-t">${tk.map(v => `<s style="left:${X(v)}%"></s>`).join('')}<i class="kw-b" style="left:${X(x.a)}%;width:${Math.max(0, X(x.b) - X(x.a)).toFixed(2)}%"></i><i class="kw-m ${x.mid >= p ? 'up' : 'dn'}" style="left:${X(x.mid)}%"></i><u style="left:${X(p)}%"></u></span><span class="kw-v"><b>${m(x.mid)}</b><em class="${dir(x.mid / p - 1)}">${spct(x.mid / p - 1)}</em></span></div>`).join('')}
-      <div class="kw-r foot"><span></span><span class="kw-t">${tk.map(v => `<span style="left:${X(v)}%">${m(v)}</span>`).join('')}</span><span></span></div>
-      <div class="kw-r sum"><span class="kw-l"><span class="sk-dotted"${cx.tipAttr('The middle of all the rows. It ignores quality: a company that grows faster than its industry usually deserves more.')}>Middle of all ${w.length}</span></span><span class="kw-t"></span><span class="kw-v"><b>${m(mid)}</b><em class="${dir(up)}">${spct(up)}</em></span></div>`;
+    const top = Math.max(p * 1.25, Math.min(Math.max(0, ...w.map(x => x.high)), Math.max(0, ...w.map(x => x.value)) * 1.35, p * 4)) * 1.04, X = v => Math.max(0, Math.min(100, v / top * 100)), tk = K.ticks(0, top, innerWidth < 760 ? 3 : 6).filter(v => v && X(v) < 97);
+    const row = (x, mid, c = '') => `<div class="kw-r${c}"><span class="kw-l"><span class="sk-dotted"${cx.tipAttr(x.what)}>${esc(x.name)}</span></span>${mid}<span class="kw-v"><b>${pm(x.value)}</b><em class="${c ? '' : dir(x.value / p - 1)}">${spct(x.value / p - 1)}</em></span></div>`;
+    const grid = tk.map(v => `<s style="left:${X(v)}%"></s>`).join(''), now = `<u style="left:${X(p)}%"></u>`;
+    box.innerHTML = `<div class="kw-r head"><span></span><span class="kw-t"><b class="kw-now" style="left:${X(p)}%"><i>Today ${cx.money(p)}</i></b></span><span class="kw-v"><i>Fair value</i><i>Upside</i></span></div>
+      ${METHODS.map(([k, l]) => { const r = w.filter(x => x.group === k); return r.length ? `<div class="kw-r grp"><span class="kw-l">${l}</span><span class="kw-t">${grid}${now}</span><span></span></div>` + r.map(x => row(x, `<span class="kw-t">${grid}${x.high > x.low ? `<i class="kw-b" style="left:${X(x.low)}%;width:${Math.max(0, X(x.high) - X(x.low)).toFixed(2)}%"></i>` : ''}<i class="kw-m" style="left:${X(x.value)}%"></i>${now}</span>`)).join('') : ''; }).join('')}
+      <div class="kw-r foot"><span></span><span class="kw-t">${tk.map(v => `<span style="left:${X(v)}%">${pm(v)}</span>`).join('')}</span><span></span></div>
+      ${off.length ? `<div class="kw-r grp off"><span class="kw-l">Not counted</span></div>${off.map(x => row(x, `<span class="kw-why">${esc(x.why)}</span>`, ' off')).join('')}` : ''}`;
+  }
+  // What has to come true for today's price to be right, what its money earns, and how far the methods agree
+  function behind(f, a, p) {
+    const out = [], lbl = t => `<span class="kf-n">${esc(t)}</span>`, n = f.needs, c = f.cost, pc = v => pct(v, Math.abs(v) < 0.0995 ? 1 : 0);
+    const bars = l => { l = l.filter(x => fin(x[1])); const top = Math.max(0.05, ...l.map(x => Math.abs(x[1]))); return l.map(([t, v, k, s]) => `<div class="kb-r"><span>${esc(t)}</span><span class="kb-t"><i class="${k}" style="width:${Math.max(1.5, Math.abs(v) / top * 100).toFixed(1)}%"></i></span><b>${s || pc(v)}</b></div>`).join(''); };
+    const add = (title, tip, body, on, tones, words) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(words.length, on, tones[on], words[on], words[0], words[words.length - 1])}</div>`);
+    const roe = n && n.what === 'roe', dv = n && n.what === 'dividend', cmp = n ? (fin(n.expect) ? n.expect : n.past) : null;
+    if (n && fin(cmp)) { const need = fin(n.need) ? n.need : n.over ? 0.6 : -0.2, d = need - cmp, e = roe ? 0.015 : 0.03;
+      add(roe ? 'What return is priced in?' : 'How much growth is priced in?', roe ? 'The return on equity it would have to keep earning for today’s price to be fair.' : dv ? 'How fast its dividend would have to grow at first for today’s price to be fair.' : 'How fast its free cash would have to grow for the next 5 years, slowing after that, for today’s price to be fair.',
+        lbl(roe ? 'Return on equity' : dv ? 'Dividend growth a year' : 'Growth a year') + bars([['Today’s price needs', need, 'v', fin(n.need) ? '' : n.over ? 'Over 60%' : 'Below −20%'], [roe ? 'Earned in the past year' : 'Analysts expect, sales', n.expect, 'g'], [roe ? 'Average, 5 years' : dv ? 'Past years' : 'Past 3 years, sales', n.past, 'g']]), d > e ? 0 : d < -e ? 2 : 1, ['bad', 'ok', 'good'], dv || roe ? ['More than it managed', 'About the same', 'Less than it managed'] : ['More than expected', 'As expected', 'Less than expected']); }
+    if (c) { const d = c.ret - c.cost, bank = c.what === 'roe';
+      add('Does it earn more than its money costs?', bank ? 'Return on equity against the return its owners ask for. Only a bank or insurer that earns more is worth more than its book value.' : 'Return on invested capital against WACC, the return its owners and lenders ask for. Growth only adds value when it earns more.',
+        lbl('A year, for every $100 in the business') + bars([['It earns', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'Its owners ask for' : 'Its money costs (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'bad' : 'weak', 'ok', 'fair', 'good'], ['Less', 'About even', 'More', 'Far more']); }
+    if (a) { const w = f.models.filter(x => x.fits), hi = w.filter(x => x.value >= p).length, lo = w.length - hi, s = (a.high - a.low) / a.value, at = v => Math.max(0, Math.min(100, 50 + (v / a.value - 1) * 62.5));
+      add('How much do the methods agree?', 'The further apart they are, the less any one answer means.', `<div class="ex-g">${lbl(`${w.length} methods against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div>
+        <div class="ex-g"><div class="ex-r"><span>Fair value</span><b>${pm(a.value)}</b><span class="ex-t"><i style="left:${at(a.low).toFixed(1)}%;right:${(100 - at(a.high)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>From <b>${pm(a.low)}</b></span><span>To <b>${pm(a.high)}</b></span></span></div></div>`, s > 0.6 ? 0 : s > 0.3 ? 1 : 2, ['weak', 'ok', 'good'], ['Far apart', 'Some spread', 'Close']); }
+    show('vl-why', out.length > 0); put($('vl-grid'), out.join('')); $('vl-grid').className = 'kv-grid n' + (out.length || 1);
   }
 
   // ── Business: revenue lines, customers ──────────────────────────────────

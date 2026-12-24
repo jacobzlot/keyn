@@ -2498,7 +2498,18 @@ def api_stock_compare(sym):
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    import fair_value
     import industry_compare
+    def load(ver, at):
+        hill = cached("compare_hills:" + ver, 600, lambda: industry_compare.hills(t))
+        out = industry_compare.for_stock(t, sym, at, _plain_industry, hill)
+        i = at.get(sym)
+        if i is not None and t["cols"]["sector"][i]:
+            peers = {m["key"]: m for g in (out or {}).get("groups", []) if g["key"] == "valuation" for m in g["rows"]}
+            fair = fair_value.for_stock({k: v[i] for k, v in t["cols"].items()}, t.get("rates"), peers)
+            if fair and fair["models"]:
+                out = dict(out or {"symbol": sym, "groups": [], "hills": {}}, fair=fair)
+        return out
     try:
         t = _screen_table_now()
         if t is None:
@@ -2507,8 +2518,7 @@ def api_stock_compare(sym):
             return resp, 503
         ver = f"{t['as_of']}:{t['n']}"
         at = cached("screen_index:" + ver, 600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
-        hill = cached("compare_hills:" + ver, 600, lambda: industry_compare.hills(t))
-        out = cached(f"compare:{ver}:{sym}", 600, lambda: industry_compare.for_stock(t, sym, at, _plain_industry, hill))
+        out = cached(f"compare:{ver}:{sym}", 600, lambda: load(ver, at))
     except Exception as e:
         log.warning("compare %s: %s: %s", sym, type(e).__name__, e)
         return error_response(e)
