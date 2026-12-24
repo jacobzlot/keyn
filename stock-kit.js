@@ -289,7 +289,7 @@
     const N = c.reduce((a, b) => a + b, 0), soft = wide ? 5 : N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
     const s = c.map((_, i) => { let a = 0, w = 0; for (let k = -7; k <= 7; k++) if (i + k >= 0 && i + k < n) { const q = Math.exp(-k * k / soft); a += c[i + k] * q; w += q; } return a / w; }), mx = Math.max(...s) || 1;
     const X = x => (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * W, Y = q => B - q / mx * (B - T);
-    const p = [[0, Y(s[0] * 0.92)], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(s[n - 1] * 0.92)]];
+    const edge = (a, b) => wide ? Math.max(0, a + (a - b) / 2) : a * 0.92, p = [[0, Y(edge(s[0], s[1]))], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(edge(s[n - 1], s[n - 2]))]];
     const yAt = x => { for (let i = 1; i < p.length; i++) if (p[i][0] >= x) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1); return p[p.length - 1][1]; };
     const line = curve(p), area = `${line}L${W},${B}L0,${B}Z`;
     const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = slice ? X(slice[0]) : xv == null ? 0 : Math.max(0, xv - W * 0.035), b = slice ? X(slice[1]) : xv == null ? 0 : Math.min(W, xv + W * 0.035);
