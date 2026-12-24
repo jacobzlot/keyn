@@ -10,8 +10,9 @@ import moat_score
 YEAR = datetime.date.today().year
 
 
-def company(revenue, growth=1.1, rpo=None, dips=0, ahead=0):
-    """Ten years of results; the last `dips` years before the latest fall. ahead: years reported before the others."""
+def company(revenue, growth=1.1, rpo=None, dips=0, ahead=0, filed=None):
+    """Ten years of results; the last `dips` years before the latest fall. ahead: years reported before the others.
+    filed: the sales its filing states in dollars, when the yearly figures are in another currency."""
     revs = [revenue / growth ** (9 - i) for i in range(10)]
     for i in range(dips):
         revs[2 * i + 1] = revs[2 * i] * 0.9
@@ -19,7 +20,7 @@ def company(revenue, growth=1.1, rpo=None, dips=0, ahead=0):
              "gross_profit": r * .5, "operating_income": r * .2, "net_income": r * .15, "income_tax": r * .04,
              "total_assets": r, "current_liabilities": r * .2, "cash": r * .1, "equity": r * .5}
             for i, r in enumerate(revs)]
-    return moat_score.stats(hist, False, {"revenue": revenue, "rpo": rpo})
+    return moat_score.stats(hist, False, {"revenue": filed or revenue, "rpo": rpo})
 
 
 def edges(companies):
@@ -81,6 +82,39 @@ class EarlyReporters(unittest.TestCase):
     def test_other_currencies_stay_out(self):
         meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD" if k < 10 else "JPY"} for k in self.companies}
         self.assertEqual(moat_score.industry_context(self.companies, meta)["Tools"]["n"][YEAR], 9)
+
+
+class WhoCounts(unittest.TestCase):
+    """Whose sales make up the industry total, beside ten companies selling $100 each."""
+    TEN = {i: company(100, growth=1) for i in range(1, 11)}
+
+    def score(self, other, currency="USD"):
+        meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD"} for k in (*self.TEN, 11)}
+        meta[11]["currency"] = currency
+        return moat_score.score_all({**self.TEN, 11: other}, meta)
+
+    def shares(self, res, k):
+        return next((n["years"] for n in res[k]["direction"]["nums"] if n["key"] == "share"), None)
+
+    def test_a_company_that_stopped_reporting_drops_out(self):
+        for gone, total in ((-2, 1000), (-1, 1500)):   # no report for 2 years: out; one year late: still counted
+            _, ctx, _ = self.score(company(500, growth=1, ahead=gone))
+            self.assertAlmostEqual(ctx["Tools"]["rev"][YEAR - 1], total)
+
+    def test_pesos_labelled_dollars_stay_out(self):
+        res, ctx, _ = self.score(company(9000, growth=1, filed=500))
+        self.assertAlmostEqual(ctx["Tools"]["rev"][YEAR - 1], 1000)
+        self.assertAlmostEqual(self.shares(res, 1)[-1]["v"], 0.1)
+        self.assertIsNone(self.shares(res, 11))
+
+    def test_no_share_for_a_company_in_another_currency(self):
+        res, _, _ = self.score(company(9000, growth=1), "CLP")
+        self.assertIsNone(self.shares(res, 11))
+        self.assertEqual({n["key"] for n in res[11]["direction"]["nums"]}, {"ret", "gm"})
+
+    def test_fast_growth_is_not_another_currency(self):
+        _, ctx, _ = self.score(company(500, growth=2))
+        self.assertAlmostEqual(ctx["Tools"]["rev"][YEAR - 1], 1500)
 
 
 class Direction(unittest.TestCase):

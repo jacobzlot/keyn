@@ -3336,7 +3336,7 @@ def _load_moat(sym):
     st = moat_score.stats(hist, moat_score.is_financial(sec, ind), allm["facts"].get(cik))
     ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
     nm = _db_rows("SELECT name FROM tickers WHERE symbol = %s", (sym,))
-    out = moat_score.score(st, ctx, label, cik, allm["ref"], (allm["meta"].get(cik) or {}).get("currency") == "USD",
+    out = moat_score.score(st, ctx, label, cik, allm["ref"], st is not None and moat_score.in_dollars(st, allm["meta"].get(cik)),
                            _short_name(nm[0]["name"]) if nm and nm[0]["name"] else sym)
     if out is None or out.get("score") is None:
         return out
