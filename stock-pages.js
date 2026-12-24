@@ -182,51 +182,78 @@
   }
 
   // ── Keyn rating ─────────────────────────────────────────────────────────
-  // /api/score/<sym>: seven sections scored 0–100 (50 = typical), weighed into one number; its rank among all stocks is
+  // /api/score/<sym>: seven factors scored 0–100 (50 = typical), weighed into one number; its rank among all stocks is
   // the rating. /api/stock/<sym>/ratings adds the sector rank and the technical and Wall Street ratings beside it
   const WORDS = ['Strong Sell', 'Sell', 'Hold', 'Buy', 'Strong Buy'], INK = ['bad', 'weak-ink', 'ok-ink', 'fair-ink', 'good'];
-  const SEC = { Valuation: 'valuation', Profitability: 'profitability', Momentum: 'momentum', Growth: 'growth', 'Capital Allocation': 'capital', 'Financial Health': 'health', 'Estimate Revisions': 'revisions' };
-  const ALL = ['Momentum', 'Estimate Revisions'];   // ranked against every stock, the rest against the sector
-  const SIZE = { Mega: 'Mega caps', Large: 'Large caps', Mid: 'Mid caps', Small: 'Small caps', Micro: 'Micro caps', Nano: 'Nano caps' };
-  const low = s => s.charAt(0) + s.slice(1).toLowerCase(), band = v => step(v, [30, 40, 60, 70, Infinity]);
+  // In the order they stand around the score: its name here, the key in the sector data, a word per level, and the facts that
+  // can explain it (row, what it says, the sector's figure), the plainest first. way: 1 where the factor is strong, −1 where
+  // it is weak, 0 where it is average, so good news is never given as the reason for a poor score
+  const p1 = v => { const a = Math.abs(v * 100); return `${a.toFixed(a < 9.95 ? 1 : 0).replace(/\.0$/, '')}%`; }, x1 = v => v.toFixed(v < 9.95 ? 1 : 0).replace(/\.0$/, ''), sp1 = v => (v < 0 ? '−' : '') + p1(v), up1 = v => (p1(v) === '0%' ? '' : v < 0 ? '−' : '+') + p1(v);
+  const cents = v => Math.abs(v) < 0.995 ? `${Math.round(Math.abs(v) * 100)} cent${Math.round(Math.abs(v) * 100) === 1 ? '' : 's'}` : `$${Math.abs(v).toFixed(2)}`, moved = (v, a, b) => `${v < 0 ? b : a} ${p1(v)}`, five = (a, b) => [`Very ${a}`, a[0].toUpperCase() + a.slice(1), 'Average', b[0].toUpperCase() + b.slice(1), `Very ${b}`];
+  const FACTORS = [
+    ['Profitability', 'Profitability', 'profitability', five('low', 'high'), [['net_margin', v => v < 0 ? `Loses ${cents(v)} on every $1 of sales` : `Keeps ${cents(v)} of every $1 of sales`, v => (v < 0 ? '−' : '') + cents(v)], ['roic', v => v > 0 && `Earns ${p1(v)} a year on the money invested in it`, sp1], ['fcf_margin', v => v > 0 && `Turns ${p1(v)} of sales into free cash`, sp1]]],
+    ['Growth', 'Growth', 'growth', five('slow', 'fast'), [['rev_growth', v => `Sales ${moved(v, 'grew', 'fell')} in a year`, up1], ['rev_fwd', v => `Sales are expected to ${moved(v, 'grow', 'fall')} this year`, up1], ['eps_growth', v => `Profit per share ${moved(v, 'grew', 'fell')} in a year`, up1], ['rev_3y', v => `Sales ${moved(v, 'grew', 'fell')} a year over 3 years`, up1]]],
+    ['Momentum', 'Momentum', 'momentum', five('weak', 'strong'), [['perf_1y', v => `The price is ${moved(v, 'up', 'down')} in a year`, up1], ['perf_6m', v => `The price is ${moved(v, 'up', 'down')} in 6 months`, up1], ['off_high', v => `${p1(v)} below its high of the past year`, p1], ['perf_3m', v => `The price is ${moved(v, 'up', 'down')} in 3 months`, up1]]],
+    ['Estimate Revisions', 'Profit estimates', 'revisions', five('weak', 'strong'), [['eps_rev', (v, way) => Math.abs(v) >= 0.0005 && v * way >= 0 && `Analysts ${v < 0 ? 'cut' : 'raised'} them ${p1(v)} in 3 months`, up1], ['net_rev', (v, way) => v && v * way >= 0 && `More analysts ${v < 0 ? 'cut' : 'raised'} them than ${v < 0 ? 'raised' : 'cut'} them this month`], ['eps_surprise', (v, way) => v * way >= 0 && `Last quarter’s result ${moved(v, 'beat them by', 'missed them by')}`, up1]]],
+    ['Valuation', 'Valuation', 'valuation', ['Very expensive', 'Expensive', 'Average', 'Cheap', 'Very cheap'], [['pe_ttm', v => `Costs ${x1(v)} times its yearly profit`, x1], ['pe_fwd', v => `Costs ${x1(v)} times this year’s expected profit`, x1], ['p_fcf', v => `Costs ${x1(v)} times its free cash flow`, x1], ['ps', v => `Costs ${x1(v)} times its yearly sales`, x1], ['pb', v => `Costs ${x1(v)} times what it owns after debts`, x1]]],
+    ['Financial Health', 'Financial health', 'health', five('weak', 'strong'), [['int_cover', v => v > 0 && `Earns ${x1(v)} times its interest bill`, x1], ['current_ratio', v => `Has $${v.toFixed(2)} for every $1 due within a year`, v => `$${v.toFixed(2)}`], ['net_cash_pct', (v, way) => v * way >= 0 && (v > 0 ? 'Has more cash than debt' : `Has ${v > -0.03 ? 'a little ' : ''}more debt than cash`)], ['debt_ebitda', v => v >= 0 && `Debt is ${x1(v)} times its yearly operating profit`, x1]]],
+    ['Capital Allocation', 'Use of cash', 'capital', five('poor', 'good'), [['shares_1y', (v, way) => Math.abs(v) >= 0.0005 && v * way <= 0 && (v < 0 ? `Cut its share count ${p1(v)} in a year` : `Issued new shares: ${p1(v)} more in a year`), up1], ['sh_yield', v => v > 0 && `Paid out ${p1(v)} of its value in a year`, sp1], ['roic_chg_3y', (v, way) => v * way >= 0 && `Return on investment ${v < 0 ? 'fell' : 'rose'} ${p1(v).slice(0, -1)} points in 3 years`], ['div_3y', v => v > 0 && `Dividend grew ${p1(v)} a year`, sp1]]],
+  ];
+  const band = v => step(v, [30, 40, 60, 70, Infinity]);
+  // The plainest fact that points the same way as the factor's own score, else any other figure of the section that does,
+  // else how it compares. all: the factor is ranked against every stock, not the sector
+  function fact(key, v, list, all) {
+    const sec = S.sections && (S.sections.sections || []).find(x => x.key === key), at = band(v), way = at > 2 ? 1 : at < 2 ? -1 : 0, side = n => n > 55 ? 1 : n < 45 ? -1 : 0, full = (sec && sec.rows) || [], peers = all ? 'most stocks' : 'most of its sector';
+    // better or worse than the sector's middle in the same direction, not only by rank: loss-makers rank below any price
+    const rows = full.filter(x => !x.nm && fin(x.value) && fin(x.score) && side(x.score) === way && Math.abs(x.value) < (x.fmt === 'pct' || x.fmt === 'pp' ? 10 : 1000) && (!way || !fin(x.median) || (x.value - x.median) * (x.better === 'low' ? -1 : 1) * way > 0)
+      && !(x.key === 'eps_rev' && x.value > 1) && !(x.key === 'net_cash_pct' && !fin((full.find(y => y.key === 'de') || {}).value)));   // no debt on file counts as none there
+    const join = (t, a, b) => way && a === b ? '' : `${t}. Sector: ${b}`;
+    for (const [k, say, med] of list) {
+      const x = rows.find(y => y.key === k), t = x && say(x.value, way), out = t && (med && fin(x.median) ? join(t, med(x.value), med(x.median)) : t);
+      if (out) return out;
+    }
+    if (!way) return `In line with ${peers}`;
+    for (const x of rows) {
+      if (/_score$|^ins_cap$|^net_upgrades$/.test(x.key) || !fin(x.median) || list.some(l => l[0] === x.key)) continue;
+      const f = q => x.fmt === 'pct' || x.fmt === 'pp' ? sp1(q) : x1(q).replace('-', '−'), out = join(`${x.name.replace(/ \((YoY|1Y)\)/, '').replace(/ [A-Z](?=[a-z])/g, c => c.toLowerCase())}: ${f(x.value)}`, f(x.value), f(x.median));
+      if (out) return out;
+    }
+    return `${way > 0 ? 'Better' : 'Worse'} than ${peers}`;
+  }
   function rating() {
     const d = S.score, k = (S.ratings && S.ratings.keyn) || null, ok = !!(d && d.s && d.sec && d.weights), b = (d && d.backtest) || {};
-    show('sk-score', ok); if (!ok) { show('kr-why', false); return show('kr-past', false); }
-    const on = d.s <= 2 ? 0 : d.s === 3 ? 1 : d.s <= 7 ? 2 : d.s === 8 ? 3 : 4, r = k && k.rank, big = b.large && b.large.n, trend = fin(d.nr) && fin(d.n) ? d.nr - d.n : 0;
-    put($('kr-top'), topline('What does Keyn think?', WORDS[on], T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`) + stats([
-      stat('Keyn rating', `${d.s} <small>of 10</small>`, `1 to 10, by where the stock ranks among all US stocks. Only the best and worst 2% get a 10 or a 1.${fin(d.cov) ? ` ${pct(d.cov)} of the data it uses is available for this stock.` : ''}`),
-      fin(d.n) ? stat('Better than', `${Math.max(1, Math.min(99, Math.round(d.n / 10)))}% <small>of stocks</small>`, `Moves a little each night toward what the day’s data says, so one quiet day can’t change the rating.${Math.abs(trend) >= 8 ? ` It is ${trend > 0 ? 'rising' : 'falling'} now.` : ''}`) : '',
-      r ? stat('Sector rank', `#${r.n} <small>of ${r.of}</small>`, `Its place among the rated stocks in ${esc(r.sector)}. #1 is the best.`) : '',
-      d.L && big ? stat('Large-company rank', `#${d.L} <small>of ${big}</small>`, `Its place among the ${big} largest US stocks. #1 is the best.`) : '']));
-    const parts = Object.entries(d.weights).filter(([n]) => fin(d.sec[n])).map(([n, w]) => ({ n, w, v: d.sec[n] })).sort((x, y) => (y.v - 50) * y.w - (x.v - 50) * x.w);
-    chart('score', 'kr-pull', box => pull(box, parts));
+    show('sk-score', ok); if (!ok) return show('kr-why', false);
+    const on = d.s <= 2 ? 0 : d.s === 3 ? 1 : d.s <= 7 ? 2 : d.s === 8 ? 3 : 4, r = k && k.rank;
+    put($('kr-top'), topline('What does Keyn think?', WORDS[on], T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
+    const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
+    chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
+    put($('kr-rank'), [fin(d.n) ? `Better than <b>${Math.max(1, Math.min(99, Math.round(d.n / 10)))}%</b> of US stocks` : '', r ? `<b>#${r.n}</b> of ${r.of} in ${esc(r.sector)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(''));
+    put($('kr-facts'), [...parts].sort((x, y) => y.v - x.v).map(p => `<li data-f="${p.i}"><b>${p.l}</b><em style="color:var(--k-${INK[band(p.v)]})">${p.w[band(p.v)]}</em>${p.f ? `<span>${p.f}</span>` : ''}</li>`).join(''));
+    // a petal and its line in the list light up together
+    const hero = $('kr-hero');
+    hero.onpointerover = e => { const t = e.target.closest('[data-f]'); hero.classList.toggle('on', !!t); hero.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('cur', !!t && x.dataset.f === t.dataset.f)); };
+    hero.onpointerleave = () => { hero.classList.remove('on'); hero.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); };
     behind(d, k, on, b);
-    past(d, b, on);
   }
-  // Each section stands above or below the line of a typical company. Its width is how much it counts, so its area is
-  // what it adds to the rating or takes away
-  function pull(box, parts) {
-    const W = Math.round(box.clientWidth), sm = W < 720, top = Math.max(25, ...parts.map(p => p.v - 50)), bot = Math.max(12, ...parts.map(p => 50 - p.v)), px1 = 250 / (top + bot);
-    // live prices redraw the page every half minute; the same blocks are left alone, or an open tip would go
-    const key = W + JSON.stringify(parts); if (box._key === key) return; box._key = key;
-    const nm = p => `<b>${esc(low(p.n))}</b><small>Counts ${pct(p.w)}</small>`, bar = p => `--c:var(--k-${T5[band(p.v)]})`;
-    box.innerHTML = sm ? `<div class="krb-l"><div class="krb-lh"><span>Hurts</span><span>Typical</span><span>Helps</span></div>${parts.map((p, i) => { const a = Math.abs(p.v - 50); return `<div class="krb-r" data-i="${i}" tabindex="0"><span class="krb-n">${nm(p)}</span><span class="krb-t"><i style="${bar(p)};height:${(6 + p.w * 90).toFixed(0)}px;${p.v >= 50 ? 'left' : 'right'}:50%;width:${Math.max(1, a).toFixed(1)}%"></i></span><b>${p.v}</b></div>`; }).join('')}</div>`
-      : `<div class="krb" style="grid-template-columns:${parts.map(p => `minmax(0,${(p.w * 100).toFixed(1)}fr)`).join(' ')} 62px"><span class="krb-z" style="top:${(top * px1 + 26).toFixed(0)}px"><em>Typical</em></span>${parts.map((p, i) => { const up = p.v >= 50, h = Math.max(3, Math.abs(p.v - 50) * px1); return `<div class="krb-c" data-i="${i}" tabindex="0"><div class="krb-u" style="height:${(top * px1 + 26).toFixed(0)}px">${up ? `<b>${p.v}</b><i style="${bar(p)};height:${h.toFixed(0)}px"></i>` : ''}</div><div class="krb-d" style="height:${(bot * px1 + 26).toFixed(0)}px">${up ? '' : `<i style="${bar(p)};height:${h.toFixed(0)}px"></i><b>${p.v}</b>`}</div><span class="krb-n">${nm(p)}</span></div>`; }).join('')}</div>`;
-    const tip = tipFor(box, W), hide = () => tip.hide();
-    box.querySelectorAll('[data-i]').forEach(el => {
-      const p = parts[el.dataset.i], go = () => { const x = el.offsetLeft; tip.show(sm ? 0 : x + el.offsetWidth / 2 < W / 2 ? x + el.offsetWidth + 8 : x - 8, sm ? el.offsetTop + el.offsetHeight : 26, facts(p)); };
-      el.onpointerenter = el.onfocus = go; el.onpointerleave = el.onblur = hide;
+  // The rating with a petal per factor around it: the longer, the better the company does on it. The factors keep their
+  // places, so every stock has its own shape
+  function bloom(box, parts, score, on) {
+    const W = Math.round(box.clientWidth), key = W + '|' + score + JSON.stringify(parts.map(p => p.v)); if (W < 80 || box._key === key) return; box._key = key;   // live prices redraw the page; the same shape is left alone
+    const sm = W < 480, R = Math.min(178, W / 2 - (sm ? 84 : 96)), r0 = R * 0.36, n = parts.length, gap = 0.05, H = 2 * R + (sm ? 64 : 76), f2 = q => q.map(v => v.toFixed(1)).join(',');
+    const at = (r, a) => [r * Math.sin(a), -r * Math.cos(a)];
+    const petal = (r1, a, z, c0) => { const c = Math.min(c0, (r1 - r0) / 2), i = c / r0, o = c / r1; return `M${f2(at(r0, a + i))}Q${f2(at(r0, a))} ${f2(at(r0 + c, a))}L${f2(at(r1 - c, a))}Q${f2(at(r1, a))} ${f2(at(r1, a + o))}A${f2([r1, r1])} 0 0 1 ${f2(at(r1, z - o))}Q${f2(at(r1, z))} ${f2(at(r1 - c, z))}L${f2(at(r0 + c, z))}Q${f2(at(r0, z))} ${f2(at(r0, z - i))}A${f2([r0, r0])} 0 0 0 ${f2(at(r0, a + i))}Z`; };
+    let defs = '', g = '';
+    parts.forEach((p, i) => {
+      const a = (i - 0.5) / n * 2 * Math.PI + gap / 2, z = a + 2 * Math.PI / n - gap, r1 = r0 + R * 0.07 + (R * 0.93 - r0) * p.v / 100, c = T5[band(p.v)], e = r1 - 1.75, o = 11 / r1, m = (a + z) / 2, [x, y] = at(R + (sm ? 11 : 16), m), w = p.l.split(' '), two = w.length === 2, ln = two ? w : [p.l], up = Math.cos(m);
+      defs += `<radialGradient id="kr-g${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${r1.toFixed(1)}" style="--c:var(--k-${c})"><stop offset="${(r0 / r1).toFixed(3)}" stop-opacity=".16"/><stop offset="1" stop-opacity=".62"/></radialGradient>`;
+      g += `<g data-f="${p.i}" style="--c:var(--k-${c});--d:${i * 45}ms"><path d="${petal(R, a, z, 10)}" class="kb-0"/><g class="kb-1"><path d="${petal(r1, a, z, 10)}" fill="url(#kr-g${i})"/><path d="M${f2(at(e, a + o))}A${f2([e, e])} 0 0 1 ${f2(at(e, z - o))}" class="kb-2"/></g>
+        <text text-anchor="${Math.abs(x) < 20 ? 'middle' : x > 0 ? 'start' : 'end'}">${ln.map((t, q) => `<tspan x="${x.toFixed(1)}" y="${(y + 5 + (q - (ln.length - 1) * (0.5 + up / 2)) * 17 - (up < -0.5 ? -4 : 0)).toFixed(1)}">${t}</tspan>`).join('')}</text></g>`;
     });
-  }
-  // The data points that say most about a section's score: its best where it helps, its worst where it hurts
-  function facts(p) {
-    const sec = S.sections && (S.sections.sections || []).find(x => x.key === SEC[p.n]), up = p.v >= 50, rows = ((sec && sec.rows) || []).filter(r => fin(r.value) && fin(r.score) && fin(r.median) && !/_score$/.test(r.key));
-    const f = (r, v) => r.fmt === 'x' ? `${v.toFixed(Math.abs(v) >= 100 ? 0 : 1)}×` : r.fmt === 'int' ? v.toFixed(0) : r.fmt === 'ratio' ? v.toFixed(2) : `${v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(1)}%`;
-    const best = rows.sort((x, y) => up ? y.score - x.score : x.score - y.score).slice(0, 3);
-    return `<b>${esc(low(p.n))}: ${p.v} of 100</b><small>50 is typical for ${ALL.includes(p.n) ? 'all stocks' : 'its sector'}</small>${best.length ? `<div class="krb-f"><small></small><small>${esc(cx.SYM)}</small><small>Sector</small>${best.map(r => `<span>${esc(r.name)}</span><em>${f(r, r.value)}</em><span>${f(r, r.median)}</span>`).join('')}</div>` : ''}`;
+    box.innerHTML = `<svg class="kb-s" width="${W}" height="${H.toFixed(0)}" viewBox="${-W / 2} ${(-R - (sm ? 26 : 30)).toFixed(1)} ${W} ${H.toFixed(1)}" role="img" aria-label="Keyn rating ${score} of 10, ${WORDS[on]}. ${parts.map(p => `${p.l}: ${p.w[band(p.v)].toLowerCase()}`).join(', ')}"><defs>${defs}</defs>${g}
+      <text class="kb-n" y="${sm ? 5 : 9}" text-anchor="middle" style="fill:var(--k-${INK[on]})">${score}</text><text class="kb-o" y="${sm ? 21 : 30}" text-anchor="middle">of 10</text></svg>`;
   }
 
-  // What else to weigh: other ratings, the latest signs, what came next for stocks like it, and how badly it can go
+  // What else to weigh: other ratings, the latest signs, how past ratings like it did, and how badly it can go
   function behind(d, k, on, b) {
     const out = [], lbl = t => `<span class="kf-n">${t}</span>`, T3 = ['weak', 'ok', 'good'];
     const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
@@ -246,13 +273,14 @@
       const m = signs.reduce((a, x) => a + x.s, 0) / signs.length, at = step(m, [-0.6, -0.3, 0.3001, 0.6, Infinity]);
       add('What are the latest signs?', 'What has happened around the stock lately. Not all of it counts toward the rating.', signs.map(x => `<div class="kb-r plain"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${x.l}</span><b class="${x.s > 0 ? 'up' : x.s < 0 ? 'dn' : 'na'}">${x.v}</b></div>`).join(''), 5, at, T5[at], ['Negative', 'Mostly negative', 'Mixed', 'Mostly positive', 'Positive'][at], 'Negative', 'Positive');
     }
-    // the test's stocks of this size: those with this rating, against all of them
-    const tier = (b.by_score_tier || {})[d.z], me = tier && tier[d.s], from = String(b.period || '').split('–')[0];
-    if (me && me.n >= 100) {
-      const all = Object.values(tier), N = all.reduce((a, x) => a + x.n, 0), beat = all.reduce((a, x) => a + x.beat * x.n, 0) / N, e = me.beat - beat, at = step(e, [-0.06, -0.025, 0.025, 0.06, Infinity]), w = Math.max(me.beat, beat, 0.6), size = SIZE[d.z];
-      add('What usually came next?', `What happened over the next 12 months to stocks this size with this rating, ${me.n.toLocaleString('en-US')} times since ${from}, including those that later went bust. A test on past data, not live results.`,
-        lbl('Beat the S&amp;P 500 within a year') + bar(`${size} rated ${d.s}`, me.beat / w, 'v', pct(me.beat)) + bar(`All ${size.toLowerCase()}`, beat / w, 'g', pct(beat)) + `<p class="fm-n">Half of them ${me.median < 0 ? 'lost' : 'returned'} ${pct(Math.abs(me.median))} or more.</p>`, 5, at, T5[at], ['Worse', 'Slightly worse', 'About the same', 'Slightly better', 'Better'][at], 'Worse', 'Better');
+    // what $10,000 became in this stock's group, in a test on past data
+    const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers], spx = st['S&P 500'];
+    if (mine && every && spx) {
+      const at = step(mine.vs_peers_yr, [-0.05, -0.005, 0.005, 0.05, Infinity]), w = Math.max(mine.total, every.total, spx.total) + 1, usd = x => `$${(Math.round((x.total + 1) * 100) * 100).toLocaleString('en-US')}`;
+      add('Have past ratings worked?', `What $10,000 became in stocks rated ${G}, ${b.period}, after trading costs. The verdict compares them with owning every US stock worth $300M or more in equal amounts. This is a test on past data, not live results.`,
+        lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g'], ['S&amp;P 500', spx, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
     }
+    const me = ((b.by_score_tier || {})[d.z] || {})[d.s];
     const oc = (b.outcomes || {}).by_score, h = oc && oc[d.s] && oc[d.s].halved, all = b.outcomes && b.outcomes.All && b.outcomes.All.halved;
     if (fin(h) && fin(all)) {
       // by the worst 1 in 10 for its size where there are enough of them, else by how often its rating lost half; a company
@@ -261,25 +289,11 @@
       add('How badly can it go?', 'How often stocks with this rating lost half their value within 12 months, in the same test on past data.',
         lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (bad != null || (fail && fail !== 'Low') ? `<p class="fm-n">${bad != null ? `The worst 1 in 10 this size lost ${pct(bad)} or more.` : ''}${fail && fail !== 'Low' ? ` The risk of the company failing is ${fail.toLowerCase()}.` : ''}</p>` : ''), 4, at, ['bad', 'weak', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
     }
-    put($('kr-grid'), out.join('')); $('kr-grid').className = 'kv-grid n' + (out.length || 1); show('kr-why', out.length > 0);
-  }
-
-  // How past ratings did: what $10,000 became in each group, with this stock's group lit
-  function past(d, b, on) {
-    const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'], st = pf && pf.stats, me = st && st[G[on]], peer = st && st[pf.peers], sp = st && st['S&P 500'];
-    show('kr-past', !!(me && peer && sp)); if (!me || !peer || !sp) return;
-    const from = b.period.split('–')[0], yr = v => pct(v, 1).replace('-', '−'), sg = v => `<span class="${tint(v)}">${spct(v, 1)}</span>`, e = me.vs_peers_yr, at = step(e, [-0.05, -0.005, 0.005, 0.05, Infinity]);
-    put($('kr-past-top'), topline(`How did past ${WORDS[on]} ratings do?`, ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], T5[at], `Test on past data, ${b.period}`) + stats([
-      stat(`${G[on]}, a year`, yr(me.cagr), `The yearly return of owning every stock rated ${G[on]}, after trading costs.`),
-      stat('Against all stocks', sg(e), 'A year, against owning every US stock worth $300M or more in equal amounts.'),
-      stat('Against the S&amp;P 500', sg(me.vs_spy_yr), 'A year, against the S&P 500 with dividends. A few very large companies make up much of that index.'),
-      stat('Worst fall', spct(me.max_dd), 'The largest fall from a high along the way.')]));
-    const list = [...G.map((g, i) => ({ l: g, v: 1 + st[g].total, c: i === on ? T5[on] : '' })), { l: 'All stocks', v: 1 + peer.total, x: 1 }, { l: 'S&amp;P 500', v: 1 + sp.total }], top = Math.max(...list.map(x => x.v));
-    put($('kr-grew'), `<span class="kf-n">What $10,000 became, ${b.period}</span><div class="kgw" role="img" aria-label="${list.map(x => `${x.l} $${Math.round(x.v * 1e4).toLocaleString('en-US')}`).join(', ')}">${list.map(x => `<div class="${x.c ? 'on ' : ''}${x.x ? 'x' : ''}"><div class="kgw-b"><b>$${Math.round(x.v * 100) * 100 >= 1e4 ? `${(x.v * 10).toFixed(1)}K` : (Math.round(x.v * 100) * 100).toLocaleString('en-US')}</b><i style="height:${(x.v / top * 190).toFixed(0)}px${x.c ? `;--c:var(--k-${x.c})` : ''}"></i></div><span>${x.l}</span></div>`).join('')}</div>`);
-    const oc = b.outcomes || {}, hold = pf.hold || {}, B = oc['Buy or better'], Z = oc['Sell or worse'];
-    put($('kr-how'), `Each section compares the stock’s data with other companies in its sector, or with all stocks for ${ALL.map(x => x.toLowerCase()).join(' and ')}. They count ${Object.entries(d.weights).sort((x, y) => y[1] - x[1]).map(([n, w]) => `${esc(low(n))} ${pct(w)}`).join(', ')}. Ratings are updated every night.
-      The test bought every stock worth $300M or more with that rating in equal amounts, from ${from}, rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Buy stocks were kept until they fell below ${hold['Buy or better']}, Strong Buy until below ${hold['Strong Buy']}` : ''}. It used only data known at the time and includes companies that later went bust or were bought out.${B && Z ? ` Stocks rated Buy or better beat the typical stock their size ${pct(B.beat_peers)} of the time over the next 12 months, those rated Sell or worse ${pct(Z.beat_peers)}.` : ''}${st[pf.ew] ? ` The S&amp;P 500 with every company in equal amounts returned ${yr(st[pf.ew].cagr)} a year.` : ''}${d.weights['Estimate Revisions'] ? ' Estimate revisions joined the rating in December 2026 and are not part of the test.' : ''}
+    const hold = (pf && pf.hold) || {};
+    put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `
+      The test on past data bought every stock worth $300M or more with a rating, in equal amounts, and rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Buy stocks were kept until they fell below ${hold['Buy or better']}` : ''}. It used only what was known at the time and includes companies that later went bust or were bought out. Profit estimates joined the rating in December 2026 and are not part of it.` : ''}
       Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
+    put($('kr-grid'), out.join('')); $('kr-grid').className = 'kv-grid n' + (out.length || 1); show('kr-why', out.length > 0);
   }
 
   // ── Management ──────────────────────────────────────────────────────────
