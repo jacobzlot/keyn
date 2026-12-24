@@ -543,22 +543,14 @@ def serve_page(name):
 
 
 @app.route("/")
-def index():
-    """Signed-in visitors get the dashboard, everyone else the landing page.
-    Sign-in is still per device (keyn-partials.js mirrors it into this cookie)."""
-    resp = serve_page("home.html" if request.cookies.get("keyn_signed_in") == "1" else "welcome.html")
-    resp.headers["Vary"] = "Cookie"
-    return resp
-
-
 @app.route("/markets")
 def markets():
-    """The market dashboard, open to signed-out visitors too."""
+    """The site opens on the market dashboard, signed in or not."""
     return serve_page("home.html")
 
 
 # Pages that were retired: old links land somewhere useful instead of a 404
-RETIRED = {"laboratory.html": "/screener.html"}
+RETIRED = {"laboratory.html": "/screener.html", "welcome.html": "/"}
 
 
 @app.route("/<path:path>")
