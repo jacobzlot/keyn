@@ -139,6 +139,18 @@ def _mean(v):
     return sum(v) / len(v) if v else None
 
 
+def _same_money(series, revenue):
+    """Whether the yearly sales are in the same currency as the filing's own total. Some filings add a dollar
+    column to figures in pesos or rupees: the filing reads as dollars while the yearly sales are not."""
+    past = [x["rev"] for x in series if x["rev"] and x["rev"] > 0]
+    return not past or not revenue or revenue <= 0 or any(1 / 3 <= r / revenue <= 3 for r in past)
+
+
+def in_dollars(st, m):
+    """Only these companies' sales can be added up, ranked and shown as a share of the industry."""
+    return (m or {}).get("currency") == "USD" and st.get("same_money", True)
+
+
 def stats(hist, financial, facts=None):
     """Per-company yearly figures, before comparing with the industry."""
     hist = _clean(hist)
@@ -153,7 +165,7 @@ def stats(hist, financial, facts=None):
     top = customer_split.largest(facts.get("customers"))
     return {"fy": hist[-1]["fiscal_year"], "financial": financial, "series": s,
             "rets": [x["ret"] for x in s if x["ret"] is not None],
-            "revenue": hist[-1].get("revenue"), "ahead": ahead,
+            "revenue": hist[-1].get("revenue"), "ahead": ahead, "same_money": _same_money(s, facts.get("revenue")),
             "top_customer": top if top and top[0] >= 0.10 else None}
 
 
@@ -174,7 +186,7 @@ def industry_context(all_stats, meta):
     for ind, members in groups.items():
         by, newest = {}, max(st["series"][-1]["fy"] for _, st in members)
         for cik, st in members:
-            usd = (meta.get(cik) or {}).get("currency") == "USD"
+            usd = in_dollars(st, meta.get(cik))
             for x in st["series"]:
                 y = by.setdefault(x["fy"], {"ret": [], "gm": [], "om": [], "sga": [], "rev": 0.0, "n": 0})
                 for k in ("ret", "gm", "om", "sga"):
@@ -191,7 +203,7 @@ def industry_context(all_stats, meta):
         med = {fy: {k: statistics.median(v[k]) if len(v[k]) >= 5 else None for k in ("ret", "gm", "om", "sga")}
                for fy, v in by.items()}
         usd = sorted(((st["revenue"], cik) for cik, st in members
-                      if st.get("revenue") and (meta.get(cik) or {}).get("currency") == "USD"), reverse=True)
+                      if st.get("revenue") and in_dollars(st, meta.get(cik))), reverse=True)
         ahead = [st["ahead"] for _, st in members if st.get("ahead")]   # only companies that report it
         grew = [g for g in (_grew(_n_growth(st["series"])) for _, st in members) if g is not None]
         ctx[ind] = {"med": med, "rev": {fy: v["rev"] for fy, v in by.items() if v["n"] >= 5},
@@ -395,7 +407,7 @@ def sources(st, sig, ctx, grp, cik):
     return out
 
 
-def direction(st, ctx):
+def direction(st, ctx, usd=True):
     """Last 3 years against the 3 before: returns, gross margin and share, each against the industry."""
     s, med, tot = st["series"], (ctx or {}).get("med") or {}, (ctx or {}).get("rev") or {}
     t = s[-1]["fy"]
@@ -427,7 +439,7 @@ def direction(st, ctx):
         nums.append({"key": "gm", "then": a, "now": b, "move": moves[-1], "years": yearly(lambda x: lead(x, "gm"))})
         pts.append({"lead": "Pricing edge growing" if moves[-1] > 0 else "Pricing edge shrinking" if moves[-1] < 0 else "Pricing edge steady",
                     "text": f"Gross margin {_pts(b, 'points')} against the industry, from {_pts(a, 'points')}."})
-    share = lambda x: x["rev"] / tot[x["fy"]] if x["rev"] and tot.get(x["fy"]) else None
+    share = lambda x: x["rev"] / tot[x["fy"]] if usd and x["rev"] and tot.get(x["fy"]) else None
     sa, sb = share(then[-1]), share(s[-1])
     if None not in (sa, sb) and max(sa, sb) >= 0.005:
         d, step = sb - sa, max(0.005, 0.1 * sa)
@@ -517,7 +529,7 @@ def score(st, ctx=None, industry_name=None, cik=None, ref=None, usd=True, name="
         watch.append({"lead": "Signs of an edge forming", "text": "A gross or operating margin pulling above the industry's, "
                                                                   "or a growing share of its sales, would be the first signs of a moat."})
 
-    dirn = direction(st, ctx)
+    dirn = direction(st, ctx, usd)
     out.update(level=level, desc=desc, score=sc,
                size={"level": level, "summary": summary, "points": pts, "years": n},
                direction=dirn, trend=dirn and dirn["level"], sources=src, watch=watch[:3], proof=PROOF)
@@ -531,7 +543,7 @@ def reference(stats_by_cik, ctxs, meta):
         if not st or len(st["rets"]) < 2:
             continue
         m = meta.get(cik) or {}
-        sig = signals(st, pick_context(ctxs, m.get("industry"), m.get("sector"))[0], m.get("currency") == "USD")
+        sig = signals(st, pick_context(ctxs, m.get("industry"), m.get("sector"))[0], in_dollars(st, m))
         for k in ref:
             if sig.get(k) is not None:
                 ref[k].append(sig[k])
@@ -551,7 +563,7 @@ def score_all(stats_by_cik, meta):
             m = meta.get(cik) or {}
             try:   # one company's odd figures must not blank the moat for every company
                 out[cik] = score(st, pick_context(ctx, m.get("industry"), m.get("sector"))[0], None, cik, ref,
-                                 m.get("currency") == "USD")
+                                 in_dollars(st, m))
             except Exception as e:
                 failed.append((cik, f"{type(e).__name__}: {e}"))
     if failed:

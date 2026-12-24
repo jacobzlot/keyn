@@ -242,10 +242,16 @@
     // insiders
     const t = S.stock && S.stock.insider_summary, on = !!(t && t.first_trade); show('mg-ins', on);
     if (on) {
-      const buy = t.buys_365 || 0, sell = t.sells_365 || 0, mx = Math.max(buy, sell, 1), from = new Date(Math.max(Date.parse(t.first_trade + 'T12:00:00'), Date.now() - 365 * 864e5)).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-      const l = t.people || [], bar = (k, v, c) => `<div class="kb-r"><span>${k}</span><span class="kb-t"><i class="${c}" style="width:${(v / mx * 100).toFixed(1)}%"></i></span><b>${v ? cx.big(v) : '$0'}</b></div>`;
-      put($('mg-ins'), topline('Are insiders buying?', buy > sell ? 'Yes' : sell ? 'No, selling' : 'No trades', buy > sell ? 'good' : '', `Since ${from}`)
-        + (buy || sell ? `<div class="kv-grid${l.length ? '' : ' n1'}"><div class="mg-bars">${bar('Bought', buy, 'gd')}${bar('Sold', sell, 'v')}</div>${l.length ? `<div>${l.map(x => `<div class="mg-tr"><span><b>${esc(filed(x.owner_name))}</b><small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : ''}">${x.code === 'P' ? 'Bought' : 'Sold'} ${cx.big(x.value)}</b><small>${cx.date(x.last_trade)}</small></span></div>`).join('')}</div>` : ''}</div>` : ''));
+      // this quarter and the 3 before it, by the day of the trade
+      const q = t.quarters || [], all = q.reduce((a, r) => ({ buys: a.buys + r.buys, sells: a.sells + r.sells }), { buys: 0, sells: 0 }), buy = all.buys, sell = all.sells, l = t.people || [];
+      const at = r => new Date(r.start + 'T12:00:00'), qn = r => `Q${Math.floor(at(r).getMonth() / 3) + 1} ${at(r).getFullYear()}`, cash = v => v ? cx.big(v) : '$0', n = (k, one) => k ? `${k} ${k === 1 ? one : one + 's'}` : '';
+      const since = q.length > 3 ? 'Last 4 quarters' : t.quarters_from ? 'Since ' + new Date(t.quarters_from + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+      put($('mg-ins'), topline('Are insiders buying?', buy > sell ? 'Yes' : sell ? 'No, selling' : 'No trades', buy > sell ? 'good' : '', since)
+        + (buy || sell ? `<div class="kv-grid${l.length ? '' : ' n1'}"><div id="mg-ins-q"></div>${l.length ? `<div>${l.map(x => `<div class="mg-tr"><span><b>${esc(filed(x.owner_name))}</b><small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : ''}">${x.code === 'P' ? 'Bought' : 'Sold'} ${cx.big(x.value)}</b><small>${cx.date(x.last_trade)}</small></span></div>`).join('')}</div>` : ''}</div>` : ''));
+      if (buy || sell) chart('management', 'mg-ins-q', b => K.figure(b, { title: 'Bought and sold each quarter',
+        read: i => { const r = i == null ? all : q[i]; return [{ k: 'Bought', sw: 'gd', v: cash(r.buys), d: n(r.buyers, 'person').replace('persons', 'people') }, { k: 'Sold', sw: 'v', v: cash(r.sells), d: n(r.sellers, 'person').replace('persons', 'people') }]; },
+        when: i => i == null ? '' : qn(q[i]) + (i === q.length - 1 ? ' so far' : ''),
+        draw: (box, pick) => K.cols(box, { items: q.map(r => ({ l: qn(r) })), mode: 'side', series: [{ v: q.map(r => r.buys), look: 'good' }, { v: q.map(r => r.sells), look: 'solid' }], axis: v => cash(v), H: 240, label: `What insiders bought and sold on the market. ${q.map(r => `${qn(r)}: bought ${cash(r.buys)}, sold ${cash(r.sells)}`).join('. ')}`, pick }) }));
     }
     show('pg-people', ppl.length > 0);
     if (ppl.length) put($('pg-people-table'), `<thead><tr><th>Name</th><th>Role</th><th>Age</th><th>Pay last year</th></tr></thead><tbody>${ppl.map(o =>

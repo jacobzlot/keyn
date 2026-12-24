@@ -1181,9 +1181,39 @@ def _insider_summary(cik):
     out = _jsonable(r[0])
     out["people"] = [_jsonable(x) for x in _db_rows(
         """SELECT owner_name, max(relationship) AS relationship, code, sum(value) AS value, max(trade_date) AS last_trade
-           FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S') AND value > 0 AND trade_date >= CURRENT_DATE - 365
+           FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S') AND value > 0
+             AND trade_date >= date_trunc('quarter', CURRENT_DATE) - interval '9 months'
            GROUP BY owner_name, code ORDER BY code, value DESC LIMIT 5""", (cik,))] if r[0]["trades"] else []
+    out.update(_insider_quarters(cik) if r[0]["trades"] else {"quarters": [], "quarters_from": None})
     return out
+
+
+def _insider_quarters(cik):
+    """What insiders bought and sold on the market in this quarter and the 3 before it. Quarters from before the
+    trades we hold are left out: nothing stored is not the same as nothing traded."""
+    done = _db_rows("""SELECT min(day) FILTER (WHERE job = 'insiders') AS daily,
+                              array_agg(day) FILTER (WHERE job = 'insider_quarters') AS quarters
+                       FROM sec_index_done WHERE job IN ('insiders', 'insider_quarters')""")[0]
+    daily, loaded = done["daily"], set(done["quarters"] or ())
+    rows = _db_rows("""SELECT q::date AS start,
+          coalesce(sum(t.value) FILTER (WHERE t.code = 'P'), 0) AS buys,
+          coalesce(sum(t.value) FILTER (WHERE t.code = 'S'), 0) AS sells,
+          count(DISTINCT t.owner_name) FILTER (WHERE t.code = 'P') AS buyers,
+          count(DISTINCT t.owner_name) FILTER (WHERE t.code = 'S') AS sellers
+        FROM generate_series(date_trunc('quarter', CURRENT_DATE) - interval '9 months',
+                             date_trunc('quarter', CURRENT_DATE), interval '3 months') q
+        LEFT JOIN insider_trades t ON t.issuer_cik = %s AND t.code IN ('P', 'S')
+              AND t.trade_date >= q AND t.trade_date < q + interval '3 months'
+        GROUP BY 1 ORDER BY 1""", (cik,))
+    held = []
+    for r in reversed(rows):   # back from today, as far as there is no gap
+        end = _quarter_ends(r["start"] + datetime.timedelta(100), 2)[0]
+        if r["start"] not in loaded and not (daily and daily <= end):
+            break
+        held.insert(0, r)
+    first = held[0]["start"] if held else None
+    return {"quarters": [_jsonable(r) for r in held],
+            "quarters_from": first and (first if first in loaded else max(first, daily)).isoformat()}
 
 
 def _splits(sym):
@@ -3336,7 +3366,7 @@ def _load_moat(sym):
     st = moat_score.stats(hist, moat_score.is_financial(sec, ind), allm["facts"].get(cik))
     ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
     nm = _db_rows("SELECT name FROM tickers WHERE symbol = %s", (sym,))
-    out = moat_score.score(st, ctx, label, cik, allm["ref"], (allm["meta"].get(cik) or {}).get("currency") == "USD",
+    out = moat_score.score(st, ctx, label, cik, allm["ref"], st is not None and moat_score.in_dollars(st, allm["meta"].get(cik)),
                            _short_name(nm[0]["name"]) if nm and nm[0]["name"] else sym)
     if out is None or out.get("score") is None:
         return out

@@ -406,7 +406,7 @@ body.ss-lock { overflow: hidden; }
 .sx-opt-q { width: 100%; box-sizing: border-box; height: 34px; border: 1px solid #e4e7ec; border-radius: 9px; padding: 0 10px; font: 500 13px var(--font); outline: none; margin-bottom: 8px; }
 .sx-opt-q:focus { border-color: var(--accent); }
 .sx-hist { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
-.sx-hist i { flex: 1; background: #e4e7ec; border-radius: 2px 2px 0 0; min-height: 2px; }
+.sx-hist i { flex: 1; background: #e4e7ec; border-radius: 3px 3px 0 0; min-height: 2px; }
 .sx-hist i.in { background: var(--accent); }
 .sx-hist-ax { display: flex; justify-content: space-between; font-size: 11px; color: #98a2b3; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .sx-pop .ss-rng input { height: 36px; }

@@ -4,16 +4,21 @@ F-5: insider transactions from SEC Form 4.
 Each night we read the SEC daily index for new Form 4 / 4-A filings, keep the
 ones whose issuer is in our universe, download the filing and store each
 non-derivative transaction (buys, sells, grants, option exercises, ...).
-First run backfills INSIDER_BACKFILL_DAYS (default 30).
+First run backfills INSIDER_BACKFILL_DAYS (default 30). The year before that comes from
+SEC's quarterly data sets (one file per quarter), and the days between the newest of
+those files and the first day read here from the daily index.
 
 Transaction codes: P buy, S sale, A grant/award, M option exercise,
 F tax withholding, G gift, D disposition to issuer, C conversion, X exercise.
 """
+import csv
+import io
 import os
 import re
 import xml.etree.ElementTree as ET
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import requests
 
@@ -22,6 +27,9 @@ from jobs.common import log, num, sec_get
 
 FORMS = {"4", "4/A"}
 ARCHIVE = "https://www.sec.gov/Archives/"
+QUARTER_URL = ("https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/"
+               "{y}q{q}_form345.zip")
+QUARTERS = 4            # whole quarters before this one
 XML_RE = re.compile(r"<XML>(.*?)</XML>", re.S | re.I)
 
 
@@ -106,10 +114,112 @@ INSERT = """INSERT INTO insider_trades (accession, seq, issuer_cik, symbol, owne
     ON CONFLICT (accession, seq) DO NOTHING"""
 
 
+def quarter_starts(today, n=QUARTERS):
+    """First days of the n quarters before today's, oldest first."""
+    out, d = [], date(today.year, (today.month - 1) // 3 * 3 + 1, 1)
+    for _ in range(n):
+        d = date(d.year - (d.month == 1), (d.month - 4) % 12 + 1, 1)
+        out.append(d)
+    return out[::-1]
+
+
+def next_quarter(start):
+    return date(start.year + (start.month == 10), start.month % 12 + 3 if start.month < 10 else 1, 1)
+
+
+def _day(s):
+    """'15-JAN-2026' -> date."""
+    try:
+        return datetime.strptime(s.strip(), "%d-%b-%Y").date()
+    except (AttributeError, ValueError):
+        return None
+
+
+def parse_quarter(data, known):
+    """SEC's quarterly Form 3/4/5 data set (zip of tab-separated tables) -> rows as parse() gives them,
+    for issuers in `known`. An amended filing repeats the trades it corrects: only its new ones count."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+
+    def table(name):
+        with z.open(next(n for n in z.namelist() if n.upper().endswith(name))) as f:
+            yield from csv.DictReader(io.TextIOWrapper(f, "utf-8", errors="replace"), delimiter="\t",
+                                      quoting=csv.QUOTE_NONE)
+
+    subs, owners = {}, {}
+    for r in table("SUBMISSION.TSV"):
+        cik, filed = num(r["ISSUERCIK"]), _day(r["FILING_DATE"])
+        if r["DOCUMENT_TYPE"] in FORMS and filed and cik in known:
+            sym = (r.get("ISSUERTRADINGSYMBOL") or "").upper().replace(".", "-") or None
+            subs[r["ACCESSION_NUMBER"]] = (int(cik), sym, filed, r["DOCUMENT_TYPE"] != "4")
+    for r in table("REPORTINGOWNER.TSV"):
+        if r["ACCESSION_NUMBER"] in subs:
+            owners.setdefault(r["ACCESSION_NUMBER"], []).append(r)
+
+    def who(acc):
+        ls = owners.get(acc) or [{}]
+        names = [n for n in (o.get("RPTOWNERNAME") for o in ls) if n]
+        name = " / ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+        rel = (ls[0].get("RPTOWNER_RELATIONSHIP") or "").upper()
+        parts = [t for key, t in (("OFFICER", ls[0].get("RPTOWNER_TITLE") or "Officer"), ("DIRECTOR", "Director"),
+                                  ("TENPERCENT", "10% Owner"), ("OTHER", ls[0].get("RPTOWNER_TXT") or "Other")) if key in rel]
+        return name or "Unknown", int(num(ls[0].get("RPTOWNERCIK")) or 0) or None, ", ".join(parts) or None
+
+    rows, amended, seqs, seen = [], [], {}, set()
+    for r in table("NONDERIV_TRANS.TSV"):
+        acc = r["ACCESSION_NUMBER"]
+        if acc not in subs:
+            continue
+        cik, sym, filed, is_amended = subs[acc]
+        name, owner, rel = who(acc)
+        shares, price = num(r["TRANS_SHARES"]), num(r["TRANS_PRICEPERSHARE"])
+        ad, held = r.get("TRANS_ACQUIRED_DISP_CD"), r.get("DIRECT_INDIRECT_OWNERSHIP")
+        seq = seqs[acc] = seqs.get(acc, -1) + 1
+        row = (acc, seq, cik, sym, name, owner, rel, _day(r["TRANS_DATE"]), filed, r.get("TRANS_CODE") or None,
+               ad == "A" if ad else None, shares, price, round(shares * price, 2) if shares and price else None,
+               num(r.get("SHRS_OWND_FOLWNG_TRANS")), held == "D" if held else None)
+        if is_amended:
+            amended.append(row)
+        else:
+            seen.add((cik, owner, *row[7:8], row[9], shares, price))
+            rows.append(row)
+    return rows + [r for r in amended if (r[2], r[5], r[7], r[9], r[11], r[12]) not in seen]
+
+
+def backfill(conn, known, today=None):
+    """Loads the quarters before the daily filings begin, once each. Returns the first day after the newest
+    quarter loaded this way, or None. A file that can't be read is tried again the next night."""
+    today = today or date.today()
+    first = conn.execute("SELECT min(day) FROM sec_index_done WHERE job = 'insiders'").fetchone()[0]
+    done = {r[0] for r in conn.execute("SELECT day FROM sec_index_done WHERE job = 'insider_quarters'")}
+    for start in quarter_starts(today):
+        if start in done or (first and first <= start):
+            continue
+        name = f"{start.year}q{(start.month + 2) // 3}"
+        try:
+            rows = parse_quarter(sec_get(QUARTER_URL.format(y=start.year, q=(start.month + 2) // 3), timeout=120).content, known)
+        except (requests.RequestException, zipfile.BadZipFile, KeyError, StopIteration, RuntimeError) as e:
+            log(f"  insiders {name}: not loaded, {type(e).__name__}: {e}")
+            continue
+        have = {r[0] for r in conn.execute(
+            "SELECT DISTINCT accession FROM insider_trades WHERE filed_date >= %s AND filed_date < %s",
+            (start, next_quarter(start)))}
+        rows = [r for r in rows if r[0] not in have]
+        with conn.cursor() as cur:
+            for i in range(0, len(rows), 5000):
+                cur.executemany(INSERT, rows[i:i + 5000])
+        sec_index.mark_done(conn, "insider_quarters", start)   # commits the rows with it
+        done.add(start)
+        log(f"  insiders {name}: {len(rows)} transactions from the quarterly file")
+    return next_quarter(max(done)) if done else None
+
+
 def run(conn, lookback=None, limit=None):
     lookback = lookback or int(os.environ.get("INSIDER_BACKFILL_DAYS", "30"))
     known = {r[0] for r in conn.execute(
         "SELECT DISTINCT cik FROM tickers WHERE active AND cik IS NOT NULL")}
+    after = None if limit else backfill(conn, known)
+    if after:   # the days between the last quarterly file and the first daily one
+        lookback = max(lookback, min(200, (date.today() - after).days))
     written = failed = 0
     for day in sec_index.pending_days(conn, "insiders", lookback):
         rows = sec_index.filings(day)

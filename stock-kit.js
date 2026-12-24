@@ -84,17 +84,16 @@
   let uid = 0;
   const grad = (id, cls, down = true) => `<linearGradient id="${id}" class="${cls}" x1="0" y1="${down ? 0 : 1}" x2="0" y2="${down ? 1 : 0}"><stop offset="0"/><stop offset="1"/></linearGradient>`;
   // looks: soft (faded body, firm edge), move (the same, green above the line), solid, est (faded, dashed edge)
-  function column(x, w, y0, y1, look, ids, neg) {
-    const h = Math.abs(y1 - y0), up = y1 <= y0;
-    if (look === 'soft' || look === 'est' || look === 'move') {
-      const t = Math.min(y0, y1);
-      return `<rect x="${f1(x)}" y="${f1(t)}" width="${f1(w)}" height="${f1(Math.max(0, h))}" fill="url(#${ids[neg ? 1 : look === 'move' ? 2 : 0]})"/>`
-        + `<line x1="${f1(x)}" x2="${f1(x + w)}" y1="${f1(y1)}" y2="${f1(y1)}" class="kx-edge${neg ? ' neg' : look === 'move' ? ' pos' : ''}${look === 'est' ? ' est' : ''}"/>`;
-    }
-    const c = `kx-${look}${neg ? ' neg' : ''}`, r = Math.min(3, w / 2, h);
-    if (h < 1) return `<rect x="${f1(x)}" y="${f1(y0 - 1)}" width="${f1(w)}" height="1.5" class="${c}"/>`;
-    return `<path class="${c}" d="${up ? `M${f1(x)},${f1(y0)}V${f1(y1 + r)}Q${f1(x)},${f1(y1)} ${f1(x + r)},${f1(y1)}H${f1(x + w - r)}Q${f1(x + w)},${f1(y1)} ${f1(x + w)},${f1(y1 + r)}V${f1(y0)}Z`
-      : `M${f1(x)},${f1(y0)}V${f1(y1 - r)}Q${f1(x)},${f1(y1)} ${f1(x + r)},${f1(y1)}H${f1(x + w - r)}Q${f1(x + w)},${f1(y1)} ${f1(x + w)},${f1(y1 - r)}V${f1(y0)}Z`}"/>`;
+  // Rounded at the far end, in proportion to its width; flat: only slightly (the lower parts of a stack)
+  function column(x, w, y0, y1, look, ids, neg, flat) {
+    const h = Math.abs(y1 - y0), soft = look === 'soft' || look === 'est' || look === 'move', c = `kx-${look}${neg ? ' neg' : ''}`;
+    const edge = `kx-edge${neg ? ' neg' : look === 'move' ? ' pos' : ''}${look === 'est' ? ' est' : ''}`;
+    if (h < 1) return soft ? `<path class="${edge}" d="M${f1(x)},${f1(y1)}H${f1(x + w)}"/>` : `<rect x="${f1(x)}" y="${f1(y0 - 1)}" width="${f1(w)}" height="1.5" class="${c}"/>`;
+    const r = Math.min(flat ? 2 : Math.max(3, Math.min(12, w * 0.3)), w / 2, h), d = y1 <= y0 ? r : -r;
+    // the far end, from side to side; k: how far inside the bar it runs
+    const end = (k, o = y1 <= y0 ? k : -k) => `${f1(x + k)},${f1(y1 + d)}Q${f1(x + k)},${f1(y1 + o)} ${f1(x + r)},${f1(y1 + o)}H${f1(x + w - r)}Q${f1(x + w - k)},${f1(y1 + o)} ${f1(x + w - k)},${f1(y1 + d)}`;
+    const body = `M${f1(x)},${f1(y0)}L${end(0)}V${f1(y0)}Z`;
+    return soft ? `<path class="kx-fill" d="${body}" fill="url(#${ids[neg ? 1 : look === 'move' ? 2 : 0]})"/><path class="${edge}" d="M${end(1.25)}"/>` : `<path class="${c}" d="${body}"/>`;
   }
 
   // Which column the pointer is on; fingers can drag across. Leaving goes back to the latest.
@@ -128,7 +127,7 @@
       series.forEach((r, j) => {
         const v = r.v[i]; if (!fin(v)) return;
         const look = it.est && r.look === 'soft' ? 'est' : r.look;
-        if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0); }
+        if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0, series.slice(j + 1).some(q => q.v[i])); }
         else if (mode === 'side') s += column(cx - (bw * k + 3 * (k - 1)) / 2 + j * (bw + 3), bw, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0 && r.look !== 'grey' && !r.plain);
         else { const w = r.look === 'soft' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b', id + 'c'], v < 0); }
       });
@@ -352,7 +351,7 @@
   // place: a fund's biggest holdings, largest first, with this company among them (or after them, further down the list)
   function place(big, rank, w) {
     const n = big.length; if (n < 3) return '';
-    const far = !(rank <= n), slots = n + (far ? 2 : 0), st = 200 / slots, top = Math.max(...big, w || 0), bar = (v, i, us) => { const h = Math.max(us ? 3 : 1.5, v / top * 58); return `<rect x="${f1(i * st + st * 0.14)}" y="${f1(64 - h)}" width="${f1(st * 0.72)}" height="${f1(h)}"${us ? ' class="us"' : ''}/>`; };
+    const far = !(rank <= n), slots = n + (far ? 2 : 0), st = 200 / slots, top = Math.max(...big, w || 0), bar = (v, i, us) => { const h = Math.max(us ? 3 : 1.5, v / top * 58); return `<rect x="${f1(i * st + st * 0.14)}" y="${f1(64 - h)}" width="${f1(st * 0.72)}" height="${f1(h + 4)}" rx="${f1(Math.min(4, st * 0.24))}"${us ? ' class="us"' : ''}/>`; };
     return `<svg viewBox="0 0 200 64" preserveAspectRatio="none" class="kcd-b">${big.map((v, i) => bar(v, i, i + 1 === rank)).join('')}${far && w ? bar(w, slots - 1, true) : ''}</svg>`;
   }
 
