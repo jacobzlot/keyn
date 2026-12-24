@@ -185,7 +185,12 @@ def industry_context(all_stats, meta):
                for fy, v in by.items()}
         usd = sorted(((st["revenue"], cik) for cik, st in members
                       if st.get("revenue") and (meta.get(cik) or {}).get("currency") == "USD"), reverse=True)
+        ahead = [st["ahead"] for _, st in members if st.get("ahead")]   # only companies that report it
+        grew = [g for g in (_grew(_n_growth(st["series"])) for _, st in members) if g is not None]
         ctx[ind] = {"med": med, "rev": {fy: v["rev"] for fy, v in by.items() if v["n"] >= 5},
+                    "n": {fy: v["n"] for fy, v in by.items() if v["n"] >= 5},
+                    "ahead": statistics.median(ahead) if len(ahead) >= 5 else None,
+                    "grew": statistics.median(grew) if len(grew) >= 5 else None,
                     "rank": {cik: i + 1 for i, (_, cik) in enumerate(usd)}, "count": len(usd), "size": len(members),
                     "ret_by_year": {fy: m["ret"] for fy, m in med.items() if m["ret"] is not None}}
     return ctx
@@ -283,7 +288,14 @@ def _n_growth(s):
     return [x["growth"] for x in s[-10:] if x["growth"] is not None]
 
 
+def _grew(gr):
+    """Share of years in which sales grew, once there are 3 to judge by."""
+    return sum(x >= 0 for x in gr) / len(gr) if len(gr) >= 3 else None
+
+
 def sources(st, sig, ctx, grp, cik):
+    """The four edges. "pair" is the picture: the company's figure and its industry's ("them" is None
+    when too few companies report it)."""
     s, med = st["series"], (ctx or {}).get("med") or {}
     last = s[-1]
     lm = med.get(last["fy"]) or {}
@@ -347,10 +359,12 @@ def sources(st, sig, ctx, grp, cik):
             v = min(v, 1)
             who = _buyer(tc[1])
             pts.append({"lead": "Depends on one buyer", "text": f"{who} brings in {_p(tc[0])} of sales, which gives that buyer leverage."})
+        pair = ({"name": "Sales signed ahead, share of a year", "me": ahead, "them": (ctx or {}).get("ahead")} if ahead
+                else {"name": "Share of years sales grew", "me": _grew(gr), "them": (ctx or {}).get("grew")})
         out.append({"key": "lockin", "title": "Customer lock-in", "q": "How hard is it to leave?", "verdict": v,
                     "value": f"{_months(ahead)} of sales signed ahead" if ahead else
                              ("Sales grew every year" if not down else f"Sales fell in {sum(x < 0 for x in gr)} of {len(gr)} years"),
-                    "points": pts[:3], "ahead": ahead, "years": [x >= 0 for x in gr]})
+                    "points": pts[:3], "ahead": ahead, "years": [x >= 0 for x in gr], "pair": pair})
 
     # Scale: a big share of the industry's sales, and margins that rise as it grows
     sh, rank, count = sig.get("share"), ((ctx or {}).get("rank") or {}).get(cik), (ctx or {}).get("count") or 0
@@ -367,7 +381,10 @@ def sources(st, sig, ctx, grp, cik):
                         "text": f"Share of industry sales {'up' if sig['d_share'] > 0 else 'down'} "
                                 f"{abs(round(sig['d_share'] * 100, 1))} points over 3 years."})
         out.append({"key": "scale", "title": "Scale", "q": "Does size help?", "verdict": v,
-                    "value": f"{_p(sh)} of industry sales", "points": pts[:3], "share": sh, "place": rank, "of": count})
+                    "value": f"{_p(sh)} of industry sales", "points": pts[:3], "share": sh, "place": rank, "of": count,
+                    # the average share is an equal split between the companies counted that year
+                    "pair": {"name": "Share of its industry’s sales", "me": sh, "them_name": "Industry average",
+                             "them": 1 / n if (n := ((ctx or {}).get("n") or {}).get(last["fy"])) else None}})
     return out
 
 
@@ -380,20 +397,27 @@ def direction(st, ctx):
     if len(then) < 2:
         return None
 
+    def lead(x, k):
+        m = (med.get(x["fy"]) or {}).get(k)
+        return x[k] - m if x[k] is not None and m is not None else None
+
     def gap(rows, k):
-        return _mean([x[k] - med[x["fy"]][k] for x in rows if x[k] is not None and (med.get(x["fy"]) or {}).get(k) is not None])
-    moves, pts, nums = [], [], []   # nums: each measure 3 years ago and now, against the industry
+        return _mean([lead(x, k) for x in rows])
+
+    def yearly(f):
+        return [{"fy": x["fy"], "v": v} for x in then + now if (v := f(x)) is not None]
+    moves, pts, nums = [], [], []   # nums: each measure 3 years ago and now, against the industry, and year by year
     a, b = gap(then, "ret"), gap(now, "ret")
     if None not in (a, b):
         moves.append(1 if b - a >= 0.03 else -1 if b - a <= -0.03 else 0)
-        nums.append({"key": "ret", "then": a, "now": b, "move": moves[-1]})
+        nums.append({"key": "ret", "then": a, "now": b, "move": moves[-1], "years": yearly(lambda x: lead(x, "ret"))})
         pts.append({"lead": "Returns pulling ahead" if moves[-1] > 0 else "Returns slipping back" if moves[-1] < 0 else "Returns holding",
                     "text": f"Return on capital ran {_pts(b, 'points')} against the industry over the last 3 years, "
                             f"from {_pts(a, 'points')} in the 3 before."})
     a, b = gap(then, "gm"), gap(now, "gm")
     if None not in (a, b) and not st["financial"]:
         moves.append(1 if b - a >= 0.02 else -1 if b - a <= -0.02 else 0)
-        nums.append({"key": "gm", "then": a, "now": b, "move": moves[-1]})
+        nums.append({"key": "gm", "then": a, "now": b, "move": moves[-1], "years": yearly(lambda x: lead(x, "gm"))})
         pts.append({"lead": "Pricing edge growing" if moves[-1] > 0 else "Pricing edge shrinking" if moves[-1] < 0 else "Pricing edge steady",
                     "text": f"Gross margin {_pts(b, 'points')} against the industry, from {_pts(a, 'points')}."})
     share = lambda x: x["rev"] / tot[x["fy"]] if x["rev"] and tot.get(x["fy"]) else None
@@ -401,7 +425,7 @@ def direction(st, ctx):
     if None not in (sa, sb) and max(sa, sb) >= 0.005:
         d, step = sb - sa, max(0.005, 0.1 * sa)
         moves.append(1 if d >= step else -1 if d <= -step else 0)
-        nums.append({"key": "share", "then": sa, "now": sb, "move": moves[-1]})
+        nums.append({"key": "share", "then": sa, "now": sb, "move": moves[-1], "years": yearly(share)})
         pts.append({"lead": "Taking share" if moves[-1] > 0 else "Losing share" if moves[-1] < 0 else "Share steady",
                     "text": f"{_p(sb)} of industry sales, from {_p(sa)} three years earlier."})
     if not moves:
