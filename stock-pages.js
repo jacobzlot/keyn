@@ -206,7 +206,7 @@
     const sec = S.sections && (S.sections.sections || []).find(x => x.key === key), at = band(v), way = at > 2 ? 1 : at < 2 ? -1 : 0, side = n => n > 55 ? 1 : n < 45 ? -1 : 0, full = (sec && sec.rows) || [], peers = all ? 'most stocks' : 'most of its sector';
     // better or worse than the sector's middle in the same direction, not only by rank: loss-makers rank below any price
     const rows = full.filter(x => !x.nm && fin(x.value) && fin(x.score) && side(x.score) === way && Math.abs(x.value) < (x.fmt === 'pct' || x.fmt === 'pp' ? 10 : 1000) && (!way || !fin(x.median) || (x.value - x.median) * (x.better === 'low' ? -1 : 1) * way > 0)
-      && !(x.key === 'eps_rev' && x.value > 1) && !(x.key === 'net_cash_pct' && !fin((full.find(y => y.key === 'de') || {}).value)));   // no debt on file counts as none there
+      && !(x.key === 'eps_rev' && x.value > 1));
     const join = (t, a, b) => way && a === b ? '' : `${t}. Sector: ${b}`;
     for (const [k, say, med] of list) {
       const x = rows.find(y => y.key === k), t = x && say(x.value, way), out = t && (med && fin(x.median) ? join(t, med(x.value), med(x.median)) : t);
@@ -222,8 +222,8 @@
   }
   function rating() {
     const d = S.score, k = (S.ratings && S.ratings.keyn) || null, ok = !!(d && d.s && d.sec && d.weights), b = (d && d.backtest) || {};
-    show('sk-score', ok); if (!ok) return show('kr-why', false);
-    const on = d.s <= 2 ? 0 : d.s === 3 ? 1 : d.s <= 7 ? 2 : d.s === 8 ? 3 : 4, r = k && k.rank;
+    show('sk-score', ok); show('kr-more', ok); if (!ok) { show('kr-time', false); return show('kr-why', false); }
+    const on = label(d.s), r = k && k.rank;
     put($('kr-top'), topline('What does Keyn think?', WORDS[on], T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
     const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
     chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
@@ -234,6 +234,7 @@
     hero.onpointerover = e => { const t = e.target.closest('[data-f]'); hero.classList.toggle('on', !!t); hero.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('cur', !!t && x.dataset.f === t.dataset.f)); };
     hero.onpointerleave = () => { hero.classList.remove('on'); hero.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); };
     behind(d, k, on, b);
+    course(d);
   }
   // The rating with a petal per factor around it: the longer, the better the company does on it. The factors keep their
   // places, so every stock has its own shape
@@ -242,15 +243,69 @@
     const sm = W < 480, R = Math.min(178, W / 2 - (sm ? 84 : 96)), r0 = R * 0.36, n = parts.length, gap = 0.05, H = 2 * R + (sm ? 64 : 76), f2 = q => q.map(v => v.toFixed(1)).join(',');
     const at = (r, a) => [r * Math.sin(a), -r * Math.cos(a)];
     const petal = (r1, a, z, c0) => { const c = Math.min(c0, (r1 - r0) / 2), i = c / r0, o = c / r1; return `M${f2(at(r0, a + i))}Q${f2(at(r0, a))} ${f2(at(r0 + c, a))}L${f2(at(r1 - c, a))}Q${f2(at(r1, a))} ${f2(at(r1, a + o))}A${f2([r1, r1])} 0 0 1 ${f2(at(r1, z - o))}Q${f2(at(r1, z))} ${f2(at(r1 - c, z))}L${f2(at(r0 + c, z))}Q${f2(at(r0, z))} ${f2(at(r0, z - i))}A${f2([r0, r0])} 0 0 0 ${f2(at(r0, a + i))}Z`; };
+    // its firm edge: the whole outer side and round both corners, kept inside the shape
+    const edge = (r1, a, z, c0) => { const h = 1.75, c = Math.min(c0, (r1 - r0) / 2), e = r1 - h, s = Math.max(r1 - c - 3, r0 + c), o = c / r1, q = r => h / r; return `M${f2(at(s, a + q(s)))}L${f2(at(r1 - c, a + q(r1 - c)))}Q${f2(at(e, a + q(e)))} ${f2(at(e, a + o))}A${f2([e, e])} 0 0 1 ${f2(at(e, z - o))}Q${f2(at(e, z - q(e)))} ${f2(at(r1 - c, z - q(r1 - c)))}L${f2(at(s, z - q(s)))}`; };
     let defs = '', g = '';
     parts.forEach((p, i) => {
-      const a = (i - 0.5) / n * 2 * Math.PI + gap / 2, z = a + 2 * Math.PI / n - gap, r1 = r0 + R * 0.07 + (R * 0.93 - r0) * p.v / 100, c = T5[band(p.v)], e = r1 - 1.75, o = 11 / r1, m = (a + z) / 2, [x, y] = at(R + (sm ? 11 : 16), m), w = p.l.split(' '), two = w.length === 2, ln = two ? w : [p.l], up = Math.cos(m);
+      const a = (i - 0.5) / n * 2 * Math.PI + gap / 2, z = a + 2 * Math.PI / n - gap, r1 = r0 + R * 0.07 + (R * 0.93 - r0) * p.v / 100, c = T5[band(p.v)], m = (a + z) / 2, [x, y] = at(R + (sm ? 11 : 16), m), w = p.l.split(' '), two = w.length === 2, ln = two ? w : [p.l], up = Math.cos(m);
       defs += `<radialGradient id="kr-g${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${r1.toFixed(1)}" style="--c:var(--k-${c})"><stop offset="${(r0 / r1).toFixed(3)}" stop-opacity=".16"/><stop offset="1" stop-opacity=".62"/></radialGradient>`;
-      g += `<g data-f="${p.i}" style="--c:var(--k-${c});--d:${i * 45}ms"><path d="${petal(R, a, z, 10)}" class="kb-0"/><g class="kb-1"><path d="${petal(r1, a, z, 10)}" fill="url(#kr-g${i})"/><path d="M${f2(at(e, a + o))}A${f2([e, e])} 0 0 1 ${f2(at(e, z - o))}" class="kb-2"/></g>
+      g += `<g data-f="${p.i}" style="--c:var(--k-${c});--d:${i * 45}ms"><path d="${petal(R, a, z, 10)}" class="kb-0"/><g class="kb-1"><path d="${petal(r1, a, z, 10)}" fill="url(#kr-g${i})"/><path d="${edge(r1, a, z, 10)}" class="kb-2"/></g>
         <text text-anchor="${Math.abs(x) < 20 ? 'middle' : x > 0 ? 'start' : 'end'}">${ln.map((t, q) => `<tspan x="${x.toFixed(1)}" y="${(y + 5 + (q - (ln.length - 1) * (0.5 + up / 2)) * 17 - (up < -0.5 ? -4 : 0)).toFixed(1)}">${t}</tspan>`).join('')}</text></g>`;
     });
     box.innerHTML = `<svg class="kb-s" width="${W}" height="${H.toFixed(0)}" viewBox="${-W / 2} ${(-R - (sm ? 26 : 30)).toFixed(1)} ${W} ${H.toFixed(1)}" role="img" aria-label="Keyn rating ${score} of 10, ${WORDS[on]}. ${parts.map(p => `${p.l}: ${p.w[band(p.v)].toLowerCase()}`).join(', ')}"><defs>${defs}</defs>${g}
       <text class="kb-n" y="${sm ? 5 : 9}" text-anchor="middle" style="fill:var(--k-${INK[on]})">${score}</text><text class="kb-o" y="${sm ? 21 : 30}" text-anchor="middle">of 10</text></svg>`;
+  }
+
+  // The share price over five years, in the colour of the rating the stock had at the time. d.h: [day, rating, day, rating, ...],
+  // the days it changed, counted from d.hist.from (research/score/history.py; 0 = not rated)
+  let past = null, pastReq = null;
+  const DAY = 864e5, label = s => s <= 2 ? 0 : s === 3 ? 1 : s <= 7 ? 2 : s === 8 ? 3 : 4;
+  function loadPast() {
+    if (pastReq || !(S.score && S.score.h)) return;
+    pastReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1d&range=5y`).then(j => {
+      const q = j && j.chart && j.chart.result && j.chart.result[0], cl = (q && q.indicators.quote[0].close) || [], off = ((q && q.meta && q.meta.gmtoffset) || 0);
+      past = ((q && q.timestamp) || []).map((t, i) => ({ d: Math.floor((t + off) / 86400), p: cl[i] })).filter(x => fin(x.p)); rating();   // d: days since 1970
+    }).catch(() => { pastReq = null; });
+  }
+  function course(d) {
+    if (d.h && $('kr-more').offsetParent) loadPast();
+    const zero = d.hist && Date.parse(d.hist.from) / DAY, live = d.hist && d.hist.live && Date.parse(d.hist.live) / DAY, h = d.h || [], pts = [];
+    // before Keyn published ratings they are worked out for the last trading day of each week, after that for every day
+    let k = -2;
+    (h.length && past || []).forEach((q, i) => {
+      const n = past[i + 1], week = x => Math.floor((x.d + 3) / 7); while (k + 2 < h.length && zero + h[k + 2] <= q.d) k += 2;
+      if (k >= 0 && (q.d >= live || !n || week(n) !== week(q))) pts.push({ ...q, s: h[k + 1] });
+    });
+    const ok = pts.length >= 26; show('kr-time', ok); if (!ok) return;
+    const l = pts[pts.length - 1]; l.s = d.s;
+    const was = pts.find(q => q.d >= l.d - 366), ago = was.d <= l.d - 330 ? 'a year ago' : `in ${MONTHS[new Date(was.d * DAY).getUTCMonth()]} ${new Date(was.d * DAY).getUTCFullYear()}`;
+    put($('kr-time-top'), topline('How has the rating changed?', !was.s ? '' : was.s === d.s ? `Same as ${ago}` : `${d.s > was.s ? 'Up' : 'Down'} from ${was.s} ${ago}`, !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
+    put($('kr-key'), T5.map((t, i) => pts.some(q => q.s && label(q.s) === i) ? `<span class="${t}"><i></i>${WORDS[i]}</span>` : '').join(''));
+    chart('score', 'kr-course', box => tinted(box, pts));
+  }
+  function tinted(box, pts) {
+    const W = Math.round(box.clientWidth), n = pts.length, l = pts[n - 1], key = [W, n, l.d, l.p, l.s].join('|'); if (W < 80 || box._key === key) return; box._key = key;
+    const sm = W < 620, H = sm ? 250 : 330, T = 14, B = H - 32, f1 = v => v.toFixed(1), a = pts[0].d, vs = pts.map(q => q.p), lo = Math.min(...vs), hi = Math.max(...vs), low = lo - (hi - lo) * 0.12;
+    const X = d => 2 + (d - a) / (l.d - a) * (W - 6), Y = v => T + (hi - v) / ((hi - low) || 1) * (B - T), line = K.curve(pts.map(q => [X(q.d), Y(q.p)])), tone = q => q.s ? T5[label(q.s)] : 'none';
+    // one colour runs into the next: within a few pixels on the line, softly in the shade below it
+    const runs = pts.filter((q, i) => !i || tone(q) !== tone(pts[i - 1])).map(q => ({ x: X(q.d), t: tone(q) }));
+    const grad = (id, soft) => `<linearGradient id="${id}" class="ky-c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${runs.flatMap((q, i) => {
+      if (!i) return [[0, q.t]]; const p = runs[i - 1], z = runs[i + 1] ? runs[i + 1].x : W;
+      return [[q.x - Math.min(soft, (q.x - p.x) / 2), p.t], [q.x + Math.min(soft, (z - q.x) / 2), q.t]];
+    }).map(([x, t]) => `<stop offset="${(x / W).toFixed(4)}" class="${t}"/>`).join('')}</linearGradient>`;
+    const yrs = []; for (let y = new Date(a * DAY).getUTCFullYear() + 1; Date.UTC(y, 0, 1) / DAY < l.d; y++) yrs.push([y, X(Date.UTC(y, 0, 1) / DAY)]);
+    const day = q => new Date(q.d * DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    box.innerHTML = `<svg class="ky-s" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Share price since ${day(pts[0])}, coloured by the Keyn rating at the time: ${pts[0].s || 'not rated'} then, ${l.s} of 10 now">
+      <defs>${grad('ky-c', 4)}${grad('ky-w', 60)}<linearGradient id="ky-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="ky-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${B}"><rect y="${T}" width="${W}" height="${B - T}" fill="url(#ky-f)"/></mask></defs>
+      <path d="${line}L${f1(X(l.d))},${B}L${f1(X(a))},${B}Z" fill="url(#ky-w)" mask="url(#ky-m)"/><path d="${line}" class="ky-l"/>${yrs.filter(([, x]) => x < W - 34).map(([y, x]) => `<text x="${f1(x)}" y="${H - 8}" class="pt-l">${y}</text>`).join('')}
+      <line class="kx-cross" y1="${T}" y2="${B}"/><circle r="5" class="kx-hd"/></svg>`;
+    const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), clear = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
+    svg.onpointermove = svg.onpointerdown = ev => {
+      const mx = ev.clientX - svg.getBoundingClientRect().left, q = pts.reduce((m, c) => Math.abs(X(c.d) - mx) < Math.abs(X(m.d) - mx) ? c : m), x = X(q.d);
+      cross.setAttribute('x1', x); cross.setAttribute('x2', x); dot.setAttribute('cx', x); dot.setAttribute('cy', Y(q.p)); dot.setAttribute('class', `kx-hd on ${tone(q)}`); cross.classList.add('on');
+      tip.show(x < W / 2 ? x + 14 : x - 14, T, `<b>${q.s ? `${q.s} of 10, ${WORDS[label(q.s)]}` : 'Not rated'}</b><span>${cx.money(q.p)}</span><small>${day(q)}</small>`);
+    };
+    svg.onpointerleave = clear;
   }
 
   // What else to weigh: other ratings, the latest signs, how past ratings like it did, and how badly it can go
@@ -274,11 +329,11 @@
       add('What are the latest signs?', 'What has happened around the stock lately. Not all of it counts toward the rating.', signs.map(x => `<div class="kb-r plain"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${x.l}</span><b class="${x.s > 0 ? 'up' : x.s < 0 ? 'dn' : 'na'}">${x.v}</b></div>`).join(''), 5, at, T5[at], ['Negative', 'Mostly negative', 'Mixed', 'Mostly positive', 'Positive'][at], 'Negative', 'Positive');
     }
     // what $10,000 became in this stock's group, in a test on past data
-    const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers], spx = st['S&P 500'];
-    if (mine && every && spx) {
-      const at = step(mine.vs_peers_yr, [-0.05, -0.005, 0.005, 0.05, Infinity]), w = Math.max(mine.total, every.total, spx.total) + 1, usd = x => `$${(Math.round((x.total + 1) * 100) * 100).toLocaleString('en-US')}`;
+    const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers];
+    if (mine && every) {
+      const at = step(mine.vs_peers_yr, [-0.05, -0.005, 0.005, 0.05, Infinity]), w = Math.max(mine.total, every.total) + 1, usd = x => `$${(Math.round((x.total + 1) * 100) * 100).toLocaleString('en-US')}`;
       add('Have past ratings worked?', `What $10,000 became in stocks rated ${G}, ${b.period}, after trading costs. The verdict compares them with owning every US stock worth $300M or more in equal amounts. This is a test on past data, not live results.`,
-        lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g'], ['S&amp;P 500', spx, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
+        lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
     }
     const me = ((b.by_score_tier || {})[d.z] || {})[d.s];
     const oc = (b.outcomes || {}).by_score, h = oc && oc[d.s] && oc[d.s].halved, all = b.outcomes && b.outcomes.All && b.outcomes.All.halved;
@@ -286,13 +341,13 @@
       // by the worst 1 in 10 for its size where there are enough of them, else by how often its rating lost half; a company
       // more likely to fail than most is never low risk
       const bad = me && me.n >= 100 ? -me.p10 : null, at = Math.min({ 'Very high': 0, High: 1, Elevated: 2 }[d.f] ?? 3, 3 - (bad != null ? step(bad, [0.3, 0.4, 0.6, Infinity]) : step(h, [0.035, 0.12, 0.18, Infinity]))), w = Math.max(h, all) * 1.15, fail = k && k.failure && k.failure.level;
-      add('How badly can it go?', 'How often stocks with this rating lost half their value within 12 months, in the same test on past data.',
-        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (bad != null || (fail && fail !== 'Low') ? `<p class="fm-n">${bad != null ? `The worst 1 in 10 this size lost ${pct(bad)} or more.` : ''}${fail && fail !== 'Low' ? ` The risk of the company failing is ${fail.toLowerCase()}.` : ''}</p>` : ''), 4, at, ['bad', 'weak', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
+      add('How badly can it go?', 'How often stocks with this rating lost half their value within 12 months, in the same test on past data. The verdict also counts the company’s size and how likely it is to fail.',
+        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (fail && fail !== 'Low' ? `<p class="fm-n">The risk of the company failing is ${fail.toLowerCase()}.</p>` : ''), 4, at, ['bad', 'weak', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
     }
     const hold = (pf && pf.hold) || {};
     put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `
       The test on past data bought every stock worth $300M or more with a rating, in equal amounts, and rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Buy stocks were kept until they fell below ${hold['Buy or better']}` : ''}. It used only what was known at the time and includes companies that later went bust or were bought out. Profit estimates joined the rating in December 2026 and are not part of it.` : ''}
-      Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
+      ${d.h && d.hist.live ? `In the price chart, ratings before ${new Date(d.hist.live + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} were worked out later, week by week, with today’s method and only what was known at the time, without profit estimates. ` : ''}Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
     put($('kr-grid'), out.join('')); $('kr-grid').className = 'kv-grid n' + (out.length || 1); show('kr-why', out.length > 0);
   }
 
@@ -511,7 +566,7 @@
 
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, rating, management, shorts];
-  const OPEN = { forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
+  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();

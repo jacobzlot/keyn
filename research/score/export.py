@@ -191,6 +191,12 @@ def main():
                 prev = json.load(fh)
         except ValueError:
             prev = None
+    from research.score import history
+    try:
+        past = history.load(prev) or history.rebuild(cy, str(last.date()))
+    except Exception as e:   # the chart of past ratings never holds up tonight's ratings
+        print(f"rating history FAILED: {type(e).__name__}: {e}")
+        past = None
     raw = {df.at[i, "ticker"]: float(pct[i]) * 1000 for i in df.index if pd.notna(pct[i])}
     state, base_as_of, base = nightly(prev, str(last.date()), raw)
     pts = pd.Series({i: state[df.at[i, "ticker"]][0] for i in df.index if df.at[i, "ticker"] in state}, dtype=float)
@@ -261,6 +267,7 @@ def main():
         "backtested_weights": SHIP,   # the backtest has no estimate revisions (no history)
         "backtest": json.load(open(BACKTEST)),
         "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
+        **(dict(zip(("past", "hist"), history.add(*past, str(last.date()), {t: s["s"] for t, s in stocks.items()}))) if past else {}),
         "stocks": stocks,
         # the state this run started from: a second run for the same day starts from it again
         "base_as_of": base_as_of,

@@ -50,9 +50,9 @@ def verdict_inputs(df, cy):
     f["profit_years"] = m["profit_years"]
     f["fcf_yield"] = m["fcf"] / mc
     f["fcf_margin"] = m["fcf"] / m["revenue"].where(m["revenue"] > 0)
-    f["net_cash_pct"] = (m["cash"] - m["debt"].fillna(0)) / mc
+    f["net_cash_pct"] = (m["cash"] - m["debt"]) / mc
     f["cash_runway"] = m["cash_runway"].where(m["fcf"] < 0, 50.0)           # not burning cash: no limit
-    f["int_cover"] = m["int_cover"].where(m["debt"].fillna(0) > 0, 100.0)   # no debt: best
+    f["int_cover"] = m["int_cover"].where(m["debt"].isna() | (m["debt"] > 0), 100.0)   # no debt: best
     f["debt_ebitda"] = m["debt_ebitda"]
     f["current_ratio"] = m["current_ratio"]
     f["roic"] = m["roic"].astype(float).fillna(m["roe_a"].astype(float))

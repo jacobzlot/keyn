@@ -111,12 +111,14 @@ def recession(hist, crashes, down_capture=None, industry_worst=None, fund=None, 
                      "Rises on average" if down_capture < 0.05 else f"Falls {down_capture:.1f}× as much"])
         pts.append(2 if down_capture <= 0.7 else 1 if down_capture <= 1.1 else 0)
     if fund and not financial:
-        cash, debt = fund.get("cash") or 0, fund.get("total_debt") or 0
+        cash, debt = fund.get("cash") or 0, fund.get("total_debt")
         fcf, ebitda = fund.get("fcf_ttm"), fund.get("ebitda_ttm")
         if fcf is not None and fcf < 0:
             runway = cash / -fcf
             rows.append(["Cash runway", f"{runway:.1f} years" if runway < 10 else "10+ years"])
             pts.append(2 if runway >= 3 else 1 if runway >= 1.5 else 0)
+        elif debt is None:   # it borrows, but its filings give no total
+            pass
         elif ebitda and ebitda > 0:
             nd = (debt - cash) / ebitda
             rows.append(["Net debt", "Net cash" if nd <= 0 else "Under 0.1× EBITDA" if nd < 0.1 else f"{nd:.1f}× EBITDA"])

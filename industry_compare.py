@@ -195,18 +195,13 @@ def hills(table):
 def _tidy(cols):
     """Columns put right. Operating cash flow of the last 12 months, and the price against it. The screener's own p_ocf uses the last
     full fiscal year, which next to price / free cash flow (12 months) can come out the wrong way round. And price / book only where our own
-    filings back it: for other foreign companies it mixes currencies and share bundles (TSM 67x, ASML 1,159x). And
-    what is worked out from debt only where the debt is known: the screener counts a missing one as none, which makes
-    Oracle, Ford and Realty Income look free of debt."""
+    filings back it: for other foreign companies it mixes currencies and share bundles (TSM 67x, ASML 1,159x)."""
     fcf, rev, capex, cap = (cols.get(k) for k in ("fcf", "revenue", "capex_rev", "market_cap"))
     if not (fcf and rev and capex and cap):
         return cols
     pb = [b if r else None for b, r in zip(cols.get("pb") or [None] * len(rev), rev)]
     ocf = [None if None in (f, r, c) else f + c * r for f, r, c in zip(fcf, rev, capex)]
-    debt = cols.get("debt") or [None] * len(rev)
-    known = {k: [v if d is not None else None for v, d in zip(cols[k], debt)]
-             for k in ("ev", "ev_sales", "ev_ebitda", "ev_ebit", "net_cash_pct") if k in cols}
-    return {**cols, **known, "pb": pb, "ocf": ocf, "p_ocf": [m / o if o and o > 0 and m else None for m, o in zip(cap, ocf)]}
+    return {**cols, "pb": pb, "ocf": ocf, "p_ocf": [m / o if o and o > 0 and m else None for m, o in zip(cap, ocf)]}
 
 
 def for_stock(table, sym, at=None, nice=None, hill=None):

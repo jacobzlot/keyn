@@ -249,7 +249,7 @@ def health_score(r, fin):
     else:
         lev = _band(-nd / eb, [(-1, 17), (-2, 12), (-3, 7), (-4, 3)])
     ic = r["int_cover"]
-    cov = ((8 if losing else 15) if (r["debt"] or 0) <= 0 else 8 if ic is None
+    cov = ((8 if losing else 15) if r["debt"] == 0 else 8 if ic is None
            else _band(ic, [(10, 15), (5, 11), (3, 8), (1.5, 4)]))
     cr = r["current_ratio"]
     liq = 8 if cr is None else _band(cr, [(2, 15), (1.5, 12), (1, 8), (-1e9, 2)])
@@ -563,7 +563,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         tgt = tgt if tgt and 0.1 <= tgt / p <= 10 else None   # beyond 10x either way, stale or mistyped targets
         eq = f.get("equity")
         debt, cash = f.get("total_debt"), f.get("cash")
-        ev = cap + (debt or 0) - (cash or 0) if f else None
+        ev = cap + debt - (cash or 0) if debt is not None else None   # debt not given: unknown, not none
         ebitda, fcf, rev = f.get("ebitda_ttm"), f.get("fcf_ttm"), f.get("revenue_ttm")
         gp, ebit = f.get("gross_profit_ttm"), f.get("operating_income_ttm")
         hi, lo = b["high_52w"], b["low_52w"]
@@ -640,7 +640,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "inst_pct": min(1.0, ins["shares"] / so) if ins and so and ins["shares"] else None,
             "inst_holders": ins["holders"] if ins else None,
             "ins_net": kk.get("ins_net_90"), "ins_buyers": kk.get("ins_buyers"),
-            "debt": debt, "cash": cash, "net_debt": (debt or 0) - cash if cash is not None else None,
+            "debt": debt, "cash": cash, "net_debt": debt - cash if None not in (debt, cash) else None,
             "de": f.get("debt_to_equity"), "current_ratio": f.get("current_ratio"),
             "debt_ebitda": _div(debt, ebitda) if ebitda and ebitda > 0 else None,
             "int_cover": h.get("int_cover"),

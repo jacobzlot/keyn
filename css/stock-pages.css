@@ -54,6 +54,10 @@ em.dn { color: var(--red); }
 #kr-facts { margin: 0; padding: 0; list-style: none; } #kr-facts li { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--k-line); cursor: default; } #kr-facts li:last-child { border-bottom: 0; }
 #kr-facts b { font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; } #kr-facts em { font-style: normal; font-size: 15px; font-weight: 600; } #kr-facts span { grid-column: 1 / -1; font-size: 14px; color: var(--k-mute); font-variant-numeric: tabular-nums; }
 .kb-r.plain b.up { color: var(--k-good); } .kb-r.plain b.na { color: var(--k-ink); }
+.ky-c .bad { stop-color: var(--k-bad); } .ky-c .weak { stop-color: var(--k-weak); } .ky-c .ok { stop-color: var(--k-ok); } .ky-c .fair { stop-color: var(--k-fair); } .ky-c .good { stop-color: var(--k-good); } .ky-c .none { stop-color: var(--k-g); }
+.ky-l { fill: none; stroke: url(#ky-c); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .ky-s .kx-hd.bad, .kr-key .bad i { --c: var(--k-bad); } .ky-s .kx-hd.weak, .kr-key .weak i { --c: var(--k-weak); } .ky-s .kx-hd.ok, .kr-key .ok i { --c: var(--k-ok); } .ky-s .kx-hd.fair, .kr-key .fair i { --c: var(--k-fair); } .ky-s .kx-hd.good, .kr-key .good i { --c: var(--k-good); } .ky-s .kx-hd { fill: var(--c, var(--k-g)); }
+.kr-key { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 18px 0 14px; border-top: 1px solid var(--k-line); font-size: 14px; color: var(--k-mute); } .kr-key span { display: flex; align-items: center; gap: 8px; } .kr-key i { width: 16px; height: 4px; border-radius: 2px; background: var(--c); }
+#kr-more .sk-fold { margin-top: 0; }
 #kr-how { max-width: 860px; } #kr-how a { color: var(--accent); }
 @media (max-width: 960px) { #kr-hero { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 @media (max-width: 760px) { .kb-s text { font-size: 12.5px; } .kb-s .kb-n { font-size: 36px; } .kb-s .kb-o { font-size: 11px; } #kr-rank { flex-direction: column; align-items: center; } }

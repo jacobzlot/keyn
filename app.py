@@ -1013,7 +1013,7 @@ def _price_ratios(q, f):
         return {}
     def r(a, b):
         return round(a / b, 2) if a is not None and b else None
-    ev = mcap + (f.get("total_debt") or 0) - (f.get("cash") or 0)
+    ev = mcap + f["total_debt"] - (f.get("cash") or 0) if f.get("total_debt") is not None else None   # debt not given: unknown
     return {
         "enterprise_value": ev,
         "ps": r(mcap, f.get("revenue_ttm")) if (f.get("revenue_ttm") or 0) > 0 else None,
@@ -1508,8 +1508,10 @@ def api_score(sym):
     st = d and d["stocks"].get(sym)
     if not st:
         return jsonify({"error": "no score"}), 404
-    out = {k: v for k, v in d.items() if k not in ("stocks", "base")}
+    out = {k: v for k, v in d.items() if k not in ("stocks", "base", "past")}
     out.update(st)
+    if (d.get("past") or {}).get(sym):
+        out["h"] = d["past"][sym]   # past ratings (research/score/history.py)
     return json_response(out, 3600)
 
 

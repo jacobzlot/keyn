@@ -130,11 +130,11 @@ def _run(vals, test):
 
 def _roic(r):
     oi, eq, debt, cash = r.get("operating_income"), r.get("equity"), r.get("total_debt"), r.get("cash")
-    if oi is None or eq is None:
+    if None in (oi, eq, debt):
         return None
     t = _div(r.get("income_tax"), r.get("pretax_income"))
     t = t if t is not None and 0 <= t <= 0.5 else 0.21
-    ic = eq + (debt or 0) - (cash or 0)
+    ic = eq + debt - (cash or 0)
     return oi * (1 - t) / ic if ic > 0 else None
 
 
@@ -258,7 +258,7 @@ def compute(A, Q, splits=()):
             if (g("current_liabilities") or 0) > 0 and cash_all is not None:
                 o["quick_ratio"] = (cash_all + (g("receivables") or 0)) / g("current_liabilities")
         debt = g("total_debt")
-        nd = (debt or 0) - cash_all if cash_all is not None else None
+        nd = debt - cash_all if None not in (debt, cash_all) else None
         o["net_cash"] = -nd if nd is not None else None
         fcf, ebitda, eq = t["free_cash_flow"], t["ebitda"], g("equity")
         o["debt_fcf"] = _div(debt, fcf) if debt is not None and (fcf or 0) > 0 else None
@@ -294,8 +294,8 @@ def compute(A, Q, splits=()):
         yr = _ago(rows, bs["period_end"], 1, 50)
         o["debt_g_yoy"] = _g(yr.get("total_debt") if yr else None, debt)
         o["debt_g_qoq"] = _g(Q[1].get("total_debt"), Q[0].get("total_debt")) if use_q and len(Q) > 1 else None
-        if yr and yr.get("cash") is not None and nd is not None:
-            prior_nc = (yr.get("cash") or 0) + (yr.get("short_investments") or 0) - (yr.get("total_debt") or 0)
+        if yr and None not in (yr.get("cash"), yr.get("total_debt"), nd):
+            prior_nc = (yr.get("cash") or 0) + (yr.get("short_investments") or 0) - yr["total_debt"]
             o["net_cash_g"] = _g(prior_nc, -nd)
         if use_q and len(Q) > 1 and Q[0].get("sho") and Q[1].get("sho"):
             o["shares_qoq"] = Q[0]["sho"] / Q[1]["sho"] - 1

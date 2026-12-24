@@ -213,7 +213,7 @@ def month_ends(ts):
     if DAILY:
         return np.arange(len(ts))
     if WEEKLY:
-        key = (d - pd.to_timedelta(d.dayofweek, unit="D")).normalize().asi8
+        key = (d - pd.to_timedelta(d.day_of_week, unit="D")).normalize().asi8
     else:
         key = d.year * 12 + d.month
     return np.where(np.r_[key[1:] != key[:-1], True])[0]

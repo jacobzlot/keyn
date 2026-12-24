@@ -117,8 +117,6 @@ INSTANTS = {
                "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     "cash": ["CashAndCashEquivalentsAtCarryingValue",
              "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"],
-    "long_debt": ["LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"],
-    "short_debt": ["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings"],
     "goodwill": ["Goodwill"],
     "intangibles": ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
     "deferred_revenue": ["ContractWithCustomerLiability", "DeferredRevenue", "ContractWithCustomerLiabilityCurrent",
@@ -134,6 +132,28 @@ INSTANTS = {
     "liab_equity": ["LiabilitiesAndStockholdersEquity"],
     "equity_total": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
 }
+# Borrowings go by many names: every line that can hold them (see _debt)
+DEBT_TAGS = [
+    "LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermDebt",
+    "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "DebtLongtermAndShorttermCombinedAmount",
+    "DebtAndCapitalLeaseObligations", "DebtCurrent", "LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent",
+    "ShortTermBorrowings", "CommercialPaper", "LinesOfCreditCurrent", "OtherShortTermBorrowings",
+    "NotesPayableCurrent", "SeniorNotesCurrent", "NotesAndLoansPayableCurrent", "LoansPayableCurrent",
+    "ConvertibleNotesPayableCurrent", "ConvertibleDebtCurrent", "LongTermNotesAndLoans", "LongTermNotesPayable",
+    "SeniorLongTermNotes", "ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent", "LongTermLoansPayable",
+    "LongTermLineOfCredit", "NotesPayable", "SeniorNotes", "UnsecuredDebt", "UnsecuredLongTermDebt",
+    "SecuredDebt", "SecuredLongTermDebt", "ConvertibleNotesPayable",
+    "ConvertibleDebt", "LoansPayable", "BankLoans", "NotesPayableToBank", "SubordinatedDebt", "JuniorSubordinatedNotes",
+    "NotesAndLoansPayable", "DebtInstrumentCarryingAmount", "LongTermDebtFairValue", "LineOfCredit",
+    "DebtInstrumentFaceAmount", "DebtInstrumentFairValue"]
+# signs of borrowing: interest over a year, and money borrowed or paid back
+INTEREST = ["InterestExpenseDebt", "InterestExpense", "InterestExpenseNonoperating", "InterestAndDebtExpense"]
+INTEREST_PAID = ["InterestPaidNet", "InterestPaid"]
+BORROWING = ["RepaymentsOfDebt", "RepaymentsOfLongTermDebt", "ProceedsFromIssuanceOfLongTermDebt",
+             "ProceedsFromIssuanceOfDebt", "RepaymentsOfNotesPayable", "RepaymentsOfSeniorDebt",
+             "RepaymentsOfLinesOfCredit", "RepaymentsOfConvertibleDebt"]
+MAX_RATE = 0.18   # a debt figure on which the interest would be more than this misses most of the debt
+MATERIAL = 0.01   # borrowing worth more than this share of the assets rules out "no debt"
 COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income",
            "ebitda", "d_and_a", "interest_expense", "income_tax", "eps_basic", "eps_diluted",
            "op_cash_flow", "capex", "free_cash_flow", "dividends_per_share", "total_assets",
@@ -147,7 +167,7 @@ KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 11, 12, 20   # 11 years: 10-year grow
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
                 "buybacks", "dividends_paid", "shares_diluted", "income_tax", "rnd", "sga", "advertising",
                 *HIST_INSTANTS]
-VERSION = 8  # bump when extract() changes so every company is re-fetched once
+VERSION = 9  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -249,6 +269,89 @@ def _near(mapping, end, tol=7):
     return None
 
 
+def _debt(gaap, bank=False):
+    """at(period end) -> (total debt, long-term debt) on that balance sheet, leases left out.
+    The balance sheet's own lines first, then the notes, loans and credit lines by kind. A figure too
+    small for the interest the company pays is passed over: some lines cover only part of the debt
+    (Deere, T-Mobile). 0 means it owes nothing; None means it borrows but gives no total the SEC's data
+    can read (Ford, GM and Berkshire only give it split by business). Banks fund themselves with
+    deposits, so their interest says nothing about debt."""
+    inst = {t: _instants(gaap, [t]) for t in DEBT_TAGS if t in gaap}
+    assets = _instants(gaap, INSTANTS["total_assets"])
+    split = {t: _split(_durations(gaap, [t], "USD")) for t in INTEREST + INTEREST_PAID + BORROWING if t in gaap}
+
+    def yearly(tags, end, quarters=False):
+        """The largest of these lines over the last fiscal year known at `end`."""
+        out = [0]
+        for t in tags:
+            annual, quarter = split.get(t, ({}, {}))
+            near = [e for e in annual if -7 <= (end - e).days <= 460]
+            if near:
+                out.append(annual[max(near)][0])
+            if quarters and end in quarter:
+                out.append(4 * quarter[end][1])
+        return max(out)
+
+    def at(end):
+        g = {t: v for t, m in inst.items() if (v := _near(m, end)) is not None}
+
+        def first(*tags):
+            return next((g[t] for t in tags if (g.get(t) or 0) > 0), None)
+
+        def add(*vals):
+            return sum(v for v in vals if v) or None
+
+        def most(*vals):
+            return max((v for v in vals if v), default=None)
+
+        short = most(first("ShortTermBorrowings"),
+                     add(first("CommercialPaper"), first("LinesOfCreditCurrent"), first("OtherShortTermBorrowings")))
+        due = first("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent") or most(
+            add(first("NotesPayableCurrent", "SeniorNotesCurrent"), first("LoansPayableCurrent"),
+                first("ConvertibleNotesPayableCurrent", "ConvertibleDebtCurrent")), first("NotesAndLoansPayableCurrent"))
+        same = lambda a, b: a and b and 0.97 < a / b < 1.03   # one figure under two names
+        current = first("DebtCurrent") or add(due, None if same(due, short) else short)
+        later = first("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations")
+        if same(current, later):
+            current = None
+        whole = first("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "LongTermDebt")
+        combined = first("DebtLongtermAndShorttermCombinedAmount", "DebtAndCapitalLeaseObligations")
+        sheet = add(later, current) if later else add(whole, short) if whole else combined
+        terms = first("LongTermNotesAndLoans") or add(
+            first("LongTermNotesPayable", "SeniorLongTermNotes"), first("LongTermLoansPayable"),
+            first("ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent"), first("LongTermLineOfCredit"))
+        by_term = add(terms, current) if terms else None
+        notes, loans = first("NotesPayable"), first("LoansPayable", "BankLoans", "NotesPayableToBank")
+        by_kind = most(current, add(
+            most(notes, first("SeniorNotes"), first("UnsecuredDebt", "UnsecuredLongTermDebt")), loans, first("CommercialPaper"),
+            None if notes else first("ConvertibleNotesPayable", "ConvertibleDebt"),
+            None if first("LoansPayable") else first("SecuredDebt", "SecuredLongTermDebt"),
+            first("SubordinatedDebt", "JuniorSubordinatedNotes")))
+        carrying = first("DebtInstrumentCarryingAmount")
+        need = 0 if bank else max(yearly(INTEREST, end, True), yearly(INTEREST_PAID, end)) / MAX_RATE
+        found = [sheet, combined, by_term, by_kind, first("NotesAndLoansPayable"), carrying,
+                 first("LongTermDebtFairValue"), first("LineOfCredit")]
+        total = next((v for v in found if v and v >= need), None)
+        if bank and total and total == current:   # only what is due within a year: the rest isn't given
+            total = None
+        if total is None:
+            if bank:
+                return None, None
+            size, part = _near(assets, end) or 0, most(sheet, combined, by_term, by_kind, carrying)
+            if need > MATERIAL * size or (part and need > 1.5 * part):
+                return None, None
+            if part is None:
+                none_owed = any(g.get(t) == 0 for t in ("LongTermDebt", "LongTermDebtNoncurrent", "DebtInstrumentCarryingAmount",
+                                                        "DebtLongtermAndShorttermCombinedAmount"))
+                signs = max(yearly(BORROWING, end), g.get("DebtInstrumentFaceAmount") or 0, g.get("DebtInstrumentFairValue") or 0)
+                if signs > MATERIAL * size and not none_owed:
+                    return None, None
+            total = part or 0
+        return total, min(total, later) if later else max(0, total - (current or 0))
+
+    return at
+
+
 def extract(facts):
     """companyfacts JSON -> (periods, fundamentals, history) or ([], None, []) if no usable data."""
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
@@ -264,6 +367,7 @@ def extract(facts):
     shares = _instants(dei, ["EntityCommonStockSharesOutstanding"], "shares")
     bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
     filed = _filed(gaap, FLOWS["net_income"] + FLOWS["revenue"])
+    debt = _debt(gaap, bank)
 
     # Period list comes from revenue / net income (whichever the company reports)
     anchors = [flows["net_income"], flows["revenue"]]
@@ -290,6 +394,7 @@ def extract(facts):
                 row[field] = _near(m, end)
             row["shares_out"] = _near(shares, end, tol=120)
             row["filed"] = filed.get(end)
+            row["total_debt"], row["long_debt"] = debt(end)
             _derive(row, bank)
             periods.append(row)
     # some foreign filers once reported in USD and now in their own currency: keep the newer series
@@ -373,8 +478,6 @@ def _derive(row, bank=False):
                          + row["d_and_a"])
     if g("op_cash_flow") is not None:
         row["free_cash_flow"] = row["op_cash_flow"] - (g("capex") or 0)
-    debt = [v for v in (g("long_debt"), g("short_debt")) if v is not None]
-    row["total_debt"] = sum(debt) if debt else None
     if g("total_liabilities") is None and g("liab_equity") is not None:
         eq = g("equity_total") if g("equity_total") is not None else g("equity")
         if eq is not None and g("liab_equity") - eq >= 0:
@@ -422,6 +525,12 @@ def _fundamentals(periods, shares):
         return latest_a.get(field) if latest_a else None
 
     bs = latest_q if use_q else latest_a  # most recent balance sheet
+    debt = bs.get("total_debt")
+    if debt is None and latest_a and 0 <= (bs["period_end"] - latest_a["period_end"]).days <= 380:
+        # some only list their debt in the annual report (Chevron); not used once the interest has halved: paid back since
+        now, then = bs.get("interest_expense"), latest_a.get("interest_expense")
+        if None in (now, then) or 4 * now >= 0.5 * then:
+            debt = latest_a.get("total_debt")
     f = {
         "period_end": bs["period_end"],
         "revenue_ttm": ttm("revenue"),
@@ -431,7 +540,7 @@ def _fundamentals(periods, shares):
         "ebitda_ttm": ttm("ebitda"),
         "eps_ttm": ttm("eps_diluted"),
         "fcf_ttm": ttm("free_cash_flow"),
-        "total_debt": bs.get("total_debt"),
+        "total_debt": debt,
         "cash": bs.get("cash"),
         "equity": bs.get("equity"),
         "shares_out": bs.get("shares_out") or (shares[max(shares)] if shares else None),
@@ -447,7 +556,7 @@ def _fundamentals(periods, shares):
         "net_margin": _ratio(f["net_income_ttm"], f["revenue_ttm"]),
         "roe": _ratio(f["net_income_ttm"], bs.get("equity")) if (bs.get("equity") or 0) > 0 else None,
         "roa": _ratio(f["net_income_ttm"], bs.get("total_assets")),
-        "debt_to_equity": _ratio(bs.get("total_debt"), bs.get("equity"))
+        "debt_to_equity": _ratio(debt, bs.get("equity"))
         if (bs.get("equity") or 0) > 0 else None,
         "current_ratio": _ratio(bs.get("current_assets"), bs.get("current_liabilities")),
         "revenue_growth": _ratio(f["revenue_ttm"] - rev_prior, abs(rev_prior))

@@ -343,8 +343,8 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
         r["graham_fv"] = eps * (8.5 + 2 * max(0.0, min(15.0, g * 100))) * 4.4 / aaa
         r["graham_fv_up"] = r["graham_fv"] / p - 1
     beta = st.get("beta_5y") or st.get("beta_2y")
-    debt = r["debt"] or 0
-    if tnx is not None and cap and beta is not None:
+    debt = r["debt"]
+    if None not in (tnx, beta, debt) and cap:
         re_ = tnx / 100 + max(0.5, min(2.5, beta)) * 0.05
         rd = _pos(fs.get("_int"), debt) if debt else None
         rd = max(0.01, min(0.15, rd)) if rd is not None else tnx / 100 + 0.015
