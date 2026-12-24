@@ -491,12 +491,9 @@
       const lo = g.some(x => x < 0), hi = g.some(x => x > 0), z = lo && hi ? 62 : lo ? 0 : 100;   // where zero sits
       add(pre, 'Predictability', m && (g.length ? lbl(`Sales growth each ${unit}`) + `<div class="kb-gr" style="--z:${z}%">${g.map(x => { const h = Math.max(4, Math.min(1, Math.abs(x) / top) * (x < 0 ? 100 - z : z)); return `<span><i class="${x < 0 ? 'dn' : ''}" style="top:${(x < 0 ? z : z - h).toFixed(1)}%;height:${h.toFixed(1)}%"></i></span>`; }).join('')}</div>` : lbl(`Sales by ${unit}`)) + `<div class="kb-two"><b>${+m[1] ? `Fell in ${m[1]} of ${m[2]}` : `Grew all ${m[2]}`}</b><span>${unit}s${peak ? `, busiest around ${esc(peak[1])}` : ''}</span></div>`);
     }
-    if (rep) {
-      const sub = row(rep, /subscriptions/i), ahead = [row(rep, /backlog/i), row(rep, /advance/i)].filter(Boolean).map(r => ({ l: r[0], x: /×/.test(r[1]) ? num(r[1]) * 100 : num(r[1]), v: r[1].replace(/ (of )?yearly sales/, '') })).sort((a, z) => z.x - a.x)[0], other = (rep.rows || [])[0];
-      add(rep, 'Recurring revenue', sub && (num(sub[1]) > 0 || !ahead) && (!ahead || num(sub[1]) >= ahead.x) ? lbl('Subscriptions and services') + share(num(sub[1]), sub[1], 'of sales') : ahead ? lbl(/backlog/i.test(ahead.l) ? 'Signed, not yet delivered' : 'Paid in advance') + share(ahead.x, ahead.v, ahead.v.includes('×') ? 'a year of sales' : 'of yearly sales') : other ? lbl(other[0]) + `<div class="kb-two"><b>${esc(other[1])}</b></div>` : '');
-    }
+    if (rep) { const r = (rep.rows || [])[0]; add(rep, 'Recurring revenue', rep.pair ? lbl(rep.pair.name) + pair(rep.pair) : r ? lbl(r[0]) + `<div class="kb-two"><b>${esc(r[1])}</b></div>` : ''); }
     if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => [l, l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
-    if (cap && row(cap, /spending/i)) { const w = num(row(cap, /spending/i)[1]); add(cap, 'Capital needs', lbl('Reinvested in plants and equipment') + share(w, `${w}¢`, 'of every $1 of sales')); }
+    if (cap && cap.pair) add(cap, 'Capital needs', lbl(cap.pair.name) + pair(cap.pair, v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}¢`));
     if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
     show('sk-biz-score', out.length > 0);
     put($('sk-biz-grid'), out.join('')); $('sk-biz-grid').className = 'kv-grid n' + (out.length % 3 === 0 ? 3 : out.length % 4 === 0 ? 4 : out.length > 3 ? 3 : out.length);
@@ -506,9 +503,9 @@
   const LEVELS = ['None', 'Thin', 'Narrow', 'Wide'], VERD = ['None', 'Some', 'Strong'];
   // The company's figure over its industry's, on one scale
   const small = v => v > 0 && v < 0.001 ? '<0.1%' : pct(v, v && Math.abs(v) < 0.01 ? 1 : 0);
-  const pair = p => {
+  const pair = (p, f = small) => {
     const mx = p.them == null ? Math.max(Math.abs(p.me), 1) : Math.max(Math.abs(p.me), Math.abs(p.them), 0.0001);
-    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(small(v))}</b></div>`;
+    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(f(v))}</b></div>`;
     return bar(cx.SYM, p.me, 'v') + (p.them == null ? '' : bar(p.them_name || 'Industry', p.them, 'g'));
   };
   // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled

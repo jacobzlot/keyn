@@ -3160,28 +3160,24 @@ def _last4_quarters(sym):
     return cached(f"last4:{sym}", 86400, load)
 
 
-def _recurring_baselines():
-    """{industry: median recurring-revenue grade} over companies whose filings show it (5+)."""
-    import statistics
-
+def _business_baselines():
+    """What is typical in each industry and sector (business_score.industry_figures)."""
     def load():
         facts = {r["cik"]: r for r in _db_rows(
             "SELECT cik, revenue, rpo, deferred_revenue FROM business_facts WHERE revenue > 0")}
-        rows = {}
+        rows, hist = {}, {}
         for r in _db_rows("SELECT cik, fiscal_end, axis, member, label, value, is_parent "
                           "FROM business_breakdown WHERE axis IN ('product', 'segment')"):
             rows.setdefault(r["cik"], []).append(r)
-        groups = {}
-        for t in _db_rows("SELECT DISTINCT cik, industry FROM tickers "
-                          "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"):
-            f = facts.get(t["cik"])
-            if not f:
-                continue
-            g = business_score._recurring(business_score.revenue_mix(rows.get(t["cik"], [])), f, t["industry"])["grade"]
-            if g is not None:
-                groups.setdefault(t["industry"], []).append(g)
-        return {k: round(statistics.median(v)) for k, v in groups.items() if len(v) >= 5}
-    return cached("recurring_baselines", 86400, load)
+        for r in _db_rows("SELECT cik, revenue, capex FROM annual_history "
+                          "WHERE period_end > now() - interval '4 years' ORDER BY cik, period_end"):
+            hist.setdefault(r["cik"], []).append(r)
+        return business_score.industry_figures(
+            {"industry": t["industry"], "sector": t["sector"], "facts": facts.get(t["cik"]),
+             "mix": business_score.revenue_mix(rows.get(t["cik"], [])), "hist": hist.get(t["cik"], [])}
+            for t in _db_rows("SELECT DISTINCT cik, industry, sector FROM tickers "
+                              "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"))
+    return cached("business_baselines", 86400, load)
 
 
 def _load_business(sym):
@@ -3214,11 +3210,13 @@ def _load_business(sym):
     fund = _db_rows("SELECT cash, total_debt, fcf_ttm, ebitda_ttm, gross_margin, operating_margin, net_income_ttm, revenue_ttm FROM fundamentals WHERE cik = %s", (cik,))
     base = _safe(_recession_baselines) or {}
     ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
+    typical = _safe(_business_baselines) or {}   # the sector stands in where the industry has too few companies
+    typical = {**typical.get(("sector", t[0]["sector"]), {}), **typical.get(("industry", t[0]["industry"]), {})}
     score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
                                      t[0]["sector"], t[0]["industry"],
                                      down_capture=down_capture, industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
-                                     industry_recurring=(_safe(_recurring_baselines) or {}).get(t[0]["industry"]),
+                                     industry_base=typical,
                                      last4=_safe(_last4_quarters, sym) if len(quarters) < 7 else None)
     for m in mix.values():
         m["fiscal_end"] = m["fiscal_end"].isoformat()
