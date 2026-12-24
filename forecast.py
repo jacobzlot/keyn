@@ -94,6 +94,26 @@ def target_history(rows, days, closes, today):
     return out[::-1]
 
 
+def revisions(rows, today, days):
+    """How the same firms' targets compare with `days` ago: {days, n, up, down, change}, change being the average
+    target now against then. None when fewer than MIN_FIRMS had one at both times, each under a year old that day."""
+    then_day = today - datetime.timedelta(days=days)
+    per = {}
+    for r in rows:
+        if r["target"]:
+            per.setdefault(r["firm"], []).append((r["day"], r["target"]))
+
+    def at(calls, day):
+        hit = [(d, t) for d, t in calls if d <= day]
+        return hit[-1][1] if hit and (day - hit[-1][0]).days <= VALID_DAYS else None
+
+    both = [(a, b) for a, b in ((at(c, then_day), at(c, today)) for c in per.values()) if a and b]
+    if len(both) < MIN_FIRMS:
+        return None
+    return {"days": days, "n": len(both), "up": sum(b > a * 1.001 for a, b in both), "down": sum(b < a * 0.999 for a, b in both),
+            "change": round(sum(b for _, b in both) / sum(a for a, _ in both) - 1, 4)}
+
+
 def firms_now(rows, scores, to_rating, today):
     """Each firm's latest call from the past year, newest first. scores: {firm: analyst_scores row}."""
     latest = {}
@@ -163,4 +183,4 @@ def load(q, sym, today=None):
     recent = [d for d, _ in splits]
     return {"symbol": sym, "firms": firms, "history": target_history(rows, days, closes, today),
             "top": top_firms(firms, recent[-1] if recent else None, closes[-1] if closes else None, TOP_STARS),
-            "top_stars": TOP_STARS}
+            "top_stars": TOP_STARS, "revisions": [r for r in (revisions(rows, today, d) for d in (90, 365)) if r]}
