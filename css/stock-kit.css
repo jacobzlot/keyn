@@ -330,17 +330,6 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .ker td:first-child, .ker th:first-child { padding-left: 0; } .ker td:last-child, .ker th:last-child { padding-right: 0; } .ker td.sk-up { color: var(--k-good); font-weight: 500; } .ker td.sk-dn { color: var(--k-bad); font-weight: 500; } .ker td:first-child b { color: var(--k-ink); font-weight: 600; } .ke-fq { margin-left: 10px; font-size: 13px; color: var(--k-mute); } .ker td:nth-child(2), .ker th:nth-child(2) { text-align: left; color: var(--k-mute); }
 
 /* ── Fair value ── */
-.kw { position: relative; }
-.kw-r { display: grid; grid-template-columns: 190px minmax(0, 1fr) 160px; gap: 20px; align-items: center; height: 50px; font-size: 15px; } .kw-r + .kw-r:not(.foot):not(.sum) { box-shadow: 0 -1px 0 var(--k-hair); } .kw-r.head + .kw-r { box-shadow: none; }
-.kw-r.head { height: 34px; } .kw-r.foot { height: 28px; box-shadow: 0 -1px 0 #cbd1da; }
-.kw-t { position: relative; height: 100%; } .kw-t s { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--k-hair); }
-.kw-b { position: absolute; top: 50%; height: 16px; margin-top: -8px; border-radius: 4px; background: linear-gradient(90deg, rgba(122,47,230,.2), rgba(122,47,230,.34)); }
-.kw-m { position: absolute; top: 50%; width: 4px; height: 26px; margin: -13px 0 0 -2px; border-radius: 2px; background: var(--k-v); }
-.kw-t u { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -.75px; border-left: 1.5px solid var(--k-ink); }
-.kw-now { position: absolute; bottom: 0; height: 8px; border-left: 1.5px solid var(--k-ink); margin-left: -.75px; } .kw-now i { position: absolute; bottom: 10px; left: 0; transform: translateX(-50%); font-style: normal; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
-.kw-r.foot .kw-t span { position: absolute; top: 9px; transform: translateX(-50%); font-size: 12px; color: #7b8494; font-variant-numeric: tabular-nums; }
-.kw-v { display: grid; grid-template-columns: 1fr 58px; gap: 10px; align-items: baseline; text-align: right; font-variant-numeric: tabular-nums; } .kw-v b { font-weight: 600; } .kw-v em { font-style: normal; font-size: 14px; font-weight: 600; }
-.kw-r.sum { height: auto; margin-top: 14px; padding: 18px 0 0; border-top: 1px solid var(--k-line); } .kw-r.sum .kw-l { font-weight: 600; } .kw-r.sum .kw-v b { font-size: 21px; font-weight: 700; letter-spacing: -.02em; } .kw-r.sum .kw-v em { font-size: 15px; }
 .kv-hill { outline: 0; border-radius: 10px; cursor: default; } .kv-hill .kf-n { font-size: 15px; font-weight: 600; color: var(--k-ink); margin-bottom: 8px; } .kv-hill:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ── Keyn rating ── */
@@ -388,7 +377,6 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
   .kt-h, .kt-r { grid-template-columns: minmax(0, 1fr) 62px 62px 64px; gap: 8px; } .kt-r { height: auto; min-height: 43px; padding: 6px 0; font-size: 14px; } .kt-n { white-space: normal; line-height: 1.25; } .kt-tl.txt i:first-child { visibility: hidden; width: 0; } .kt-h h3 { font-size: 17px; }
   .ke-next .kv-s { padding: 0 12px; } .ke-next .kv-s b { font-size: 17px; } .ke-next .kv-stats { flex-wrap: nowrap; } .ke-next .kv-s { flex: 1 1 0; }
   .ker td, .ker th { padding: 12px 8px; } .ker td:nth-child(2), .ker th:nth-child(2), .ker td:nth-child(5), .ker th:nth-child(5), .ke-fq { display: none; }
-  .kw-r { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; height: auto; padding: 12px 0; } .kw-r .kw-t { grid-row: 2; grid-column: 1 / -1; height: 34px; margin-top: 4px; } .kw-r.head { padding: 0; } .kw-r.head span:not(.kw-t) { display: none; } .kw-r.head .kw-t { height: 30px; } .kw-r.foot { padding: 0; } .kw-r.foot .kw-t { margin: 0; } .kw-r.sum .kw-t { display: none; } .kw-v { grid-template-columns: auto 52px; }
   .sk-table-wrap:has(> .kfn) { margin: 0; padding: 0; } .kfn td:first-child button { min-width: 138px; } .kfn td, .kfn th { padding: 10px; } .kfn .sp { display: none; }
   .ksc-w b { font-size: 32px; } .kp { width: min(316px, calc(100vw - 24px)); }
 }
@@ -406,9 +394,10 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .ex-r .ex-e { grid-column: 1 / -1; margin-top: 0; }
 #ex-more { margin-top: 28px; } #ex-all { margin-top: 20px; }
 
-/* Fair value */
-#vl-top .kv-stats { margin-bottom: 34px; }
-.kw-r.head .kw-v i { font-style: normal; font-size: 13px; color: var(--k-mute); align-self: end; padding-bottom: 8px; }
-.kw-r.grp { height: 44px; } .kw-r.grp .kw-l { align-self: end; padding-bottom: 7px; font-size: 13.5px; font-weight: 600; color: var(--k-mute); } .kw-r.grp + .kw-r { box-shadow: none; }
-.kw-r.grp.off { margin-top: 10px; } .kw-r.off { color: var(--k-mute); } .kw-r.off .kw-v b { font-weight: 500; } .kw-r.off .kw-v em { font-weight: 500; } .kw-why { font-size: 13.5px; line-height: 1.4; color: var(--k-mute); }
-@media (max-width: 760px) { .kw-r.grp { height: auto; padding: 18px 0 2px; } .kw-r.grp .kw-t { display: none; } .kw-r.grp .kw-l { padding: 0; } .kw-r.head .kw-v { display: none; } .kw-r .kw-why { grid-row: 2; grid-column: 1 / -1; margin-top: 4px; } }
+/* Fair value: the zones under the hill, and the methods */
+#vl-top .kv-stats { margin-bottom: 30px; }
+.kr-steps.fz small { display: block; margin-top: 3px; font-size: 13px; color: var(--k-mute); font-variant-numeric: tabular-nums; } .kr-steps.fz b { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; }
+.kb-r.fm .kb-t { position: relative; } .kb-r.fm .kb-t u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px 4px 4px 2px; background: #eceef2; } .kb-r.fm .kb-t i { position: relative; overflow: hidden; } .kb-r.fm .kb-t s { position: absolute; right: 0; top: 0; bottom: 0; background: var(--k-good); }
+.kb-r.fm b em { display: inline-block; min-width: 46px; margin-left: 8px; font-style: normal; font-size: 13.5px; text-align: right; } .kb-r.fm.off b { font-weight: 500; color: var(--k-mute); } .kb-r.fm.off .kb-t { opacity: .45; }
+@media (max-width: 760px) { .kr-steps.fz > div:not(.on) small { display: none; } }
+.fm-n { margin-top: 14px; font-size: 13px; color: var(--k-mute); }
