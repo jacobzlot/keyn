@@ -22,8 +22,7 @@
 (function () {
 
   // ── Auth state ────────────────────────────────────────────────────────────
-  // The flag is mirrored into a cookie so the server can send "/" to the dashboard
-  // (signed in) or the landing page (signed out) without a redirect.
+  // The flag is mirrored into a cookie of the same name (listed in privacy.html).
   const AUTH_KEY = 'keyn_signed_in';
   const ACC = () => window.KEYNAccount || null;
   const setCookie = on => {
