@@ -222,8 +222,8 @@
   }
   function rating() {
     const d = S.score, k = (S.ratings && S.ratings.keyn) || null, ok = !!(d && d.s && d.sec && d.weights), b = (d && d.backtest) || {};
-    show('sk-score', ok); if (!ok) return show('kr-why', false);
-    const on = d.s <= 2 ? 0 : d.s === 3 ? 1 : d.s <= 7 ? 2 : d.s === 8 ? 3 : 4, r = k && k.rank;
+    show('sk-score', ok); show('kr-more', ok); if (!ok) { show('kr-time', false); return show('kr-why', false); }
+    const on = label(d.s), r = k && k.rank;
     put($('kr-top'), topline('What does Keyn think?', WORDS[on], T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
     const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
     chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
@@ -234,6 +234,7 @@
     hero.onpointerover = e => { const t = e.target.closest('[data-f]'); hero.classList.toggle('on', !!t); hero.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('cur', !!t && x.dataset.f === t.dataset.f)); };
     hero.onpointerleave = () => { hero.classList.remove('on'); hero.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); };
     behind(d, k, on, b);
+    course(d, on);
   }
   // The rating with a petal per factor around it: the longer, the better the company does on it. The factors keep their
   // places, so every stock has its own shape
@@ -253,6 +254,53 @@
     });
     box.innerHTML = `<svg class="kb-s" width="${W}" height="${H.toFixed(0)}" viewBox="${-W / 2} ${(-R - (sm ? 26 : 30)).toFixed(1)} ${W} ${H.toFixed(1)}" role="img" aria-label="Keyn rating ${score} of 10, ${WORDS[on]}. ${parts.map(p => `${p.l}: ${p.w[band(p.v)].toLowerCase()}`).join(', ')}"><defs>${defs}</defs>${g}
       <text class="kb-n" y="${sm ? 5 : 9}" text-anchor="middle" style="fill:var(--k-${INK[on]})">${score}</text><text class="kb-o" y="${sm ? 21 : 30}" text-anchor="middle">of 10</text></svg>`;
+  }
+
+  // The rating month by month, with the share price over it. d.h: a character a month (A = 10, . = none) from d.hist.from
+  // (research/score/history.py); the running month is the live rating
+  let past = null, pastReq = null;
+  function loadPast() {
+    if (pastReq || !(S.score && S.score.h)) return;
+    pastReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1wk&range=5y`).then(j => {
+      const q = j && j.chart && j.chart.result && j.chart.result[0], cl = (q && q.indicators.quote[0].close) || [];
+      past = ((q && q.timestamp) || []).map((t, i) => ({ d: t * 1000, p: cl[i] })).filter(x => fin(x.p)); rating();
+    }).catch(() => { pastReq = null; });
+  }
+  const label = s => s <= 2 ? 0 : s === 3 ? 1 : s <= 7 ? 2 : s === 8 ? 3 : 4;
+  function course(d, on) {
+    const [y0, m0] = ((d.hist && d.hist.from) || '').split('-').map(Number), M = [...(d.h || '')].map((c, i) => ({ s: c === 'A' ? 10 : +c || 0, y: y0 + Math.floor((m0 - 1 + i) / 12), m: (m0 - 1 + i) % 12 }));
+    while (M.length && !M[0].s) M.shift();
+    const ok = M.length >= 6; show('kr-time', ok); if (!ok) return;
+    const l = M[M.length - 1]; M.push({ s: d.s, y: l.y + (l.m === 11 ? 1 : 0), m: (l.m + 1) % 12, now: true });
+    const back = Math.min(12, M.length - 1), was = M[M.length - 1 - back].s, ago = back === 12 ? 'a year ago' : `${back} months ago`, live = d.hist.live && d.hist.live.split('-').map(Number);
+    put($('kr-time-top'), topline('How has the rating changed?', !was ? '' : was === d.s ? `Same as ${ago}` : `${d.s > was ? 'Up' : 'Down'} from ${was} ${ago}`, !was || was === d.s ? 'ok' : d.s > was ? 'good' : 'bad', live ? `<span class="sk-dotted"${cx.tipAttr(`Keyn began publishing ratings in ${FULL[live[1] - 1]} ${live[0]}. The months before are worked out with today’s method, using only what was known at the time.`)}>Before ${MONTHS[live[1] - 1]} ${live[0]}: worked out later</span>` : ''));
+    chart('score', 'kr-course', box => skyline(box, M));
+    if (!$('kr-time').hidden && $('kr-time').offsetParent) loadPast();
+  }
+  // Months with the same rating stand as one block, as tall and as coloured as the rating; the price runs across them
+  function skyline(box, M) {
+    const W = Math.round(box.clientWidth), px = past && past.length > 8 ? past : null, key = [W, M.length, M[M.length - 1].s, !!px].join('|'); if (W < 80 || box._key === key) return; box._key = key;
+    const sm = W < 620, H = sm ? 260 : 330, T = 14, B = H - 30, n = M.length, cw = W / n, X = i => i * cw, Y = v => B - v / 10 * (B - T), f1 = v => v.toFixed(1), h = 1.5, blocks = [];
+    M.forEach((q, i) => { const b = blocks[blocks.length - 1]; if (b && b.s === q.s) b.z = i; else blocks.push({ s: q.s, a: i, z: i }); });
+    const body = blocks.filter(b => b.s).map(b => {
+      const x = X(b.a) + 1, x2 = X(b.z + 1) - 1, y = Y(b.s), w = x2 - x, c = Math.min(9, w / 2, (B - y) / 2), t = T5[label(b.s)], a = x + h, z = x2 - h, e = y + h, k = Math.max(0.5, c - h);
+      return `<g data-b="${b.a}" style="--c:var(--k-${t})"><path fill="url(#ky-${t})" d="M${f1(x)},${B}V${f1(y + c)}Q${f1(x)},${f1(y)} ${f1(x + c)},${f1(y)}H${f1(x2 - c)}Q${f1(x2)},${f1(y)} ${f1(x2)},${f1(y + c)}V${B}Z"/><path class="ky-e" d="M${f1(a)},${f1(e + k + 2)}V${f1(e + k)}Q${f1(a)},${f1(e)} ${f1(a + k)},${f1(e)}H${f1(Math.max(a + k, z - k))}Q${f1(z)},${f1(e)} ${f1(z)},${f1(e + k)}v2"/>${w >= (sm ? 17 : 22) ? `<text x="${f1((x + x2) / 2)}" y="${B - 11}" text-anchor="middle" style="fill:var(--k-${INK[label(b.s)]})">${b.s}</text>` : ''}</g>`;
+    }).join('');
+    // the price by day, on its own scale
+    const at = t => { const o = new Date(t), i = (o.getFullYear() - M[0].y) * 12 + o.getMonth() - M[0].m; return X(i + (o.getDate() - 1) / new Date(o.getFullYear(), o.getMonth() + 1, 0).getDate()); }, days = new Date(), end = X(n - 1) + cw * days.getDate() / 31;
+    const p = px ? px.map(q => ({ ...q, x: at(q.d) })).filter(q => q.x >= 0 && q.x <= end) : [], vs = p.map(q => q.p), lo = Math.min(...vs), hi = Math.max(...vs), PY = v => T + 12 + (hi - v) / ((hi - lo) || 1) * (B - T - 58), line = p.length > 2 ? K.curve(p.map(q => [q.x, PY(q.p)])) : '';
+    const every = sm && n > 40 ? 2 : 1, yrs = M.map((q, i) => ({ ...q, i })).filter(q => q.m === 0 && X(q.i) < W - 40), ax = yrs.filter((q, k) => (yrs.length - 1 - k) % every === 0);
+    box.innerHTML = `<svg class="ky-s" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Keyn rating by month since ${MONTHS[M[0].m]} ${M[0].y}, from ${M[0].s} to ${M[n - 1].s} of 10, with the share price"><defs>${T5.map(t => `<linearGradient id="ky-${t}" x1="0" y1="0" x2="0" y2="1" style="--c:var(--k-${t})"><stop offset="0" stop-opacity=".38"/><stop offset="1" stop-opacity=".1"/></linearGradient>`).join('')}</defs>${body}
+      ${line ? `<path d="${line}" class="ky-w"/><path d="${line}" class="kn-l on"/>` : ''}${ax.map(q => `<text x="${f1(X(q.i))}" y="${H - 8}" class="pt-l">${q.y}</text>`).join('')}
+      <line class="kx-cross" y1="${T}" y2="${B}"/><circle r="4.5" class="kx-hd main"/></svg>`;
+    const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), clear = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
+    svg.onpointermove = svg.onpointerdown = ev => {
+      const mx = ev.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(n - 1, Math.floor(mx / cw))), q = M[i], c = p.length ? p.reduce((a, b) => Math.abs(b.x - mx) < Math.abs(a.x - mx) ? b : a) : null, xq = Math.min(mx, end);
+      cross.setAttribute('x1', xq); cross.setAttribute('x2', xq); cross.classList.add('on');
+      if (c) { dot.setAttribute('cx', c.x); dot.setAttribute('cy', PY(c.p)); dot.classList.add('on'); cross.setAttribute('x1', c.x); cross.setAttribute('x2', c.x); }
+      tip.show(xq < W / 2 ? xq + 14 : xq - 14, T, `<b>${q.s ? `${q.s} of 10, ${WORDS[label(q.s)]}` : 'Not rated'}</b>${c ? `<span>${cx.money(c.p)}</span>` : ''}<small>${q.now ? 'Now' : `${MONTHS[q.m]} ${q.y}`}</small>`);
+    };
+    svg.onpointerleave = clear;
   }
 
   // What else to weigh: other ratings, the latest signs, how past ratings like it did, and how badly it can go
@@ -513,7 +561,7 @@
 
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, rating, management, shorts];
-  const OPEN = { forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
+  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();

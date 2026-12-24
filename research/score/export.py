@@ -165,6 +165,7 @@ def main():
     from research.score.v3_lab import CORE, GATES, LIVE, REVISIONS, SECTIONS, SHIP, data_points, pct_vs, score_sections, ship
     df = pd.read_parquet(path("panel.parquet"))
     df["sector"] = df["sector"].fillna("Other")
+    panel = df
     last = df["date"].max()
     # each stock's latest row, if it traded in the last 10 days (some lag a day on Yahoo)
     latest = df.groupby("ticker")["date"].transform("max")
@@ -191,6 +192,12 @@ def main():
                 prev = json.load(fh)
         except ValueError:
             prev = None
+    from research.score import history
+    try:
+        past = history.extend(prev, str(last.date())) or history.rebuild(panel, cy, str(last.date()))
+    except Exception as e:   # the chart of past ratings never holds up tonight's ratings
+        print(f"rating history FAILED: {type(e).__name__}: {e}")
+        past = ({}, None)
     raw = {df.at[i, "ticker"]: float(pct[i]) * 1000 for i in df.index if pd.notna(pct[i])}
     state, base_as_of, base = nightly(prev, str(last.date()), raw)
     pts = pd.Series({i: state[df.at[i, "ticker"]][0] for i in df.index if df.at[i, "ticker"] in state}, dtype=float)
@@ -231,6 +238,7 @@ def main():
             "nr": int(round(raw[row["ticker"]])),   # the day's reading the points move toward
             "p": round(float(pts[i]) / 1000, 4),   # the points as a percentile, for sector ranks
             "cov": round(float(have[i]), 2),
+            **({"h": h} if (h := past[0].get(row["ticker"])) else {}),   # past month-end ratings (history.py)
             **({"t": tr} if (tr := tech_rating(row["ticker"])) is not None else {}),
             **({"L": int(lrank[i])} if i in lrank.index else {}),
             **({"f": fail[i]} if fail.get(i) else {}),
@@ -261,6 +269,7 @@ def main():
         "backtested_weights": SHIP,   # the backtest has no estimate revisions (no history)
         "backtest": json.load(open(BACKTEST)),
         "failure": json.load(open(FAILURE))["levels"] if os.path.exists(FAILURE) else None,
+        **({"hist": past[1]} if past[1] else {}),
         "stocks": stocks,
         # the state this run started from: a second run for the same day starts from it again
         "base_as_of": base_as_of,
