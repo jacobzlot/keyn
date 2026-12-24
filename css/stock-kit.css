@@ -206,9 +206,9 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 
 /* Hills and the named stretches under them (same as the life-cycle chart) */
 .kn-l { fill: none; stroke: #d5d9e0; stroke-width: 2.25; stroke-linecap: round; } .kn-l.on { stroke: var(--k-v); stroke-width: 3; }
-.kn-l.on.good { stroke: var(--k-good); } .kn-l.on.ok { stroke: var(--k-ok); } .kn-l.on.weak { stroke: var(--k-weak); } .kn-l.on.bad { stroke: var(--k-bad); } .kn-l.on.na { stroke: var(--k-v); }
+.kn-l.on.good { stroke: var(--k-good); } .kn-l.on.fair { stroke: var(--k-fair); } .kn-l.on.ok { stroke: var(--k-ok); } .kn-l.on.weak { stroke: var(--k-weak); } .kn-l.on.bad { stroke: var(--k-bad); } .kn-l.on.na { stroke: var(--k-v); }
 .kn-m { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 3; }
-.kn-d { fill: var(--k-v); stroke: #fff; stroke-width: 2.5; } .kn-d.good { fill: var(--k-good); } .kn-d.ok { fill: var(--k-ok); } .kn-d.weak { fill: var(--k-weak); } .kn-d.bad { fill: var(--k-bad); }
+.kn-d { fill: var(--k-v); stroke: #fff; stroke-width: 2.5; } .kn-d.good { fill: var(--k-good); } .kn-d.fair { fill: var(--k-fair); } .kn-d.ok { fill: var(--k-ok); } .kn-d.weak { fill: var(--k-weak); } .kn-d.bad { fill: var(--k-bad); }
 .kn-t { font-size: 14px; font-weight: 700; fill: var(--k-ink); font-variant-numeric: tabular-nums; }
 .kr-hill { overflow: hidden; }
 .kmo { fill: #eceef2; } .kmo.on { fill: var(--k-v); fill-opacity: .22; } html.tx-dark .kmo { fill: rgba(255,255,255,.09); } html.tx-dark .kmo.on { fill: var(--k-v); fill-opacity: .4; }
@@ -218,7 +218,7 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kr-steps em { font-style: normal; }
 .kr-steps .on { color: var(--k-ink); font-weight: 600; border-top-color: var(--k-v); } .kr-steps .on span { color: var(--k-v); }
 .kr-steps .on.good { border-top-color: var(--k-good); } .kr-steps .on.good span { color: var(--k-good); }
-.kr-steps .on.ok { border-top-color: var(--k-ok); } .kr-steps .on.weak { border-top-color: var(--k-weak); } .kr-steps .on.ok span { color: var(--k-ok-ink); } .kr-steps .on.weak span { color: var(--k-weak-ink); }
+.kr-steps .on.fair { border-top-color: var(--k-fair); } .kr-steps .on.ok { border-top-color: var(--k-ok); } .kr-steps .on.weak { border-top-color: var(--k-weak); } .kr-steps .on.ok span { color: var(--k-ok-ink); } .kr-steps .on.weak span { color: var(--k-weak-ink); }
 .kr-steps .on.bad { border-top-color: var(--k-bad); } .kr-steps .on.bad span { color: var(--k-bad); }
 .sk-ph-name small { font-size: .62em; font-weight: 600; letter-spacing: -.01em; color: var(--k-mute); } .sk-ph-name small i { font-style: normal; font-weight: 500; }
 #mt-top .sk-ph-name { margin-bottom: 18px; }

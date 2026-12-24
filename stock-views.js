@@ -464,16 +464,25 @@
     hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
   const pm = v => v >= 100 ? cx.money(Math.round(v)).replace(/\.\d+$/, '') : cx.money(v);
-  // Where the methods land, as a hill over five price zones around the fair value. The zone today's price is in is shaded.
-  // Every zone is drawn equally wide, whatever its span in dollars, so each has room for its name
+  // Figures as a hill over five price zones, each drawn equally wide whatever its span in dollars, so each has room for
+  // its name. e: the six edges; vals: the figures; steps: what stands under each zone; on: the shaded one; tones: each
+  // zone's colour. tip(i): called with the zone under the pointer, null when it leaves
+  function zoned(box, { e, vals, steps, on, tones, label, tip }) {
+    const at = x => { const i = x >= e[5] ? 4 : Math.max(0, e.findIndex((y, j) => j && x < y) - 1); return Math.max(-0.4, Math.min(5.4, i + (x - e[i]) / (e[i + 1] - e[i]))); }, us = vals.map(at), n = 40;
+    const c = Array.from({ length: n }, (_, i) => { const u = (i + 0.5) / n * 5; return 100 * us.reduce((q, y) => q + Math.exp(-((u - y) ** 2) / 0.9), 0) + 12; });
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps fz" style="grid-template-columns:repeat(5,1fr)">${steps.map(h => `<div>${h}</div>`).join('')}</div>`;
+    let cur = -1;
+    const paint = i => { if (i === cur) return; cur = i; [...box.querySelectorAll('.fz > div')].forEach((d, j) => { d.className = j === i ? 'on ' + tones[j] : ''; });
+      K.hill(box.firstChild, { spread: [0, 5, c], v: i + 0.5, H: innerWidth < 760 ? 170 : 230, mark: false, tone: tones[i], slice: [i, i + 1], foot: false, wide: true, label }); };
+    paint(on);
+    if (tip) { box.onpointermove = box.onpointerdown = ev => { const b = box.getBoundingClientRect(), i = Math.max(0, Math.min(4, Math.floor((ev.clientX - b.left) / b.width * 5))); paint(i); tip(i); }; box.onpointerleave = () => { paint(on); tip(null); }; }
+  }
+  // Where the methods land around the fair value. The zone today's price is in is shaded
   const ZONES = [['Cheap', 1.25], ['Slightly cheap', 1.1], ['Fair', 0.9], ['Slightly expensive', 0.75], ['Expensive', 0]];
   function zones(box, w, a, p) {
-    const v = a.value, e = [v / 2.5, v / 1.25, v / 1.1, v / 0.9, v / 0.75, v * 2.2], n = 40, on = ZONES.findIndex(z => v / p > z[1] || (z[1] === 0.9 && v / p >= 0.9) || (z[1] === 0.75 && v / p >= 0.75));
-    const at = x => { const i = Math.max(0, Math.min(4, e.findIndex((y, j) => j && x < y) - 1 + (x >= e[5] ? 6 : 0))); return Math.max(-0.4, Math.min(5.4, i + (x - e[i]) / (e[i + 1] - e[i]))); }, us = w.filter(x => x.fits).map(x => at(x.value));
-    const c = Array.from({ length: n }, (_, i) => { const u = (i + 0.5) / n * 5; return 100 * us.reduce((q, y) => q + Math.exp(-((u - y) ** 2) / 0.9), 0) + 12; });
-    const say = [`Under ${pm(e[1])}`, `${pm(e[1])} to ${pm(e[2])}`, `${pm(e[2])} to ${pm(e[3])}`, `${pm(e[3])} to ${pm(e[4])}`, `Over ${pm(e[4])}`], tn = ['good', 'fair', 'ok', 'weak', 'bad'][on];
-    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps fz" style="grid-template-columns:repeat(5,1fr)">${ZONES.map(([l], i) => `<div class="${i === on ? 'on ' + tn : ''}"><em>${l}</em><small>${say[i]}</small>${i === on ? `<b>Today ${cx.money(p)}</b>` : ''}</div>`).join('')}</div>`;
-    K.hill(box.firstChild, { spread: [0, 5, c], v: on + 0.5, H: innerWidth < 760 ? 170 : 230, mark: false, tone: tn, slice: [on, on + 1], foot: false, wide: true, label: `Where ${us.length} ways of valuing it land. Today’s price is in the zone ${ZONES[on][0].toLowerCase()}` });
+    const v = a.value, e = [v / 2.5, v / 1.25, v / 1.1, v / 0.9, v / 0.75, v * 2.2], on = ZONES.findIndex(z => v / p > z[1] || (z[1] === 0.9 && v / p >= 0.9) || (z[1] === 0.75 && v / p >= 0.75)), us = w.filter(x => x.fits).map(x => x.value);
+    const say = [`Under ${pm(e[1])}`, `${pm(e[1])} to ${pm(e[2])}`, `${pm(e[2])} to ${pm(e[3])}`, `${pm(e[3])} to ${pm(e[4])}`, `Over ${pm(e[4])}`];
+    zoned(box, { e, vals: us, on, tones: ['good', 'fair', 'ok', 'weak', 'bad'], steps: ZONES.map(([l], i) => `<em>${l}</em><small>${say[i]}</small>${i === on ? `<b>Today ${cx.money(p)}</b>` : ''}`), label: `Where ${us.length} ways of valuing it land. Today’s price is in the zone ${ZONES[on][0].toLowerCase()}` });
   }
   // The methods themselves, a card per kind. Each bar is the price a method gives, on a track that ends at today's price.
   // A formula made for another kind of company is faded, says why, and doesn't count
@@ -688,7 +697,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => perf && perf.a,
+    render, draw, parts: { topline, stat, stats, shareRun, sharesFig, zoned }, prices: () => perf && perf.a,
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
   };
 })();

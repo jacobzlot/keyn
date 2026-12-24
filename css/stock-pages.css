@@ -28,16 +28,7 @@ em.dn { color: var(--red); }
 /* Charts */
 .pg-chart { position: relative; min-height: 200px; }
 .pg-chart svg { display: block; max-width: 100%; touch-action: pan-y; }
-.pg-gl { stroke: var(--pg-line); stroke-width: 1; shape-rendering: crispEdges; }
-.pg-gl.z { stroke: #98a2b3; }
-.pg-ax { font-size: 12px; fill: var(--pg-mute); font-variant-numeric: tabular-nums; }
-.pg-dl { font-size: 12.5px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
 .pg-b0 { fill: var(--pg-b0); background: var(--pg-b0); }
-.pg-line { fill: none; stroke: var(--pg-b1); stroke-width: 2; stroke-linejoin: round; }
-.pg-dot { fill: var(--pg-b1); stroke: var(--bg); stroke-width: 2; }
-.pg-x { stroke: #98a2b3; stroke-width: 1; }
-.pg-key { width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; }
-.pg-key.est { background: rgba(122,47,230,.14); outline: 1.5px dashed var(--pg-b1); outline-offset: -1.5px; }
 .pg-tip { position: absolute; z-index: 3; pointer-events: none; padding: 8px 11px; border-radius: 9px; background: #101828; color: #fff; font-size: 13px; line-height: 1.45; white-space: nowrap; box-shadow: 0 8px 24px rgba(16,24,40,.24); }
 .pg-tip span, .pg-tip small { display: block; }
 .pg-tip em { font-style: normal; font-weight: 700; }
@@ -46,20 +37,9 @@ em.dn { color: var(--red); }
 
 /* Forecast */
 #pg-forecast:not([hidden]) + #pg-fc { padding-top: 24px; }
+.kr-steps.fz > div .fz-n { display: block; margin: 3px 0 0; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--k-mute); } .kr-steps.fz > .on .fz-n { color: var(--k-ink); }
+.pg-tip .fz-f { display: flex; justify-content: space-between; gap: 22px; }
 #pg-fc-grid.n1 { max-width: 620px; }
-.pg-price { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
-.pg-pdot { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
-.pg-cone { opacity: .13; } .pg-cone.up { fill: var(--green); } .pg-cone.dn { fill: var(--red); }
-.pg-now { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 4; }
-.pg-to { stroke: var(--pg-b1); stroke-width: 2; stroke-dasharray: 6 5; }
-.pg-ev { font-size: 14px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
-.pg-ev.a { font-weight: 700; }
-.pg-ev .up { fill: var(--green); } .pg-ev .dn { fill: var(--red); }
-.pg-key.ln { height: 3px; border-radius: 2px; width: 16px; background: var(--text); }
-.pg-key.av { background: var(--pg-b1); }
-.pg-key.cone { background: linear-gradient(rgba(10,159,60,.22) 50%, rgba(217,45,32,.22) 50%); }
-.pg-fd { stroke: var(--bg); stroke-width: 1.5; }
-.pg-fd.on { stroke: var(--text); stroke-width: 2; }
 .pg-firms td { vertical-align: top; white-space: normal; }
 .pg-firms td small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--k-mute); }
 .pg-firms td small i { font-style: normal; font-weight: 600; color: var(--pg-t2); }
