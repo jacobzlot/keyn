@@ -52,17 +52,16 @@
 <template id="tpl-map">
   <div class="hm-block">
     <div class="hm-map-title">
+      <h2 class="hm-h2">Market Map</h2>
       <div class="hm-map-pick">
-        <h2><button type="button" class="hm-map-market" id="hm-map-market" aria-haspopup="menu" aria-expanded="false" aria-controls="hm-map-markets"></button></h2>
-        <div class="kh-menu hm-map-menu" id="hm-map-markets" role="menu" aria-label="Market" hidden></div>
+        <button type="button" class="hm-map-market" id="hm-map-market" aria-haspopup="menu" aria-expanded="false" aria-controls="hm-map-markets"></button>
+        <div class="kh-menu hm-mk" id="hm-map-markets" role="menu" aria-label="Market" hidden></div>
       </div>
       <button type="button" class="hm-map-i" id="hm-map-i" aria-label="About this map"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.3"/></svg></button>
       <span class="hm-map-at" id="hm-map-at"><i class="ksk" style="width:104px"></i></span>
     </div>
     <div class="hm-map-bar">
-      <div class="hm-map-pick">
-        <button type="button" class="hm-map-view" id="hm-map-view" aria-haspopup="menu" aria-expanded="false" aria-controls="hm-map-views"></button>
-        <div class="kh-menu hm-map-menu" id="hm-map-views" role="menu" aria-label="View" hidden></div>
+      <div class="hm-map-view" id="hm-map-view" role="group" aria-label="Show">
       </div>
       <button type="button" class="hm-map-back" id="hm-map-back" hidden></button>
       <div class="hm-map-breadth" id="hm-map-breadth"></div>

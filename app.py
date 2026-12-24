@@ -369,7 +369,7 @@ def yahoo_get(path, params=None, crumb=False, timeout=8, body=None):
 
 
 # ── Input validation (keeps user input from reshaping upstream URLs) ─────────
-SYMBOL_RE   = re.compile(r"^[A-Za-z0-9^=.\-]{1,20}$")
+SYMBOL_RE   = re.compile(r"^[A-Za-z0-9^=.&\-]{1,20}$")   # & as in M&M.NS
 INTERVALS   = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo"}
 RANGES      = {"1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"}
 SCREENER_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -3748,10 +3748,26 @@ def _curated_map(key):
     return cached(f"marketmap:{key}", 60, load)
 
 
+@app.route("/api/marketmap/today")
+def api_marketmap_today():
+    """How each market on the map is doing today, by its main index: {set: {"ch": % change, "open": bool}}."""
+    def load():
+        live = _live_quotes(list(market_map.INDEXES.values()))
+        out = {k: {"ch": round(q["regularMarketChangePercent"], 2), "open": q.get("marketState") == "REGULAR"}
+               for k, s in market_map.INDEXES.items() if (q := live.get(s) or {}).get("regularMarketChangePercent") is not None}
+        if not out:
+            raise UpstreamError("no index quotes", 502)
+        return out
+    try:
+        return json_response(cached("marketmap:today", 60, load), 60)
+    except Exception as e:
+        return error_response(e)
+
+
 @app.route("/api/marketmap")
 def api_marketmap():
-    """Treemap data. set=us (default) | hk | ca | jp | au | sg | my | cn | sp500 | etf | futures | crypto."""
-    key = request.args.get("set", "us")
+    """Treemap data. set=sp500 (default) | etf | futures | crypto | a stock market (market_map.MARKETS)."""
+    key = request.args.get("set", "sp500")
     if key != "sp500" and key not in MAP_SETS and key not in market_map.MARKETS:
         return jsonify({"error": "invalid set"}), 400
     try:

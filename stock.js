@@ -23,7 +23,7 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const SYM = (params.get('s') || params.get('symbol') || '').trim().toUpperCase();
-  const VALID = /^[A-Z0-9^=.\-]{1,20}$/;
+  const VALID = /^[A-Z0-9^=.&\-]{1,20}$/;
 
   // ── Formatting ────────────────────────────────────────────────────────────
   const NA = '–';
