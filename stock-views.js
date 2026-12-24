@@ -548,15 +548,17 @@
       const views = nums.map(({ key, move, years }) => {
         const f = key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, vs = years.map(r => r.v), hi = Math.max(...vs, 0), lo = Math.min(...vs, 0), a = years[0], z = years[years.length - 1];
         const y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), xy = years.map(r => [+((r.fy - a.fy) / (z.fy - a.fy) * 100).toFixed(1), y(r.v)]), line = K.curve(xy), end = r => `<b>${f(r.v)}</b><em>FY${r.fy}</em>`;
-        return { xy, end: years.map(end), html: `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(NM[key][0])}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg><u></u><i></i></div><div class="kd-v"><span>${end(a)}</span><span>${end(z)}</span></div></div>` };
+        return { xy, end: years.map(end), html: `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(NM[key][0])}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg><u></u><i></i><div class="kd-v"></div></div></div>` };
       });
       put($('mt-dir-body'), views.map(v => v.html).join(''));
-      // the year under the pointer gets the dot, and its figure takes the latest one's place
+      // the year under the pointer: a dot on the curve, and its figure at the foot of the line through it
       $('mt-dir-body').querySelectorAll('.kd').forEach((el, k) => {
-        const { xy, end } = views[k], n = xy.length, box = el.querySelector('.kd-p'), now = el.querySelector('.kd-v').lastElementChild;
+        const { xy, end } = views[k], n = xy.length, box = el.querySelector('.kd-p'), now = box.querySelector('.kd-v');
         K.track(box, n, x => { const at = x / box.clientWidth * 100; return xy.reduce((b, p, i) => Math.abs(p[0] - at) < Math.abs(xy[b][0] - at) ? i : b, 0); }, i => {
-          box.classList.toggle('on', i != null); now.innerHTML = end[i == null ? n - 1 : i];
-          if (i != null) { box.style.setProperty('--x', xy[i][0] + '%'); box.style.setProperty('--y', xy[i][1] + '%'); }
+          box.classList.toggle('on', i != null); if (i == null) return;
+          box.style.setProperty('--x', xy[i][0] + '%'); box.style.setProperty('--y', xy[i][1] + '%');
+          now.innerHTML = end[i];   // centred on the line, but never past the chart's sides
+          const W = box.clientWidth, w = now.offsetWidth; now.style.left = Math.max(-5, Math.min(W + 5 - w, xy[i][0] / 100 * W - w / 2)) + 'px';
         });
       });
       $('mt-dir-body').className = 'kv-grid n' + nums.length;

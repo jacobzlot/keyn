@@ -158,7 +158,9 @@ def stats(hist, financial, facts=None):
 
 
 def industry_context(all_stats, meta):
-    """Per industry (and per sector, as a fallback): medians by year, and sales totals by year."""
+    """Per industry (and per sector, as a fallback): medians by year, and sales totals by year. A company that
+    hasn't reported the newest years yet counts in their totals with its latest sales: without it, the first to
+    report a year would look like most of the industry."""
     recent = datetime.date.today().year - 2
     groups = {}
     for cik, st in all_stats.items():
@@ -170,7 +172,7 @@ def industry_context(all_stats, meta):
                 groups.setdefault("sector:" + m["sector"], []).append((cik, st))
     ctx = {}
     for ind, members in groups.items():
-        by = {}
+        by, newest = {}, max(st["series"][-1]["fy"] for _, st in members)
         for cik, st in members:
             usd = (meta.get(cik) or {}).get("currency") == "USD"
             for x in st["series"]:
@@ -181,6 +183,11 @@ def industry_context(all_stats, meta):
                 if usd and x["rev"]:
                     y["rev"] += x["rev"]
                     y["n"] += 1
+            last = next((x for x in reversed(st["series"]) if x["rev"]), None) if usd else None
+            for fy in range(last["fy"] + 1, newest + 1) if last else ():
+                y = by.setdefault(fy, {"ret": [], "gm": [], "om": [], "sga": [], "rev": 0.0, "n": 0})
+                y["rev"] += last["rev"]
+                y["n"] += 1
         med = {fy: {k: statistics.median(v[k]) if len(v[k]) >= 5 else None for k in ("ret", "gm", "om", "sga")}
                for fy, v in by.items()}
         usd = sorted(((st["revenue"], cik) for cik, st in members

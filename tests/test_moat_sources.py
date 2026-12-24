@@ -10,12 +10,12 @@ import moat_score
 YEAR = datetime.date.today().year
 
 
-def company(revenue, growth=1.1, rpo=None, dips=0):
-    """Ten years of results; the last `dips` years before the latest fall."""
+def company(revenue, growth=1.1, rpo=None, dips=0, ahead=0):
+    """Ten years of results; the last `dips` years before the latest fall. ahead: years reported before the others."""
     revs = [revenue / growth ** (9 - i) for i in range(10)]
     for i in range(dips):
         revs[2 * i + 1] = revs[2 * i] * 0.9
-    hist = [{"fiscal_year": YEAR - 10 + i, "period_end": datetime.date(YEAR - 10 + i, 12, 31), "revenue": r,
+    hist = [{"fiscal_year": YEAR - 10 + i + ahead, "period_end": datetime.date(YEAR - 10 + i + ahead, 12, 31), "revenue": r,
              "gross_profit": r * .5, "operating_income": r * .2, "net_income": r * .15, "income_tax": r * .04,
              "total_assets": r, "current_liabilities": r * .2, "cash": r * .1, "equity": r * .5}
             for i, r in enumerate(revs)]
@@ -53,6 +53,34 @@ class Pairs(unittest.TestCase):
         for pairs in edges({i: company(100 + i, rpo=i) for i in range(1, 11)}).values():
             self.assertEqual(set(pairs), {"pricing", "cost", "lockin", "scale"})
             self.assertTrue(all(p["me"] is not None and p["them"] is not None for p in pairs.values()))
+
+
+class EarlyReporters(unittest.TestCase):
+    """Ten equal companies; five have reported a year the others haven't."""
+    def setUp(self):
+        self.companies = {i: company(100, growth=1, ahead=int(i <= 5)) for i in range(1, 11)}
+
+    def test_first_to_report_do_not_look_bigger(self):
+        e = edges(self.companies)
+        for i in (1, 10):   # one that has reported the newest year, one that hasn't
+            self.assertAlmostEqual(e[i]["scale"]["me"], 0.1)
+            self.assertAlmostEqual(e[i]["scale"]["them"], 0.1)
+
+    def test_no_false_jump_in_the_yearly_share(self):
+        meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD"} for k in self.companies}
+        nums = {n["key"]: n for n in moat_score.score_all(self.companies, meta)[0][1]["direction"]["nums"]}
+        self.assertEqual({round(y["v"], 6) for y in nums["share"]["years"]}, {0.1})
+        self.assertEqual(nums["share"]["move"], 0)
+
+    def test_margins_come_only_from_years_reported(self):
+        meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD"} for k in self.companies}
+        ctx = moat_score.industry_context(self.companies, meta)["Tools"]
+        self.assertAlmostEqual(ctx["med"][YEAR]["gm"], 0.5)
+        self.assertEqual(ctx["n"][YEAR], 10)
+
+    def test_other_currencies_stay_out(self):
+        meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD" if k < 10 else "JPY"} for k in self.companies}
+        self.assertEqual(moat_score.industry_context(self.companies, meta)["Tools"]["n"][YEAR], 9)
 
 
 class Direction(unittest.TestCase):
