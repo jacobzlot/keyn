@@ -37,8 +37,11 @@ em.dn { color: var(--red); }
 
 /* Forecast */
 #pg-forecast:not([hidden]) + #pg-fc { padding-top: 24px; }
-.kr-steps.fz > div .fz-n { display: block; margin: 3px 0 0; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--k-mute); } .kr-steps.fz > .on .fz-n { color: var(--k-ink); }
-.pg-tip .fz-f { display: flex; justify-content: space-between; gap: 22px; }
+/* price targets: the range is light, the gap from today to the average solid */
+.pt-r.up { fill: var(--k-good); opacity: .15; } .pt-r.dn { fill: var(--k-bad); opacity: .13; } .pt-s.up { fill: var(--k-good); } .pt-s.dn { fill: var(--k-bad); }
+.pt-now { stroke: var(--k-ink); stroke-width: 2; stroke-linecap: round; } .pt-at { stroke: var(--k-ink); stroke-width: 1.5; opacity: 0; } .pt-at.on { opacity: 1; }
+.pt-l { font-size: 13px; fill: var(--k-mute); } .pt-v { font-size: 16px; font-weight: 600; fill: var(--k-ink); font-variant-numeric: tabular-nums; } .pt-v.a { font-size: 19px; font-weight: 700; } .pt-v tspan { font-size: 13.5px; font-weight: 600; } .pt-d { font-size: 15px; font-weight: 600; fill: #fff; font-variant-numeric: tabular-nums; } .pt-up { fill: var(--k-good); } .pt-dn { fill: var(--k-bad); } .pt-na { fill: var(--k-mute); }
+@media (max-width: 760px) { .pt-l { font-size: 12px; } .pt-v { font-size: 13.5px; } .pt-v.a { font-size: 15px; } .pt-d { font-size: 11.5px; } }
 #pg-fc-grid.n1 { max-width: 620px; }
 .pg-firms td { vertical-align: top; white-space: normal; }
 .pg-firms td small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--k-mute); }
