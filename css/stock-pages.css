@@ -43,6 +43,28 @@ em.dn { color: var(--red); }
 .pt-l { font-size: 13px; fill: var(--k-mute); } .pt-v { font-size: 16px; font-weight: 600; fill: var(--k-ink); font-variant-numeric: tabular-nums; } .pt-v.a { font-size: 19px; font-weight: 700; } .pt-v tspan { font-size: 13.5px; font-weight: 600; } .pt-d { font-size: 15px; font-weight: 600; fill: #fff; font-variant-numeric: tabular-nums; } .pt-up { fill: var(--k-good); } .pt-dn { fill: var(--k-bad); } .pt-na { fill: var(--k-mute); }
 @media (max-width: 760px) { .pt-l { font-size: 12px; } .pt-v { font-size: 13.5px; } .pt-v.a { font-size: 15px; } .pt-d { font-size: 11.5px; } }
 #pg-fc-grid.n1 { max-width: 620px; }
+
+/* Keyn rating: a block per section, as wide as it counts, above or below a typical company */
+.kv-s b > small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--k-mute); }
+#kr-top .kv-stats { margin-bottom: 30px; } #kr-past-top .kv-stats { margin-bottom: 28px; }
+.krb { position: relative; display: grid; column-gap: 6px; } .krb-c { outline: none; } .krb i { display: block; }
+.krb-u { display: flex; flex-direction: column; justify-content: flex-end; } .krb-u i { border-radius: 12px 12px 0 0; background: linear-gradient(color-mix(in srgb, var(--c) 48%, transparent), color-mix(in srgb, var(--c) 14%, transparent)); box-shadow: inset 0 3px 0 var(--c); } .krb-d i { border-radius: 0 0 12px 12px; background: linear-gradient(color-mix(in srgb, var(--c) 14%, transparent), color-mix(in srgb, var(--c) 48%, transparent)); box-shadow: inset 0 -3px 0 var(--c); }
+.krb-u b, .krb-d b { font-size: 15px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums; }
+.krb-z { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px solid #d0d5dd; } .krb-z em { position: absolute; right: 0; top: -21px; font-style: normal; font-size: 12.5px; color: var(--k-mute); }
+.krb-n b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; } .krb-n small { display: block; white-space: nowrap; margin-top: 2px; font-size: 12.5px; color: var(--k-mute); } .krb .krb-n { display: block; padding: 8px 6px 0 0; }
+.krb i, .krb-t i { transition: opacity .12s; } .krb:has(.krb-c:hover) .krb-c:not(:hover) i, .krb-l:has(.krb-r:hover) .krb-r:not(:hover) i { opacity: .4; }
+.krb-lh { display: grid; grid-template-columns: 1fr auto 1fr; margin: 0 34px 6px 128px; font-size: 12px; color: var(--k-mute); } .krb-lh span:last-child { text-align: right; }
+.krb-r { display: grid; grid-template-columns: 118px minmax(0, 1fr) 24px; gap: 10px; align-items: center; min-height: 50px; outline: none; } .krb-r > b { font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.krb-t { position: relative; align-self: stretch; } .krb-t::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: #d0d5dd; } .krb-t i { position: absolute; top: 50%; transform: translateY(-50%); min-width: 3px; border-radius: 5px; background: var(--c); }
+.krb-r .krb-n b { font-size: 13.5px; }
+.krb-f { display: grid; grid-template-columns: auto auto auto; gap: 3px 18px; margin-top: 8px; } .krb-f > :nth-child(3n), .krb-f > :nth-child(3n + 2) { text-align: right; font-variant-numeric: tabular-nums; }
+.kb-r.plain b.up { color: var(--k-good); } .kb-r.plain b.na { color: var(--k-ink); }
+/* what $10,000 became */
+#kr-grew { min-height: 0; } .kgw { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.kgw-b { display: flex; flex-direction: column; justify-content: flex-end; height: 222px; } .kgw-b b { font-size: 15px; font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; } .kgw-b i { --c: var(--k-g); display: block; border-radius: 10px 10px 2px 2px; background: linear-gradient(color-mix(in srgb, var(--c) 62%, transparent), color-mix(in srgb, var(--c) 22%, transparent)); box-shadow: inset 0 3px 0 var(--c); }
+.kgw > div > span { display: block; margin-top: 8px; font-size: 13.5px; line-height: 1.3; color: var(--k-mute); } .kgw > .on > span { font-weight: 600; color: var(--k-ink); }
+#kr-how { max-width: 860px; } #kr-how a { color: var(--accent); }
+@media (max-width: 760px) { .kgw { gap: 6px; } .kgw-b b { font-size: 12px; } .kgw-b i { border-radius: 7px; } .kgw > div > span { font-size: 11.5px; } }
 .pg-firms td { vertical-align: top; white-space: normal; }
 .pg-firms td small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--k-mute); }
 .pg-firms td small i { font-style: normal; font-weight: 600; color: var(--pg-t2); }
