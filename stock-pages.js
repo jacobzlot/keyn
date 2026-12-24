@@ -61,19 +61,21 @@
     const say = fin(mean) ? SAY.find(x => mean < x[0]) : null, avg = c.target_mean, u = up(avg), top = fc && fc.top, on = fin(u) ? step(u, [...EDGE, Infinity]) : -1;
     const many = c.target_high > c.target_low, few = Math.max(total, c.analysts || 0) === 1;
     const some = !!(say || avg), chg = v => fin(v) ? ` <small class="${tint(v)}">${spct(v)}</small>` : '';
+    const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
+      tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
+    const sp = spread(tg.map(f => f.target));
     if (some) put($('pg-forecast'), topline('What does Wall Street expect?', on < 0 ? say[1] : MOVES[on][1], T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
-      stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Highest', cx.money(c.target_high) + chg(up(c.target_high))) : '', many ? stat('Lowest', cx.money(c.target_low) + chg(up(c.target_low))) : '',
+      stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Range', `${px(c.target_low)} to ${px(c.target_high)}`, 'The lowest and the highest target.') : '',
+      sp ? stat('Agreement', `<span style="color:var(--k-${AGREE[sp.on][1]})">${AGREE[sp.on][0]}</span>`, `How close the targets are to each other. A typical one is ${pct(sp.off)} from the average.`) : '',
       top && top.n > 1 ? stat('Best-scored firms', cx.money(top.target) + chg(up(top.target)), `The average of ${top.n} firms with ${fc.top_stars} stars or more from Keyn, scored on how their past calls did against the S&P 500.`) : '']));
     show('pg-forecast', some);
 
     // Where the firms' targets land against today's price, with the zone of the average shaded
-    const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
-      tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
     show('pg-fc', on >= 0 && (wait || tg.length > 2));
     if (on >= 0 && tg.length > 2) chart('forecast', 'pg-fc-chart', b => targets(b, tg, p, on, avg));
     else if (wait) $('pg-fc-chart').innerHTML = '<div class="pg-load">Loading…</div>';
 
-    why(c, n, total, say, p, hist);
+    why(c, n, total, say, p, hist, tg, sp);
     show('pg-fc-firms', firms.length > 0 || fcFail);
     if (firms.length) firmTable(firms, up); else if (fcFail) put($('pg-fc-firms'), '<div class="pg-load">Each firm’s calls aren’t available right now. <button type="button" class="sk-read-more" data-retry>Try again</button></div>');
     $('pg-fc-firms').onclick = e => {
@@ -84,14 +86,29 @@
     };
   }
   // What the average rests on: how they rate it, which way their targets move, and how last year's target turned out
-  function why(c, n, total, say, p, hist) {
+  // How far a typical target is from the average of all. The levels are from 91 large stocks (December 2026): a third
+  // are within 8%, a third are more than 13% off. Fewer than five firms are too few to tell
+  const AGREE = [['Low', 'weak-ink', 'weak'], ['Medium', 'ok-ink', 'ok'], ['High', 'good', 'good']];
+  function spread(ts) {
+    if (ts.length < 5) return null;
+    const s = [...ts].sort((a, b) => a - b), avg = s.reduce((a, b) => a + b, 0) / s.length, off = s.reduce((a, t) => a + Math.abs(t - avg), 0) / s.length / avg;
+    const q = f => { const i = (s.length - 1) * f, j = Math.floor(i); return s[j] + (s[Math.min(j + 1, s.length - 1)] - s[j]) * (i - j); };
+    return { n: s.length, avg, off, lo: s[0], hi: s[s.length - 1], q1: q(0.25), q3: q(0.75), on: off > 0.13 ? 0 : off > 0.08 ? 1 : 2 };
+  }
+  function why(c, n, total, say, p, hist, tg, sp) {
     const out = [], lbl = t => `<span class="kf-n">${esc(t)}</span>`;
     const bar = (l, w, k, v) => `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${k}" style="width:${w ? Math.max(1.5, Math.min(100, w * 100)).toFixed(1) : 0}%"></i></span><b>${v}</b></div>`;
-    const add = (title, tip, body, on, tn, words, a, b) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(5, on, tn, words[on], a, b)}</div>`);
+    const add = (title, tip, body, on, tn, words, a, b) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(words.length, on, tn, words[on], a, b)}</div>`);
     if (total > 1 && say) {
       const old = (c.trend || []).filter(t => /^-\d+m$/.test(t.period)).map(t => ({ m: -parseInt(t.period, 10), b: (t.strongBuy || 0) + (t.buy || 0), all: (t.strongBuy || 0) + (t.buy || 0) + (t.hold || 0) + (t.sell || 0) + (t.strongSell || 0) })).filter(t => t.all > 1).sort((x, y) => y.m - x.m)[0];
       add('Is it a buy?', 'What analysts tell their clients to do with the stock. The verdict is the average of all of them.', lbl(`${total} analysts`) + Object.keys(RATE).map(k => bar(RATE[k][0], n[k] / total, RATE[k][1], n[k])).join('')
         + (old && total > 4 ? `<p class="fm-n">${pct(n.buy / total)} say buy, ${pct(n.buy / total) === pct(old.b / old.all) ? 'the same as' : `against ${pct(old.b / old.all)}`} ${old.m === 1 ? 'a month' : `${old.m} months`} ago.</p>` : ''), say[2] - 1, T5[say[2] - 1], ['Strong Sell', 'Sell', 'Hold', 'Buy', 'Strong Buy'], 'Sell', 'Buy');
+    }
+    if (sp) {
+      // the track is the average with 60% either side for every stock, so a wide band means a wide spread
+      const at = v => Math.max(0, Math.min(100, 50 + (v / sp.avg - 1) / 1.2 * 100)).toFixed(1), band = (a, b, k) => `<i class="${k}" style="left:${at(a)}%;right:${(100 - at(b)).toFixed(1)}%"></i>`, hi = tg.filter(f => f.target > p).length, lo = tg.length - hi, min = c.target_low || sp.lo, max = c.target_high || sp.hi;
+      add('Do they agree?', 'How far apart the targets are. The darker band is the middle half of them, the mark is the average. The further apart, the less any one target means.', `<div class="ex-g">${lbl('Lowest to highest target')}<div class="ex-t">${band(min, max, '')}${band(sp.q1, sp.q3, 'mid')}<u></u></div><div class="ex-e"><span><b>${px(min)}</b></span><span><b>${px(max)}</b></span></div></div>
+        <div class="ex-g">${lbl(`${sp.n} firms against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div><p class="fm-n">A typical target is ${pct(sp.off)} from the average.</p>`, sp.on, AGREE[sp.on][2], AGREE.map(x => x[0] + ' agreement'), 'Far apart', 'Close');
     }
     const rv = (fc && fc.revisions) || [], r = rv.find(x => x.days === 90);
     if (r) {
