@@ -688,7 +688,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => perf && perf.a,
+    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => perf && perf.a, loadPrices: () => { loadPerf(); return perfReq || Promise.resolve(); },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
   };
 })();

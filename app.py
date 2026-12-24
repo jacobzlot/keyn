@@ -33,6 +33,7 @@ import market_map
 import money_flow
 import phase_score
 import moat_score
+import ownership
 import rivals
 import screener_data
 import technical
@@ -1042,42 +1043,38 @@ def _holders(cusips, period):
     return {r["filer_cik"]: r for r in rows}
 
 
-def _load_institutions(sym, shares_out):
-    """13F summary for one stock: totals, quarter-over-quarter flows, top holders."""
-    cusips = [r["cusip"] for r in _db_rows("SELECT cusip FROM cusip_map WHERE symbol = %s", (sym,))]
-    if not cusips:
-        return None
-    period, prev_period = _report_periods()
-    cur, prev = _holders(cusips, period), _holders(cusips, prev_period)
-    if not cur:
-        return None
-    has_prev = bool(prev)
-    tot = sum(r["shares"] for r in cur.values())
-    tot_prev = sum(r["shares"] for r in prev.values())
-    def chg(cik):
-        return cur[cik]["shares"] - prev[cik]["shares"] if cik in prev else None
-    summary = {
-        "period": period.isoformat(),
-        "prev_period": prev_period.isoformat() if has_prev else None,
-        "holders": len(cur),
-        "shares": tot,
-        "value": sum(r["value"] or 0 for r in cur.values()),
-        "ownership_pct": round(tot / shares_out * 100, 2) if shares_out else None,
-        "shares_change_pct": round((tot - tot_prev) / tot_prev * 100, 2) if tot_prev else None,
-        "holders_prev": len(prev) if has_prev else None,
-        "new_positions": sum(1 for c in cur if c not in prev) if has_prev else None,
-        "closed_positions": sum(1 for c in prev if c not in cur) if has_prev else None,
-        "increased": sum(1 for c in cur if c in prev and cur[c]["shares"] > prev[c]["shares"]) if has_prev else None,
-        "decreased": sum(1 for c in cur if c in prev and cur[c]["shares"] < prev[c]["shares"]) if has_prev else None,
-    }
-    top = sorted(cur.values(), key=lambda r: r["shares"], reverse=True)[:25]
-    summary["top"] = [{
-        "name": r["name"], "shares": r["shares"], "value": r["value"],
-        "pct_out": round(r["shares"] / shares_out * 100, 3) if shares_out else None,
-        "change": chg(r["filer_cik"]) if has_prev else None,
-        "is_new": has_prev and r["filer_cik"] not in prev,
-    } for r in top]
-    return summary
+def _filers(period):
+    """Every manager with a 13F for the quarter, whatever it holds."""
+    return cached(f"13f:{period}", 3600, lambda: {r["filer_cik"] for r in _db_rows(
+        "SELECT DISTINCT filer_cik FROM inst_filings WHERE effective AND period = %s", (period,))})
+
+
+def _funds(sym):
+    """13F holders of one stock this quarter and how they changed since the last (ownership.funds)."""
+    def load():
+        cusips = [r["cusip"] for r in _db_rows("SELECT cusip FROM cusip_map WHERE symbol = %s", (sym,))]
+        if not cusips:
+            return None
+        period, prev = _report_periods()
+        q = (_db_rows("SELECT shares_out, price FROM quotes WHERE symbol = %s", (sym,)) or [{}])[0]
+        sp = _splits(sym)
+        d = ownership.funds(_holders(cusips, period), _holders(cusips, prev), _filers(period), _filers(prev),
+                            q.get("shares_out"), q.get("price"), ownership.factor(sp, period), ownership.factor(sp, prev))
+        if not d:
+            return None
+        hist = _db_rows("""SELECT f.period, count(DISTINCT f.filer_cik) AS holders, sum(h.shares)::float8 AS shares
+                           FROM inst_holdings h JOIN inst_filings f USING (accession)
+                           WHERE h.cusip = ANY(%s) AND f.effective AND f.period = ANY(%s)
+                           GROUP BY f.period ORDER BY f.period""", (cusips, _quarter_ends(period, 8)))
+        return {**d, "period": period.isoformat(), "prev_period": prev.isoformat() if d["shares_change_pct"] is not None else None,
+                "history": ownership.quarters(hist, sp, q.get("shares_out"))}
+    return cached(f"funds:{sym}", 3600, load)
+
+
+def _load_institutions(sym):
+    """The funds that own a stock: totals, what changed in the quarter, and the biggest 25."""
+    d = _funds(sym)
+    return d and {**{k: v for k, v in d.items() if k not in ("list", "closed")}, "top": d["list"][:25]}
 
 
 def _load_analysts(sym):
@@ -1222,7 +1219,7 @@ def _load_insider_trades(sym):
     t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
     if not t or not t[0]["cik"]:
         return []
-    return [_jsonable(r) for r in _db_rows(
+    return ownership.trades_today([_jsonable(r) for r in _db_rows(
         """SELECT quarter, owner_name, relationship, code, trade_date, shares, value FROM (
              SELECT date_trunc('quarter', trade_date)::date AS quarter, owner_name, max(relationship) AS relationship, code,
                     trade_date, sum(shares) AS shares, sum(value) AS value,
@@ -1231,7 +1228,7 @@ def _load_insider_trades(sym):
              FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S')
                AND trade_date >= date_trunc('quarter', CURRENT_DATE) - interval '21 months' AND trade_date <= CURRENT_DATE
              GROUP BY owner_name, code, trade_date) x
-           WHERE n <= %s ORDER BY quarter DESC, n""", (t[0]["cik"], TRADES_SHOWN))]
+           WHERE n <= %s ORDER BY quarter DESC, n""", (t[0]["cik"], TRADES_SHOWN))], _splits(sym))
 
 
 @app.route("/api/stock/<sym>/insider-trades")
@@ -1244,9 +1241,11 @@ def api_stock_insider_trades(sym):
 
 
 def _splits(sym):
-    ls = _db_rows("SELECT splits FROM price_long WHERE symbol = %s", (sym,))
-    pr = _db_rows("SELECT split_date, split_factor FROM company_profile WHERE symbol = %s", (sym,))
-    return forecast.all_splits(ls[0]["splits"] if ls else None, pr[0] if pr else None)
+    def load():
+        ls = _db_rows("SELECT splits FROM price_long WHERE symbol = %s", (sym,))
+        pr = _db_rows("SELECT split_date, split_factor FROM company_profile WHERE symbol = %s", (sym,))
+        return forecast.all_splits(ls[0]["splits"] if ls else None, pr[0] if pr else None)
+    return cached(f"splits:{sym}", 1800, load)
 
 
 def _load_stock(sym):
@@ -1274,15 +1273,14 @@ def _load_stock(sym):
             f"SELECT {FIN_FIELDS} FROM financials WHERE cik = %s "
             "ORDER BY period_type, period_end DESC", (cik,))]
         out["financials"] = forecast.restate(out["financials"], _splits(sym), (out["quote"] or {}).get("shares_out"))
-        out["insiders"] = [_jsonable(r) for r in _db_rows(
+        out["insiders"] = ownership.trades_today([_jsonable(r) for r in _db_rows(
             """SELECT owner_name, relationship, trade_date, filed_date, code, acquired,
                       shares, price, value, shares_after
                FROM insider_trades WHERE issuer_cik = %s
-               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 100""", (cik,))]
+               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 100""", (cik,))], _splits(sym))
         out["insider_summary"] = _insider_summary(cik)
     try:
-        out["institutions"] = cached(f"inst:{sym}", 3600, lambda: _load_institutions(
-            sym, (out["quote"] or {}).get("shares_out")))
+        out["institutions"] = _load_institutions(sym)
     except Exception as e:  # never break the page over this section
         print(f"[inst] {sym}: {type(e).__name__}: {e}", flush=True)
         out["institutions"] = None
@@ -1323,8 +1321,8 @@ def api_stock(sym):
 @app.route("/api/stock/<sym>/ownership")
 @require_feature("ownership_full")
 def api_stock_ownership(sym):
-    """Keyn Unlocked: every insider trade we hold, monthly insider buying and selling, 13F holdings
-    for the last 8 quarters and every holder this quarter with its change (closed positions too)."""
+    """Keyn Unlocked: every insider trade we hold, what each insider sold and kept over the past year, and
+    every fund that owns the stock with its change in the quarter (those that sold out too)."""
     sym = valid_symbol(sym).upper()
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
@@ -1349,53 +1347,19 @@ def _load_ownership(sym):
     t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
     if not t:
         return None
-    cik = t[0]["cik"]
-    out = {"symbol": sym, "insiders": [], "insider_monthly": [], "inst_history": [], "holders": [], "closed": []}
-    if cik:
-        out["insiders"] = [_jsonable(r) for r in _db_rows(
+    out = {"symbol": sym, "insiders": [], "stakes": [], "holders": [], "closed": []}
+    if t[0]["cik"]:
+        rows = ownership.trades_today([_jsonable(r) for r in _db_rows(
             """SELECT owner_name, relationship, trade_date, filed_date, code, acquired,
-                      shares, price, value, shares_after
+                      shares, price, value, shares_after, direct, accession, seq
                FROM insider_trades WHERE issuer_cik = %s
-               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 1000""", (cik,))]
-        out["insider_monthly"] = [_jsonable(r) for r in _db_rows(
-            """SELECT date_trunc('month', trade_date)::date AS month,
-                      coalesce(sum(value) FILTER (WHERE code = 'P'), 0) AS buys,
-                      coalesce(sum(value) FILTER (WHERE code = 'S'), 0) AS sells,
-                      count(*) FILTER (WHERE code = 'P') AS buy_n, count(*) FILTER (WHERE code = 'S') AS sell_n
-               FROM insider_trades
-               WHERE issuer_cik = %s AND trade_date >= date_trunc('month', CURRENT_DATE) - interval '35 months'
-               GROUP BY 1 ORDER BY 1""", (cik,))]
-    cusips = [r["cusip"] for r in _db_rows("SELECT cusip FROM cusip_map WHERE symbol = %s", (sym,))]
-    if cusips:
-        period, prev_period = _report_periods()
-        q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
-        shares_out = q[0]["shares_out"] if q else None
-        hist = _db_rows("""SELECT f.period, count(DISTINCT f.filer_cik) AS holders,
-                                  sum(h.shares)::bigint AS shares, sum(h.value)::bigint AS value
-                           FROM inst_holdings h JOIN inst_filings f USING (accession)
-                           WHERE h.cusip = ANY(%s) AND f.effective AND f.period = ANY(%s)
-                           GROUP BY f.period ORDER BY f.period""", (cusips, _quarter_ends(period, 8)))
-        out["inst_history"] = [dict(_jsonable(r), ownership_pct=round(r["shares"] / shares_out * 100, 2)
-                                    if shares_out and r["shares"] else None) for r in hist]
-        cur, prev = _holders(cusips, period), _holders(cusips, prev_period)
-        has_prev = bool(prev)
-
-        def status(c):
-            if not has_prev:
-                return None
-            if c not in prev:
-                return "new"
-            d = cur[c]["shares"] - prev[c]["shares"]
-            return "increased" if d > 0 else "decreased" if d < 0 else "unchanged"
-        top = sorted(cur.items(), key=lambda kv: kv[1]["shares"] or 0, reverse=True)[:300]
-        out["holders"] = [{"name": r["name"], "shares": r["shares"], "value": r["value"],
-                           "pct_out": round(r["shares"] / shares_out * 100, 3) if shares_out else None,
-                           "prev_shares": prev[c]["shares"] if c in prev else None,
-                           "change": (r["shares"] - prev[c]["shares"]) if c in prev else None,
-                           "status": status(c)} for c, r in top]
-        gone = sorted(((c, r) for c, r in prev.items() if c not in cur), key=lambda kv: kv[1]["shares"] or 0, reverse=True)[:100]
-        out["closed"] = [{"name": r["name"], "prev_shares": r["shares"], "prev_value": r["value"]} for c, r in gone]
-        out["period"], out["prev_period"] = period.isoformat(), prev_period.isoformat() if has_prev else None
+               ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 1000""", (t[0]["cik"],))], _splits(sym))
+        out["stakes"] = ownership.stakes(rows)
+        out["insiders"] = [{k: v for k, v in r.items() if k not in ("direct", "accession", "seq")} for r in rows]
+    d = _funds(sym)
+    if d:
+        out["holders"], out["closed"] = d["list"][:300], d["closed"][:100]
+        out["period"], out["prev_period"] = d["period"], d["prev_period"]
     return out
 
 
@@ -2873,7 +2837,7 @@ FINRA_SI_URL = "https://api.finra.org/data/group/otcMarket/name/consolidatedShor
 
 
 def _finra_short_reports(sym):
-    """Most recent bi-monthly FINRA short-interest settlement reports (newest first)."""
+    """[(date, shares sold short, average daily volume)] from FINRA's reports, two a month, newest first."""
     start = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
     body = {"limit": 60,
             "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": sym}],
@@ -2888,8 +2852,9 @@ def _finra_short_reports(sym):
     for x in r.json() or []:
         d, q = x.get("settlementDate"), x.get("currentShortPositionQuantity")
         if d and q is not None:   # one row per settlement date (a stock can list in two markets)
-            by_date[d] = by_date.get(d, 0) + float(q)
-    return sorted(by_date.items(), reverse=True)
+            n, vol = by_date.get(d, (0, 0))
+            by_date[d] = (n + float(q), vol + float(x.get("averageDailyVolumeQuantity") or 0))
+    return [(d, n, vol) for d, (n, vol) in sorted(by_date.items(), reverse=True)]
 
 
 def _shares_out_history(sym):
@@ -2904,30 +2869,34 @@ def _shares_out_history(sym):
 
 
 def _short_interest(sym, float_now):
-    """SI % of float for the latest report and its 12-month (24-report) average.
-    Past floats are today's float scaled by shares outstanding at that date, so
-    splits / buybacks don't skew the average."""
+    """Shares sold short as a share of those that trade freely: the latest report, the past year of them
+    (one every two weeks) and their average (ownership.short_history)."""
     reps = _finra_short_reports(sym)[:24]
     if not reps or not float_now:
         return None
-    hist = _shares_out_history(sym)
-    so_latest = hist[0][1] if hist else None
-
-    def float_at(d):
-        if not so_latest:
-            return float_now
-        dd = datetime.date.fromisoformat(d)
-        so = next((s for pe, s in hist if pe <= dd), hist[-1][1])
-        f = float_now * so / so_latest
-        return f if 0.5 < so / so_latest < 2 else float_now   # ignore unscaled split periods
-
-    pts = [{"date": d, "shares": q, "pct": q / float_at(d) * 100} for d, q in reps]
+    q = _safe(lambda: _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))) if db.enabled() else None
+    pts = ownership.short_history(reps, _shares_out_history(sym), (_safe(_splits, sym) or []) if db.enabled() else [],
+                                  float_now, q[0]["shares_out"] if q else None)
     cur = pts[0]["pct"]
     avg = sum(p["pct"] for p in pts) / len(pts)
     rel = None if avg == 0 else (cur - avg) / avg * 100
     return {"current_pct": cur, "avg_pct": avg, "rel_pct": rel, "samples": len(pts),
-            "as_of": pts[0]["date"], "shares": pts[0]["shares"],
-            "history": list(reversed(pts))}
+            "as_of": pts[0]["date"], "shares": pts[0]["shares"], "days": pts[0]["days"],
+            "history": list(reversed(pts)), "peers": (_safe(_short_peers, sym) if db.enabled() else None) or {}}
+
+
+def _short_peers(sym):
+    """The middle short interest (of the shares that trade freely, in %) of the stock's industry, when 8 or more
+    companies are in it, and of all US stocks worth $300M or more."""
+    rows = cached("shortpeers", 6 * 3600, lambda: _db_rows(
+        """SELECT t.symbol, t.industry, p.short_pct_float::float8 * 100 AS pct
+           FROM company_profile p JOIN tickers t USING (symbol) JOIN quotes q USING (symbol)
+           WHERE p.short_pct_float IS NOT NULL AND q.market_cap >= 300000000"""))
+    import statistics
+    mine = next((r["industry"] for r in rows if r["symbol"] == sym), None)
+    ind = [r["pct"] for r in rows if mine and r["industry"] == mine and r["symbol"] != sym]
+    return {"industry": round(statistics.median(ind), 2) if len(ind) >= 8 else None,
+            "all": round(statistics.median(r["pct"] for r in rows), 2) if len(rows) > 100 else None}
 
 
 def _put_call(sym):
@@ -3377,6 +3346,12 @@ def _load_phase(sym):
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
     cur = _db_rows("SELECT currency FROM business_facts WHERE cik = %s", (cik,))
     currency = (cur[0]["currency"] if cur else None) or "USD"
+    sp = _splits(sym)
+    if sp:   # yearly reports from before a split count the old shares
+        q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
+        rows = forecast.restate([{"period_end": r["period_end"], "shares_out": r.get("shares_diluted")} for r in hist], sp,
+                                q[0]["shares_out"] if q else None)
+        hist = [dict(r, shares_diluted=n["shares_out"]) for r, n in zip(hist, rows)]
     out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
     if out:
         # some foreign companies (Alibaba) file dollar figures next to their own: the history is then in dollars, like

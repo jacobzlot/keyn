@@ -1,0 +1,148 @@
+"""
+Ownership on the stock page: who owns the company (13F filings), what insiders trade (Form 4) and how
+much is sold short (FINRA).
+
+Every one of these reports gives share counts as they were on its day. After a stock split they are not
+comparable with today's shares, so they are brought to today's count here (SanDisk's 8-for-1 split in
+November 2026 made funds look like they owned 9% of it instead of 73%).
+"""
+import datetime
+import math
+
+PARTIAL = 0.5     # a quarter with under half the funds of the next one was only partly collected
+
+
+def _day(d):
+    return d if isinstance(d, datetime.date) else datetime.date.fromisoformat(str(d)[:10])
+
+
+def factor(splits, day):
+    """What a share of `day` is in today's shares. splits: [(date, ratio)]."""
+    return math.prod(k for d, k in splits or () if d > _day(day))
+
+
+def trades_today(rows, splits):
+    """Form 4 rows in today's shares and prices (values don't change)."""
+    for r in rows if splits else ():
+        day = r.get("trade_date") or r.get("filed_date")
+        f = factor(splits, day) if day else 1
+        if f == 1:
+            continue
+        for k in ("shares", "shares_after"):
+            if r.get(k) is not None:
+                r[k] = r[k] * f
+        if r.get("price"):
+            r["price"] = r["price"] / f
+    return rows
+
+
+def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_prev=1):
+    """The funds that own a stock this quarter and how they changed since the last.
+    cur, prev: {filer: {name, shares, value}}. filed, filed_prev: the filers that reported each quarter at all; one
+    that hasn't reported yet has not sold, and one that is new to the filings has not bought.
+    f_cur, f_prev: the two quarters' shares in today's."""
+    if not cur:
+        return None
+    now = {c: r["shares"] * f_cur for c, r in cur.items() if r["shares"]}
+    was = {c: r["shares"] * f_prev for c, r in prev.items() if r["shares"]}
+    worth = lambda c: now[c] * price if price else cur[c]["value"]
+    known = bool(was)
+
+    def status(c):
+        if not known or c not in filed_prev:
+            return None
+        if c not in was:
+            return "new"
+        d = now[c] / was[c] - 1
+        return "increased" if d > 0.0005 else "decreased" if d < -0.0005 else "unchanged"
+    st = {c: status(c) for c in now}
+    gone = [c for c in was if c not in now and c in filed]
+    # the change is like for like: only funds that reported both quarters
+    a, b = sum(v for c, v in was.items() if c in filed), sum(v for c, v in now.items() if c in filed_prev)
+    count = lambda s: sum(1 for x in st.values() if x == s) if known else None
+    order = sorted(now, key=now.get, reverse=True)
+    pct = lambda v: round(v / shares_out * 100, 3) if shares_out else None
+    total = sum(now.values())
+    return {
+        "holders": len(now), "shares": round(total), "ownership_pct": pct(total),
+        "value": round(total * price) if price else sum(r["value"] or 0 for r in cur.values()),
+        "shares_change_pct": round((b / a - 1) * 100, 2) if known and a else None,
+        "new_positions": count("new"), "closed_positions": len(gone) if known else None,
+        "increased": count("increased"), "decreased": count("decreased"), "unchanged": count("unchanged"),
+        "late": sum(1 for c in was if c not in now and c not in filed) if known else None,
+        "top10_pct": pct(sum(now[c] for c in order[:10])),
+        "list": [{"name": cur[c]["name"], "shares": round(now[c]), "value": worth(c), "pct_out": pct(now[c]), "status": st[c],
+                  "prev_shares": round(was[c]) if c in was else None,
+                  "change": round(now[c] - was[c]) if c in was else None} for c in order],
+        "closed": [{"name": prev[c]["name"], "prev_shares": round(was[c]), "prev_pct": pct(was[c])}
+                   for c in sorted(gone, key=was.get, reverse=True)],
+    }
+
+
+def quarters(rows, splits, shares_out=None):
+    """[{period, holders, shares, ownership_pct}] oldest first, without a first quarter that was only partly collected."""
+    out = []
+    for r in rows:
+        n = r["shares"] * factor(splits, r["period"])
+        out.append({"period": str(r["period"]), "holders": r["holders"], "shares": round(n),
+                    "ownership_pct": round(n / shares_out * 100, 2) if shares_out else None})
+    while len(out) > 1 and out[0]["holders"] < out[1]["holders"] * PARTIAL:
+        out.pop(0)
+    return out
+
+
+def stakes(rows, today=None, days=365, n=12):
+    """What each insider bought and sold on the market over the past year next to what they still hold, the biggest first.
+    rows: Form 4 rows newest first, in today's shares. Shares held directly and through a trust are reported apart,
+    each with its own balance, so the latest of each is added up. pay: the part of `sold` that came from options used or
+    shares received the same day (less what was kept back for tax), so it never was part of what they held."""
+    since, by = (today or datetime.date.today()) - datetime.timedelta(days=days), {}
+    for r in rows:
+        if not r.get("trade_date") or _day(r["trade_date"]) < since:
+            continue
+        p = by.setdefault(r["owner_name"], {"name": r["owner_name"], "role": r.get("relationship"), "sold": 0, "bought": 0,
+                                            "sold_value": 0, "bought_value": 0, "last": None, "held": {}, "days": {}})
+        key = (str(r["trade_date"]), r.get("accession") or "", r.get("seq") or 0)
+        side = r.get("direct") is not False
+        if r.get("shares_after") is not None and (side not in p["held"] or key > p["held"][side][0]):
+            p["held"][side] = (key, r["shares_after"])
+        d = p["days"].setdefault(str(r["trade_date"]), {"got": 0, "sold": 0})
+        if r.get("code") in ("M", "X", "A") and r.get("acquired") is not False:
+            d["got"] += r.get("shares") or 0
+        elif r.get("code") == "F":
+            d["got"] -= r.get("shares") or 0
+        elif r.get("code") == "S":
+            d["sold"] += r.get("shares") or 0
+        if r.get("code") in ("P", "S"):
+            k = "sold" if r["code"] == "S" else "bought"
+            p[k] += r.get("shares") or 0
+            p[k + "_value"] += r.get("value") or 0
+            p["last"] = max(p["last"] or "", str(r["trade_date"]))
+    out = [{**{k: v for k, v in p.items() if k not in ("held", "days")},
+            "pay": sum(min(d["sold"], max(0, d["got"])) for d in p["days"].values()), "kept": sum(v for _, v in p["held"].values()) if p["held"] else None}
+           for p in by.values() if p["last"]]
+    return sorted(out, key=lambda p: -(p["sold_value"] + p["bought_value"]))[:n]
+
+
+def short_history(reports, filings, splits, float_now, shares_now=None):
+    """[{date, shares, pct, days}] newest first: the shares sold short in today's shares, as a share of those that trade
+    freely. reports: [(date, shares short, average daily volume)]. Past floats are today's scaled by the shares
+    outstanding at the time (filings: [(period end, shares)], newest first)."""
+    so = []
+    for d, n in filings:
+        f = factor(splits, d)   # some filings already count a split that came after their period
+        near = lambda x: abs(math.log(x / shares_now)) if shares_now else 0
+        so.append((_day(d), n * f if f != 1 and shares_now and near(n * f) < near(n) else n))
+
+    def float_at(day):
+        if not so:
+            return float_now
+        k = next((n for d, n in so if d <= day), so[-1][1]) / so[0][1]
+        return float_now * k if 0.5 < k < 2 else float_now
+    out = []
+    for d, q, vol in reports:
+        day = _day(d)
+        n = q * factor(splits, day)
+        out.append({"date": str(d), "shares": round(n), "pct": n / float_at(day) * 100,
+                    "days": round(q / vol, 2) if vol else None})
+    return out

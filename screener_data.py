@@ -12,6 +12,8 @@ import math
 
 import business_score
 import customer_split
+import forecast
+import ownership
 import phase_score
 import screener_more
 
@@ -513,7 +515,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
                   ORDER BY symbol, period, day DESC"""):
         est.setdefault(r["symbol"], {})[r["period"]] = r
     inst = {r["symbol"]: r for r in q(
-        "SELECT DISTINCT ON (symbol) symbol, holders, shares FROM inst_summary ORDER BY symbol, period DESC")}
+        "SELECT DISTINCT ON (symbol) symbol, period, holders, shares FROM inst_summary ORDER BY symbol, period DESC")}
     # nightly technical ratings from jobs/technicals.py; the score file's copy fills any gaps
     tech = {r["symbol"]: r["rating"] for r in q(
         "SELECT symbol, rating FROM technical_ratings WHERE day >= CURRENT_DATE - 7")}
@@ -637,7 +639,9 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
             "earnings_at": b["earnings_at"].date().isoformat() if b["earnings_at"] else None,
             "eps_up": e0.get("up_30d"), "eps_down": e0.get("down_30d"), "eps_rev": kk.get("eps_rev"),
             "short_pct": kk.get("si_pct"), "vol_1y": kk.get("vol_1y"),
-            "inst_pct": min(1.0, ins["shares"] / so) if ins and so and ins["shares"] else None,
+            # a split since the quarter ended: the filings still count the old shares
+            "inst_pct": min(1.0, ins["shares"] * ownership.factor(forecast.all_splits(more["splits"].get(sym), more["prof"].get(sym)), ins["period"]) / so)
+            if ins and so and ins["shares"] else None,
             "inst_holders": ins["holders"] if ins else None,
             "ins_net": kk.get("ins_net_90"), "ins_buyers": kk.get("ins_buyers"),
             "debt": debt, "cash": cash, "net_debt": debt - cash if None not in (debt, cash) else None,

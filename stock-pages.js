@@ -4,7 +4,6 @@
  *   Business > Management           who runs it, and how well they use the money
  *   Valuation > Forecast            Wall Street's targets and ratings, firm by firm
  *   Valuation > Keyn rating         Keyn's own rating: what it is made of, and how past ratings did
- *   Ownership > Short interest      the past year of short selling
  *   Technicals > Seasonals, Options month-by-month returns; the option chain
  *   News > Filings, Community > Ideas
  *
@@ -443,17 +442,6 @@
     paint();
   }
 
-  // ── Short interest ──────────────────────────────────────────────────────
-  function shorts() {
-    const si = S.extras && S.extras.short_interest, h = ((si && si.history) || []).filter(x => fin(x.pct));
-    show('pg-short', h.length > 3);
-    if (h.length < 4) return;
-    const day = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', o), avg = si.avg_pct, n = h.length - 1, f = v => v.toFixed(2) + '%';
-    const items = h.map((x, i) => ({ l: h[i + 1] && h[i + 1].date.slice(0, 7) === x.date.slice(0, 7) ? '' : day(x.date, { month: 'short', year: '2-digit' }).replace(' ', ' ’'), t: day(x.date, { month: 'short', day: 'numeric', year: 'numeric' }) }));
-    chart('short', 'pg-short-chart', b => K.figure(b, { title: 'Past year', read: i => [{ k: 'Sold short', sw: 'v', v: f(h[i == null ? n : i].pct) }, avg ? { k: 'Year’s average', sw: 'g', v: f(avg) } : null], when: i => items[i == null ? n : i].t,
-      draw: (box, pick) => K.lines(box, { items, series: [{ name: 'Sold short', v: h.map(x => x.pct), look: 'main' }, ...(avg ? [{ name: 'Average', v: h.map(() => avg), look: 'grey' }] : [])], ends: false, axis: v => +v.toFixed(2) + '%', fmt: f, H: 280, label: 'Share of the company sold short over the past year', pick }) }));
-  }
-
   // ── Seasonals ───────────────────────────────────────────────────────────
   let seas = null, seasReq = null;
   function loadSeasonals() {
@@ -565,7 +553,7 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [forecast, rating, management, shorts];
+  const PAGES = [forecast, rating, management];
   const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
@@ -578,6 +566,8 @@
   window.KeynPages = {
     init(c) { cx = c; esc = c.esc; },
     render, draw,
+    // for the pages kept in their own file (stock-ownership.js)
+    kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },
   };
 })();
