@@ -1508,8 +1508,10 @@ def api_score(sym):
     st = d and d["stocks"].get(sym)
     if not st:
         return jsonify({"error": "no score"}), 404
-    out = {k: v for k, v in d.items() if k not in ("stocks", "base")}
+    out = {k: v for k, v in d.items() if k not in ("stocks", "base", "past")}
     out.update(st)
+    if (d.get("past") or {}).get(sym):
+        out["h"] = d["past"][sym]   # past ratings (research/score/history.py)
     return json_response(out, 3600)
 
 

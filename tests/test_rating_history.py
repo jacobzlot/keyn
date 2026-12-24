@@ -1,35 +1,40 @@
-"""The monthly ratings behind the stock page's chart (research/score/history.py)."""
-import pytest
+"""The past ratings behind the stock page's chart (research/score/history.py)."""
+from research.score import history
 
-pytest.importorskip("pandas")
-from research.score import history  # noqa: E402
-
-META = {"from": "2026-09", "to": "2026-11", "live": "2026-12"}
-PREV = {"as_of": "2026-12-31", "hist": META, "stocks": {"AAA": {"s": 10, "h": "789"}, "NEW": {"s": 4}, "OLD": {"h": "111"}}}
+META = {"from": "2026-01-01", "live": "2026-12-01"}
 
 
-def test_nothing_to_extend():
-    assert history.extend(None, "2026-12-31") is None
-    assert history.extend({"as_of": "2026-12-30", "stocks": {}}, "2026-12-31") is None
+def run(h, day, rating):
+    return history.add({"AAA": list(h)}, dict(META), day, {"AAA": rating} if rating else {})[0].get("AAA")
 
 
-def test_same_month_is_left_alone():
-    h, meta = history.extend({**PREV, "as_of": "2026-12-30"}, "2026-12-31")
-    assert (h, meta) == ({"AAA": "789", "OLD": "111"}, META)
+def test_nothing_to_load():
+    assert history.load(None) is None
+    assert history.load({"stocks": {}}) is None
 
 
-def test_new_month_adds_the_last_published_rating():
-    h, meta = history.extend(PREV, "2027-01-04")
-    assert h == {"AAA": "789A", "NEW": "...4", "OLD": "111."}
-    assert meta == {**META, "to": "2026-12"}
+def test_only_changes_are_kept():
+    assert run([0, 7], "2026-01-11", 7) == [0, 7]
+    assert run([0, 7], "2026-01-11", 8) == [0, 7, 10, 8]
 
 
-def test_month_without_a_run_stays_empty():
-    h, meta = history.extend(PREV, "2027-02-02")
-    assert h["AAA"] == "789A." and meta["to"] == "2027-01"
+def test_new_stock_starts_on_its_first_day():
+    past, meta = history.add({}, {"from": "2026-01-01"}, "2026-01-11", {"NEW": 4})
+    assert past == {"NEW": [10, 4]} and meta["live"] == "2026-01-11"
+
+
+def test_second_run_on_a_day_replaces_the_first():
+    assert run([0, 7, 10, 8], "2026-01-11", 9) == [0, 7, 10, 9]
+    assert run([0, 7, 10, 8], "2026-01-11", 7) == [0, 7]
+
+
+def test_missing_for_a_night_or_for_good():
+    gap = run([0, 7], "2026-01-11", None)
+    assert gap == [0, 7, 10, 0]
+    assert run(gap, "2026-01-12", 7) == [0, 7]              # back the next day: no gap
+    assert run(gap, "2026-03-12", 7) == [0, 7, 10, 0, 70, 7]
 
 
 def test_keeps_five_years():
-    full = {"as_of": "2026-12-31", "hist": {**META, "from": "2021-12"}, "stocks": {"AAA": {"s": 5, "h": "1" + "2" * 59}}}
-    h, meta = history.extend(full, "2027-01-04")
-    assert h["AAA"] == "2" * 59 + "5" and meta == {"from": "2022-01", "to": "2026-12", "live": "2026-12"}
+    # 2032-01-11 less five years is day 375: the rating in force then stays, older ones go
+    assert run([0, 7, 100, 8, 200, 9, 900, 5], "2032-01-11", 5) == [200, 9, 900, 5]
