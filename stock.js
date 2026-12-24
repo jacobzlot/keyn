@@ -115,7 +115,7 @@
     overview: [['overview']],
     trades: [['trades']],
     business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
-    financials: [['financials', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['risk', 'Risk']],
+    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['risk', 'Risk']],
     growth: [['growth']],
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
     ownership: [['ownership', 'Funds'], ['insiders', 'Insiders'], ['short', 'Short interest']],
@@ -123,6 +123,9 @@
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'Discussion'], ['ideas', 'Ideas'], ['calls', 'Ratings']],
   };
+  // A page made of other pages, one under the other: the Financials tab opens on all of them, its menu shows one at a time
+  const PARTS = { financials: NAV.financials.slice(1).map(([p]) => p) };
+  const partsOf = p => PARTS[p] || [p];
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
   const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community' };   // links from before the nine tabs
@@ -132,9 +135,10 @@
     if (name === 'trades') return isKeyn;
     if (isKeyn) return name === 'overview';   // the server takes no posts about our own index
     if (name === 'technicals') return !!window.KeynTech;
+    if (PARTS[name]) return PARTS[name].some(paneHasContent);
     return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
   }
-  const pagesOf = t => NAV[t].filter(([p]) => paneHasContent(p));
+  const pagesOf = t => { const l = NAV[t].filter(([p]) => paneHasContent(p)); return l.length === 2 && PARTS[l[0][0]] ? l.slice(1) : l; };   // "All" of one page is that page
 
   // The tab bar settles once, when the first round of data is in, so tabs never pop in one by one.
   // Until then it shows the tabs this stock had last time (kept in localStorage; see the script in stock.html), or the usual set.
@@ -272,7 +276,7 @@
       b.classList.toggle('active', b.dataset.tab === top);
       if (b.dataset.tab === top) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
-    document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = p.dataset.tab !== name; });
+    document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = !partsOf(name).includes(p.dataset.tab); });
     // the price chart belongs to the Overview; the ranges also drive the Technicals chart
     $('sk-chart-wrap').hidden = name !== 'overview';
     $('sk-tabs').hidden = name !== 'overview' && (name !== 'technicals' || txLocked);
@@ -281,8 +285,7 @@
     u.searchParams.delete('view');
     history.replaceState(null, '', u.pathname + u.search + (name === 'overview' ? '' : '#' + name));
     setTech(top === 'technicals', name === 'technicals');
-    if (window.KeynViews) KeynViews.open(name);
-    if (window.KeynPages) KeynPages.open(name);
+    partsOf(name).forEach(p => { if (window.KeynViews) KeynViews.open(p); if (window.KeynPages) KeynPages.open(p); });
     if (scroll) {
       // keep the tab bar where it is unless we're already past it
       const y = $('sk-nav-mark').getBoundingClientRect().top + window.scrollY - headerH();
@@ -300,8 +303,7 @@
     if (tab === 'technicals') { if (txLocked) showTechRating(); else if (txOn) KeynTech.redraw(); return; }
     if (tab === 'overview') drawChart();
     if (tab === 'score' && ratings && ratings.keyn && ratings.keyn.backtest) renderKeynChart(ratings.keyn.backtest);
-    if (window.KeynViews) KeynViews.draw(tab);
-    if (window.KeynPages) KeynPages.draw(tab);
+    partsOf(tab).forEach(p => { if (window.KeynViews) KeynViews.draw(p); if (window.KeynPages) KeynPages.draw(p); });
     if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
   }
 

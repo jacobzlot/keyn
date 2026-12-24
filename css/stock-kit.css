@@ -9,11 +9,11 @@
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
   --k-ink: #101828; --k-mid: #475467; --k-mute: #667085; --k-line: #e6e8ec; --k-hair: #eef0f3;
-  --k-v: #7a2fe6; --k-g: #c6ccd6; --k-good: #0a9f3c; --k-ok: #f2a600; --k-ok-ink: #a15c00; --k-bad: #d92d20;
+  --k-v: #7a2fe6; --k-g: #c6ccd6; --k-good: #0a9f3c; --k-fair: #7cc142; --k-fair-ink: #58a01c; --k-ok: #f2a600; --k-ok-ink: #a15c00; --k-bad: #d92d20;
 }
 html.tx-dark {   /* Seasonals and Options sit under Technicals, which is dark */
   --k-ink: #f2f4f7; --k-mid: #d0d5dd; --k-mute: #98a2b3; --k-line: rgba(255,255,255,.14); --k-hair: rgba(255,255,255,.08);
-  --k-v: #a27bf0; --k-g: #475467; --k-good: #47cd89; --k-ok: #fdb022; --k-ok-ink: #fdb022; --k-bad: #f97066;
+  --k-v: #a27bf0; --k-g: #475467; --k-good: #47cd89; --k-fair: #a6d96a; --k-fair-ink: #a6d96a; --k-ok: #fdb022; --k-ok-ink: #fdb022; --k-bad: #f97066;
 }
 
 /* ── Menu under a tab ── */
@@ -124,7 +124,7 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .kv-top .sk-card-note { margin-left: auto; font-size: 13px; color: var(--k-mute); }
 .kv-word { font-size: var(--fs-32); font-weight: 700; letter-spacing: -.025em; line-height: 1.1; color: var(--k-mid); }
 .kv-word::before { content: ''; display: inline-block; width: 1px; height: .8em; margin-right: 16px; background: #d0d5dd; vertical-align: -.06em; }
-.kv-word.good { color: var(--k-good); } .kv-word.ok { color: var(--k-ok-ink); } .kv-word.bad { color: var(--k-bad); }
+.kv-word.good { color: var(--k-good); } .kv-word.fair { color: var(--k-fair-ink); } .kv-word.ok { color: var(--k-ok-ink); } .kv-word.bad { color: var(--k-bad); }
 .kv-sub { margin: -12px 0 20px; font-size: 14px; color: var(--k-mute); }
 .kv-sw { display: inline-flex; margin-left: auto; padding: 3px; border-radius: 10px; background: #f2f4f7; }
 .kv-sw button { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font: 600 13.5px/1 inherit; font-family: inherit; color: var(--k-mute); cursor: pointer; transition: color .15s, background .15s; }
@@ -141,7 +141,9 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .kv-stats + .kv-panel { margin-top: 40px; }
 .kv-panel + .kv-panel, .kv-panel + .kv-grid, .kv-grid + .kv-grid { margin-top: 44px; padding-top: 32px; border-top: 1px solid var(--k-line); }
 .sk-tab > .sk-card + .sk-card { padding-top: 56px; }
-[data-tab="financials"] .up, .kf .up, .kw .up, .kv-stats .up, .ke-next .up { color: var(--k-good); }
+/* pages shown one under the other (Financials, all): a line where the next one starts */
+.sk-tab:not([hidden]) ~ .sk-tab:not([hidden]):has(> .sk-card:not([hidden])) { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--k-line); }
+[data-tab="summary"] .up, .kf .up, .kw .up, .kv-stats .up, .ke-next .up { color: var(--k-good); }
 .kf .dn, .kw .dn, .kv-stats .dn { color: var(--k-bad); }
 
 /* ── Figures ── */
@@ -223,10 +225,10 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 
 /* Meter: a verdict on a short scale */
 .km-w { display: block; margin-bottom: 8px; font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--k-mute); }
-.km-w.good { color: var(--k-good); } .km-w.ok { color: var(--k-ok-ink); } .km-w.bad { color: var(--k-bad); }
+.km-w.good { color: var(--k-good); } .km-w.fair { color: var(--k-fair-ink); } .km-w.ok { color: var(--k-ok-ink); } .km-w.bad { color: var(--k-bad); }
 .km-b { display: flex; gap: 3px; }
 .km-b i { flex: 1; height: 7px; border-radius: 4px; background: #e6e8ec; }
-.km-b i.good { background: var(--k-good); } .km-b i.ok { background: var(--k-ok); } .km-b i.bad { background: var(--k-bad); } .km-b i.na { background: #98a2b3; }
+.km-b i.good { background: var(--k-good); } .km-b i.fair { background: var(--k-fair); } .km-b i.ok { background: var(--k-ok); } .km-b i.bad { background: var(--k-bad); } .km-b i.na { background: #98a2b3; }
 .km-e { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: #7b8494; } .km-e i { font-style: normal; }
 
 /* ── Where the money comes from ── */
