@@ -342,7 +342,7 @@
     const hold = (pf && pf.hold) || {};
     put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `
       The test on past data bought every stock worth $300M or more with a rating, in equal amounts, and rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Buy stocks were kept until they fell below ${hold['Buy or better']}` : ''}. It used only what was known at the time and includes companies that later went bust or were bought out. Profit estimates joined the rating in December 2026 and are not part of it.` : ''}
-      Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
+      ${d.hist && d.h ? 'The monthly ratings from before Keyn published any are worked out the same way for stocks trading today, without profit estimates. ' : ''}Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
     put($('kr-grid'), out.join('')); $('kr-grid').className = 'kv-grid n' + (out.length || 1); show('kr-why', out.length > 0);
   }
 

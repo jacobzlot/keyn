@@ -141,7 +141,8 @@ DEBT_TAGS = [
     "NotesPayableCurrent", "SeniorNotesCurrent", "NotesAndLoansPayableCurrent", "LoansPayableCurrent",
     "ConvertibleNotesPayableCurrent", "ConvertibleDebtCurrent", "LongTermNotesAndLoans", "LongTermNotesPayable",
     "SeniorLongTermNotes", "ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent", "LongTermLoansPayable",
-    "LongTermLineOfCredit", "NotesPayable", "SeniorNotes", "UnsecuredDebt", "SecuredDebt", "ConvertibleNotesPayable",
+    "LongTermLineOfCredit", "NotesPayable", "SeniorNotes", "UnsecuredDebt", "UnsecuredLongTermDebt",
+    "SecuredDebt", "SecuredLongTermDebt", "ConvertibleNotesPayable",
     "ConvertibleDebt", "LoansPayable", "BankLoans", "NotesPayableToBank", "SubordinatedDebt", "JuniorSubordinatedNotes",
     "NotesAndLoansPayable", "DebtInstrumentCarryingAmount", "LongTermDebtFairValue", "LineOfCredit",
     "DebtInstrumentFaceAmount", "DebtInstrumentFairValue"]
@@ -152,6 +153,7 @@ BORROWING = ["RepaymentsOfDebt", "RepaymentsOfLongTermDebt", "ProceedsFromIssuan
              "ProceedsFromIssuanceOfDebt", "RepaymentsOfNotesPayable", "RepaymentsOfSeniorDebt",
              "RepaymentsOfLinesOfCredit", "RepaymentsOfConvertibleDebt"]
 MAX_RATE = 0.18   # a debt figure on which the interest would be more than this misses most of the debt
+MATERIAL = 0.01   # borrowing worth more than this share of the assets rules out "no debt"
 COLUMNS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income",
            "ebitda", "d_and_a", "interest_expense", "income_tax", "eps_basic", "eps_diluted",
            "op_cash_flow", "capex", "free_cash_flow", "dividends_per_share", "total_assets",
@@ -320,10 +322,11 @@ def _debt(gaap, bank=False):
             first("ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent"), first("LongTermLineOfCredit"))
         by_term = add(terms, current) if terms else None
         notes, loans = first("NotesPayable"), first("LoansPayable", "BankLoans", "NotesPayableToBank")
-        by_kind = most(current, add(most(notes, first("SeniorNotes"), first("UnsecuredDebt")), loans, first("CommercialPaper"),
-                      None if notes else first("ConvertibleNotesPayable", "ConvertibleDebt"),
-                      None if first("LoansPayable") else first("SecuredDebt"),
-                      first("SubordinatedDebt", "JuniorSubordinatedNotes")))
+        by_kind = most(current, add(
+            most(notes, first("SeniorNotes"), first("UnsecuredDebt", "UnsecuredLongTermDebt")), loans, first("CommercialPaper"),
+            None if notes else first("ConvertibleNotesPayable", "ConvertibleDebt"),
+            None if first("LoansPayable") else first("SecuredDebt", "SecuredLongTermDebt"),
+            first("SubordinatedDebt", "JuniorSubordinatedNotes")))
         carrying = first("DebtInstrumentCarryingAmount")
         need = 0 if bank else max(yearly(INTEREST, end, True), yearly(INTEREST_PAID, end)) / MAX_RATE
         found = [sheet, combined, by_term, by_kind, first("NotesAndLoansPayable"), carrying,
@@ -335,13 +338,13 @@ def _debt(gaap, bank=False):
             if bank:
                 return None, None
             size, part = _near(assets, end) or 0, most(sheet, combined, by_term, by_kind, carrying)
-            if need > 0.01 * size or (part and need > 1.5 * part):
+            if need > MATERIAL * size or (part and need > 1.5 * part):
                 return None, None
             if part is None:
                 none_owed = any(g.get(t) == 0 for t in ("LongTermDebt", "LongTermDebtNoncurrent", "DebtInstrumentCarryingAmount",
                                                         "DebtLongtermAndShorttermCombinedAmount"))
                 signs = max(yearly(BORROWING, end), g.get("DebtInstrumentFaceAmount") or 0, g.get("DebtInstrumentFairValue") or 0)
-                if signs > 0.01 * size and not none_owed:
+                if signs > MATERIAL * size and not none_owed:
                     return None, None
             total = part or 0
         return total, min(total, later) if later else max(0, total - (current or 0))
