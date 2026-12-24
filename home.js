@@ -7,7 +7,7 @@
  *   home-layout.js  which blocks show, where and how large; the Customize mode
  *
  * Here: index strip (/api/regions + /api/quotes), always on top
- *       Market Map: S&P 500 / ETFs / futures / crypto treemaps (/api/marketmap)
+ *       Market Map: 8 stock markets, S&P 500, ETFs, futures and crypto as treemaps (/api/marketmap)
  *       Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
  *       Trending news (/api/trending/news; signed in, /api/me/trending/news puts
  *       stories about the member's portfolio, rated and listed stocks first)
@@ -124,6 +124,41 @@
   }
   function hideTip() { tip.hidden = true; }
 
+  // ── Menus: a button that opens a list to pick one from (.kh-menu, .kh-mi) ──
+  const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  const menuItem = (k, label, on, icon = '') => `<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="-1" data-k="${esc(k)}" class="kh-mi${on ? ' active' : ''}">
+        ${icon}${esc(label)}${on ? CHECK : ''}</button>`;
+  // pick(k): an item was chosen
+  function menu(btn, list, pick) {
+    function toggle(open) {
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    }
+    btn.addEventListener('click', e => {
+      toggle(list.hidden);
+      if (!list.hidden && e.detail === 0) list.querySelector('.active')?.focus();   // opened from the keyboard
+    });
+    list.addEventListener('click', e => {
+      const b = e.target.closest('[data-k]');
+      if (!b) return;
+      toggle(false);
+      btn.focus({ preventScroll: true });
+      pick(b.dataset.k);
+    });
+    // capture: the header's account button stops its clicks from bubbling
+    document.addEventListener('click', e => { if (!list.hidden && !list.contains(e.target) && !btn.contains(e.target)) toggle(false); }, true);
+    document.addEventListener('keydown', e => {
+      if (list.hidden) return;
+      if (e.key === 'Escape') { toggle(false); btn.focus(); }
+      if (e.key === 'Tab') toggle(false);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const its = [...list.querySelectorAll('.kh-mi')], i = its.indexOf(document.activeElement);
+        its[e.key === 'ArrowDown' ? (i + 1) % its.length : i <= 0 ? its.length - 1 : i - 1].focus();
+      }
+    });
+  }
+
   // ══════════════════════════════════════════════════════════════════════════
   // Index strip with region picker
   // ══════════════════════════════════════════════════════════════════════════
@@ -162,10 +197,8 @@
         if (track.classList.contains('loading')) build(reg.tickers, {});   // show dashes, not bars that never fill
       }
     }
-    const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
     function buildPicker() {
-      const row = ([k, r]) => `<button type="button" role="menuitemradio" aria-checked="${k === active}" tabindex="-1" data-k="${esc(k)}" class="kh-mi${k === active ? ' active' : ''}">
-        <img src="${esc(r.flag)}" alt="">${esc(r.label)}${k === active ? CHECK : ''}</button>`;
+      const row = ([k, r]) => menuItem(k, r.label, k === active, `<img src="${esc(r.flag)}" alt="">`);
       const list = Object.entries(regions).filter(([k]) => k !== 'edit')
         .sort(([a], [b]) => (a === 'us' ? -1 : b === 'us' ? 1 : 0));
       const world = ([k]) => k.startsWith('globe_');   // continents, below the single markets
@@ -177,34 +210,10 @@
       btn.setAttribute('aria-label', 'Market region: ' + regions[k].label);
       buildPicker();
     }
-    function toggle(open) {
-      picker.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-    }
-    btn.addEventListener('click', e => {
-      toggle(picker.hidden);
-      if (!picker.hidden && e.detail === 0) picker.querySelector('.active')?.focus();   // opened from the keyboard
-    });
-    picker.addEventListener('click', e => {
-      const b = e.target.closest('[data-k]');
-      if (!b) return;
-      toggle(false);
-      btn.focus({ preventScroll: true });
-      if (b.dataset.k === active) return;
-      setRegion(b.dataset.k);
+    menu(btn, picker, k => {
+      if (k === active) return;
+      setRegion(k);
       load(active);
-    });
-    // capture: the header's account button stops its clicks from bubbling
-    document.addEventListener('click', e => { if (!picker.hidden && !e.target.closest('.hm-region')) toggle(false); }, true);
-    document.addEventListener('keydown', e => {
-      if (picker.hidden) return;
-      if (e.key === 'Escape') { toggle(false); btn.focus(); }
-      if (e.key === 'Tab') toggle(false);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const its = [...picker.querySelectorAll('.kh-mi')], i = its.indexOf(document.activeElement);
-        its[e.key === 'ArrowDown' ? (i + 1) % its.length : i <= 0 ? its.length - 1 : i - 1].focus();
-      }
     });
 
     getJSON('/api/regions' + BUILD).then(d => {
@@ -215,21 +224,13 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Market map – squarified treemap, sectors → stocks
+  // Market map: a market's companies as tiles sized by value and coloured by today's move, either
+  // grouped by industry ("Stock Heat Map") or one tile an industry ("Sector"). An industry opens on its own.
   // ══════════════════════════════════════════════════════════════════════════
-  const MAP_STOPS = [[-3, [214, 38, 46]], [-2, [166, 32, 42]], [-1, [110, 36, 46]], [0, [58, 64, 78]],
-                     [1, [31, 106, 52]], [2, [32, 150, 58]], [3, [43, 199, 64]]];
-  function mapColor(ch) {
-    const v = Math.max(-3, Math.min(3, ch || 0));
-    for (let i = 1; i < MAP_STOPS.length; i++) {
-      const [x1, c1] = MAP_STOPS[i];
-      if (v <= x1) {
-        const [x0, c0] = MAP_STOPS[i - 1], t = (v - x0) / (x1 - x0);
-        return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(',')})`;
-      }
-    }
-    return 'rgb(43,199,64)';
-  }
+  // Colour steps, both ways from grey: any fall or rise, over a third of the scale, over two thirds
+  const MAP_DOWN = ['#fdebe9', '#f9ccc8', '#f5b3ad'], MAP_FLAT = '#e4e7ec', MAP_UP = ['#e6f5eb', '#c5e8d0', '#a5dbb8'];
+  const mapLevel = (ch, scale) => (Math.abs(ch || 0) < 0.005 ? 0 : Math.min(3, Math.ceil(Math.abs(ch) * 3 / scale)));
+  const mapColor = (ch, scale) => { const l = mapLevel(ch, scale); return !l ? MAP_FLAT : (ch > 0 ? MAP_UP : MAP_DOWN)[l - 1]; };
 
   // Squarified treemap (Bruls et al.). items: [{v}] sorted descending.
   function squarify(items, x, y, w, h) {
@@ -264,132 +265,283 @@
     return out;
   }
 
+  // The largest text that shows a label in w × h: { fs, lines }, or null if it can't be read there.
+  // Lines break between words. cut: a label that doesn't fit may end in "…"; tickers may not, as "BA…" is another stock.
+  const measure = (() => {
+    const ctx = document.createElement('canvas').getContext('2d'), seen = new Map();
+    document.fonts?.ready.then(() => seen.clear());   // measured before Inter was there
+    return t => {
+      if (!seen.has(t)) {
+        ctx.font = "500 100px Inter, -apple-system, 'Segoe UI', Roboto, sans-serif";
+        seen.set(t, ctx.measureText(t).width / 100);
+      }
+      return seen.get(t);
+    };
+  })();
+  function fitLabel(text, w, h, { max, min, rows = 1, cut = false }) {
+    const words = text.replace(/ - /g, '\u00a0- ').split(' '), LINE = 1.18;   // a dash stays with the word before it
+    const wrap = width => {
+      const lines = [words[0]];
+      for (const word of words.slice(1)) {
+        const longer = lines[lines.length - 1] + ' ' + word;
+        if (measure(longer) <= width) lines[lines.length - 1] = longer; else lines.push(word);
+      }
+      return lines;
+    };
+    for (let fs = max; fs >= min; fs--) {
+      const lines = rows > 1 ? wrap(w / fs) : [text];
+      if (lines.length <= rows && lines.length * fs * LINE <= h && lines.every(l => measure(l) * fs <= w)) return { fs, lines };
+    }
+    if (!cut || h < min * LINE) return null;
+    const lines = wrap(w / min), n = Math.min(rows, Math.floor(h / (min * LINE)), lines.length), out = [];
+    for (let i = 0; i < n; i++) {   // whole lines, then the one that has to be cut, and nothing after it
+      const long = measure(lines[i]) * min > w, more = i === n - 1 && lines.length > n;
+      if (!long && !(more && measure(lines[i] + '…') * min > w)) { out.push(lines[i] + (more ? '…' : '')); continue; }
+      let s = lines[i];
+      while (s && measure(s + '…') * min > w) s = s.slice(0, -1);
+      s = s.replace(/[\s\u00a0&-]+$/, '');
+      if (s.length < 4) return null;
+      out.push(s + '…');
+      break;
+    }
+    return { fs: min, lines: out };
+  }
+
+  const FLAG = c => `svg/flags/${c}.svg`;
+  // by: what groups the tiles. An industry in the stock markets; the others have their own groups
+  const MARKET = (c, label) => ({ label: label + ' Stock Market', flag: FLAG(c), by: 'ind', size: 'Market cap', what: n => `The market’s ${n} largest companies` });
   const MAP_SETS = {
-    sp500:   { label: 'S&P 500', sub: 'Size: market cap', size: 'Market cap', avg: 'cap-weighted' },
-    etf:     { label: 'ETFs',    sub: 'Size: net assets', size: 'Net assets', avg: 'asset-weighted' },
-    futures: { label: 'Futures', sub: 'Front-month contracts, equal size', size: null, avg: 'average' },
-    crypto:  { label: 'Crypto',  sub: 'Size: market cap', size: 'Market cap', avg: 'cap-weighted' },
+    us: MARKET('us', 'US'), hk: MARKET('hk', 'HK'), ca: MARKET('ca', 'CA'), jp: MARKET('jp', 'JP'),
+    au: MARKET('au', 'AU'), sg: MARKET('sg', 'SG'), my: MARKET('my', 'MY'), cn: MARKET('cn', 'CN'),
+    sp500:   { label: 'S&P 500', by: 'sec', size: 'Market cap', what: n => `The index’s ${n} stocks` },
+    etf:     { label: 'ETFs',    by: 'sec', size: 'Net assets', what: n => `${n} widely held funds` },
+    futures: { label: 'Futures', by: 'sec', size: null, what: n => `${n} front-month contracts` },
+    crypto:  { label: 'Crypto',  by: 'sec', size: 'Market cap', what: n => `${n} large coins` },
   };
+  const MAP_VIEWS = { stocks: 'Stock Heat Map', sector: 'Sector' }, MAP_VIEWS_OTHER = { stocks: 'Heat Map', sector: 'Groups' };
+  const viewsOf = set => (['etf', 'futures', 'crypto'].includes(set) ? MAP_VIEWS_OTHER : MAP_VIEWS);
 
   function initMarketMap(el) {
     const $ = within(el);
     const box = $('hm-map');
-    let items = [], set = 'sp500', scale = 3, reqId = 0;
-    try { if (MAP_SETS[localStorage.getItem('keyn_map_set')]) set = localStorage.getItem('keyn_map_set'); } catch (e) {}
+    const CARET = '<svg class="kh-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
+    let items = [], groups = [], set = 'us', view = 'stocks', focus = null, hidden = 0, data = {}, reqId = 0;
+    const saved = (key, all, or) => { try { const v = localStorage.getItem(key); return all[v] ? v : or; } catch (e) { return or; } };
+    const save = (key, v) => { try { localStorage.setItem(key, v); } catch (e) {} };
+    set = saved('keyn_map_set', MAP_SETS, set);
+    view = saved('keyn_map_view', MAP_VIEWS, view);
 
-    const tabs = $('hm-map-tabs');
-    tabs.innerHTML = Object.entries(MAP_SETS)
-      .map(([k, s]) => `<button class="hm-map-tab${k === set ? ' active' : ''}" data-set="${k}">${s.label}</button>`).join('');
-    tabs.addEventListener('click', e => {
-      const b = e.target.closest('.hm-map-tab');
-      if (!b || b.dataset.set === set) return;
-      set = b.dataset.set;
-      try { localStorage.setItem('keyn_map_set', set); } catch (err) {}
-      tabs.querySelectorAll('.hm-map-tab').forEach(x => x.classList.toggle('active', x === b));
-      items = [];
-      skeleton();
+    // ── Title, view and legend
+    function heads() {
+      const s = MAP_SETS[set], icon = x => (x.flag ? `<img src="${x.flag}" alt="">` : '');
+      $('hm-map-market').innerHTML = `${icon(s)}<span>${esc(s.label)}</span>${CARET}`;
+      const row = ([k, x]) => menuItem(k, x.label, k === set, icon(x)), all = Object.entries(MAP_SETS);
+      $('hm-map-markets').innerHTML = all.filter(([, x]) => x.flag).map(row).join('') + '<div class="kh-mi-sep" role="separator"></div>'
+        + all.filter(([, x]) => !x.flag).map(row).join('');
+      $('hm-map-view').innerHTML = viewsOf(set)[view] + CARET;
+      $('hm-map-views').innerHTML = Object.entries(viewsOf(set)).map(([k, l]) => menuItem(k, l, k === view)).join('');
+      const back = $('hm-map-back');
+      back.hidden = !focus;
+      if (focus) {
+        back.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 3l-3 3 3 3"/></svg><span>${esc(focus)}</span>`;
+        back.setAttribute('aria-label', `${focus}: back to the whole market`);
+      }
+    }
+    function legend() {
+      const scale = data.scale || 3, steps = [-3, -2, -1, 0, 1, 2, 3].map(v => v * scale / 3);
+      $('hm-map-legend').innerHTML = steps.map(v => `<span style="background:${mapColor(v, scale)}">${v < 0 ? '−' : ''}${+Math.abs(v).toFixed(1)}%</span>`).join('');
+      $('hm-map-legend').setAttribute('aria-label', `Colors: from red, down ${scale}% or more, through grey, unchanged, to green, up ${scale}% or more`);
+    }
+    menu($('hm-map-market'), $('hm-map-markets'), k => {
+      if (k === set) return;
+      set = k; focus = null; items = []; groups = []; data = {};
+      save('keyn_map_set', k);
+      heads(); legend(); skeleton();
       load();
     });
-
-    function legend() {
-      const steps = [-3, -2, -1, 0, 1, 2, 3].map(v => v * scale / 3);
-      $('hm-map-legend').innerHTML = steps
-        .map(v => `<span style="background:${mapColor(v * 3 / scale)}">${v > 0 ? '+' : ''}${+v.toFixed(1)}%</span>`).join('');
+    menu($('hm-map-view'), $('hm-map-views'), k => {
+      if (k === view && !focus) return;
+      view = k; focus = null;
+      save('keyn_map_view', k);
+      heads(); render();
+    });
+    function open(name) {   // one industry on its own; null: the whole market
+      focus = name;
+      hideTip(); heads(); render();
+      (focus ? $('hm-map-back') : $('hm-map-view')).focus({ preventScroll: true });
     }
+    $('hm-map-back').addEventListener('click', () => open(null));
 
-    // Placeholder map while a set loads: grey tiles laid out by the same treemap as the real one
-    const SKEL = [[30, 6], [13, 4], [12, 5], [10, 6], [9, 5], [8, 4], [6, 4], [5, 3], [3, 3], [2, 2], [2, 2]];   // [sector size, tiles]
+    // ── What the map shows, in words
+    const about = e => {
+      const s = MAP_SETS[set], n = items.length;
+      showTip(`<div>${s.size ? `Size: ${s.size.toLowerCase()}` : 'All tiles are the same size'}. Color: % change ${set === 'crypto' ? 'over 24 hours' : 'on the day, or on the last trading day when closed'}.</div>
+        ${n ? `<div class="hm-tip-muted" style="margin-top:6px">${s.what(n)}.${hidden && view === 'stocks' && !focus ? ` ${hidden} smaller industries don’t fit here; the Sector view has them all.` : ''}</div>` : ''}`, e);
+    };
+    const info = $('hm-map-i'), under = () => { const r = info.getBoundingClientRect(); return { clientX: r.left, clientY: r.bottom - 8 }; };
+    info.addEventListener('mouseenter', () => about(under()));
+    info.addEventListener('focus', () => about(under()));
+    info.addEventListener('click', () => about(under()));   // touch
+    info.addEventListener('mouseleave', hideTip);
+    info.addEventListener('blur', hideTip);
+
+    // ── Drawing
+    const GAP = 14, HEAD = 22;     // between groups; a group's name above its tiles
+    const pos = (x, y, w, h) => `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(0, w).toFixed(1)}px;height:${Math.max(0, h).toFixed(1)}px`;
+    const inner = t => pos(t.x + 1, t.y + 1, t.w - 2, t.h - 2);     // 2px of white between tiles
+    const room = () => [box.clientWidth, box.clientHeight];
+    // Groups side by side with a gap between them, and none at the edges of the map
+    const layGroups = (gs, W, H) => squarify(gs, 0, 0, W + GAP, H + GAP).map(g => ({ ...g, w: g.w - GAP, h: g.h - GAP }));
+
+    // Placeholder while a market loads: grey tiles laid out like the real ones
+    const SKEL = [[30, 9], [22, 8], [20, 8], [13, 6], [12, 6], [10, 5], [9, 5], [8, 4], [7, 4], [6, 4], [5, 3], [5, 3], [4, 3], [4, 2]];   // [group size, tiles]
     function skeleton() {
-      const W = box.clientWidth, H = box.clientHeight;
-      let html = '', n = 0;
-      squarify(SKEL.map(([v, k]) => ({ v, k })), 0, 0, W, H).forEach(({ it, x, y, w, h }) => {
-        const label = w > 70 && h > 44, LH = label ? 18 : 0;
-        html += `<div class="hm-sector" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">`;
-        if (label) html += `<div class="hm-sector-label">${bar(Math.min(120, w * 0.5) + 'px')}</div>`;
-        squarify(Array.from({ length: it.k }, (_, i) => ({ v: 1 / (i + 1.4) })), 0, LH, w, h - LH).forEach(t => {
-          html += `<div class="hm-skel-tile" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:rgba(16,24,40,${0.05 + (n++ % 4) * 0.018})"></div>`;
-        });
-        html += '</div>';
-      });
-      box.innerHTML = html;
+      const [W, H] = room();
+      let n = 0;
+      const grey = t => `<div class="hm-skel-tile" style="${inner(t)};background:rgba(16,24,40,${0.04 + (n++ % 4) * 0.012})"></div>`;
+      box.innerHTML = view === 'sector' ? squarify(SKEL.concat(SKEL.map(([v]) => [v / 6])).map(([v]) => ({ v })), 0, 0, W, H).map(grey).join('')
+        : layGroups(SKEL.map(([v, k]) => ({ v, k })), W, H).map(({ it, x, y, w, h }) =>
+          `<div class="hm-group-head" style="${pos(x + 1, y, w - 2, HEAD - 2)}">${bar(Math.min(110, w * 0.6) + 'px')}</div>`
+          + squarify(Array.from({ length: it.k }, (_, i) => ({ v: 1 / (i + 1.4) })), x, y + HEAD, w, h - HEAD).map(grey).join('')).join('');
       box.setAttribute('aria-busy', 'true');
+      $('hm-map-breadth').innerHTML = '';
+      $('hm-map-at').innerHTML = bar('104px');
     }
-    skeleton();
+
+    const pct = (ch, tag) => `<${tag} class="${dirOf(ch)}">${fmtPct(ch)}</${tag}>`;
+    // A label and, if there is room below it, the move
+    function words(text, ch, w, h, opt) {
+      const fit = fitLabel(text, w - 5, h - 3, opt);
+      if (!fit) return '';
+      const both = opt.min + 2 <= fit.fs ? fitLabel(text, w - 5, h - 3 - 15, opt) : null;   // smaller, if the move then fits too
+      const move = measure(fmtPct(ch)) * 12 <= w - 4;
+      const use = move && both ? both : fit, tall = use.lines.length * use.fs * 1.18;
+      return `<span style="font-size:${use.fs}px">${use.lines.map(esc).join('<br>')}</span>` + (move && tall + 15 <= h - 3 ? pct(ch, 'i') : '');
+    }
+    const look = ch => `--c:${mapColor(ch, data.scale || 3)}`, strong = ch => (mapLevel(ch, data.scale || 3) === 3 ? ' hm-l3' : '');
+    function stockTile(t) {
+      const { i } = t.it, it = items[i], name = it.lb || it.s, isTicker = !/\s/.test(name) && name.length < 6;
+      return `<div class="hm-tile${strong(it.ch)}" data-ticker="${esc(it.s)}" data-i="${i}" style="${inner(t)};${look(it.ch)}">`
+        + words(name, it.ch, t.w - 2, t.h - 2, { max: Math.min(22, Math.max(14, Math.round(Math.sqrt(t.w * t.h) / 7))), min: 10, rows: 3, cut: !isTicker }) + '</div>';
+    }
+    function groupTile(t) {
+      const g = t.it.g;
+      return `<button type="button" class="hm-ind${strong(g.ch)}" data-g="${esc(g.name)}" aria-label="${esc(g.name)} ${fmtPct(g.ch)}" style="${inner(t)};${look(g.ch)}">`
+        + words(g.name, g.ch, t.w - 2, t.h - 2, { max: Math.min(18, Math.max(13, Math.round(Math.sqrt(t.w * t.h) / 9))), min: 10, rows: 3, cut: true }) + '</button>';
+    }
+    // The tiles of a group in w × h, without the ones that would be specks
+    function stockTiles(kids, x, y, w, h) {
+      let some = kids;
+      for (let n = -1; n !== some.length;) {
+        n = some.length;
+        const k = (w * h) / some.reduce((s, t) => s + t.v, 0);
+        some = some.filter((t, i) => !i || t.v * k >= 90);
+      }
+      return squarify(some, x, y, w, h).map(stockTile).join('');
+    }
+
+    function group() {
+      const by = {}, field = MAP_SETS[set].by;
+      items.forEach((it, i) => {
+        const name = it[field] || it.sec || 'Other', v = it.w || it.mc;
+        const g = by[name] || (by[name] = { name, v: 0, was: 0, up: 0, dn: 0, kids: [] });
+        g.v += v; g.was += v / (1 + it.ch / 100);
+        if (it.ch > 0) g.up++; else if (it.ch < 0) g.dn++;
+        g.kids.push({ v, i });
+      });
+      groups = Object.values(by).sort((a, b) => b.v - a.v);
+      groups.forEach(g => { g.ch = move([g]); g.kids.sort((a, b) => b.v - a.v); });
+    }
+    // The move of all of it together: its value now against its value at the previous close
+    const round = v => Math.round(v * 100) / 100 || 0;   // never -0
+    function move(gs) {
+      if (!MAP_SETS[set].size) {   // no values to weigh by: the plain average
+        const all = gs.flatMap(g => g.kids);
+        return round(all.reduce((s, k) => s + items[k.i].ch, 0) / (all.length || 1));
+      }
+      const was = gs.reduce((s, g) => s + g.was, 0);
+      return was ? round((gs.reduce((s, g) => s + g.v, 0) / was - 1) * 100) : 0;
+    }
 
     function render() {
       if (!items.length) { if (box.getAttribute('aria-busy')) skeleton(); return; }
+      const [W, H] = room(), one = focus && groups.find(g => g.name === focus);
+      if (W < 40 || H < 40) return;
       box.removeAttribute('aria-busy');
-      const W = box.clientWidth, H = box.clientHeight;
-      const sectors = {};
-      items.forEach((it, i) => {
-        const s = sectors[it.sec || 'Other'] || (sectors[it.sec || 'Other'] = { name: it.sec || 'Other', v: 0, kids: [] });
-        s.v += it.mc; s.kids.push({ v: it.mc, i });
-      });
-      const secs = Object.values(sectors).sort((a, b) => b.v - a.v);
-      let html = '';
-      squarify(secs, 0, 0, W, H).forEach(({ it: s, x, y, w, h }) => {
-        const label = w > 70 && h > 44;
-        const LH = label ? 18 : 0;
-        html += `<div class="hm-sector" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">`;
-        if (label) html += `<div class="hm-sector-label">${esc(s.name)}</div>`;
-        squarify(s.kids.sort((a, b) => b.v - a.v), 0, LH, w, h - LH).forEach(t => {
-          const it = items[t.it.i], name = it.lb || it.s;
-          const fs = Math.min(30, t.h * 0.34, t.w / (name.length * 0.62 + 0.6));
-          const showTk = fs >= 8 && t.h >= 13;
-          const showPct = showTk && t.h > fs * 2.6 + 6 && t.w > 38;
-          html += `<div class="hm-tile" data-ticker="${esc(it.s)}" data-i="${t.it.i}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${mapColor(it.ch * 3 / scale)}">` +
-            (showTk ? `<span class="hm-tile-tk" style="font-size:${fs.toFixed(1)}px">${esc(name)}</span>` : '') +
-            (showPct ? `<span class="hm-tile-pct" style="font-size:${Math.max(9, fs * 0.6).toFixed(1)}px">${fmtPct(it.ch)}</span>` : '') +
-            '</div>';
-        });
-        html += '</div>';
-      });
-      box.innerHTML = html;
+      if (focus && !one) { focus = null; heads(); }
+      hidden = 0;
+      if (one) box.innerHTML = stockTiles(one.kids, 0, 0, W, H);
+      else if (view === 'sector') box.innerHTML = squarify(groups.map(g => ({ v: g.v, g })), 0, 0, W, H).map(groupTile).join('');
+      else {
+        // Drop the smallest groups until each of the others has room for its name and a few tiles
+        let shown = groups, laid;
+        for (;;) {
+          laid = layGroups(shown.map(g => ({ v: g.v, g })), W, H);
+          const tight = laid.filter(t => t.w < 58 || t.h < HEAD + 26).length;
+          if (!tight || shown.length < 2) break;
+          shown = shown.slice(0, shown.length - Math.max(1, tight >> 1));
+        }
+        hidden = groups.length - shown.length;
+        // the move beside a group's name, unless that would leave too little of the name
+        box.innerHTML = laid.map(({ it: { g }, x, y, w, h }) =>
+          `<button type="button" class="hm-group-head" data-g="${esc(g.name)}" style="${pos(x + 1, y, w - 2, HEAD - 3)}"><span>${esc(g.name)}</span>${w - 60 > Math.min(150, measure(g.name) * 12.5 * 0.65) ? pct(g.ch, 'b') : ''}</button>`
+          + stockTiles(g.kids, x, y + HEAD, w, h - HEAD)).join('');
+      }
 
-      // Breadth: advancers / decliners and the weighted move
-      let up = 0, dn = 0, wTot = 0, wSum = 0;
-      items.forEach(it => { if (it.ch > 0) up++; else if (it.ch < 0) dn++; wTot += it.mc; wSum += it.mc * it.ch; });
-      const avg = wTot ? wSum / wTot : 0;
-      $('hm-map-breadth').innerHTML =
-        `<span><b class="up">${up}</b> up</span><span><b class="dn">${dn}</b> down</span><span>${MAP_SETS[set].avg} <b class="${dirOf(avg)}">${fmtPct(avg)}</b></span>`;
+      const now = one ? [one] : groups, n = k => now.reduce((s, g) => s + g[k], 0), all = move(now);
+      $('hm-map-breadth').innerHTML = `${pct(all, 'b')}<span>${n('up')} up</span><span>${n('dn')} down</span>`;
+      const at = data.at && new Date(data.at * 1000), tz = data.tz || 'America/New_York';
+      $('hm-map-at').textContent = !at ? '' : at.toLocaleString('en-US', { timeZone: tz, month: 'short', day: 'numeric' }) + ' '
+        + at.toLocaleString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }) + ' ' + (data.tzl || 'ET');
     }
 
-    box.addEventListener('mousemove', e => {
-      const t = e.target.closest('.hm-tile');
-      if (!t) return hideTip();
-      const it = items[+t.dataset.i], size = MAP_SETS[set].size;
-      showTip(`<div class="hm-tip-tk">${esc(it.lb || it.s)} <span class="${dirOf(it.ch)}">${fmtPct(it.ch)}</span></div>
+    // ── Pointing at a tile
+    const cap = v => KEYN.currency(data.currency).sign + String(fmtCap(v)).replace(/^\$/, '');
+    function stockTip(it) {
+      const size = MAP_SETS[set].size;
+      return `<div class="hm-tip-tk">${esc(it.lb || it.s)} <span class="${dirOf(it.ch)}">${fmtPct(it.ch)}</span></div>
         <div>${esc(it.n)}${it.lb && it.lb !== it.s ? ` <span class="hm-tip-muted">${esc(it.s)}</span>` : ''}</div>
         <div class="hm-tip-muted">${esc(it.ind || it.sec || '')}</div>
-        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>${set === 'futures' ? '' : '$'}${fmtPrice(it.p)}</b></div>
-        ${size ? `<div class="hm-tip-row"><span>${size}</span><b>${fmtCap(it.mc)}</b></div>` : ''}`, e);
+        <div class="hm-tip-row" style="margin-top:6px"><span>Price</span><b>${set === 'futures' ? fmtPrice(it.p) : KEYN.currency(it.cur || data.currency).price(fmtPrice(it.p))}</b></div>
+        ${size ? `<div class="hm-tip-row"><span>${size}</span><b>${cap(it.mc)}</b></div>` : ''}`;
+    }
+    function groupTip(g) {
+      return `<div style="font-weight:600;color:var(--text)">${esc(g.name)} <span class="${dirOf(g.ch)}">${fmtPct(g.ch)}</span></div>
+        <div class="hm-tip-muted">${g.up} up, ${g.dn} down${MAP_SETS[set].size ? ` · ${cap(g.v)}` : ''}</div>
+        <div style="margin-top:6px">${g.kids.slice(0, 5).map(k => items[k.i]).map(it =>
+          `<div class="hm-tip-row"><span>${esc(it.lb || it.s)}</span><b class="${dirOf(it.ch)}">${fmtPct(it.ch)}</b></div>`).join('')}</div>`;
+    }
+    box.addEventListener('mousemove', e => {
+      const t = e.target.closest('.hm-tile'), g = !t && e.target.closest('[data-g]');
+      const it = t ? items[+t.dataset.i] : g && groups.find(x => x.name === g.dataset.g);
+      if (it) showTip(t ? stockTip(it) : groupTip(it), e); else hideTip();
     });
     box.addEventListener('mouseleave', hideTip);
+    box.addEventListener('click', e => { const g = e.target.closest('[data-g]'); if (g) open(g.dataset.g); });
 
     let rt = null;
     new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(render, 120); }).observe(box);
+    document.fonts?.ready.then(render);
 
     async function load() {
       const id = ++reqId, which = set;
       try {
         const d = await getJSON('/api/marketmap?set=' + which);
         if (id !== reqId) return;
-        items = (d.items || []).filter(it => it.mc > 0);
-        if (!items.length) throw new Error('empty');
-        scale = d.scale || 3;
-        legend();
-        const when = d.state === 'REGULAR' ? 'live' : d.state === 'PRE' || d.state === 'PREPRE' ? 'pre-market'
-          : which === 'crypto' ? 'last 24h' : 'last session';
-        $('hm-map-key').textContent = `${MAP_SETS[which].sub}, color: % change ${when}`;
-        render();
+        const got = (d.items || []).filter(it => it.mc > 0);
+        if (!got.length) throw new Error('empty');
+        data = d; items = got;
+        group(); legend(); render();
       } catch (e) {
         if (id === reqId && !items.length) {
+          console.warn('[home] market map:', e.message);
           box.removeAttribute('aria-busy');
           box.innerHTML = '<div class="hm-empty">This map is unavailable right now.</div>';
-          $('hm-map-legend').innerHTML = $('hm-map-breadth').innerHTML = $('hm-map-key').innerHTML = '';
+          $('hm-map-at').innerHTML = '';
         }
       }
     }
+    heads(); legend(); skeleton();
     every(60000, load, box);
   }
 
@@ -635,7 +787,7 @@
   // ── Boot ──────────────────────────────────────────────────────────────────
   initIndexes();
   const define = window.KEYNHome.define;
-  define('map', { name: 'Market Map', desc: 'Stocks, ETFs, futures and crypto at a glance, sized by value.', group: 'Market', w: 8, h: () => 588, min: 300,
+  define('map', { name: 'Market Map', desc: 'US and world stock markets, ETFs, futures and crypto at a glance, sized by value.', group: 'Market', w: 8, h: () => 588, min: 300,
     html: tpl('tpl-map'), mount: initMarketMap });
   define('sentiment', { name: 'Market Sentiment', desc: 'How bullish the market is, short and long term, and why.', group: 'Market', w: 8, h: () => 408, min: 240,
     html: tpl('tpl-sentiment'), mount: initSentiment });

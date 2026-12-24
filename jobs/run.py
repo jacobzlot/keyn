@@ -16,6 +16,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run analyst_scores # member + Wall Street rating track records and leaderboard
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
+  python -m jobs.run markets       # companies on the stock market maps (8 markets), weekly
   python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
   python -m jobs.run sec_events    # SEC filing facts: last earnings release, IPO offer price, employees; + Wikidata founded
@@ -38,8 +39,8 @@ from datetime import datetime, timedelta, timezone
 
 import db
 from jobs import (analyst_scores, analysts, brokers, business, etf_holdings, financials, history, indexes, insiders,
-                  institutions, keyn_index, longhistory, news, premarket, pricestats, prices, profiles, screen_alerts, sec_events, sp500,
-                  technicals, universe)
+                  institutions, keyn_index, longhistory, markets, news, premarket, pricestats, prices, profiles, screen_alerts,
+                  sec_events, sp500, technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
@@ -47,7 +48,7 @@ JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "institutions": institutions.run, "etf_holdings": etf_holdings.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
-        "premarket": premarket.run, "sec_events": sec_events.run,
+        "markets": markets.run, "premarket": premarket.run, "sec_events": sec_events.run,
         "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
 
 # job -> hours after which a missing success counts as stale
@@ -55,7 +56,7 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
-                 "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8,
+                 "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8, "markets": 24 * 8,
                  "analyst_scores": 24 * 4, "screen_alerts": 24 * 4, "premarket": 24 * 4,
                  "sec_events": 24 * 4, "etf_holdings": 24 * 4}
 
@@ -170,7 +171,7 @@ def check():
 
 
 # nightly order; weekly jobs run when their last success is over 6 days old
-WEEKLY = ["universe", "sp500", "indexes"]
+WEEKLY = ["universe", "sp500", "indexes", "markets"]
 NIGHTLY = ["prices",
            # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
            "financials", "business", "sec_events", "insiders", "institutions", "analysts", "news",

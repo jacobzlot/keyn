@@ -1,4 +1,4 @@
-us.svg, ca.svg, cn.svg, eu.svg: circle-flags 2.8.3 (https://github.com/HatScripts/circle-flags), with an edge ring added.
+us.svg, ca.svg, cn.svg, eu.svg, hk.svg, jp.svg, au.svg, sg.svg, my.svg: circle-flags 2.8.3 (https://github.com/HatScripts/circle-flags), with an edge ring added.
 americas.svg, asia.svg, europe-africa.svg: drawn from world-atlas (ISC), Natural Earth data (public domain).
 
 MIT License

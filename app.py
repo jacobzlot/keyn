@@ -28,6 +28,7 @@ import business_score
 import customer_split
 import forecast
 import leadership
+import market_map
 import money_flow
 import phase_score
 import moat_score
@@ -350,14 +351,16 @@ def _get_crumb(force=False):
         return crumb
 
 
-def yahoo_get(path, params=None, crumb=False, timeout=8):
+def yahoo_get(path, params=None, crumb=False, timeout=8, body=None):
+    """body: sent as JSON in a POST (the screener's custom queries)."""
     params = dict(params or {})
     for attempt in (0, 1):
         if crumb:
             c = _get_crumb(force=attempt == 1)
             if c:
                 params["crumb"] = c
-        r = http.get(f"{YAHOO_BASE}{path}", params=params, headers=YAHOO_HEADERS, timeout=timeout)
+        r = http.request("GET" if body is None else "POST", f"{YAHOO_BASE}{path}", params=params, json=body,
+                         headers=YAHOO_HEADERS, timeout=timeout)
         if r.status_code in (401, 403) and crumb and attempt == 0:
             continue  # crumb expired: refresh once and retry
         if not r.ok:
@@ -2631,6 +2634,7 @@ def _load_profile(sym):
             "eps_est": _yraw(ce.get("earningsAverage")), "eps_low": _yraw(ce.get("earningsLow")),
             "eps_high": _yraw(ce.get("earningsHigh")), "rev_est": _yraw(ce.get("revenueAverage")),
             "next_quarter": ec.get("currentCalendarQuarter"),
+            "currency": (r.get("earnings") or {}).get("financialCurrency"),   # what the company reports in
             "history": hist,
         },
         "stats": {
@@ -3552,7 +3556,7 @@ def api_search_foryou():
         return jsonify({"stocks": [], "etfs": [], "sector": None, "error": type(e).__name__}), 500
     return json_response(out, 300)
 
-# ── Home page: S&P 500 market map ────────────────────────────────────────────
+# ── Home page: market map ─────────────────────────────────────────────────────
 
 _members_lock = threading.Lock()
 
@@ -3583,7 +3587,8 @@ def _live_quotes(symbols, chunk=150):
         res = (yahoo_get("/v7/finance/quote", {
             "symbols": ",".join(batch),
             "fields": "shortName,quoteType,regularMarketPrice,regularMarketChangePercent,marketCap,"
-                      "netAssets,marketState,fiftyDayAverage,twoHundredDayAverage"},
+                      "netAssets,marketState,fiftyDayAverage,twoHundredDayAverage,regularMarketTime,currency,"
+                      "sharesOutstanding,impliedSharesOutstanding"},
             crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []
         return res
     batches = [symbols[i:i + chunk] for i in range(0, len(symbols), chunk)]
@@ -3643,6 +3648,50 @@ MAP_CRYPTO = [
 MAP_SETS = {"etf": (MAP_ETFS, "netAssets", 3), "futures": (MAP_FUTURES, None, 3), "crypto": (MAP_CRYPTO, "marketCap", 6)}
 
 
+def _quoted_at(live):
+    """When the newest of these prices was made (unix seconds), or None."""
+    return max((q.get("regularMarketTime") or 0 for q in live.values()), default=0) or None
+
+
+def _market_members(key):
+    """The companies on a stock market's map: the weekly job's list, else the one shipped with the code."""
+    if db.enabled():
+        try:
+            rows = _db_rows("SELECT symbol, name, sector, industry FROM market_members "
+                            "WHERE market = %s ORDER BY rank", (key,))
+            if rows:
+                return rows
+        except Exception as e:
+            log.warning("market_members unavailable for %s, using the shipped list: %s: %s", key, type(e).__name__, e)
+    return market_map.seed_members(key)
+
+
+def _stock_market_map(key):
+    """A stock market's largest companies by industry, live from Yahoo. US stocks Yahoo doesn't answer for
+    come from the nightly snapshot; the other markets fall back to their last good map (cached())."""
+    def load():
+        members = cached("mapmembers:" + key, 3600, lambda: _market_members(key))
+        syms = [m["symbol"] for m in members]
+        live = _live_quotes(syms)
+        at, state = _quoted_at(live), next((q["marketState"] for q in live.values() if q.get("marketState")), None)
+        quotes = dict(live)
+        if key == "us" and db.enabled() and len(live) < len(syms):
+            for r in _safe(_db_rows, "SELECT symbol, price, change_pct, market_cap FROM quotes "
+                                     "WHERE symbol = ANY(%s)", ([s for s in syms if s not in live],)) or []:
+                quotes[r["symbol"]] = {"regularMarketPrice": r["price"], "regularMarketChangePercent": r["change_pct"],
+                                       "marketCap": r["market_cap"]}
+        own = market_map.MARKETS[key]["currency"]
+        pairs = {f"{c}{own}=X": c for c in market_map.currencies(key, quotes)}
+        rates = {pairs[s]: q.get("regularMarketPrice") for s, q in _live_quotes(list(pairs)).items() if s in pairs}
+        items = market_map.build(key, members, quotes, rates)
+        if not items or len(items) < len(syms) / 2:   # half a market would be a wrong map: better the last good one
+            raise UpstreamError(f"quotes for only {len(items)} of {len(syms)} {key} stocks", 502)
+        return {"items": items, "live": bool(live), "state": state, "scale": 3, "currency": own,
+                "tz": market_map.MARKETS[key]["tz"], "tzl": market_map.MARKETS[key]["tzl"],
+                "asOf": int(time.time()), "at": at}
+    return cached("marketmap:" + key, 60, load)
+
+
 def _sp500_map():
     """S&P 500 members sized by market cap: live Yahoo quotes, else the nightly snapshot.
     Also carries each stock's 50/200-day averages (used by the breadth gauge)."""
@@ -3661,14 +3710,15 @@ def _sp500_map():
             if not mc:
                 continue
             ch = l.get("regularMarketChangePercent")
-            items.append({"s": s, "n": m["name"], "sec": m["sector"], "ind": m["sub_industry"],
+            items.append({"s": s, "lb": s.replace("-", "."), "n": m["name"], "sec": m["sector"], "ind": m["sub_industry"],
                           "mc": mc, "p": l.get("regularMarketPrice") or q.get("price"),
                           "ch": round(ch if ch is not None else (q.get("change_pct") or 0), 3),
                           "ma50": l.get("fiftyDayAverage") or q.get("ma50"),
                           "ma200": l.get("twoHundredDayAverage") or q.get("ma200")})
+        market_map.split_classes(items)
         items.sort(key=lambda x: -x["mc"])
         return {"items": items, "live": bool(live), "state": state, "scale": 3,
-                "asOf": int(time.time())}
+                "asOf": int(time.time()), "at": _quoted_at(live)}
     return cached("marketmap:sp500", 60, load)
 
 
@@ -3694,15 +3744,15 @@ def _curated_map(key):
         if size_field:
             items.sort(key=lambda x: -x["mc"])
         return {"items": items, "live": True, "state": state, "scale": scale,
-                "sized": size_field is not None, "asOf": int(time.time())}
+                "sized": size_field is not None, "asOf": int(time.time()), "at": _quoted_at(live)}
     return cached(f"marketmap:{key}", 60, load)
 
 
 @app.route("/api/marketmap")
 def api_marketmap():
-    """Treemap data. set=sp500 (default) | etf | futures | crypto."""
-    key = request.args.get("set", "sp500")
-    if key != "sp500" and key not in MAP_SETS:
+    """Treemap data. set=us (default) | hk | ca | jp | au | sg | my | cn | sp500 | etf | futures | crypto."""
+    key = request.args.get("set", "us")
+    if key != "sp500" and key not in MAP_SETS and key not in market_map.MARKETS:
         return jsonify({"error": "invalid set"}), 400
     try:
         if key == "sp500":
@@ -3711,6 +3761,8 @@ def api_marketmap():
             d = _sp500_map()
             d = dict(d, items=[{k: v for k, v in it.items() if k not in ("ma50", "ma200")}
                                for it in d["items"]])
+        elif key in market_map.MARKETS:
+            d = _stock_market_map(key)
         else:
             d = _curated_map(key)
         return json_response(d, 60)

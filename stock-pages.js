@@ -215,7 +215,7 @@
         f == null ? '' : stat('Founder still in charge', f ? 'Yes' : `No${by.length ? `<small class="mg-by">Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</small>` : ''}`),
         stat('In charge since', both(yrs, y => y) && both(yrs, y => y) + (yrs.length === 1 && now - yrs[0] > 0 ? `<small class="mg-by">${now - yrs[0]} year${now - yrs[0] === 1 ? '' : 's'}</small>` : '')),
         stat('Age', both(ceos.map(c => c.age || null), a => a)),
-        stat('Pay last year', both(ceos.map(c => c.pay || null), p => cx.big(p)), 'Salary, bonus and other pay in the latest yearly report. Stock awards are often not counted.'),
+        stat('Pay last year', both(ceos.map(c => c.pay || null), p => cx.pay(p)), 'Salary, bonus and other pay in the latest yearly report. Stock awards are often not counted.'),
         stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')]));
     }
     // reported against expected
@@ -226,7 +226,7 @@
     show('mg-eps', known && n > 1);
     if (known && n > 1) {
       put($('mg-eps-top'), topline('Do they miss earnings?', miss ? `${miss} of ${n}` : 'Never', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
-      const TOP = 0.5, eps = v => K.perShare(v, K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
+      const TOP = 0.5, eps = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
       chart('management', 'mg-eps-chart', b => K.figure(b, { title: `Last ${n} quarters`, tip: 'Earnings per share each quarter, above or below what analysts expected.', when: i => at(i).l,
         read: i => [{ k: 'Reported', v: eps(at(i).a), d: spct(at(i).s, 1), dc: at(i).miss ? 'dn' : 'up' }, { k: 'Expected', v: eps(at(i).e) }],
         draw: (box, pick) => K.cols(box, { items: rec, series: [{ v: rec.map(x => Math.max(-TOP, Math.min(TOP, x.s))), look: 'solid' }], axis: v => spct(v, Math.abs(v * 100 % 1) > 0.01 && Math.abs(v * 100 % 1) < 0.99 ? 1 : 0), top: n <= 8 ? i => spct(rec[i].s) : null, H: 210, label: 'Reported earnings against expected, by quarter', pick }) }));
@@ -249,7 +249,7 @@
     }
     show('pg-people', ppl.length > 0);
     if (ppl.length) put($('pg-people-table'), `<thead><tr><th>Name</th><th>Role</th><th>Age</th><th>Pay last year</th></tr></thead><tbody>${ppl.map(o =>
-      `<tr><td><b>${esc((ceos.find(c => c.filed === o.name) || {}).name || person(o.name))}</b></td><td>${esc(o.title || NA)}</td><td>${o.age || NA}</td><td>${o.pay ? cx.big(o.pay) : NA}</td></tr>`).join('')}</tbody>`);
+      `<tr><td><b>${esc((ceos.find(c => c.filed === o.name) || {}).name || person(o.name))}</b></td><td>${esc(o.title || NA)}</td><td>${o.age || NA}</td><td>${o.pay ? cx.pay(o.pay) : NA}</td></tr>`).join('')}</tbody>`);
   }
 
   // ── Short interest ──────────────────────────────────────────────────────
