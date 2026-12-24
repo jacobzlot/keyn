@@ -267,8 +267,8 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kb-r.plain { padding: 9px 0; border-bottom: 1px solid var(--k-line); } .kb-r.plain + .kb-r.plain { margin-top: 0; } .kb-r b.dn { color: var(--k-bad); }
 .kb-two { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 12px; font-size: 13.5px; color: var(--k-mute); } .kb-two b { font-size: 19px; font-weight: 700; letter-spacing: -.02em; color: var(--k-ink); font-variant-numeric: tabular-nums; }
 .kd-p { position: relative; height: 104px; margin: 10px 5px 12px; } .kd-p svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.kd-p > i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; font-style: normal; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; background: #98a2b3; }
-.kd-p > i:nth-last-child(-n+2)::after { left: auto; right: 0; }   /* the last tooltips open towards the chart */
+.kd-p { touch-action: pan-y; } .kd-p > i, .kd-p > u { position: absolute; left: var(--x); opacity: 0; pointer-events: none; } .kd-p.on > i, .kd-p.on > u { opacity: 1; }
+.kd-p > i { top: var(--y); width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: #98a2b3; } .kd-p > u { top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: #98a2b3; }
 .kd-p.good > i { background: var(--k-good); } .kd-p.ok > i { background: var(--k-ok); } .kd-p.bad > i { background: var(--k-bad); }
 .kd-p .z { fill: none; stroke: #cbd1da; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .kd-p .a { fill: rgba(16,24,40,.05); } .kd-p .l { fill: none; stroke: #98a2b3; stroke-width: 2.75; vector-effect: non-scaling-stroke; stroke-linecap: round; }
