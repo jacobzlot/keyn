@@ -503,34 +503,36 @@
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────
-  const LEVELS = [['None', 2, 5], ['Thin', 5, 6.5], ['Narrow', 6.5, 7.5], ['Wide', 7.5, 10]], VERD = ['None', 'Some', 'Strong'];
-  const pair = (me, them, f = v => pct(v)) => { const mx = Math.max(Math.abs(me), Math.abs(them), 0.01), bar = (n, v, c) => `<div class="kb-r"><span>${n}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${f(v)}</b></div>`; return bar(esc(cx.SYM), me, 'v') + bar('Industry', them, 'g'); };
-  const months = x => { const m = Math.round(x * 12); return m < 1 ? 'Under a month' : m === 1 ? '1 month' : m < 24 ? `${m} months` : `${x.toFixed(1)} years`; };
-  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled, its dot in the middle
+  const LEVELS = ['None', 'Thin', 'Narrow', 'Wide'], VERD = ['None', 'Some', 'Strong'];
+  // The company's figure over its industry's, on one scale
+  const small = v => v > 0 && v < 0.001 ? '<0.1%' : pct(v, v && Math.abs(v) < 0.01 ? 1 : 0);
+  const pair = p => {
+    const mx = p.them == null ? Math.max(Math.abs(p.me), 1) : Math.max(Math.abs(p.me), Math.abs(p.them), 0.0001);
+    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(small(v))}</b></div>`;
+    return bar(cx.SYM, p.me, 'v') + (p.them == null ? '' : bar(p.them_name || 'Industry', p.them, 'g'));
+  };
+  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled
   function moatShape(box, score, on) {
     const n = LEVELS.length, H = innerWidth < 760 ? 170 : 240;
-    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map(([l], i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map((l, i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
     const el = box.firstChild, W = Math.round(el.clientWidth); if (W < 80) return;
     const half = u => 1.5 + (H / 2 - 4) * Math.pow(u, 1.8), mid = H / 2, at = Array.from({ length: 61 }, (_, i) => i / 60);
     const band = (a, b) => { const u = [a, ...at.filter(x => x > a && x < b), b], p = (x, s) => `${(x * W).toFixed(1)},${(mid + s * half(x)).toFixed(1)}`; return `M${u.map(x => p(x, -1)).join('L')}L${[...u].reverse().map(x => p(x, 1)).join('L')}Z`; };
-    const [, lo, hi] = LEVELS[on], x = Math.max(8, Math.min(W - 8, (on + Math.max(0, Math.min(1, (score - lo) / (hi - lo)))) / n * W));
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on][0])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/><circle cx="${x.toFixed(1)}" cy="${mid}" r="6.5" class="kn-d"/></svg>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/></svg>`;
   }
   function moat() {
     const d = S.moat; show('sk-moat-card', !!d); if (!d) return;
     if (d.score == null) { put($('mt-top'), topline('Moat', 'Too early to tell', '', `FY${d.fy}`)); return; }
-    const lv = LEVELS.findIndex(l => l[0] === d.level);
+    const lv = LEVELS.indexOf(d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
     if (lv >= 0) chart('moat', 'mt-hill', b => moatShape(b, d.score, lv));
     // the four edges, each as one picture
-    const src = (d.sources || []).filter(s => s.pair || s.years || s.share != null);
+    const src = (d.sources || []).filter(s => s.pair && s.pair.me != null);
     show('mt-src-card', src.length > 0);
     put($('mt-src'), src.map(s => {
-      const body = s.pair ? `<span class="kf-n">${esc(s.pair.name)}</span>${pair(s.pair.me, s.pair.them)}`
-        : s.share != null ? `<span class="kf-n">Share of its industry’s sales</span><div class="kb-share"><i style="width:${Math.max(1, s.share * 100).toFixed(1)}%"></i></div><div class="kb-two"><b>${pct(s.share, s.share < 0.1 ? 1 : 0)}</b><span>#${s.place} of ${s.of}</span></div>`
-          : s.ahead ? `<span class="kf-n">Sales signed ahead, out of a year</span><div class="kb-share"><i style="width:${Math.max(1, Math.min(100, s.ahead * 100)).toFixed(1)}%"></i></div><div class="kb-two"><b>${months(s.ahead)}</b><span>Sales grew in ${s.years.filter(Boolean).length} of ${s.years.length} years</span></div>`
-            : `<span class="kf-n">Years sales grew</span><div class="kb-yrs">${s.years.map(u => `<i class="${u ? 'v' : ''}"></i>`).join('')}</div><div class="kb-two"><b>${s.years.filter(Boolean).length} of ${s.years.length}</b></div>`;
-      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(s.q)}>${esc(s.title)}</span></h3><div class="kb-m">${body}</div>${K.meter(3, s.verdict, VT[s.verdict] || 'na', s.verdict == null ? 'No data' : VERD[s.verdict], 'None', 'Strong')}</div>`; }).join(''));
+      // what the verdict also weighs, beyond the two bars
+      const more = s.place ? ` #${s.place} of ${s.of} companies by sales.` : s.ahead && s.years.length ? ` Sales grew in ${s.years.filter(Boolean).length} of the last ${s.years.length} years.` : '';
+      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(s.q + more)}>${esc(s.title)}</span></h3><div class="kb-m"><span class="kf-n">${esc(s.pair.name)}</span>${pair(s.pair)}</div>${K.meter(3, s.verdict, VT[s.verdict] || 'na', s.verdict == null ? 'No data' : VERD[s.verdict], 'None', 'Strong')}</div>`; }).join(''));
     $('mt-src').className = 'kv-grid n' + src.length;
     // returns against the industry: the shaded gap is the moat
     const ser = (d.series || []), known = ser.filter(r => fin(r.ret)), items = ser.map(r => ({ l: 'FY' + String(r.fy).slice(-2), t: 'Fiscal ' + r.fy })), n = ser.length - 1, clip = v => fin(v) ? Math.max(-1, Math.min(2, v)) : null;
@@ -539,14 +541,17 @@
         read: i => { const r = ser[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: pp(r.ret) }, { k: 'Industry', sw: 'g', v: pp(r.ind) }]; }, when: i => items[i == null ? n : i].t,
         draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 300, label: `${d.measure} by year, against the industry`, pick }) })); }
     cx.lockNote($('mt-ret'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
-    // which way it is going: each lead three years ago and now
-    const dn = d.direction, NM = { ret: 'Return lead over its industry', gm: 'Gross margin lead', share: 'Share of industry sales' }, pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`;
-    show('mt-dir', !!(dn && dn.nums && dn.nums.length));
-    if (dn && dn.nums && dn.nums.length) {
+    // which way it is going: each lead over the last 6 years. The colour is the verdict: 3-year averages for the leads, 3 years apart for the share
+    const dn = d.direction, NM = { ret: ['Return lead over its industry', 'Green or red when the average of the last 3 years moved 3 points or more from the 3 years before.'], gm: ['Gross margin lead', 'Green or red when the average of the last 3 years moved 2 points or more from the 3 years before.'], share: ['Share of industry sales', 'Green or red when the share moved by a tenth or more, and at least half a point, from 3 years ago.'] };
+    const pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`, nums = ((dn && dn.nums) || []).filter(x => x.years && x.years.length > 1);
+    show('mt-dir', nums.length > 0);
+    if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
-      put($('mt-dir-body'), dn.nums.map(x => { const f = x.key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, hi = Math.max(x.then, x.now, 0), lo = Math.min(x.then, x.now, 0), y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), c = ['bad', 'ok', 'good'][x.move + 1];
-        return `<div class="kd"><span class="kf-n">${NM[x.key]}</span><div class="kd-p ${c}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="M0,${y(x.then)}L100,${y(x.now)}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="M0,${y(x.then)}L100,${y(x.now)}"/></svg><i style="top:${y(x.then)}%"></i><i class="r" style="top:${y(x.now)}%"></i></div><div class="kd-v"><span><b>${f(x.then)}</b><em>3 years before</em></span><span><b>${f(x.now)}</b><em>Last 3 years</em></span></div></div>`; }).join(''));
-      $('mt-dir-body').className = 'kv-grid n' + dn.nums.length;
+      put($('mt-dir-body'), nums.map(({ key, move, years }) => {
+        const f = key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, vs = years.map(r => r.v), hi = Math.max(...vs, 0), lo = Math.min(...vs, 0), a = years[0], z = years[years.length - 1];
+        const y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), xy = years.map(r => [+((r.fy - a.fy) / (z.fy - a.fy) * 100).toFixed(1), y(r.v)]), line = K.curve(xy), end = r => `<span><b>${f(r.v)}</b><em>FY${r.fy}</em></span>`;
+        return `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg>${xy.map(([l, t], i) => `<i style="left:${l}%;top:${t}%"${cx.tipAttr(`FY${years[i].fy}: ${f(years[i].v)}`)}></i>`).join('')}</div><div class="kd-v">${end(a)}${end(z)}</div></div>`; }).join(''));
+      $('mt-dir-body').className = 'kv-grid n' + nums.length;
     }
     const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
     if (peers.length > 1) { const me = Math.max(0, peers.findIndex(p => p.self)); chart('moat', 'mt-peers', b => K.figure(b, { title: 'Against its closest rivals',
