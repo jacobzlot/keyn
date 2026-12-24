@@ -61,6 +61,13 @@ class Past(unittest.TestCase):
         r = E.past([], [], cal, [{"period_end": date(2026, 1, 25), "eps_diluted": 1.76}])
         self.assertEqual([(x["quarter"], x["actual"]) for x in r], [("4Q2025", 1.62)])
 
+    def test_splits_the_calendar_missed(self):   # Nvidia: 4 for 1 in 2021 is in its figures, 10 for 1 in 2024 is not
+        at = lambda *d: datetime(*d, tzinfo=timezone.utc)
+        cal = [{"at": at(2024, 8, 28), "a": 0.68, "e": 0.64}, {"at": at(2024, 5, 22), "a": 6.12, "e": 5.59}, {"at": at(2021, 5, 26), "a": 0.92, "e": None}]
+        r = E.on_todays_shares(cal, [(date(2021, 7, 20), 4.0), (date(2024, 6, 10), 10.0)])
+        self.assertEqual([(x["a"], x["e"]) for x in r], [(0.68, 0.64), (0.612, 0.559), (0.092, None)])
+        self.assertEqual(E.on_todays_shares(cal, []), cal)
+
     def test_any_source_can_be_missing(self):
         self.assertEqual(E.past([], [], [], []), [])
         self.assertEqual(len(E.past(YAHOO, None, [], [])), 4)

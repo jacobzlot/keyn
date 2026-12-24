@@ -8,12 +8,16 @@ that analysts leave out, so unless the two agree wherever both are known, those 
 """
 import re
 from datetime import date, datetime, timedelta, timezone
+from math import prod
 from statistics import median
 
 from leadership import calendar_quarter
 
 KEEP = 40            # quarters: 10 years
 CALENDAR = "/v1/finance/visualization"
+# The calendar's figures are on today's share count for splits up to early 2023 and as reported at the time for later ones:
+# checked on 50 splits, the last one adjusted is PACCAR's of February 2023, the first one not is Monster's of March 2023
+CALENDAR_SPLITS_TO = date(2023, 3, 1)
 
 
 def calendar_query(sym):
@@ -52,6 +56,15 @@ def parse_calendar(d):
 
 _n = lambda k: k[0] * 4 + k[1] - 1          # (year, quarter) as one running number, and back
 _k = lambda n: (n // 4, n % 4 + 1)
+
+
+def on_todays_shares(cal, splits):
+    """The calendar's per-share figures after the splits it missed. splits: [(date, ratio)]."""
+    out = []
+    for x in cal:
+        f = prod(r for d, r in splits or [] if d >= CALENDAR_SPLITS_TO and r > 0 and x["at"].date() < d)
+        out.append(x if f == 1 else dict(x, a=round(x["a"] / f, 4), e=None if x["e"] is None else round(x["e"] / f, 4)))
+    return out
 
 
 def _calendar_quarters(cal, ends):
