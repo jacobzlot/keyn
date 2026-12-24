@@ -503,23 +503,22 @@
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────
-  const LEVELS = [['None', 2, 5], ['Thin', 5, 6.5], ['Narrow', 6.5, 7.5], ['Wide', 7.5, 10]], VERD = ['None', 'Some', 'Strong'];
+  const LEVELS = ['None', 'Thin', 'Narrow', 'Wide'], VERD = ['None', 'Some', 'Strong'];
   const pair = (me, them, f = v => pct(v)) => { const mx = Math.max(Math.abs(me), Math.abs(them), 0.01), bar = (n, v, c) => `<div class="kb-r"><span>${n}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${f(v)}</b></div>`; return bar(esc(cx.SYM), me, 'v') + bar('Industry', them, 'g'); };
   const months = x => { const m = Math.round(x * 12); return m < 1 ? 'Under a month' : m === 1 ? '1 month' : m < 24 ? `${m} months` : `${x.toFixed(1)} years`; };
-  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled, its dot in the middle
+  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled
   function moatShape(box, score, on) {
     const n = LEVELS.length, H = innerWidth < 760 ? 170 : 240;
-    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map(([l], i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map((l, i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
     const el = box.firstChild, W = Math.round(el.clientWidth); if (W < 80) return;
     const half = u => 1.5 + (H / 2 - 4) * Math.pow(u, 1.8), mid = H / 2, at = Array.from({ length: 61 }, (_, i) => i / 60);
     const band = (a, b) => { const u = [a, ...at.filter(x => x > a && x < b), b], p = (x, s) => `${(x * W).toFixed(1)},${(mid + s * half(x)).toFixed(1)}`; return `M${u.map(x => p(x, -1)).join('L')}L${[...u].reverse().map(x => p(x, 1)).join('L')}Z`; };
-    const [, lo, hi] = LEVELS[on], x = Math.max(8, Math.min(W - 8, (on + Math.max(0, Math.min(1, (score - lo) / (hi - lo)))) / n * W));
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on][0])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/><circle cx="${x.toFixed(1)}" cy="${mid}" r="6.5" class="kn-d"/></svg>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/></svg>`;
   }
   function moat() {
     const d = S.moat; show('sk-moat-card', !!d); if (!d) return;
     if (d.score == null) { put($('mt-top'), topline('Moat', 'Too early to tell', '', `FY${d.fy}`)); return; }
-    const lv = LEVELS.findIndex(l => l[0] === d.level);
+    const lv = LEVELS.indexOf(d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
     if (lv >= 0) chart('moat', 'mt-hill', b => moatShape(b, d.score, lv));
     // the four edges, each as one picture
