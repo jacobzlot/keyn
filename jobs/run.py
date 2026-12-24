@@ -16,7 +16,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run analyst_scores # member + Wall Street rating track records and leaderboard
   python -m jobs.run news         # daily headlines + sentiment (for a future score factor)
   python -m jobs.run sp500         # S&P 500 constituents for the market map, weekly
-  python -m jobs.run markets       # companies on the stock market maps (8 markets), weekly
+  python -m jobs.run markets       # companies on the stock market maps (9 markets), weekly
   python -m jobs.run profiles      # company profile + share stats (Yahoo quoteSummary), rolling weekly
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
   python -m jobs.run sec_events    # SEC filing facts: last earnings release, IPO offer price, employees; + Wikidata founded

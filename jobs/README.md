@@ -12,7 +12,7 @@
 | `longhistory` | – | Yahoo weekly bars back to the first trade, dividends, splits, all-time high/low (`price_long`) | nightly: 1,500 new + stocks that split + 250 oldest |
 | `pricestats` | – | stored prices only: returns to 20Y, total return, CAGR, RSI, ATR, beta, Sharpe/Sortino, drawdowns, dividend streaks (`price_stats`); SEC statements → TTM, growth, streaks, Piotroski (`fin_stats`) | nightly, after `technicals` |
 | `indexes` | – | ETF holdings files: SPY (S&P 500 weights), iShares Nasdaq 100 ETF (Nasdaq-100), DIA (Dow), IWM (Russell 2000) → `index_members`. Fails (and alerts) if any index isn't updated | weekly (auto from `nightly`) |
-| `markets` | – | Yahoo screener: the largest companies of 8 stock markets with their industry → `market_members`, for the home page's Market Map. Until its first run the map uses `data/market_members.json` (rewrite it: `python -m jobs.markets`) | weekly (auto from `nightly`) |
+| `markets` | – | Yahoo screener: the largest companies of 9 stock markets with their industry → `market_members`, for the home page's Market Map. Until its first run the map uses `data/market_members.json` (rewrite it: `python -m jobs.markets`) | weekly (auto from `nightly`) |
 | `premarket` | – | Yahoo v7 quote: premarket price, change and time; the 9:27 am run also saves `pre_close` | weekdays 7:00–9:27 am ET, started by the site's background worker (`KEYN_ROLE` all/worker), not the cron |
 | `check` | F-10 | `job_runs` table | end of `nightly` |
 

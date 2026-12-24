@@ -7,7 +7,7 @@
  *   home-layout.js  which blocks show, where and how large; the Customize mode
  *
  * Here: index strip (/api/regions + /api/quotes), always on top
- *       Market Map: 8 stock markets, S&P 500, ETFs, futures and crypto as treemaps (/api/marketmap)
+ *       Market Map: S&P 500, 9 countries, ETFs, futures and crypto as treemaps (/api/marketmap)
  *       Market Sentiment: short- and long-term dials (/api/sentiment, sentiment_model.py)
  *       Trending news (/api/trending/news; signed in, /api/me/trending/news puts
  *       stories about the member's portfolio, rated and listed stocks first)
@@ -130,9 +130,24 @@
         ${icon}${esc(label)}${on ? CHECK : ''}</button>`;
   // pick(k): an item was chosen
   function menu(btn, list, pick) {
+    // The next item, or with rows the nearest one in the row below or above
+    function step(by, rows) {
+      const its = [...list.querySelectorAll('[data-k]')], i = its.indexOf(document.activeElement), last = its.length - 1;
+      const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top]; };
+      let to = i < 0 ? (by > 0 ? 0 : last) : (i + by + its.length) % its.length;
+      if (rows && i >= 0) {
+        const [x, y] = mid(its[i]), far = its.map((el, k) => { const [a, b] = mid(el); return [k, (b - y) * by, Math.abs(a - x)]; }).filter(d => d[1] > 1);
+        to = far.length ? far.sort((a, b) => a[1] - b[1] || a[2] - b[2])[0][0] : by > 0 ? 0 : last;
+      }
+      its[to].focus();
+    }
     function toggle(open) {
       list.hidden = !open;
       btn.setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      list.style.marginLeft = '';   // a wide menu moves left rather than off the page
+      const r = list.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 12);
+      if (over > 0) list.style.marginLeft = -Math.min(over, r.left - 12) + 'px';
     }
     btn.addEventListener('click', e => {
       toggle(list.hidden);
@@ -151,10 +166,10 @@
       if (list.hidden) return;
       if (e.key === 'Escape') { toggle(false); btn.focus(); }
       if (e.key === 'Tab') toggle(false);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        const its = [...list.querySelectorAll('.kh-mi')], i = its.indexOf(document.activeElement);
-        its[e.key === 'ArrowDown' ? (i + 1) % its.length : i <= 0 ? its.length - 1 : i - 1].focus();
+        step(e.key === 'ArrowDown' ? 1 : -1, true);
       }
     });
   }
@@ -309,37 +324,59 @@
 
   const FLAG = c => `svg/flags/${c}.svg`;
   // by: what groups the tiles. An industry in the stock markets; the others have their own groups
-  const MARKET = (c, label) => ({ label: label + ' Stock Market', flag: FLAG(c), by: 'ind', size: 'Market cap', what: n => `The market’s ${n} largest companies` });
+  const MARKET = (c, label) => ({ label, flag: FLAG(c), by: 'ind', size: 'Market cap', what: n => `The market’s ${n} largest companies` });
   const MAP_SETS = {
-    us: MARKET('us', 'US'), hk: MARKET('hk', 'HK'), ca: MARKET('ca', 'CA'), jp: MARKET('jp', 'JP'),
-    au: MARKET('au', 'AU'), sg: MARKET('sg', 'SG'), my: MARKET('my', 'MY'), cn: MARKET('cn', 'CN'),
-    sp500:   { label: 'S&P 500', by: 'sec', size: 'Market cap', what: n => `The index’s ${n} stocks` },
-    etf:     { label: 'ETFs',    by: 'sec', size: 'Net assets', what: n => `${n} widely held funds` },
-    futures: { label: 'Futures', by: 'sec', size: null, what: n => `${n} front-month contracts` },
-    crypto:  { label: 'Crypto',  by: 'sec', size: 'Market cap', what: n => `${n} large coins` },
+    sp500: { label: 'S&P 500', flag: FLAG('us'), by: 'sec', size: 'Market cap', what: n => `The index’s ${n} stocks` },
+    us: MARKET('us', 'All US stocks'),
+    gb: MARKET('gb', 'United Kingdom'), de: MARKET('de', 'Germany'), il: MARKET('il', 'Israel'), ca: MARKET('ca', 'Canada'),
+    jp: MARKET('jp', 'Japan'), cn: MARKET('cn', 'China'), hk: MARKET('hk', 'Hong Kong'), in: MARKET('in', 'India'),
+    etf:     { label: 'ETFs',    about: 'Stocks, bonds, gold', by: 'sec', size: 'Net assets', what: n => `${n} widely held funds` },
+    futures: { label: 'Futures', about: 'Oil, metals, crops', by: 'sec', size: null, what: n => `${n} front-month contracts` },
+    crypto:  { label: 'Crypto',  about: 'Bitcoin and others', by: 'sec', size: 'Market cap', what: n => `${n} large coins` },
   };
-  const MAP_VIEWS = { stocks: 'Stock Heat Map', sector: 'Sector' }, MAP_VIEWS_OTHER = { stocks: 'Heat Map', sector: 'Groups' };
-  const viewsOf = set => (['etf', 'futures', 'crypto'].includes(set) ? MAP_VIEWS_OTHER : MAP_VIEWS);
+  const MAP_PICK = [['United States', 2, ['sp500', 'us']], ['Around the world', 4, ['gb', 'de', 'il', 'ca', 'jp', 'cn', 'hk', 'in']], ['More than stocks', 3, ['etf', 'futures', 'crypto']]];
+  const MAP_VIEWS = { stocks: 1, sector: 1 };
+  const viewsOf = set => (MAP_SETS[set].about ? { stocks: 'All', sector: 'Groups' } : { stocks: 'Stocks', sector: set === 'sp500' ? 'Sectors' : 'Industries' });
 
   function initMarketMap(el) {
     const $ = within(el);
     const box = $('hm-map');
     const CARET = '<svg class="kh-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
-    let items = [], groups = [], set = 'us', view = 'stocks', focus = null, hidden = 0, data = {}, reqId = 0;
+    let items = [], groups = [], set = 'sp500', view = 'stocks', focus = null, hidden = 0, data = {}, reqId = 0, today = {};
     const saved = (key, all, or) => { try { const v = localStorage.getItem(key); return all[v] ? v : or; } catch (e) { return or; } };
     const save = (key, v) => { try { localStorage.setItem(key, v); } catch (e) {} };
     set = saved('keyn_map_set', MAP_SETS, set);
     view = saved('keyn_map_view', MAP_VIEWS, view);
 
+    // ── Picking a market: a small map of its own, each market in the color of its day so far
+    const flagOf = x => (x.flag ? `<img src="${x.flag}" alt="">` : '');
+    function markets() {
+      const tile = k => {
+        const x = MAP_SETS[k], t = today[k];
+        return `<button type="button" role="menuitemradio" aria-checked="${k === set}" tabindex="-1" data-k="${k}" class="hm-mk-t${k === set ? ' active' : ''}"${t ? ` style="--c:${mapColor(t.ch, 3)}"` : ''}>
+          <span class="hm-mk-n">${flagOf(x)}<span>${esc(x.label)}</span></span>
+          <span class="hm-mk-s">${x.about ? esc(x.about) : t ? `<b class="${dirOf(t.ch)}">${fmtPct(t.ch)}</b>${t.open ? '<em>Open</em>' : ''}` : '&nbsp;'}</span></button>`;
+      };
+      const html = MAP_PICK.map(([name, n, keys]) => `<div class="hm-mk-h" role="presentation">${name}</div><div class="hm-mk-g" style="--n:${n}" role="group" aria-label="${name}">${keys.map(tile).join('')}</div>`).join('');
+      const list = $('hm-map-markets'), at = list.contains(document.activeElement) && document.activeElement.dataset.k;
+      list.innerHTML = html;
+      if (at) list.querySelector(`[data-k="${at}"]`).focus();   // redrawn under the keyboard
+    }
+    let asked = 0;
+    async function askToday() {
+      if (Date.now() - asked < 60000) return;
+      asked = Date.now();
+      try { today = await getJSON('/api/marketmap/today'); markets(); } catch (e) { asked = 0; console.warn('[home] markets today:', e.message); }   // the tiles work without
+    }
+    ['pointerenter', 'focus', 'click'].forEach(ev => $('hm-map-market').addEventListener(ev, askToday));
+
     // ── Title, view and legend
     function heads() {
-      const s = MAP_SETS[set], icon = x => (x.flag ? `<img src="${x.flag}" alt="">` : '');
-      $('hm-map-market').innerHTML = `${icon(s)}<span>${esc(s.label)}</span>${CARET}`;
-      const row = ([k, x]) => menuItem(k, x.label, k === set, icon(x)), all = Object.entries(MAP_SETS);
-      $('hm-map-markets').innerHTML = all.filter(([, x]) => x.flag).map(row).join('') + '<div class="kh-mi-sep" role="separator"></div>'
-        + all.filter(([, x]) => !x.flag).map(row).join('');
-      $('hm-map-view').innerHTML = viewsOf(set)[view] + CARET;
-      $('hm-map-views').innerHTML = Object.entries(viewsOf(set)).map(([k, l]) => menuItem(k, l, k === view)).join('');
+      const s = MAP_SETS[set];
+      $('hm-map-market').innerHTML = `${flagOf(s)}<span>${esc(s.label)}</span>${CARET}`;
+      $('hm-map-market').setAttribute('aria-label', `Market: ${s.label}`);
+      markets();
+      $('hm-map-view').innerHTML = Object.entries(viewsOf(set)).map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === view}">${l}</button>`).join('');
       const back = $('hm-map-back');
       back.hidden = !focus;
       if (focus) {
@@ -349,7 +386,7 @@
     }
     function legend() {
       const scale = data.scale || 3, steps = [-3, -2, -1, 0, 1, 2, 3].map(v => v * scale / 3);
-      $('hm-map-legend').innerHTML = steps.map(v => `<span style="background:${mapColor(v, scale)}">${v < 0 ? '−' : ''}${+Math.abs(v).toFixed(1)}%</span>`).join('');
+      $('hm-map-legend').innerHTML = `<span>−${scale}%</span><i>${steps.map(v => `<b style="background:${mapColor(v, scale)}"></b>`).join('')}</i><span>+${scale}%</span>`;
       $('hm-map-legend').setAttribute('aria-label', `Colors: from red, down ${scale}% or more, through grey, unchanged, to green, up ${scale}% or more`);
     }
     menu($('hm-map-market'), $('hm-map-markets'), k => {
@@ -359,16 +396,19 @@
       heads(); legend(); skeleton();
       load();
     });
-    menu($('hm-map-view'), $('hm-map-views'), k => {
-      if (k === view && !focus) return;
+    $('hm-map-view').addEventListener('click', e => {
+      const k = e.target.closest('[data-v]')?.dataset.v;
+      if (!k || (k === view && !focus)) return;
       view = k; focus = null;
       save('keyn_map_view', k);
       heads(); render();
+      viewButton().focus({ preventScroll: true });   // the buttons were redrawn
     });
+    const viewButton = () => $('hm-map-view').querySelector('[aria-pressed="true"]');
     function open(name) {   // one industry on its own; null: the whole market
       focus = name;
       hideTip(); heads(); render();
-      (focus ? $('hm-map-back') : $('hm-map-view')).focus({ preventScroll: true });
+      (focus ? $('hm-map-back') : viewButton()).focus({ preventScroll: true });
     }
     $('hm-map-back').addEventListener('click', () => open(null));
 
@@ -376,7 +416,7 @@
     const about = e => {
       const s = MAP_SETS[set], n = items.length;
       showTip(`<div>${s.size ? `Size: ${s.size.toLowerCase()}` : 'All tiles are the same size'}. Color: % change ${set === 'crypto' ? 'over 24 hours' : 'on the day, or on the last trading day when closed'}.</div>
-        ${n ? `<div class="hm-tip-muted" style="margin-top:6px">${s.what(n)}.${hidden && view === 'stocks' && !focus ? ` ${hidden} smaller industries don’t fit here; the Sector view has them all.` : ''}</div>` : ''}`, e);
+        ${n ? `<div class="hm-tip-muted" style="margin-top:6px">${s.what(n)}.${hidden && view === 'stocks' && !focus ? ` ${hidden} smaller groups don’t fit here; “${viewsOf(set).sector}” has them all.` : ''}</div>` : ''}`, e);
     };
     const info = $('hm-map-i'), under = () => { const r = info.getBoundingClientRect(); return { clientX: r.left, clientY: r.bottom - 8 }; };
     info.addEventListener('mouseenter', () => about(under()));
