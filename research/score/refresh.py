@@ -106,14 +106,14 @@ def facts(st):
         p = path("facts", f"{cik}.json.gz")
         if os.path.exists(p):
             os.remove(p)
-    if not st.get("annual"):   # once: older files lack the yearly history the rating now uses
+    if st.get("annual") != fetch.ANNUAL_V:   # once: older files lack the yearly history the rating now uses
         for cik in ours:
             p = path("facts", f"{cik}.json.gz")
-            if os.path.exists(p) and "_annual" not in fetch.load(p):
+            if os.path.exists(p) and fetch.load(p).get("_v") != fetch.ANNUAL_V:
                 os.remove(p)
     log(f"facts: {len(stale)} companies filed since {since}")
     fetch.facts()  # downloads every missing file
-    st["annual"] = True
+    st["annual"] = fetch.ANNUAL_V
     st["facts"] = str(date.today() - timedelta(days=1))  # SEC's index for today may still grow
 
 

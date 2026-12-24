@@ -224,8 +224,11 @@ def extract_facts(d):
             out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
             if unit not in ("USD", "shares"):
                 out["_ccy"] = unit
-    out["_annual"] = annual_rows(d)
+    out["_annual"], out["_v"] = annual_rows(d), ANNUAL_V
     return out
+
+
+ANNUAL_V = 2   # bump when the yearly history changes, so refresh.py downloads every company again once
 
 
 def annual_rows(d):

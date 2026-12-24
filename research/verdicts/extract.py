@@ -46,6 +46,7 @@ def rows(facts):
     per = {f: F._split(F._durations(gaap, c, "USD/shares"))[0] for f, c in F.PER_SHARE.items()}
     inst = {f: F._instants(gaap, c) for f, c in F.INSTANTS.items()}
     bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
+    debt = F._debt(gaap, bank)
     ends = sorted({e for k in ("revenue", "net_income") for e in flows[k]})
     out = []
     for end in ends:
@@ -55,6 +56,7 @@ def rows(facts):
                 r[k] = m[end][0]
         for k, m in inst.items():
             r[k] = F._near(m, end)
+        r["total_debt"], r["long_debt"] = debt(end)
         F._derive(r, bank)
         r.pop("ebitda", None) if bank else None
         r["filed"] = first_filed(gaap, F.FLOWS["net_income"] + F.FLOWS["revenue"], end.isoformat())

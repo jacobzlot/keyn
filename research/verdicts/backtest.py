@@ -113,7 +113,7 @@ def company(rows, fin, ctx):
         ni, eb, fcf = r.get("net_income"), r.get("ebitda"), r.get("free_cash_flow")
         ie, oi = r.get("interest_expense"), r.get("operating_income")
         x.update(debt=debt, cash=cash, net_income=ni, ebitda=eb, fcf=fcf,
-                 net_debt=(debt or 0) - cash if cash is not None else None,
+                 net_debt=debt - cash if None not in (debt, cash) else None,
                  current_ratio=r["current_assets"] / r["current_liabilities"]
                  if r.get("current_assets") is not None and (r.get("current_liabilities") or 0) > 0 else None,
                  int_cover=oi / ie if ie and ie > 0 and oi is not None else None,
@@ -305,9 +305,9 @@ def report(df):
     res["div_status"] = {"table": table(df, "div_status", ["Grower", "Established", "Starter", "Cut", "None"], ["div_cut", "xret12", "distress"])}
     # KEYN Formulas: rank correlation with the next 12 months' return vs SPY, and top-minus-bottom fifth
     mc = df.market_cap
-    ev = mc + df.debt.fillna(0) - df.cash.fillna(0)
+    ev = mc + df.debt - df.cash.fillna(0)
     f = pd.DataFrame({"fy": df.fy, "xret12": df.xret12,
-                      "net_cash_pct": ((df.cash - df.debt.fillna(0)) / mc).clip(lower=-5),
+                      "net_cash_pct": ((df.cash - df.debt) / mc).clip(lower=-5),
                       "adj_fcf_yield": df.fcf / mc - df.shares_1y.clip(lower=0),
                       "rps_3y": (1 + df.rev_3y) / (1 + df.shares_3y) - 1,
                       "ret_risk": df.perf_1y / df.vol_1y,
