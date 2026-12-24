@@ -398,6 +398,7 @@
   }
   const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'fair'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {
+    expect();
     const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || [];
     const vs = (keys, names) => keys.map((k, i) => ({ l: names[i], t: names[i], m: M(k) })).filter(x => fin(x.m.value) && fin(x.m.median));
     const N = ['Past year', '3 years', '5 years', 'Expected'], sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], N), ev = vs(['eps_growth', 'eps_3y', 'eps_fwd'], ['Past year', '3 years', 'Expected']);
@@ -411,6 +412,33 @@
         draw: (box, pick) => K.cols(box, { items: c, mode: 'side', series: [{ v: c.map(x => cap(x.m.value)), look: 'solid' }, { v: c.map(x => cap(x.m.median)), look: 'grey' }], axis: v => pct(v), top: i => spct(c[i].m.value), H: 230, label: title, pick }) })); };
     cmp('gr-revvs', `Sales growth against its ${than().toLowerCase()}`, sv); cmp('gr-epsvs', `Earnings growth against its ${than().toLowerCase()}`, ev);
     [['gr-a', ['gr-rev', 'gr-eps']], ['gr-b', ['gr-revvs', 'gr-epsvs']]].forEach(([id, k]) => { const n = k.filter(x => !$(x).hidden).length; $(id).className = 'kv-grid n' + n; $(id).hidden = !n; });
+  }
+
+  // What analysts expect, as three questions. Every figure behind them is in the table below.
+  let exAll = false;
+  function expect() {
+    const es = isEtf() ? [] : ((S.stock && S.stock.analysts) || {}).estimates || [], yr = ['0y', '+1y'].map(p => es.find(e => e.period === p)), Y = ['This year', 'Next year'].map((l, i) => yr[i] && yr[i].end_date ? `${l}, FY${yr[i].end_date.slice(2, 4)}` : l);
+    const eps = v => K.perShare(v, K.epsCur(S.stock)), lbl = t => `<span class="kf-n">${esc(t)}</span>`, out = [], of = f => yr.map(e => { const v = e && f(e); return fin(v) ? v : null; }), avg = l => { const h = l.filter(fin); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
+    const bar = (l, v, top, c) => fin(v) ? `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${c}" style="width:${Math.max(1.5, Math.min(100, Math.abs(v) / top * 100)).toFixed(1)}%"></i></span><b>${spct(v, Math.abs(v) < 0.0995 && top <= 0.1 ? 1 : 0)}</b></div>` : '';
+    const add = (title, tip, body, n, on, tn, words) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(n, on, tn, words[on], words[0], words[n - 1])}</div>`);
+    // growth: a year, over both years; from sales, as earnings can start from next to nothing
+    const sg = of(e => e.rev_growth), eg = of(e => e.eps_year_ago > 0 ? e.eps_growth : null), per = l => { const h = l.filter(x => fin(x) && x > -1); return h.length ? Math.pow(h.reduce((a, x) => a * (1 + x), 1), 1 / h.length) - 1 : null; };
+    const g = fin(per(sg)) ? per(sg) : per(eg), step = (v, t) => t.findIndex(x => v < x), k = fin(g) ? step(g, [0, 0.07, 0.15, Infinity]) : -1, T4 = ['bad', 'ok', 'fair', 'good'];
+    if (k >= 0) { const top = Math.max(0.1001, Math.min(1, Math.max(...sg.concat(eg).filter(fin).map(Math.abs))));
+      add('Will it keep growing?', 'Growth against the year before, on average across analysts. The verdict is from sales over both years.', [['Sales', sg], ['Earnings per share', eg]].map(([n, l]) => l.some(fin) ? `<div class="ex-g">${lbl(n)}${l.map((v, i) => bar(Y[i], v, top, v < 0 ? 'neg' : 'v')).join('')}</div>` : '').join(''), 4, k, T4[k], ['Shrinking', 'Slow', 'Steady', 'Fast']); }
+    // which way the estimates themselves are moving
+    const mv = of(e => e.eps_90d_ago ? (e.eps_avg - e.eps_90d_ago) / Math.abs(e.eps_90d_ago) : null), m = avg(mv), up = yr.reduce((a, e) => a + ((e && e.up_30d) || 0), 0), dn = yr.reduce((a, e) => a + ((e && e.down_30d) || 0), 0);
+    if (fin(m)) { const i = step(m, [-0.04, -0.01, 0.01, 0.04, Infinity]);
+      add('Are they raising their numbers?', 'How the average earnings estimate has changed. Rising estimates mean analysts have become more hopeful.', `<div class="ex-g">${lbl('Earnings estimate against 90 days ago')}${mv.map((v, j) => bar(Y[j], v, 0.1, Math.abs(v) < 5e-4 ? '' : v < 0 ? 'neg' : 'gd')).join('')}</div>`
+        + (up + dn ? `<div class="ex-g">${lbl('Changes in the past 30 days')}<div class="ex-ud" aria-hidden="true">${up ? `<i class="good" style="flex:${up}"></i>` : ''}${dn ? `<i class="bad" style="flex:${dn}"></i>` : ''}</div><div class="ex-e"><span><b>${up}</b> raised</span><span><b>${dn}</b> cut</span></div></div>` : ''), 5, i, ['bad', 'weak', 'ok', 'fair', 'good'][i], ['Falling', 'Edging down', 'Holding steady', 'Edging up', 'Rising']); }
+    // how far apart the lowest and the highest are; the average sits in the middle, the track is 50% either side
+    const rg = yr.map((e, i) => e && fin(e.eps_low) && fin(e.eps_high) && e.eps_avg ? { l: Y[i], e, a: (e.eps_low - e.eps_avg) / Math.abs(e.eps_avg), b: (e.eps_high - e.eps_avg) / Math.abs(e.eps_avg) } : null).filter(r => r && r.e.eps_analysts > 1);
+    if (rg.length) { const w = avg(rg.map(r => r.b - r.a)), i = w > 0.6 ? 0 : w > 0.25 ? 1 : 2, at = v => Math.max(0, Math.min(100, 50 + v * 100)), n = Math.max(...rg.map(r => r.e.eps_analysts));
+      add('How much do they agree?', 'The lowest and the highest earnings estimate, with the average marked. The further apart, the less certain the average.', lbl(`Earnings per share, ${n} analysts`) + rg.map(r => `<div class="ex-r"><span>${r.l}</span><b>${eps(r.e.eps_avg)}</b><span class="ex-t"><i style="left:${at(r.a).toFixed(1)}%;right:${(100 - at(r.b)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>Lowest <b>${eps(r.e.eps_low)}</b></span><span>Highest <b>${eps(r.e.eps_high)}</b></span></span></div>`).join(''), 3, i, ['weak', 'ok', 'good'][i], ['Far apart', 'Some spread', 'Close']); }
+    if (es.length) put($('ex-top'), topline('What analysts expect', k < 0 ? '' : ['Sales to shrink', 'Slow growth', 'Steady growth', 'Fast growth'][k], T4[k]));
+    put($('ex-grid'), out.join('')); $('ex-grid').className = 'kv-grid n' + (out.length || 1); show('ex-grid', out.length > 0);
+    const b = $('ex-more'); b.hidden = !out.length; b.textContent = exAll ? 'Hide every estimate' : 'Show every estimate'; b.setAttribute('aria-expanded', String(exAll)); show('ex-all', !out.length || exAll);
+    b.onclick = () => { exAll = !exAll; expect(); };
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────

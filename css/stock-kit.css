@@ -396,3 +396,12 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 @media (prefers-reduced-motion: reduce) { .sk-menu, .kp { animation: none; } .kx-col, .kmx-r, .kmx-s g { transition: none; } }
 .kx-pt.filed { fill: #98a2b3; } .ksw.dt.filed { background: #98a2b3; } .er-note { margin: 10px 0 0; font-size: 13px; color: var(--k-mute); } .er-note:empty { display: none; } .ke-fq.f { margin: 0 10px 0 0; }
 #mg-ins-l .sk-read-more, #er-more .sk-read-more { margin-top: 14px; } .mg-tr b.dn { color: var(--k-bad); }
+
+/* What analysts expect */
+.ex-g + .ex-g { margin-top: 22px; } .ex-g .kf-n, #ex-grid .kb-m > .kf-n { display: block; margin-bottom: 10px; }
+.ex-ud { display: flex; gap: 3px; height: 9px; } .ex-ud i { min-width: 4px; border-radius: 4px; } .ex-ud .good { background: var(--k-good); } .ex-ud .bad { background: var(--k-bad); }
+.ex-e { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; font-size: 13px; color: var(--k-mute); } .ex-e b { font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; }
+.ex-r { display: grid; grid-template-columns: 1fr auto; gap: 7px 8px; align-items: baseline; font-size: 13.5px; color: var(--k-mute); } .ex-r + .ex-r { margin-top: 24px; } .ex-r > b { font-size: 15px; font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; }
+.ex-t { grid-column: 1 / -1; position: relative; height: 9px; border-radius: 4px; background: var(--k-hair); } .ex-t i { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 4px; background: rgba(122,47,230,.28); } .ex-t u { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--k-v); }
+.ex-r .ex-e { grid-column: 1 / -1; margin-top: 0; }
+#ex-more { margin-top: 28px; } #ex-all { margin-top: 20px; }

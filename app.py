@@ -2665,9 +2665,12 @@ def _earnings_calendar(sym):
 
 def _past_earnings(sym, hist, currency):
     """Every past report we can find (earnings_history.py). Each source may be missing; the page still loads."""
-    cal, kept, filings = _earnings_calendar(sym), None, []
+    # for companies that report in another currency the calendar mixes it with dollars, with nothing to tell which is which
+    cal, kept, filings = _earnings_calendar(sym) if currency in (None, "USD") else [], None, []
     try:
         if db.enabled():
+            splits = _splits(sym)
+            cal = earnings_history.on_todays_shares(cal, splits)
             p = _db_rows("SELECT earnings FROM company_profile WHERE symbol = %s", (sym,))
             kept = p[0]["earnings"] if p else None
             if currency == "USD":   # filings are stored in dollars; analysts' figures are in the company's own currency
@@ -2675,8 +2678,9 @@ def _past_earnings(sym, hist, currency):
                     """SELECT f.period_end, f.fiscal_year, f.fiscal_period, f.net_income, f.eps_diluted, f.shares_out, f.filed
                        FROM financials f JOIN tickers t USING (cik) WHERE t.symbol = %s AND f.period_type = 'Q'""", (sym,))]
                 q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
-                filings = forecast.restate(filings, _splits(sym), q[0]["shares_out"] if q else None)
+                filings = forecast.restate(filings, splits, q[0]["shares_out"] if q else None)
     except Exception as e:
+        cal = []   # without the splits its older figures can be many times too high
         log.warning("past earnings %s: %s: %s", sym, type(e).__name__, e)
     try:
         return earnings_history.past(hist, leadership.quarters(kept, _eps_rows(hist)), cal, filings)
