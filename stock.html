@@ -323,6 +323,14 @@
         <section class="sk-card" id="dv-shares" hidden></section>
       </div>
 
+      <!-- ══ FINANCIALS: short interest (stock-ownership.js) -->
+      <div class="sk-tab" data-tab="short" hidden>
+        <section class="sk-card" id="sh-top" hidden></section>
+        <section class="sk-card" id="sh-hero" hidden><div class="pg-chart" id="sh-chart"></div></section>
+        <section class="sk-card" id="sh-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the bets</h2></div><div class="kv-grid" id="sh-grid"></div></section>
+        <section class="sk-card" id="sh-all" hidden></section>
+      </div>
+
       <!-- ══ FINANCIALS: risk -->
       <div class="sk-tab" data-tab="risk" hidden>
         <section class="sk-card" id="rk-card" hidden><div id="rk-top"></div><div class="kv-ranked" id="rk-hill"></div></section>
@@ -374,41 +382,19 @@
         <section class="sk-card" id="kr-more" hidden><details class="sk-fold"><summary>How it works</summary><p class="sk-tr-note" id="kr-how"></p></details></section>
       </div>
 
-      <!-- ══ OWNERSHIP: funds -->
+      <!-- ══ OWNERSHIP: funds, then insiders (stock-ownership.js) -->
       <div class="sk-tab" data-tab="ownership" hidden>
-        <section class="sk-card" id="sk-inst-card" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Funds that own it</h2>
-            <span class="sk-card-note" id="sk-inst-note"></span>
-          </div>
-          <div id="sk-inst-summary"></div>
-          <div class="sk-table-wrap"><table class="sk-table sk-inst-table" id="sk-inst-table"></table></div>
-          <div class="sk-card-foot">Source: SEC 13F filings by managers with over $100M in US equities. Filed up to 45 days after each quarter ends.</div>
-        </section>
+        <section class="sk-card" id="ow-funds" hidden></section>
+        <section class="sk-card" id="ow-funds-hero" hidden><div class="sk-card-hdr" id="ow-funds-key"></div><div class="pg-chart" id="ow-funds-chart"></div></section>
+        <section class="sk-card" id="ow-funds-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the numbers</h2></div><div class="kv-grid" id="ow-funds-grid"></div></section>
+        <section class="sk-card" id="ow-funds-all" hidden></section>
       </div>
-
-      <!-- ══ OWNERSHIP: insiders -->
       <div class="sk-tab" data-tab="insiders" hidden>
-        <section class="sk-card" id="sk-ins-card" hidden>
-          <div class="sk-card-hdr">
-            <h2 class="sk-card-title">Insider trades</h2>
-            <span class="sk-card-note" id="sk-ins-note"></span>
-          </div>
-          <div id="sk-ins-summary"></div>
-          <div class="sk-table-wrap"><table class="sk-table sk-ins-table" id="sk-ins-table"></table></div>
-          <div class="sk-card-foot">Source: SEC Form 4 filings. Open-market buys (P) and sales (S) are highlighted.</div>
-        </section>
-      </div>
-
-      <!-- ══ OWNERSHIP: short interest -->
-      <div class="sk-tab" data-tab="short" hidden>
-        <section class="sk-card" id="sk-float-card" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Short interest</h2></div>
-          <div id="sk-float"></div>
-        </section>
-        <section class="sk-card" id="pg-short" hidden>
-          <div id="pg-short-chart"></div>
-        </section>
+        <section class="sk-card" id="ow-ins" hidden></section>
+        <section class="sk-card" id="ow-ins-hero" hidden><div class="pg-chart" id="ow-ins-chart"></div></section>
+        <section class="sk-card" id="ow-ins-kept" hidden></section>
+        <section class="sk-card" id="ow-ins-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the trades</h2></div><div class="kv-grid" id="ow-ins-grid"></div></section>
+        <section class="sk-card" id="ow-ins-all" hidden></section>
       </div>
 
       <!-- ══ TECHNICALS: chart and studies (technicals.js; the page is dark while it is open) -->
@@ -483,9 +469,9 @@
 <script src="stock-kit.js"></script>
 <script src="stock-views.js"></script>
 <script src="stock-pages.js"></script>
+<script src="stock-ownership.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock.js"></script>
-<script src="stock-ownership.js"></script>
 <script src="partials/keyn-community.js"></script>
 <script src="partials/keyn-ads.js"></script>
 <script>

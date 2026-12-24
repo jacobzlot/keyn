@@ -144,3 +144,21 @@ html.tx-dark .pg-chain td.itm { background: rgba(162,123,240,.13); }
   .pg-ff { grid-column: 1 / -1; font-size: 12.5px; }
   .sk-pg + .sk-card, .sk-pg ~ .sk-card { padding-top: 36px; }
 }
+
+/* Ownership and short interest */
+.kv-grid.own .kf-n { display: block; margin-bottom: 10px; }
+.ow-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--k-mute); } .ow-key span { display: inline-flex; align-items: center; gap: 7px; } .ow-key i { width: 10px; height: 10px; border-radius: 3px; }
+.ow-c { display: block; } .ow-c g { --c: var(--k-g); transition: opacity .15s; } .ow-c g.good { --c: var(--k-good); } .ow-c g.bad { --c: var(--k-bad); }
+.ow-c circle { fill: var(--c); fill-opacity: .13; stroke: var(--c); stroke-width: 2.5; } .ow-c text { text-anchor: middle; font-weight: 600; fill: var(--k-ink); pointer-events: none; } .ow-c .p { font-weight: 500; fill: var(--k-mute); }
+.ow-c.hot g:not(.on), .ow-tr.hot g:not(.on) { opacity: .35; }
+.ow-tr g { transition: opacity .15s; } .ow-tr g path { fill-opacity: .16; stroke-width: 2; stroke-linejoin: round; } .ow-tr .up { fill: var(--k-good); stroke: var(--k-good); } .ow-tr .dn { fill: var(--k-bad); stroke: var(--k-bad); }
+.ow-sh .up { --c: var(--k-good); } .ow-sh .dn { --c: var(--k-bad); } .ow-sh g path { fill: var(--c); fill-opacity: .13; } .ow-sh g .l { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; } .ow-sh text.up, .ow-sh text.dn { fill: var(--c); }
+.ow-k > div { display: grid; grid-template-columns: 230px minmax(0, 1fr) 130px; gap: 28px; align-items: center; padding: 15px 0; border-top: 1px solid var(--k-hair); } .ow-k > div:first-child { border-top: 0; padding-top: 4px; }
+.ow-k b { display: block; font-size: 15px; font-weight: 600; } .ow-k small { display: block; margin-top: 2px; font-size: 13px; color: var(--k-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ow-k .w { min-width: 0; } .ow-k .v { text-align: right; font-variant-numeric: tabular-nums; } .ow-k .up { color: var(--k-good); } .ow-k .dn { color: var(--k-bad); }
+.ow-k .b { display: flex; gap: 3px; height: 22px; } .ow-k .b i { min-width: 0; border-radius: 6px; background: rgba(122,47,230,.12); box-shadow: inset 0 0 0 2px var(--k-v); } .ow-k .b .bad, .ow-k .b .good, .ow-k .b .pay { min-width: 6px; box-shadow: none; } .ow-k .b .pay { background: var(--k-g); } .ow-k .b .bad { background: var(--k-bad); } .ow-k .b .good { background: var(--k-good); }
+.ow-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 8px; } .ow-bar .pg-chips { margin: 0; }
+.ow-find { width: 220px; height: 34px; padding: 0 14px; border: 1px solid var(--pg-line); border-radius: 999px; background: none; font: 500 13.5px/1 inherit; font-family: inherit; color: var(--text); } .ow-find:focus { outline: none; border-color: var(--accent); }
+.ow-t td b { font-weight: 600; } .ow-t td small { display: block; margin-top: 2px; font-size: 13px; color: var(--pg-mute); } .ow-t .up { color: var(--k-good); } .ow-t .dn { color: var(--k-bad); } .ow-t td { font-variant-numeric: tabular-nums; }
+.ow-t td.ow { width: 150px; } .ow-t td.ow i { display: block; height: 9px; min-width: 2px; border-radius: 2px 4px 4px 2px; background: var(--k-v); } .ow-t .ow-0 { padding: 22px 0; text-align: left; color: var(--pg-mute); } .ow-no { margin-top: 14px; font-size: 15px; color: var(--k-mute); }
+#ow-funds-all .sk-read-more, #ow-ins-all .sk-read-more, #sh-all .sk-read-more { margin-top: 14px; }
+@media (max-width: 760px) { .ow-k > div { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; } .ow-k .b { grid-column: 1 / -1; grid-row: 2; height: 18px; } .ow-find { width: 100%; } .ow-t td:first-child { white-space: normal; } }

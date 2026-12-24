@@ -115,10 +115,10 @@
     overview: [['overview']],
     trades: [['trades']],
     business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
-    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['risk', 'Risk']],
+    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
     growth: [['growth']],
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
-    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders'], ['short', 'Short interest']],
+    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals'], ['options', 'Options']],
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'Discussion'], ['ideas', 'Ideas'], ['calls', 'Ratings']],
@@ -372,8 +372,6 @@
     renderQuick();
     renderEstimates();
     if (stock.is_etf) $('sk-biz-about').hidden = true;
-    renderInstitutions();
-    renderInsiders();
     renderPeers();
     if (prof) renderRelated();   // the profile came first: drop what Similar companies now shows
     renderAbout();
@@ -411,7 +409,6 @@
     renderHeader();
     renderQuick();
     renderAbout();
-    renderOwnershipExtra();
     renderRelated();
     renderBizAbout();
     updateTabs();
@@ -514,7 +511,6 @@
   async function loadExtras() {
     if (isOther || (stock && stock.is_etf)) return;
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
-    renderOwnershipExtra();   // its short interest is the newer figure
     renderTags();
     updateTabs();
   }
@@ -1661,68 +1657,6 @@
   // A row of figures under a page's title: [name, value, class, explanation]
   const figures = cells => { const { stat, stats } = KeynViews.parts; return stats(cells.map(([l, v, c, tip]) => stat(l, String(v).replace(/\$0\.00$/, '$0'), tip, c))); };
 
-  // ── Ownership: float + short interest ─────────────────────────────────────
-  function renderOwnershipExtra() {
-    const st = prof && prof.stats;
-    if (!st || (stock && stock.is_etf)) return;
-    const q = (stock && stock.quote) || {}, si = extras && extras.short_interest;
-    const cells = [
-      ['Shares in total', q.shares_out ? big(q.shares_out, false) : null],
-      ['Shares that trade freely', st.float_shares ? big(st.float_shares, false) : null],
-      ['Held by insiders', st.insiders_pct != null ? pctFrac(st.insiders_pct) : null],
-      ['Held by institutions', st.institutions_pct != null ? pctFrac(st.institutions_pct) : null],
-      ['Sold short', si ? si.current_pct.toFixed(2) + '%' : st.short_pct_float != null ? pctFrac(st.short_pct_float) : null, '', 'Shares investors borrowed and sold because they expect the price to fall, as a share of those that trade freely.'],
-      ['Days to buy it all back', st.short_ratio != null ? ratio(st.short_ratio) : null, '', 'How many days of normal trading it would take short sellers to buy back what they sold.'],
-    ].filter(c => c[1] != null);
-    if (!cells.length) return;
-    $('sk-float').innerHTML = figures(cells);
-    $('sk-float-card').hidden = false;
-  }
-
-  // ── Institutional ownership (13F) ─────────────────────────────────────────
-  function renderInstitutions() {
-    const d = stock && stock.institutions;
-    if (!d || !d.holders) return;
-    const qLabel = iso => {
-      const dt = new Date(iso + 'T12:00:00');
-      return `Q${Math.floor(dt.getMonth() / 3) + 1} ${dt.getFullYear()}`;
-    };
-    const cells = [
-      ['Owned by funds', d.ownership_pct != null ? d.ownership_pct.toFixed(1) + '%' : NA, ''],
-      ['Funds', num(d.holders, 0) + (d.holders_prev != null ? ` <span class="sk-sub-val ${dirCls(d.holders - d.holders_prev)}">${signed(d.holders - d.holders_prev, v => num(v, 0))}</span>` : ''), ''],
-      ['Shares held', big(d.shares, false), ''],
-      ['Value', big(d.value), ''],
-      ['Change in shares', signed(d.shares_change_pct, v => v.toFixed(1) + '%'), dirCls(d.shares_change_pct)],
-    ];
-    if (d.new_positions != null) {
-      cells.push(['Bought in / sold out', `<span class="sk-up">${num(d.new_positions, 0)}</span> / <span class="sk-dn">${num(d.closed_positions, 0)}</span>`, '']);
-      cells.push(['Added / trimmed', `<span class="sk-up">${num(d.increased, 0)}</span> / <span class="sk-dn">${num(d.decreased, 0)}</span>`, '']);
-    }
-    $('sk-inst-summary').innerHTML = figures(cells);
-    $('sk-inst-note').textContent = `${qLabel(d.period)}` + (d.prev_period ? `, changes since ${qLabel(d.prev_period)}` : '');
-
-    const iwrap = $('sk-inst-table').parentNode;
-    if (!d.top) {   // free plan: the summary only; the holder table stays on the server
-      $('sk-inst-table').innerHTML = '';
-      iwrap.hidden = true;
-      lockNote(iwrap, 'sk-inst-lock', 'ownership_full', { title: 'See every holder and how they changed',
-        body: 'The full 13F holder table, holdings quarter by quarter and filters are part of Keyn Unlocked.' });
-      $('sk-inst-card').hidden = false;
-      return;
-    }
-    iwrap.hidden = false;
-    lockNote(iwrap, 'sk-inst-lock', 'ownership_full', null);
-    const most = Math.max(...d.top.map(h => h.pct_out || 0), 0.01);
-    let html = `<thead><tr><th>Fund</th><th>Owns</th><th></th><th>Shares</th><th>Value</th><th>Change<span class="sk-wide"> in the quarter</span></th></tr></thead><tbody>`;
-    html += d.top.map(h => {
-      const before = h.change != null ? h.shares - h.change : null, pct = before ? h.change / before * 100 : null;
-      return `<tr><td title="${esc(h.name)}">${esc(titleCase(h.name))}</td><td><b>${h.pct_out != null ? h.pct_out.toFixed(2) + '%' : NA}</b></td><td class="ow"><i style="width:${((h.pct_out || 0) / most * 100).toFixed(1)}%"></i></td>
-        <td>${big(h.shares, false)}</td><td>${big(h.value)}</td><td class="${h.is_new ? 'sk-up' : Math.abs(pct) < 0.05 ? '' : dirCls(pct)}" title="${h.change != null ? signed(h.change, v => num(v, 0)) + ' shares' : ''}">${h.is_new ? 'New' : pct == null ? NA : Math.abs(pct) < 0.05 ? 'None' : pct >= 1000 ? 'Over 1,000%' : signed(pct, v => v.toFixed(1) + '%')}</td></tr>`;
-    }).join('');
-    $('sk-inst-table').innerHTML = html + '</tbody>';
-    $('sk-inst-card').hidden = false;
-  }
-
   // ── Analysts' estimates (Growth) ──────────────────────────────────────────
   function periodLabel(e) {
     const base = { '0q': 'This quarter', '+1q': 'Next quarter', '0y': 'This year', '+1y': 'Next year' }[e.period] || e.period;
@@ -1769,84 +1703,6 @@
       : `<tr class="${kind === 'sub' ? 'minor' : ''}"><td>${l}</td>${ests.map(e => `<td>${f(e)}</td>`).join('')}</tr>`).join('');
     $('sk-an-est').innerHTML = html + '</tbody>';
     $('sk-an-est-wrap').hidden = false;
-  }
-
-  // ── Insider trading ───────────────────────────────────────────────────────
-  const CODES = {
-    P: ['Buy', 'buy'], S: ['Sale', 'sell'], A: ['Award', ''], M: ['Option Exercise', ''],
-    F: ['Tax Withholding', ''], G: ['Gift', ''], D: ['Return to Issuer', ''], C: ['Conversion', ''],
-    X: ['Option Exercise', ''], J: ['Other', ''], I: ['Discretionary', ''], W: ['Inheritance', ''],
-  };
-
-  function renderInsiders() {
-    if (!stock || stock.is_etf) return;
-    const list = stock.insiders || [];
-    const card = $('sk-ins-card'), sm = stock.insider_summary;
-    if (!stock.fundamentals && !list.length && !(sm && sm.trades)) return;  // not an SEC filer we track
-    card.hidden = false;
-    const iwrap = $('sk-ins-table').parentNode;
-    if (stock.ownership_locked) {   // free plan: totals from the server; the trade list stays there
-      const net = (b, s2) => b - s2;
-      $('sk-ins-summary').innerHTML = sm && sm.trades ? figures([
-        ['Bought, 90 days', big(sm.buys_90), sm.buys_90 ? 'sk-up' : ''],
-        ['Sold, 90 days', big(sm.sells_90), sm.sells_90 ? 'sk-dn' : ''],
-        ['Net, 90 days', big(net(sm.buys_90, sm.sells_90)), dirCls(net(sm.buys_90, sm.sells_90))],
-        ['Net, 12 months', big(net(sm.buys_365, sm.sells_365)), dirCls(net(sm.buys_365, sm.sells_365))],
-        ['Buyers / sellers, 12 months', `<span class="sk-up">${num(sm.buyers_365, 0)}</span> / <span class="sk-dn">${num(sm.sellers_365, 0)}</span>`, ''],
-      ]) : '';
-      $('sk-ins-note').textContent = sm && sm.trades ? `${num(sm.trades, 0)} transaction${sm.trades === 1 ? '' : 's'} since ${date(sm.first_trade)}` : '';
-      $('sk-ins-table').innerHTML = '';
-      iwrap.hidden = true;
-      lockNote(iwrap, 'sk-ins-lock', 'ownership_full', { title: 'See every insider trade',
-        body: 'The full Form 4 table, monthly buying and selling, and filters by role and trade type are part of Keyn Unlocked.' });
-      return;
-    }
-    iwrap.hidden = false;
-    lockNote(iwrap, 'sk-ins-lock', 'ownership_full', null);
-    if (!list.length) {
-      $('sk-ins-summary').innerHTML = '';
-      $('sk-ins-table').innerHTML = `<tbody><tr><td class="sk-empty">No insider transactions filed in the period we have collected.</td></tr></tbody>`;
-      return;
-    }
-    const cutoff = Date.now() - 90 * 86400000;
-    const recent = list.filter(t => t.trade_date && new Date(t.trade_date + 'T12:00:00') >= cutoff);
-    const sum = code => recent.filter(t => t.code === code).reduce((a, t) => a + (t.value || 0), 0);
-    const buys = sm ? sm.buys_90 : sum('P'), sells = sm ? sm.sells_90 : sum('S');   // the server's totals when it sent them
-    $('sk-ins-summary').innerHTML = figures([
-      ['Bought, 90 days', big(buys), buys ? 'sk-up' : ''],
-      ['Sold, 90 days', big(sells), sells ? 'sk-dn' : ''],
-      ['Net, 90 days', big(buys - sells), dirCls(buys - sells)],
-    ]);
-    const first = list[list.length - 1];
-    $('sk-ins-note').textContent = `${list.length}${list.length === 100 ? '+' : ''} transaction${list.length === 1 ? '' : 's'} since ${date(first.trade_date || first.filed_date)}`;
-
-    let html = `<thead><tr><th>Date</th><th>Insider</th><th>Role</th><th>Transaction</th><th>Shares</th><th>Price</th><th>Value</th><th>Owns now</th></tr></thead><tbody>`;
-    html += list.slice(0, 50).map(t => {
-      const [label, cls] = CODES[t.code] || [t.code || '–', ''];
-      const sign = t.acquired === false ? '-' : t.acquired ? '+' : '';
-      return `<tr>
-        <td>${date(t.trade_date || t.filed_date)}</td>
-        <td title="${esc(t.owner_name)}">${esc(titleCase(t.owner_name))}</td>
-        <td title="${esc(t.relationship || '')}">${esc(t.relationship || NA)}</td>
-        <td><span class="sk-code ${cls}" title="Form 4 code ${esc(t.code || '')}">${esc(label)}</span></td>
-        <td>${t.shares != null ? sign + num(t.shares, 0) : NA}</td>
-        <td>${t.price ? money(t.price) : NA}</td>
-        <td>${t.value ? big(t.value) : NA}</td>
-        <td>${t.shares_after != null ? num(t.shares_after, 0) : NA}</td>
-      </tr>`;
-    }).join('');
-    $('sk-ins-table').innerHTML = html + '</tbody>';
-  }
-
-  const KEEP_CAPS = new Set(['LLC', 'LP', 'LLP', 'FMR', 'UBS', 'AG', 'PLC', 'SA', 'NV', 'USA', 'US',
-    'II', 'III', 'IV', 'NA', 'BNY', 'HSBC', 'BMO', 'TD', 'RBC', 'AXA', 'DWS', 'MFS', 'AQR', 'ETF']);
-  function titleCase(s) {
-    // SEC names are often "LAST FIRST M" or "FMR LLC" in caps; soften all-caps only
-    if (!s) return '';
-    return s.replace(/[A-Za-z][A-Za-z']*/g, w => {
-      if (w !== w.toUpperCase()) return w;
-      return KEEP_CAPS.has(w) ? w : w[0] + w.slice(1).toLowerCase();
-    });
   }
 
   // ── Title-row actions: Rate, Write analysis, Save to a list, Share ────────

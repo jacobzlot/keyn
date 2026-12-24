@@ -1,208 +1,293 @@
-/* stock-ownership.js — Keyn Unlocked ownership detail on the stock page (stock.html).
-   For users with the "ownership_full" feature, it adds to the Ownership and Insiders tabs:
-   institutional holdings over time, every 13F holder with filters (new, increased, decreased,
-   closed), insider buying and selling by month, and every Form 4 trade with filters.
-   Data: /api/stock/<sym>/ownership (402 without the feature; free users keep the summaries
-   and the locked note stock.js draws). Needs keyn-account.js and keyn-lock.js. */
-(() => {
+/**
+ * Stock page: who owns the company and who bets against it. Pages of window.KeynPages (stock-pages.js):
+ *
+ *   Ownership > Funds               the funds that own it and which way they moved in the quarter (13F filings)
+ *   Ownership > Insiders            what the people who run it buy and sell (Form 4)
+ *   Financials > Short interest     how heavily the stock is bet against (FINRA, and the options market)
+ *
+ * The totals come with the page's own data. Every fund and every trade come from /api/stock/<sym>/ownership, which
+ * needs the "ownership_full" feature; without it the totals stay and a note says what is locked.
+ */
+(function () {
   'use strict';
-  const sym = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9.^-]/g, '');
-  if (!sym || sym.startsWith('^')) return;
-  const $ = id => document.getElementById(id);
-  const NA = '–';
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fin = v => v != null && isFinite(v);
-  const num = v => fin(v) ? Math.round(v).toLocaleString('en-US') : NA;
-  const big = v => {
-    if (!fin(v)) return NA;
-    const a = Math.abs(v), s = v < 0 ? '−' : '';
-    return s + '$' + (a >= 1e12 ? (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : a.toFixed(0));
-  };
-  const short = v => !fin(v) ? NA : Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v));
-  const signed = (v, f) => !fin(v) ? NA : (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
-  const dir = v => !fin(v) || v === 0 ? '' : v > 0 ? 'sk-up' : 'sk-dn';
-  const money = v => fin(v) ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : NA;
-  const day = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : NA;
-  const qLabel = iso => { const d = new Date(iso + 'T12:00:00Z'); return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`; };
-  const mLabel = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-  const KEEP = new Set(['LLC', 'LP', 'LLP', 'FMR', 'UBS', 'AG', 'PLC', 'SA', 'NV', 'USA', 'US', 'II', 'III', 'IV', 'NA', 'BNY', 'HSBC', 'BMO', 'TD', 'RBC', 'AXA', 'DWS', 'MFS', 'AQR', 'ETF', 'CEO', 'CFO', 'COO', 'CTO']);
-  const tc = s => !s ? '' : s.replace(/[A-Za-z][A-Za-z']*/g, w => w !== w.toUpperCase() || KEEP.has(w) ? w : w[0] + w.slice(1).toLowerCase());
-  const CODES = {
-    P: ['Buy', 'buy'], S: ['Sale', 'sell'], A: ['Award', ''], M: ['Option Exercise', ''], F: ['Tax Withholding', ''],
-    G: ['Gift', ''], D: ['Return to Issuer', ''], C: ['Conversion', ''], X: ['Option Exercise', ''], J: ['Other', ''],
-    I: ['Discretionary', ''], W: ['Inheritance', ''],
-  };
-  const PAGE = 50;
-  const K = window.KeynKit;
-
-  let dataP = null;
-  const load = () => dataP || (dataP = fetch(`/api/stock/${encodeURIComponent(sym)}/ownership`, { headers: { Accept: 'application/json' } })
-    .then(r => { if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; } return r.json(); }));
-
-  const css = document.createElement('style');
-  css.textContent = `
-.so-sec{margin-top:36px}
-.so-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:32px 0 10px}
-.so-tools .cm-seg{flex:0 1 auto;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}.so-tools .cm-seg button{white-space:nowrap}
-.so-tools .cm-seg button{padding:0 12px;font-size:13px}
-.so-tools .cm-input,.so-tools .cm-select{height:38px;padding-top:0;padding-bottom:0;line-height:normal;font-size:13.5px;max-width:240px}
-.so-more{padding:12px 0 0}
-.so-count{font-size:12.5px;color:#98a2b3;margin-left:auto}
-.so-empty{padding:18px 4px;color:#98a2b3;font-size:14px}
-@media (max-width:700px){.so-tools .cm-input,.so-tools .cm-select{max-width:none;flex:1 1 160px}.so-count{margin-left:0}}`;
-  document.head.appendChild(css);
-
-  // ── Shared bits ──
-  function seg(name, opts, cur) {
-    return `<div class="cm-seg" role="group" aria-label="${esc(name)}">${opts.map(([v, l]) =>
-      `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${esc(l)}</button>`).join('')}</div>`;
+  const { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state, add } = window.KeynPages.kit;
+  const K = window.KeynKit, { topline, stat, stats } = window.KeynViews.parts, NA = '–', f1 = v => v.toFixed(1), YEAR = 365 * 864e5;
+  const cx = new Proxy({}, { get: (_, k) => state.cx[k] }), esc = s => state.cx.esc(s);
+  const num = v => Math.round(v).toLocaleString('en-US'), count = v => cx.big(v, false), p100 = (v, dp = 1) => fin(v) ? `${v.toFixed(v > 0 && v < 0.1 ? 2 : dp)}%` : NA;
+  const when = (d, o) => cx.date(d, o), quarter = iso => `Q${Math.floor(+iso.slice(5, 7) / 3.01) + 1} ${iso.slice(0, 4)}`;
+  const KEEP = new Set(['LLC', 'LP', 'LLP', 'FMR', 'UBS', 'AG', 'PLC', 'SA', 'NV', 'USA', 'US', 'II', 'III', 'IV', 'NA', 'BNY', 'HSBC', 'BMO', 'TD', 'RBC', 'AXA', 'DWS', 'MFS', 'AQR', 'ETF', 'SG', 'JPM', 'CEO', 'CFO', 'COO', 'CTO']);
+  const tidy = s => String(s || '').replace(/[A-Za-z][A-Za-z']*/g, w => w !== w.toUpperCase() || KEEP.has(w) ? w : w[0] + w.slice(1).toLowerCase());
+  // "BlackRock, Inc." fits a circle as "BlackRock"
+  // filings carry the legal name; these are the ones people know
+  const KNOWN = [[/^fmr\b/i, 'Fidelity'], [/^price t rowe/i, 'T. Rowe Price'], [/^charles schwab/i, 'Schwab'], [/^legal (&|and) general/i, 'L&G'], [/^bank of america/i, 'BofA'], [/^(bank of new york|bny)/i, 'BNY'], [/^bank of montreal/i, 'BMO'], [/^jp ?morgan/i, 'JPMorgan'], [/^goldman sachs/i, 'Goldman Sachs'], [/^ubs/i, 'UBS'], [/^geode/i, 'Geode'], [/^capital (world|research)/i, 'Capital Group'], [/^wells fargo/i, 'Wells Fargo'], [/^northern trust/i, 'Northern Trust'], [/^royal bank of canada/i, 'RBC'], [/^citadel/i, 'Citadel'], [/^clearbridge/i, 'ClearBridge'], [/^clear street/i, 'Clear Street']];
+  const nick = s => (KNOWN.find(([r]) => r.test(String(s || '').trim())) || [])[1];
+  const fund = s => /^fmr\b/i.test(s) ? 'Fidelity (FMR LLC)' : /^price t rowe/i.test(s) ? 'T. Rowe Price Associates' : tidy(s).replace(/^Jpmorgan/, 'JPMorgan');
+  const brief = s => nick(s) || tidy(s).replace(/\s*\/[a-z]{2,3}\/?\s*$/i, '').replace(/[,.]/g, '').replace(/(\s+(inc|corp|corporation|management|partners?|advis[oe]rs?|asset|investments?|limited|partnership|llc|lp|llp|ltd|plc|co|company|group|holdings?|na|sa|ag|nv|the|of|&))+\s*$/i, '').trim();
+  const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
+  const lbl = t => `<span class="kf-n">${t}</span>`, both = (a, b, la, lb) => `<div class="ex-g"><div class="ex-ud" aria-hidden="true">${a ? `<i class="good" style="flex:${a}"></i>` : ''}${b ? `<i class="bad" style="flex:${b}"></i>` : ''}</div><div class="ex-e"><span>${la}</span><span>${lb}</span></div></div>`;
+  function cards(box, grid, list) {
+    const l = list.filter(Boolean);
+    put($(grid), l.map(c => `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(c.tip)}>${c.t}</span></h3><div class="kb-m">${c.body}</div>${K.meter(c.words.length, c.on, c.tn, c.words[c.on], c.a, c.b)}</div>`).join(''));
+    $(grid).className = 'kv-grid own n' + (l.length || 1); show(box, l.length > 0);
   }
-  function section(card, id, before) {
-    let el = $(id);
-    if (!el) { el = document.createElement('div'); el.id = id; el.className = 'so-sec'; (before || card.querySelector('.sk-card-foot')).insertAdjacentElement('beforebegin', el); }
-    return el;
+  const chips = (kinds, on, label) => `<div class="pg-chips" role="group" aria-label="${label}">${kinds.map(([k, l, n]) => `<button type="button" class="pg-chip${k === on ? ' on' : ''}" data-k="${k}" aria-pressed="${k === on}">${l} ${num(n)}</button>`).join('')}</div>`;
+  // A table with filter chips, a search box and a "Show more" button. The search box is never redrawn, so typing in it is safe
+  function table(box, { title, tip, note, find, kinds, rows, head, line, cls }) {
+    let kind = '', q = '', n = 10;
+    box.innerHTML = `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h2>${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>
+      <div class="ow-bar"><div data-c></div><input type="search" class="ow-find" placeholder="${find}" aria-label="${find}" autocomplete="off"></div><table class="sk-table ow-t ${cls}"><thead></thead><tbody></tbody></table><button type="button" class="sk-read-more" data-more></button>`;
+    const e = s => box.querySelector(s), more = e('[data-more]');
+    const paint = () => {
+      const all = rows(kind).filter(r => !q || r.find.includes(q));
+      put(e('[data-c]'), chips(kinds, kind, title)); put(e('thead'), `<tr>${head(kind)}</tr>`);
+      put(e('tbody'), all.slice(0, n).map(r => `<tr>${line(r, kind)}</tr>`).join('') || `<tr><td class="ow-0" colspan="6">Nothing matches.</td></tr>`);
+      more.hidden = all.length <= 10; more.textContent = all.length > n ? `Show ${num(Math.min(50, all.length - n))} more` : 'Show fewer';
+    };
+    box.onclick = ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.k != null) { kind = b.dataset.k; n = 10; } else n = b.textContent === 'Show fewer' ? 10 : n + 50;
+      paint(); if (b.dataset.k != null) { const o = e('.pg-chip.on'); if (o) o.focus({ preventScroll: true }); }
+    };
+    e('.ow-find').oninput = ev => { q = ev.target.value.trim().toLowerCase(); n = 10; paint(); };
+    paint();
   }
 
-  // ── Institutions ──
-  function institutions(d) {
-    const card = $('sk-inst-card');
-    if (!card || !(d.holders || []).length) return;
-    const wrap = $('sk-inst-table') && $('sk-inst-table').parentNode;
-    if (wrap) wrap.hidden = true;            // replaced by the full table below
-    card.hidden = false;
-    let hist = d.inst_history || [];
-    while (hist.length > 1 && hist[0].holders < hist[1].holders / 2) hist = hist.slice(1);   // the first quarter collected is only partly there
-    const el = section(card, 'so-inst');
-    let f = 'all', q = '', shown = PAGE;
-    const counts = { all: d.holders.length, new: 0, increased: 0, decreased: 0, closed: (d.closed || []).length };
-    d.holders.forEach(h => { if (counts[h.status] != null) counts[h.status]++; });
-    el.innerHTML = (hist.length > 2 ? '<div id="so-inst-chart"></div>' : '') +
-      `<div class="so-tools">${seg('Holders', [['all', `All ${counts.all}`], ['new', `New ${counts.new}`], ['increased', `Added ${counts.increased}`], ['decreased', `Trimmed ${counts.decreased}`], ['closed', `Sold out ${counts.closed}`]].filter(([v]) => v === 'all' || d.prev_period), f)}
-        <input class="cm-input" id="so-inst-q" type="search" placeholder="Find a fund" autocomplete="off"><span class="so-count" id="so-inst-n"></span></div>
-       <div class="sk-table-wrap"><table class="sk-table sk-inst-table" id="so-inst-table"></table></div><div class="so-more" id="so-inst-more"></div>`;
-    if (hist.length > 2) {   // two quarters are the change the figures above already give
-      const last = hist.length - 1, at = i => hist[i == null ? last : i];
-      const paint = () => K.figure($('so-inst-chart'), { title: 'Shares held by funds', when: i => qLabel(at(i).period),
-        read: i => { const h = at(i); return [{ k: 'Shares', v: short(h.shares) }, h.ownership_pct != null ? { k: 'Of the company', v: h.ownership_pct.toFixed(1) + '%' } : null, { k: 'Worth', v: big(h.value) }, { k: 'Funds', v: num(h.holders) }]; },
-        draw: (box, pick) => K.cols(box, { items: hist.map(h => ({ l: qLabel(h.period).replace(' 20', ' ’') })), series: [{ v: hist.map(h => h.shares || 0), look: 'soft' }], axis: v => K.short(v), H: 240, label: 'Shares held by funds each quarter', pick }) });
-      paint(); addEventListener('resize', paint);
+  // ── Every fund and every trade ──────────────────────────────────────────
+  let full = null, req = null, failed = false;
+  const locked = () => !!(state.S.stock && state.S.stock.ownership_locked);
+  function loadFull() {
+    if (req || locked() || !state.S.stock) return;
+    failed = false;
+    req = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/ownership`).then(j => { full = j; }).catch(() => { failed = true; req = null; }).then(() => { funds(); insiders(); });
+  }
+  const again = box => { put(box, '<div class="pg-load">The full list isn’t available right now. <button type="button" class="sk-read-more">Try again</button></div>'); box.onclick = e => { if (e.target.closest('button')) { box._h = null; box.onclick = null; box.innerHTML = '<div class="pg-load">Loading…</div>'; loadFull(); } }; };
+
+  // ── Funds ───────────────────────────────────────────────────────────────
+  const MOVE = { new: ['New', 'good'], increased: ['Added', 'good'], decreased: ['Trimmed', 'bad'], unchanged: ['No change', 'ok'] };
+  const grew = h => h.prev_shares && h.change != null ? h.change / h.prev_shares : null, big = v => v >= 10 ? 'Over 1,000%' : spct(v, Math.abs(v) < 0.0995 ? 1 : 0);
+  const moved = h => h.status === 'new' ? 'New' : h.status === 'unchanged' ? 'None' : fin(grew(h)) ? big(grew(h)) : NA;
+  let fundsFor = null;
+  function funds() {
+    const d = state.S.stock && state.S.stock.institutions, st = (state.S.prof && state.S.prof.stats) || {}, on = !!(d && d.holders);
+    show('ow-funds', on); if (!on) { ['ow-funds-hero', 'ow-funds-why', 'ow-funds-all'].forEach(i => show(i, false)); return; }
+    const v = d.shares_change_pct, known = fin(v), k = known ? step(v, [-3, -0.5, 0.5, 3, Infinity]) : -1, q = quarter(d.period), over = d.ownership_pct > 100;
+    put($('ow-funds'), topline(known ? 'Are funds buying or selling?' : 'Which funds own it?', known ? ['Selling', 'Selling a little', 'Little change', 'Buying a little', 'Buying'][k] : '', T5[k], q) + stats([
+      stat('Owned by funds', over ? 'Over 100%' : p100(d.ownership_pct), over ? 'Funds that lend shares out and the funds that buy those shares both report them, so the total can pass 100%.' : 'The share of the company held by professional investors who manage over $100M in US stocks.'),
+      stat('Funds', num(d.holders)), stat('Worth', d.value ? cx.big(d.value) : null, 'What all of these shares are worth at today’s price.'),
+      known ? stat('Change in the quarter', `<span style="color:var(--k-${k === 2 ? 'ok-ink' : k > 2 ? 'good' : 'bad'})">${spct(v / 100, 1)}</span>`, 'How many more or fewer shares funds hold than a quarter earlier, counting only those that reported both times.') : '']));
+
+    const top = d.top || [];
+    show('ow-funds-hero', top.length > 2);
+    if (top.length > 2) {
+      const has = s => top.some(h => s.includes(h.status));
+      put($('ow-funds-key'), `<h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Each circle is a fund. The larger it is, the more of the company it owns. The colour is what it did in the quarter.')}>The ${top.length} biggest</span></h2><span class="ow-key">${!known ? '' : [[['new', 'increased'], 'good', 'Bought'], [['decreased'], 'bad', 'Sold'], [['unchanged', null, undefined], 'g', 'No change or not known']].map(([s, c, l]) => has(s) ? `<span><i style="background:var(--k-${c})"></i>${l}</span>` : '').join('')}</span>`);
+      chart('ownership', 'ow-funds-chart', b => circles(b, top, q));
     }
-    const most = Math.max(...d.holders.map(h => h.pct_out || 0), 0.01);
-    const draw = () => {
-      const needle = q.trim().toLowerCase();
-      const match = n => !needle || String(n || '').toLowerCase().includes(needle);
-      let html, total;
-      if (f === 'closed') {
-        const rows = (d.closed || []).filter(h => match(h.name));
-        total = rows.length;
-        html = `<thead><tr><th>Fund</th><th>Shares last quarter</th><th>Value last quarter</th><th>Change<span class="sk-wide"> in the quarter</span></th></tr></thead><tbody>` +
-          rows.slice(0, shown).map(h => `<tr><td title="${esc(h.name)}">${esc(tc(h.name))}</td><td>${num(h.prev_shares)}</td><td>${big(h.prev_value)}</td><td class="sk-dn">Sold out</td></tr>`).join('');
-      } else {
-        const rows = d.holders.filter(h => (f === 'all' || h.status === f) && match(h.name));
-        total = rows.length;
-        html = `<thead><tr><th>Fund</th><th>Owns</th><th></th><th>Shares</th><th>Value</th><th>Change<span class="sk-wide"> in the quarter</span></th></tr></thead><tbody>` +
-          rows.slice(0, shown).map(h => {
-            const pct = h.prev_shares ? h.change / h.prev_shares * 100 : null;
-            return `<tr><td title="${esc(h.name)}">${esc(tc(h.name))}</td><td><b>${h.pct_out != null ? h.pct_out.toFixed(2) + '%' : NA}</b></td><td class="ow"><i style="width:${((h.pct_out || 0) / most * 100).toFixed(1)}%"></i></td>
-              <td>${short(h.shares)}</td><td>${big(h.value)}</td>
-              <td class="${h.status === 'new' ? 'sk-up' : Math.abs(pct) < 0.05 ? '' : dir(pct)}" title="${h.change != null ? signed(h.change, num) + ' shares' : ''}">${h.status === 'new' ? 'New' : pct == null ? NA : Math.abs(pct) < 0.05 ? 'None' : pct >= 1000 ? 'Over 1,000%' : signed(pct, v => v.toFixed(1) + '%')}</td></tr>`;
-          }).join('');
+
+    const ins = st.insiders_pct * 100, fd = Math.min(100, d.ownership_pct || 0), rest = 100 - fd - (fin(ins) ? ins : 0), t10 = d.top10_pct, more = (d.increased || 0) + (d.new_positions || 0), less = (d.decreased || 0) + (d.closed_positions || 0), m = more / (more + less), h = d.history || [];
+    const wk = step(fd, [20, 40, 60, 80, Infinity]), wm = step(m, [0.35, 0.47, 0.53, 0.65, Infinity]), wc = step(t10, [20, 35, 50, Infinity]), hc = h.length > 2 ? h[h.length - 1].shares / h[0].shares - 1 : null, wh = step(hc, [-0.1, -0.02, 0.02, 0.1, Infinity]), hm = Math.max(...h.map(x => x.shares));
+    cards('ow-funds-why', 'ow-funds-grid', [
+      fin(d.ownership_pct) && { t: 'Who owns the company?', tip: 'Insiders are its executives, its directors and anyone with over 10% of the shares. Everyone else is mostly people with their own account.', body: bar('Funds', fd / 100, 'v', p100(fd)) + (fin(ins) ? bar('Insiders', ins / 100, 'v', p100(ins)) : '') + (rest > 0.5 ? bar(fin(ins) ? 'Everyone else' : 'Others', rest / 100, 'g', p100(rest)) : ''), words: ['Hardly any funds', 'Some funds', 'About half funds', 'Mostly funds', 'Nearly all funds'], on: wk, tn: 'na', a: 'Few funds', b: 'All funds' },
+      more + less > 4 && { t: 'More buyers or sellers?', tip: 'How many funds bought and how many sold in the quarter, however large they are. A few big ones can still outweigh the rest.', body: `${bar('Added', d.increased / Math.max(more, less), 'good', num(d.increased))}${bar('Bought in', d.new_positions / Math.max(more, less), 'good', num(d.new_positions))}${bar('Trimmed', d.decreased / Math.max(more, less), 'bad', num(d.decreased))}${bar('Sold out', d.closed_positions / Math.max(more, less), 'bad', num(d.closed_positions))}`, words: ['Far more sellers', 'More sellers', 'Even', 'More buyers', 'Far more buyers'], on: wm, tn: T5[wm], a: 'Sellers', b: 'Buyers' },
+      fin(t10) && top.length > 9 && { t: 'Do a few own most of it?', tip: 'If a few funds own a large part, the price can swing when one of them sells.', body: bar('Biggest fund', top[0].pct_out / 100, 'v', p100(top[0].pct_out)) + bar('Biggest 3', top.slice(0, 3).reduce((a, x) => a + x.pct_out, 0) / 100, 'v', p100(top.slice(0, 3).reduce((a, x) => a + x.pct_out, 0))) + bar('Biggest 10', t10 / 100, 'v', p100(t10)), words: ['Spread out', 'Fairly spread out', 'Fairly concentrated', 'Concentrated'], on: wc, tn: ['good', 'fair', 'ok', 'weak'][wc], a: 'Spread out', b: 'Concentrated' },
+      fin(hc) && { t: 'Do they own more over time?', tip: 'All the shares held by funds at the end of each quarter, adjusted for splits.', body: h.slice(-4).map(x => bar(quarter(x.period), x.shares / hm, 'v', count(x.shares))).join(''), words: ['Falling', 'Edging down', 'Steady', 'Edging up', 'Rising'], on: wh, tn: T5[wh], a: 'Falling', b: 'Rising' }]);
+
+    const box = $('ow-funds-all'); show('ow-funds-all', true);
+    cx.lockNote(box, 'sk-inst-lock', 'ownership_full', locked() ? { title: 'See every fund and how it changed', body: 'The full list of funds, with who bought, sold or left in the quarter, is part of Keyn Unlocked.' } : null);
+    if (locked()) return show('ow-funds-all', false);
+    if (!full) return failed ? again(box) : put(box, '<div class="pg-load">Loading…</div>');
+    if (fundsFor === full) return; fundsFor = full; box._h = null;
+    const list = (full.holders || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), gone = (full.closed || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), of = s => list.filter(x => x.status === s), max = Math.max(0.01, ...list.map(x => x.pct_out || 0));
+    if (!list.length) return show('ow-funds-all', false);
+    table(box, { title: 'Every fund', cls: 'ow-f', find: 'Find a fund', note: d.holders > list.length ? `The ${list.length} biggest of ${num(d.holders)}` : '',
+      tip: 'From the filings large investors send the SEC after each quarter. They have 45 days to file, so the newest trades aren’t in them. Values are at today’s price.' + (d.late ? ` ${num(d.late)} funds that owned it a quarter earlier haven’t filed for ${q} yet.` : ''),
+      kinds: [['', 'All', list.length], ['increased', 'Added', of('increased').length], ['new', 'New', of('new').length], ['decreased', 'Trimmed', of('decreased').length], ['gone', 'Sold out', gone.length]].filter(x => x[2]),
+      rows: s => s === 'gone' ? gone : s ? of(s) : list,
+      head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th>Worth</th><th>Change</th>',
+      line: (x, s) => s === 'gone' ? `<td><b>${esc(fund(x.name))}</b></td><td>${p100(x.prev_pct, 2)}</td><td class="pg-om">${count(x.prev_shares)}</td><td class="dn">Sold out</td>`
+        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td>${x.value ? cx.big(x.value) : NA}</td><td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
+  }
+  // Circles packed as close to the middle as they fit, the largest first. Wide boxes get a wide group
+  function pack(rs, flat) {
+    const out = [], hits = (x, y, r) => out.some(o => (o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r + 3.5) ** 2), far = (x, y) => x * x * flat + y * y;
+    rs.forEach(r => {
+      if (!out.length) return out.push({ x: 0, y: 0, r });
+      let best = null;
+      const keep = (x, y) => { const d = far(x, y); if ((!best || d < best.d) && !hits(x, y, r)) best = { x, y, d }; };
+      for (let i = 0; i < out.length; i++) {
+        const a = out[i], ra = a.r + r + 4;
+        for (let k = 0; k < 12; k++) keep(a.x + ra * Math.cos(k * Math.PI / 6), a.y + ra * Math.sin(k * Math.PI / 6));
+        for (let j = i + 1; j < out.length; j++) {   // touching both a and b
+          const b = out[j], rb = b.r + r + 4, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d > ra + rb || d < 1) continue;
+          const t = (ra * ra - rb * rb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, ra * ra - t * t)), mx = a.x + dx * t / d, my = a.y + dy * t / d;
+          keep(mx - dy * h / d, my + dx * h / d); keep(mx + dy * h / d, my - dx * h / d);
+        }
       }
-      $('so-inst-table').innerHTML = html + (total ? '' : `<tr><td class="so-empty" colspan="6">No funds match.</td></tr>`) + '</tbody>';
-      $('so-inst-n').textContent = `${num(Math.min(shown, total))} of ${num(total)}`;
-      $('so-inst-more').innerHTML = total > shown ? `<button type="button" class="sk-link-btn">Show ${Math.min(PAGE, total - shown)} more</button>` : '';
-    };
-    el.querySelector('.cm-seg').addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      f = b.dataset.v; shown = PAGE;
-      el.querySelectorAll('.cm-seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      draw();
+      out.push({ x: best.x, y: best.y, r });
     });
-    $('so-inst-q').addEventListener('input', e => { q = e.target.value; shown = PAGE; draw(); });
-    $('so-inst-more').addEventListener('click', e => { if (e.target.closest('button')) { shown += PAGE; draw(); } });
-    draw();
+    return out;
+  }
+  function circles(box, list, q) {
+    const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 360 : 400; if (W < 80) return;
+    const c = pack(list.map(h => Math.sqrt(h.pct_out || h.shares) * 100), (H / W) ** 2 * (sm ? 1 : 1.25)), x0 = Math.min(...c.map(o => o.x - o.r)), x1 = Math.max(...c.map(o => o.x + o.r)), y0 = Math.min(...c.map(o => o.y - o.r)), y1 = Math.max(...c.map(o => o.y + o.r));
+    const s = Math.min((W - 4) / (x1 - x0), (H - 4) / (y1 - y0)), h = (y1 - y0) * s + 4, X = o => W / 2 + (o.x - (x0 + x1) / 2) * s, Y = o => 2 + (o.y - y0) * s;
+    const tn = x => (MOVE[x.status] || [0, 'g'])[1].replace('ok', 'g');
+    const name = (o, x) => {
+      const r = o.r * s, words = brief(x.name).split(' '), fs = Math.min(15, Math.max(11.5, r / 4.6), Math.max(10.5, r * 3.1 / Math.max(...words.map(w => w.length)))); if (r < 25) return '';
+      const fit = Math.floor(r * 1.72 / (fs * 0.56)), lines = [''];
+      words.forEach(w => { const l = lines[lines.length - 1]; if (!l) lines[lines.length - 1] = w; else if ((l + ' ' + w).length <= fit) lines[lines.length - 1] += ' ' + w; else lines.push(w); });
+      const n = lines.slice(0, r > 32 ? 2 : 1).map(l => l.length > fit ? l.slice(0, Math.max(2, fit - 1)) + '…' : l), y = Y(o) - (n.length - 1) * fs * 0.6 - fs * 0.35;
+      return n.map((l, i) => `<text x="${f1(X(o))}" y="${f1(y + i * fs * 1.2)}" font-size="${f1(fs)}">${esc(l)}</text>`).join('') + `<text x="${f1(X(o))}" y="${f1(y + n.length * fs * 1.2 + fs * 0.12)}" font-size="${f1(fs * (r > 60 ? 1.25 : 1))}" class="p">${p100(x.pct_out)}</text>`;
+    };
+    box.innerHTML = `<svg width="${W}" height="${Math.ceil(h)}" viewBox="0 0 ${W} ${Math.ceil(h)}" class="ow-c" role="img" aria-label="The biggest funds by how much of the company they own. The largest is ${esc(brief(list[0].name))} with ${p100(list[0].pct_out)}">${c.map((o, i) => `<g data-i="${i}" class="${tn(list[i])}"><circle cx="${f1(X(o))}" cy="${f1(Y(o))}" r="${f1(Math.max(2, o.r * s - 1.25))}"/>${name(o, list[i])}</g>`).join('')}</svg>`;
+    const svg = box.firstChild, tip = tipFor(box, W);
+    svg.onpointermove = svg.onpointerdown = e => {
+      const g = e.target.closest('g'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); svg.classList.toggle('hot', !!g); if (!g) return tip.hide();
+      g.classList.add('on'); const i = +g.dataset.i, x = list[i], o = c[i], m = MOVE[x.status];
+      tip.show(X(o), Math.max(0, Y(o) - o.r * s - 84), `<b>${esc(fund(x.name))}</b><span>${p100(x.pct_out, 2)} of the company${x.value ? `, ${cx.big(x.value)}` : ''}</span><small>${!m ? 'Change not known' : x.status === 'new' ? `Bought in during ${q}` : x.status === 'unchanged' ? `No change in ${q}` : `${m[0]} ${big(Math.abs(grew(x))).replace('+', '')} in ${q}`}</small>`);
+    };
+    svg.onpointerleave = () => { svg.classList.remove('hot'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); tip.hide(); };
   }
 
-  // ── Insiders ──
-  const roleOf = r => {
-    const s = String(r || '').toLowerCase();
-    return /10%|ten percent/.test(s) ? 'owner' : /director/.test(s) && !/officer|chief|president|ceo|cfo|coo|counsel|vp|vice/.test(s) ? 'director' : 'officer';
-  };
-  function insiders(d) {
-    const card = $('sk-ins-card');
-    const list = d.insiders || [];
-    if (!card || !list.length) return;
-    const wrap = $('sk-ins-table') && $('sk-ins-table').parentNode;
-    if (wrap) wrap.hidden = true;            // replaced by the full table below
-    card.hidden = false;
-    const months = d.insider_monthly || [];
-    const first = list[list.length - 1];
-    if ($('sk-ins-note')) $('sk-ins-note').textContent = `${num(list.length)}${list.length >= 1000 ? '+' : ''} transaction${list.length === 1 ? '' : 's'} since ${day(first.trade_date || first.filed_date)}`;
-    const el = section(card, 'so-ins');
-    let f = 'all', role = 'all', q = '', shown = PAGE;
-    el.innerHTML = (months.length > 3 ? '<div id="so-ins-chart"></div>' : '') +
-      `<div class="so-tools">${seg('Trade type', [['all', 'All'], ['P', 'Buys'], ['S', 'Sales'], ['other', 'Other']], f)}
-        <select class="cm-select" id="so-ins-role" aria-label="Role"><option value="all">Every role</option><option value="officer">Officers</option><option value="director">Directors</option><option value="owner">10% owners</option></select>
-        <input class="cm-input" id="so-ins-q" type="search" placeholder="Find an insider" autocomplete="off"><span class="so-count" id="so-ins-n"></span></div>
-       <div class="sk-table-wrap"><table class="sk-table sk-ins-table" id="so-ins-table"></table></div><div class="so-more" id="so-ins-more"></div>`;
-    if (months.length > 3) {
-      const sum = k => months.reduce((a, m) => a + (m[k] || 0), 0), all = { buys: sum('buys'), sells: sum('sells') };
-      const paint = () => K.figure($('so-ins-chart'), { title: 'Bought and sold on the market', when: i => i == null ? `${mLabel(months[0].month)} to ${mLabel(months[months.length - 1].month)}` : mLabel(months[i].month),
-        read: i => { const m = i == null ? all : months[i]; return [{ k: 'Bought', sw: 'gd', v: big(m.buys || 0) }, { k: 'Sold', sw: 'r', v: big(m.sells || 0) }]; },
-        draw: (box, pick) => K.cols(box, { items: months.map(m => ({ l: mLabel(m.month) })), mode: 'split', series: [{ v: months.map(m => m.buys || 0), look: 'good' }, { v: months.map(m => -(m.sells || 0)), look: 'solid' }], axis: v => big(Math.abs(v)), H: 240, label: 'What insiders bought and sold each month', pick }) });
-      paint(); addEventListener('resize', paint);
-    }
-    const draw = () => {
-      const needle = q.trim().toLowerCase();
-      const rows = list.filter(t => (f === 'all' || (f === 'other' ? !['P', 'S'].includes(t.code) : t.code === f))
-        && (role === 'all' || roleOf(t.relationship) === role)
-        && (!needle || String(t.owner_name || '').toLowerCase().includes(needle)));
-      $('so-ins-table').innerHTML = `<thead><tr><th>Date</th><th>Insider</th><th>Role</th><th>Transaction</th><th>Shares</th><th>Price</th><th>Value</th><th>Owns now</th></tr></thead><tbody>` +
-        rows.slice(0, shown).map(t => {
-          const [label, cls] = CODES[t.code] || [t.code || NA, ''];
-          const sign = t.acquired === false ? '−' : t.acquired ? '+' : '';
-          return `<tr><td>${day(t.trade_date || t.filed_date)}</td><td title="${esc(t.owner_name)}">${esc(tc(t.owner_name))}</td>
-            <td title="${esc(t.relationship || '')}">${esc(t.relationship || NA)}</td>
-            <td><span class="sk-code ${cls}" title="Form 4 code ${esc(t.code || '')}">${esc(label)}</span></td>
-            <td>${t.shares != null ? sign + num(t.shares) : NA}</td><td>${t.price ? money(t.price) : NA}</td>
-            <td>${t.value ? big(t.value) : NA}</td><td>${t.shares_after != null ? num(t.shares_after) : NA}</td></tr>`;
-        }).join('') + (rows.length ? '' : '<tr><td class="so-empty" colspan="8">No trades match.</td></tr>') + '</tbody>';
-      $('so-ins-n').textContent = `${num(Math.min(shown, rows.length))} of ${num(rows.length)}`;
-      $('so-ins-more').innerHTML = rows.length > shown ? `<button type="button" class="sk-link-btn">Show ${Math.min(PAGE, rows.length - shown)} more</button>` : '';
-    };
-    el.querySelector('.cm-seg').addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      f = b.dataset.v; shown = PAGE;
-      el.querySelectorAll('.cm-seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      draw();
-    });
-    $('so-ins-role').addEventListener('change', e => { role = e.target.value; shown = PAGE; draw(); });
-    $('so-ins-q').addEventListener('input', e => { q = e.target.value; shown = PAGE; draw(); });
-    $('so-ins-more').addEventListener('click', e => { if (e.target.closest('button')) { shown += PAGE; draw(); } });
-    draw();
+  // ── Insiders ────────────────────────────────────────────────────────────
+  const CODE = { P: 'Bought', S: 'Sold', A: 'Awarded', M: 'Used options', X: 'Used options', F: 'Kept back for tax', G: 'Gift', D: 'Returned to the company', C: 'Converted', J: 'Other', I: 'Other', W: 'Inherited' };
+  const roleOf = r => { const s = String(r || '').toLowerCase(); return /10%|ten percent/.test(s) ? 'Big owners' : /director/.test(s) && !/officer|chief|president|ceo|cfo|coo|counsel|vp|vice/.test(s) ? 'Directors' : 'Executives'; };
+  let trades = null, trReq = null, insFor = null;
+  function loadTrades() {
+    if (!trReq && state.S.stock && state.S.stock.insider_summary) trReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/insider-trades`).then(j => { trades = j.trades || []; }).catch(() => { trades = []; }).then(insiders);
+    window.KeynViews.loadPrices().then(insiders);
+    loadFull();
+  }
+  function insiders() {
+    const s = state.S.stock, sm = (s && s.insider_summary) || {}, on = !!(s && !s.is_etf && (s.fundamentals || sm.trades));
+    show('ow-ins', on); if (!on) { ['ow-ins-hero', 'ow-ins-kept', 'ow-ins-why', 'ow-ins-all'].forEach(i => show(i, false)); return; }
+    const b = sm.buys_365 || 0, d = sm.sells_365 || 0, net = b - d, cap = (state.S.live && state.S.live.marketCap) ?? (s.quote && s.quote.market_cap), part = cap ? Math.abs(net) / cap : null, sum = b + d;
+    // selling is routine, as shares are part of their pay: it only counts against the stock when it is large
+    const share = sum ? b / sum : null, heavy = part > 0.002, k = share == null ? null : step(share, [0.2, 0.45, 0.55, 0.8, Infinity]), tn = k == null ? 'ok' : k > 2 ? (k === 4 ? 'good' : 'fair') : k === 2 ? 'ok' : heavy ? 'weak' : 'ok';
+    const from = sm.quarters_from || sm.first_trade, short = from && Date.now() - Date.parse(from) < 330 * 864e5, span = short ? `since ${when(from, { month: 'long', year: 'numeric' })}` : 'past year';
+    put($('ow-ins'), topline('What are insiders doing?', k == null ? 'No buying or selling' : ['Selling', 'Mostly selling', 'Buying and selling', 'Mostly buying', 'Buying'][k], tn, sm.trades ? span[0].toUpperCase() + span.slice(1) : '') + (sum ? stats([
+      stat('Bought', `<span${b ? ' style="color:var(--k-good)"' : ''}>${b ? cx.big(b) : '$0'}</span>`, 'Shares they bought on the market with their own money.'), stat('Sold', `<span${d ? ' style="color:var(--k-bad)"' : ''}>${d ? cx.big(d) : '$0'}</span>`, 'Shares they sold on the market. Selling is common because much of their pay comes in shares.'),
+      stat('Buyers', num(sm.buyers_365 || 0)), stat('Sellers', num(sm.sellers_365 || 0))]) : `<p class="ow-no">${sm.trades ? 'No insider has bought or sold shares on the market. The changes below come from pay, options, taxes and gifts.' : 'No insider has reported a change in their shares.'}</p>`));
+
+    const px = window.KeynViews.prices(), rows = (trades || []).filter(t => t.trade_date && t.value && Date.parse(t.trade_date) > Date.now() - YEAR);
+    show('ow-ins-hero', !!sum && (trades == null || rows.length > 0));
+    if (sum && rows.length && px && px.length > 20) chart('insiders', 'ow-ins-chart', x => trail(x, px, rows, from));
+    else if (sum && !rows.length) $('ow-ins-chart').innerHTML = '<div class="pg-load">Loading…</div>';
+
+    const kept = ((full && full.stakes) || []).filter(x => fin(x.kept) && x.sold + x.bought > 0).slice(0, 8);
+    show('ow-ins-kept', kept.length > 0);
+    const own = kept.map(x => { const sold = x.sold > x.bought, n = sold ? Math.max(0, x.sold - Math.max(x.pay || 0, x.bought)) : x.bought - x.sold, pay = sold ? x.sold - x.bought - n : 0, all = sold ? x.kept + n : Math.max(x.kept, n); return { x, sold, n, pay: Math.max(0, pay), v: all ? n / all : 0, rest: sold ? x.kept : Math.max(0, x.kept - n) }; });
+    if (own.length) put($('ow-ins-kept'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('What each of them sold or bought on the market next to the shares they still hold. Selling shares the day they arrive as pay or from options is routine. Selling a large part of what they already owned says more.')}>How much of their shares is that?</span></h2><span class="sk-card-note ow-key">${[[1, 'var(--k-vs, #c4b0f5)', 'Still theirs'], [own.some(o => o.pay > 0), 'var(--k-g)', 'Sold straight from pay or options'], [own.some(o => o.sold && o.n > 0), 'var(--k-bad)', 'Sold'], [own.some(o => !o.sold), 'var(--k-good)', 'Bought']].map(([on, c, l]) => on ? `<span><i style="background:${c}"></i>${l}</span>` : '').join('')}</span></div>
+      <div class="ow-k">${own.map(({ x, sold, n, pay, v, rest }) => { const t = rest + pay + n || 1, part = (q, c) => q > 0 ? `<i class="${c}" style="flex:${Math.max(0.006, q / t).toFixed(4)}"></i>` : ''; return `<div><span class="w"><b>${esc(filed(x.name))}</b><small>${esc(x.role || '')}</small></span><span class="b" aria-hidden="true">${part(rest, '')}${part(pay, 'pay')}${part(n, sold ? 'bad' : 'good')}</span><span class="v"><b class="${!n ? '' : sold ? 'dn' : 'up'}">${!n ? 'Kept all of it' : sold ? `Sold ${pct(v, v < 0.1 ? 1 : 0)}` : v > 0.995 ? 'Bought all of it' : `Bought ${pct(v, v < 0.1 ? 1 : 0)}`}</b><small>${cx.big(Math.abs(x.sold_value - x.bought_value))} ${sold ? 'sold' : 'bought'}</small></span></div>`; }).join('')}</div>`);
+
+    const by = {}; ((full && full.insiders) || s.insiders || []).forEach(t => { if ((t.code === 'P' || t.code === 'S') && t.value && t.trade_date && Date.parse(t.trade_date) > Date.now() - YEAR) { const r = roleOf(t.relationship); by[r] = (by[r] || 0) + (t.code === 'P' ? t.value : -t.value); } });
+    const who = ['Executives', 'Directors', 'Big owners'].filter(r => by[r]), wm = Math.max(...who.map(r => Math.abs(by[r]))), nb = sm.buyers_365 || 0, ns = sm.sellers_365 || 0, wp = step(nb / (nb + ns), [0.01, 0.4, 0.6001, 0.99, Infinity]), wl = part == null ? -1 : step(part, [0.0001, 0.0005, 0.002, 0.01, Infinity]);
+    const past = (d - (sm.sells_90 || 0)) / 3, bp = (b - (sm.buys_90 || 0)) / 3, pace = !short && past > 0 && d > b ? (sm.sells_90 || 0) / past - 1 : null, wq = step(pace, [-0.5, -0.15, 0.15, 0.5, Infinity]), one = net > 0;
+    cards('ow-ins-why', 'ow-ins-grid', sum ? [
+      nb + ns > 0 && { t: 'More buyers or sellers?', tip: 'How many different insiders bought and how many sold. Several buying at once is a stronger sign than one.', body: both(nb, ns, `<b>${nb}</b> bought`, `<b>${ns}</b> sold`), words: ['Only sellers', 'More sellers', 'Even', 'More buyers', 'Only buyers'], on: wp, tn: ['ok', 'ok', 'ok', 'fair', 'good'][wp], a: 'Sellers', b: 'Buyers' },
+      who.length > 0 && { t: 'Who is trading?', tip: 'What each group bought minus what it sold. Big owners hold over 10% of the company. Executives know the business best.', body: who.map(r => bar(r, Math.abs(by[r]) / wm, by[r] > 0 ? 'good' : 'bad', `${by[r] > 0 ? '+' : '−'}${cx.big(Math.abs(by[r]))}`)).join(''), words: ['Executives selling', 'Executives not trading', 'Executives buying'], on: by.Executives ? (by.Executives > 0 ? 2 : 0) : 1, tn: by.Executives > 0 ? 'good' : 'ok', a: 'Selling', b: 'Buying' },
+      wl >= 0 && { t: 'Is it a lot?', tip: 'What insiders bought or sold, net, against the value of the whole company. Under 0.05% is small.', body: `<div class="kb-r plain"><span>${one ? 'Bought' : 'Sold'}, net</span><b>${cx.big(Math.abs(net))}</b></div><div class="kb-r plain"><span>The whole company</span><b>${cx.big(cap)}</b></div><div class="kb-r plain"><span>Part of the company</span><b>${part < 0.00005 ? 'Under 0.01%' : pct(part, 2)}</b></div>`, words: ['Very little', 'A little', 'Medium', 'A lot', 'Very much'], on: wl, tn: one ? ['ok', 'ok', 'fair', 'good', 'good'][wl] : ['ok', 'ok', 'ok', 'weak', 'bad'][wl], a: 'Little', b: 'Much' },
+      fin(pace) && { t: 'Are they selling faster?', tip: 'What they sold in the past 90 days against a usual 90 days in the 9 months before.', body: bar('Past 90 days', (sm.sells_90 || 0) / Math.max(sm.sells_90 || 0, past), 'v', cx.big(sm.sells_90 || 0)) + bar('Usual 90 days', past / Math.max(sm.sells_90 || 0, past), 'g', cx.big(past)), words: ['Much slower', 'Slower', 'About the same', 'Faster', 'Much faster'], on: wq, tn: ['good', 'fair', 'ok', 'weak', 'bad'][wq], a: 'Slower', b: 'Faster' }] : []);
+
+    const box = $('ow-ins-all'); show('ow-ins-all', true);
+    cx.lockNote(box, 'sk-ins-lock', 'ownership_full', locked() ? { title: 'See every insider trade', body: 'Every trade, option, award and gift insiders reported, and how much of their shares they kept, is part of Keyn Unlocked.' } : null);
+    if (locked() || (!sm.trades && !((full && full.insiders) || []).length)) return show('ow-ins-all', false);
+    if (!full) return failed ? again(box) : put(box, '<div class="pg-load">Loading…</div>');
+    if (insFor === full) return; insFor = full; box._h = null;
+    const list = (full.insiders || []).map(t => ({ ...t, find: `${filed(t.owner_name)} ${t.owner_name} ${t.relationship || ''}`.toLowerCase() })), of = c => list.filter(t => t.code === c), rest = list.filter(t => t.code !== 'P' && t.code !== 'S');
+    if (!list.length) return show('ow-ins-all', false);
+    table(box, { title: 'Every trade', cls: 'ow-i', find: 'Find a person or role', tip: 'Insiders have two days to report a trade to the SEC. Only buying and selling on the market says what they think of the price. The rest is pay, options, taxes and gifts.',
+      kinds: [['', 'All', list.length], ['P', 'Bought', of('P').length], ['S', 'Sold', of('S').length], ['o', 'Other', rest.length]].filter(x => x[2]), rows: c => c === 'o' ? rest : c ? of(c) : list,
+      head: () => '<th>Insider</th><th>What</th><th class="pg-om">Shares</th><th class="pg-om">Price</th><th>Value</th><th class="pg-om">Owns now</th><th>Date</th>',
+      line: t => `<td><b>${esc(filed(t.owner_name))}</b><small>${esc(t.relationship || '')}</small></td><td class="${t.code === 'P' ? 'up' : t.code === 'S' ? 'dn' : ''}">${CODE[t.code] || 'Other'}</td><td class="pg-om">${fin(t.shares) ? num(t.shares) : NA}</td><td class="pg-om">${t.price ? cx.money(t.price) : NA}</td><td>${t.value ? cx.big(t.value) : NA}</td><td class="pg-om">${fin(t.shares_after) ? num(t.shares_after) : NA}</td><td>${when(t.trade_date || t.filed_date)}</td>` });
+  }
+  // The price with each week's insider trades on it: what they bought stands on the line, what they sold hangs from it
+  function trail(box, px, rows, from) {
+    const end = Date.now(), t0 = Math.max(end - YEAR, Math.min(end - 120 * 864e5, from ? Date.parse(from) - 21 * 864e5 : 0)), pts = px.filter(x => x[0] >= t0); if (pts.length < 5) return;
+    const wk = 7 * 864e5, bins = new Map();
+    rows.forEach(t => { const d = Date.parse(t.trade_date + 'T16:00:00Z'), i = Math.floor((d - t0) / wk); if (i < 0) return; const b = bins.get(i) || { d: 0, n: 0, b: 0, s: 0, l: [] }; b.d += d; b.n++; b[t.code === 'P' ? 'b' : 's'] += t.value; b.l.push(t); bins.set(i, b); });
+    const list = [...bins.values()].map(b => ({ ...b, d: b.d / b.n })).sort((a, b) => a.d - b.d), all = { b: rows.reduce((a, t) => a + (t.code === 'P' ? t.value : 0), 0), s: rows.reduce((a, t) => a + (t.code === 'S' ? t.value : 0), 0) }, D = { month: 'short', day: 'numeric', year: 'numeric' };
+    K.figure(box, { title: 'What they did as the price moved', tip: 'The line is the price. Each column is a week of insider trades: bought stands on the line, sold hangs from it, and a longer column is more money.',
+      read: i => { const b = i == null ? all : list[i]; return [{ k: 'Bought', sw: 'gd', v: b.b ? cx.big(b.b) : '$0' }, { k: 'Sold', sw: 'r', v: b.s ? cx.big(b.s) : '$0' }]; }, when: i => i == null ? `${when(new Date(pts[0][0]).toISOString().slice(0, 10), { month: 'short', year: 'numeric' })} to today` : `Week of ${when(list[i].l[list[i].l.length - 1].trade_date, D)}`,
+      draw: (el, pick) => {
+        const W = Math.round(el.clientWidth), sm = W < 620, H = sm ? 300 : 350, top = Math.max(1, ...list.flatMap(b => [b.b, b.s])), LEN = sm ? 84 : 104; let T = 14 + Math.max(0, ...list.map(b => b.b)) / top * LEN, B = H - 34 - Math.max(0, ...list.map(b => b.s)) / top * LEN; if (W < 80) return;
+        const R = cx.money(pts[pts.length - 1][1]).length * (sm ? 8.4 : 9.6) + 14, x1 = W - R, a = Math.min(...pts.map(p => p[1])), z = Math.max(...pts.map(p => p[1])), X = d => (d - pts[0][0]) / (pts[pts.length - 1][0] - pts[0][0]) * x1, Y = v => T + (z - v) / (z - a || 1) * (B - T), last = pts[pts.length - 1], chg = last[1] / pts[0][1] - 1;
+        const show = pts.filter((_, i) => i % (sm ? (pts.length > 130 ? 5 : 3) : pts.length > 130 ? 2 : 1) === 0 || i === pts.length - 1), w = Math.max(7, Math.min(sm ? 12 : 18, x1 * wk / (end - t0) * 0.72));
+        const col = (x, y, l, c) => { const h = Math.max(w * 0.7, l), r = Math.min(5, w / 2), s = c === 'up' ? -1 : 1, x0 = x - w / 2, y1 = y + s * h; return `<path d="M${f1(x0)},${f1(y)}V${f1(y1 - s * r)}Q${f1(x0)},${f1(y1)} ${f1(x0 + r)},${f1(y1)}H${f1(x0 + w - r)}Q${f1(x0 + w)},${f1(y1)} ${f1(x0 + w)},${f1(y1 - s * r)}V${f1(y)}Z" class="${c}"/>`; };
+        const xs = list.map(b => Math.max(w / 2 + 1, Math.min(x1 - w / 2, X(b.d)))), t = xs.map(x => pts[0][0] + x / x1 * (last[0] - pts[0][0]));
+        // the price where a column stands, on the line as it is drawn
+        const on = t.map(d => { const j = Math.max(1, show.findIndex(p => p[0] >= d)), p = show[j - 1], q = show[j]; return p[1] + (q[1] - p[1]) * (d - p[0]) / (q[0] - p[0]); });
+        // the line gets all the height the columns leave
+        for (let i = 0; i < 40; i++) { const hi = Math.min(...list.map((b, j) => Y(on[j]) - (b.b ? Math.max(w * 0.7, b.b / top * LEN) : 0))), lo = Math.max(...list.map((b, j) => Y(on[j]) + (b.s ? Math.max(w * 0.7, b.s / top * LEN) : 0))); if (hi > 14 && T > 14) T = Math.max(14, T - 3); if (lo < H - 34 && B < H - 34) B = Math.min(H - 34, B + 3); if (hi < 12) T += 3; if (lo > H - 32) B -= 3; }
+        el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="ow-tr" role="img" aria-label="Insiders bought ${all.b ? cx.big(all.b) : 'nothing'} and sold ${all.s ? cx.big(all.s) : 'nothing'} while the price moved ${spct(chg)}">
+          ${list.map((b, i) => { const y = Y(on[i]); return `<g data-i="${i}">${b.b ? col(xs[i], y, b.b / top * LEN, 'up') : ''}${b.s ? col(xs[i], y, b.s / top * LEN, 'dn') : ''}</g>`; }).join('')}
+          <path d="${K.curve(show.map(p => [X(p[0]), Y(p[1])]))}" class="kn-l on"/>
+          <text x="${f1(x1 + 12)}" y="${f1(Y(last[1]) - 3)}" class="pt-l">Price</text><text x="${f1(x1 + 12)}" y="${f1(Y(last[1]) + 15)}" class="pt-v">${cx.money(last[1])}</text>
+          <text x="0" y="${H - 6}" class="pt-l">${new Date(pts[0][0]).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</text><text x="${f1(x1)}" y="${H - 6}" text-anchor="end" class="pt-l">Today</text></svg>`;
+        const svg = el.firstChild, off = () => { svg.classList.remove('hot'); svg.querySelectorAll('g.on').forEach(g => g.classList.remove('on')); pick(null); };
+        svg.onpointermove = svg.onpointerdown = e => { const mx = e.clientX - svg.getBoundingClientRect().left, i = xs.reduce((m, x, j) => Math.abs(x - mx) < Math.abs(xs[m] - mx) ? j : m, 0); off(); if (Math.abs(xs[i] - mx) > Math.max(24, w)) return; svg.classList.add('hot'); svg.querySelector(`g[data-i="${i}"]`).classList.add('on'); pick(i); };
+        svg.onpointerleave = off;
+      } });
   }
 
-  // ── Mount when a tab is first shown (charts need a laid-out width) ──
-  const done = {};
-  async function open(tab) {
-    if (done[tab]) return;
-    done[tab] = true;
-    if (!window.KeynLock || !(await KeynLock.has('ownership_full'))) return;
-    let d;
-    try { d = await load(); } catch (e) { return; }   // free plan or no data: stock.js shows the summary
-    const go = () => (tab === 'ownership' ? institutions(d) : insiders(d));
-    // stock.js fills the cards after its own data arrives; wait for it so ours sits after the summary
-    const card = $(tab === 'ownership' ? 'sk-inst-card' : 'sk-ins-card');
-    if (card && card.hidden) {
-      const mo = new MutationObserver(() => { if (!card.hidden) { mo.disconnect(); go(); } });
-      mo.observe(card, { attributes: true, attributeFilter: ['hidden'] });
-      setTimeout(() => { mo.disconnect(); if (!$(tab === 'ownership' ? 'so-inst' : 'so-ins')) go(); }, 8000);
-    } else go();
+  // ── Short interest ──────────────────────────────────────────────────────
+  // Of the shares that trade freely: under 2% is next to nothing, over 20% is among the most bet against
+  const LEVEL = [2, 5, 10, 20, Infinity], ANTI = ['good', 'fair', 'ok', 'weak', 'bad'];
+  const pc2 = v => p100(v, v < 2 ? 2 : 1);   // small figures differ in the second decimal
+  let shAll = false;
+  function shorts() {
+    const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
+    show('sh-top', on); if (!on) { ['sh-hero', 'sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
+    const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio), red = v => `<span style="color:var(--k-${v})">`;
+    put($('sh-top'), topline('How heavily is it bet against?', ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'][k], ANTI[k], si ? when(si.as_of) : '') + stats([
+      stat('Sold short', pc2(now), 'Short sellers borrow shares and sell them, hoping to buy them back for less. This is what they have sold as a share of all the shares that trade freely.'),
+      kr >= 0 ? stat('Against its average', `${red(kr === 2 ? 'ok-ink' : kr > 2 ? 'bad' : 'good')}${spct(rel / 100)}</span>`, `How far that is from its own average of the past year, ${pc2(si.avg_pct)}.`) : '',
+      stat('Bet against it', si && p ? cx.big(si.shares * p) : null, si ? `${count(si.shares)} shares sold short, at today’s price.` : ''),
+      fin(days) ? stat('Days to buy back', days.toFixed(1), 'How many days of normal trading it would take short sellers to buy back everything they sold.') : '',
+      fin(oi) ? stat('Put to call ratio', oi.toFixed(2), 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.') : '']));
+    show('sh-hero', h.length > 5);
+    if (h.length > 5) chart('short', 'sh-chart', b => tide(b, h, si.avg_pct));
+
+    const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), peers = (si && si.peers) || {}, was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
+    const pm = Math.max(now, peers.industry || 0, peers.all || 0), gap = peers.industry ? now / peers.industry : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1, ds = h.map(r => r.days).filter(fin), da = ds.length > 5 ? ds.reduce((a, v) => a + v, 0) / ds.length : null;
+    const puts = pc && ((pc.put_oi || 0) + (pc.call_oi || 0)) ? pc.put_oi / (pc.put_oi + pc.call_oi) : null, ko = fin(oi) ? step(oi, [0.4, 0.6, 0.9, 1.3, Infinity]) : -1;
+    cards('sh-why', 'sh-grid', [
+      was.length > 2 && { t: 'Is it more than usual?', tip: 'Today’s short interest next to its own past. Rising bets mean more investors expect the price to fall.', body: was.map(([l, v, c]) => bar(l, v / wm, c, pc2(v))).join(''), words: ['Far below average', 'Below average', 'About average', 'Above average', 'Far above average'], on: kr, tn: ANTI[kr], a: 'Below', b: 'Above' },
+      fin(gap) && { t: 'More than other stocks?', tip: `The figure in the middle for ${peers.industry ? 'its industry and for ' : ''}all US stocks worth $300M or more.`, body: bar(cx.SYM, now / pm, 'v', pc2(now)) + (peers.industry ? bar('Industry', peers.industry / pm, 'g', pc2(peers.industry)) : '') + (peers.all ? bar('All stocks', peers.all / pm, 'g', pc2(peers.all)) : ''), words: ['Far less', 'Less', 'About the same', 'More', 'Far more'], on: kg, tn: ANTI[kg], a: 'Less', b: 'More' },
+      ko >= 0 && { t: 'What do options say?', tip: 'Calls pay off if the price rises, puts if it falls. Puts are also bought as insurance, so a few more of them is normal.', body: (fin(puts) ? `<div class="ex-g">${lbl('Open contracts')}<div class="ex-ud" aria-hidden="true"><i class="good" style="flex:${1 - puts}"></i><i class="bad" style="flex:${puts}"></i></div><div class="ex-e"><span><b>${pct(1 - puts)}</b> calls</span><span><b>${pct(puts)}</b> puts</span></div></div>` : '') + (fin(pc.vol_ratio) ? `<div class="ex-g">${lbl('Traded today')}<div class="ex-ud" aria-hidden="true"><i class="good" style="flex:${1}"></i><i class="bad" style="flex:${pc.vol_ratio}"></i></div><div class="ex-e"><span><b>${pct(1 / (1 + pc.vol_ratio))}</b> calls</span><span><b>${pct(pc.vol_ratio / (1 + pc.vol_ratio))}</b> puts</span></div></div>` : ''), words: ['Betting on a rise', 'Leaning to a rise', 'Balanced', 'Leaning to a fall', 'Betting on a fall'], on: ko, tn: ANTI[ko], a: 'Rise', b: 'Fall' },
+      kd >= 0 && { t: 'Could they get squeezed?', tip: 'If the price jumps, short sellers may have to buy back at once, which pushes it up further. The longer that takes and the more is sold short, the bigger the jump can be.', body: bar('Days to buy back', days / Math.max(days, da || 0, 5), 'v', days.toFixed(1)) + (da ? bar('Year’s average', da / Math.max(days, da, 5), 'g', da.toFixed(1)) : '') + bar('Sold short', now / Math.max(now, 25), 'v', pc2(now)), ...squeeze(now, days), a: 'Unlikely', b: 'Likely' }]);
+
+    show('sh-all', h.length > 1); if (h.length < 2) return;
+    const rows = [...h].reverse(), list = shAll ? rows : rows.slice(0, 6);
+    put($('sh-all'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Brokers report short positions to FINRA twice a month. Each report comes out about two weeks later. Earlier share counts are adjusted for splits.')}>Every report</span></h2></div>
+      <table class="sk-table ow-t ow-s"><thead><tr><th>Date</th><th>Sold short</th><th>Change</th><th class="pg-om">Shares</th><th>Days to buy back</th></tr></thead><tbody>${list.map((r, i) => { const b = rows[i + 1], c = b && b.shares ? r.shares / b.shares - 1 : null; return `<tr><td><b>${when(r.date)}</b></td><td><b>${pc2(r.pct)}</b></td><td class="${!fin(c) || Math.abs(c) < 0.0005 ? '' : c > 0 ? 'dn' : 'up'}">${fin(c) ? spct(c, 1) : NA}</td><td class="pg-om">${count(r.shares)}</td><td>${fin(r.days) ? r.days.toFixed(1) : NA}</td></tr>`; }).join('')}</tbody></table>${rows.length > 6 ? `<button type="button" class="sk-read-more">${shAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
+    $('sh-all').onclick = e => { if (e.target.closest('button')) { shAll = !shAll; shorts(); } };
   }
-  ['ownership', 'insiders'].forEach(tab => {
-    const pane = document.querySelector(`.sk-tab[data-tab="${tab}"]`);
-    if (!pane) return;
-    if (!pane.hidden) open(tab);
-    new MutationObserver(() => { if (!pane.hidden) open(tab); }).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
-  });
+  function squeeze(p, d) {   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
+    const on = Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
+    return { on, tn: 'na', words: ['Unlikely', 'Not very likely', 'Possible', 'Primed for one'] };
+  }
+  // The past year of short interest around its own average: red where more than usual was sold short, green where less
+  function tide(box, h, avg) {
+    const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 270 : 320, T = 26, B = H - 34, R = sm ? 74 : 104, x1 = W - R; if (W < 80) return;
+    const v = h.map(r => r.pct), n = h.length - 1, room = Math.max(avg * 0.2, 0.3), z = Math.max(...v, avg + room), a = Math.max(0, Math.min(...v, avg - room)), t = h.map(r => Date.parse(r.date)), X = i => (t[i] - t[0]) / (t[n] - t[0]) * x1, Y = q => T + (z - q) / (z - a) * (B - T), y = Y(avg), line = K.curve(h.map((r, i) => [X(i), Y(r.pct)])), shape = `${line}L${f1(x1)},${f1(y)}L0,${f1(y)}Z`;
+    let yn = Y(v[n]), ya = y; if (Math.abs(yn - ya) < 40) { const m = (yn + ya) / 2, s = yn <= ya ? -1 : 1; yn = m + s * 20; ya = m - s * 20; } const mv = Math.max(0, 18 - Math.min(yn, ya)) - Math.max(0, Math.max(yn, ya) - B + 14); yn += mv; ya += mv;
+    const mon = i => when(h[i].date, { month: 'short', year: 'numeric' }), side = q => q > avg * 1.005 ? 'dn' : q < avg * 0.995 ? 'up' : 'na';
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="ow-sh" role="img" aria-label="${pc2(v[n])} of the shares are sold short now, against an average of ${pc2(avg)} over the past year">
+      <defs><clipPath id="sh-a"><rect x="-4" y="-10" width="${W}" height="${f1(y + 10)}"/></clipPath><clipPath id="sh-b"><rect x="-4" y="${f1(y)}" width="${W}" height="${H}"/></clipPath></defs>
+      ${[['a', 'dn'], ['b', 'up']].map(([c, k]) => `<g clip-path="url(#sh-${c})" class="${k}"><path d="${shape}"/><path d="${line}" class="l"/></g>`).join('')}
+      <line x1="0" x2="${f1(x1)}" y1="${f1(y)}" y2="${f1(y)}" class="pt-now"/>
+      <text x="${f1(x1 + 14)}" y="${f1(yn - 5)}" class="pt-l">Now</text><text x="${f1(x1 + 14)}" y="${f1(yn + 13)}" class="pt-v ${side(v[n])}">${pc2(v[n])}</text><text x="${f1(x1 + 14)}" y="${f1(ya - 5)}" class="pt-l">Average</text><text x="${f1(x1 + 14)}" y="${f1(ya + 13)}" class="pt-v">${pc2(avg)}</text>
+      <text x="0" y="${H - 8}" class="pt-l">${mon(0)}</text><text x="${f1(x1)}" y="${H - 8}" text-anchor="end" class="pt-l">${mon(n)}</text>
+      <line class="kx-cross" y1="${T - 8}" y2="${B}"/><circle r="4.5" class="kx-hd main"/></svg>`;
+    const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), set = (el, o) => Object.entries(o).forEach(([k, q]) => el.setAttribute(k, q)), off = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
+    svg.onpointermove = svg.onpointerdown = e => {
+      const mx = e.clientX - svg.getBoundingClientRect().left; if (mx > x1 + 8) return off();
+      const i = h.reduce((m, _, j) => Math.abs(X(j) - mx) < Math.abs(X(m) - mx) ? j : m, 0), x = X(i), c = v[i] / avg - 1, same = Math.abs(c) < 0.005; set(cross, { x1: x, x2: x }); set(dot, { cx: x, cy: Y(v[i]) }); cross.classList.add('on'); dot.classList.add('on');
+      tip.show(x < W / 2 ? x + 12 : x - 12, Math.max(0, Y(v[i]) - 78), `<b>${pc2(v[i])} sold short</b><span>${same ? 'Its average' : `${pct(Math.abs(c))} ${c > 0 ? 'above' : 'below'} its average`}</span><small>${when(h[i].date)}</small>`);
+    };
+    svg.onpointerleave = off;
+  }
+
+  add([funds, insiders, shorts], { ownership: loadFull, insiders: loadTrades });
 })();

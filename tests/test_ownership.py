@@ -1,0 +1,104 @@
+"""
+Ownership figures on the stock page (ownership.py).
+  python -m unittest discover tests
+"""
+import datetime
+import unittest
+
+import ownership as O
+
+D = datetime.date
+SPLIT = [(D(2026, 11, 23), 8.0)]
+
+
+def held(**k):
+    return {c: {"name": c, "shares": n, "value": n * 100} for c, n in k.items()}
+
+
+class Factor(unittest.TestCase):
+    def test_only_later_splits_count(self):
+        self.assertEqual(O.factor(SPLIT, "2026-09-30"), 8)
+        self.assertEqual(O.factor(SPLIT, D(2026, 11, 23)), 1)   # that day's shares are already the new ones
+        self.assertEqual(O.factor(None, "2026-09-30"), 1)
+
+
+class Funds(unittest.TestCase):
+    def test_split_since_the_quarter(self):   # SanDisk: 9% of the company until the shares were restated
+        d = O.funds(held(a=100, b=50), held(a=80, b=50), {"a", "b"}, {"a", "b"}, 1600, 12.5, 8, 8)
+        self.assertEqual((d["shares"], d["ownership_pct"], d["value"]), (1200, 75.0, 15000))
+        self.assertEqual(d["list"][0], {"name": "a", "shares": 800, "value": 10000.0, "pct_out": 50.0, "status": "increased",
+                                        "prev_shares": 640, "change": 160})
+        self.assertEqual(d["list"][1]["status"], "unchanged")
+
+    def test_split_between_the_quarters(self):
+        d = O.funds(held(a=800), held(a=100), {"a"}, {"a"}, 1600, 1, 1, 8)
+        self.assertEqual((d["list"][0]["status"], d["shares_change_pct"]), ("unchanged", 0))
+
+    def test_late_filer_has_not_sold(self):   # Norges files later than most: its Apple shares were shown as sold
+        d = O.funds(held(a=110), held(a=100, late=500, gone=40), {"a", "gone"}, {"a", "late", "gone"}, 1000, 1)
+        self.assertEqual([c["name"] for c in d["closed"]], ["gone"])
+        self.assertEqual((d["closed_positions"], d["late"]), (1, 1))
+        self.assertEqual(d["shares_change_pct"], round((110 / 140 - 1) * 100, 2))
+
+    def test_new_to_the_filings_is_not_a_purchase(self):
+        d = O.funds(held(a=100, first=900, new=5), held(a=100), {"a", "first", "new"}, {"a", "new"}, 2000, 1)
+        self.assertEqual({r["name"]: r["status"] for r in d["list"]}, {"first": None, "a": "unchanged", "new": "new"})
+        self.assertEqual((d["new_positions"], d["shares_change_pct"]), (1, 5.0))
+
+    def test_no_quarter_before(self):   # a new CUSIP after a reverse split
+        d = O.funds(held(a=10), {}, {"a"}, {"a"}, 100, 2)
+        self.assertEqual((d["list"][0]["status"], d["shares_change_pct"], d["closed_positions"], d["closed"]), (None, None, None, []))
+
+    def test_nothing_known(self):
+        self.assertIsNone(O.funds({}, held(a=1), set(), {"a"}))
+        d = O.funds(held(a=10), {}, {"a"}, set())   # no quote: the filings' own value
+        self.assertEqual((d["value"], d["ownership_pct"], d["list"][0]["value"]), (1000, None, 1000))
+
+
+class Quarters(unittest.TestCase):
+    def test_partial_first_quarter_is_dropped(self):
+        rows = [{"period": D(2026, 3, 31), "holders": 39, "shares": 5.0}, {"period": D(2026, 6, 30), "holders": 1500, "shares": 100.0},
+                {"period": D(2026, 9, 30), "holders": 1841, "shares": 110.0}]
+        q = O.quarters(rows, SPLIT, 1000)
+        self.assertEqual([(x["period"], x["shares"], x["ownership_pct"]) for x in q], [("2026-06-30", 800, 80.0), ("2026-09-30", 880, 88.0)])
+
+
+class Trades(unittest.TestCase):
+    def test_in_todays_shares(self):
+        r = O.trades_today([{"trade_date": "2026-11-05", "shares": 10, "price": 1600.0, "value": 16000, "shares_after": 90},
+                            {"trade_date": "2026-12-01", "shares": 10, "price": 100.0, "value": 1000, "shares_after": None}], SPLIT)
+        self.assertEqual((r[0]["shares"], r[0]["price"], r[0]["shares_after"], r[0]["value"]), (80, 200, 720, 16000))
+        self.assertEqual((r[1]["shares"], r[1]["price"]), (10, 100))
+
+    def test_stakes(self):
+        t = lambda name, day, code, n, after, direct=True, seq=1: {"owner_name": name, "relationship": "CEO", "trade_date": day, "code": code, "shares": n,
+                                                                   "value": n * 10, "shares_after": after, "direct": direct, "accession": "a", "seq": seq}
+        rows = [t("X", "2026-12-02", "S", 10, 80, seq=2), t("X", "2026-12-02", "S", 10, 90, seq=1), t("X", "2026-11-01", "G", 5, 200, False),
+                t("Y", "2026-12-01", "P", 5, 5), t("Z", "2026-12-01", "A", 5, 5), t("X", "2025-01-01", "S", 999, 1)]
+        s = O.stakes(rows, D(2026, 12, 24))
+        self.assertEqual([(p["name"], p["sold"], p["bought"], p["kept"]) for p in s], [("X", 20, 0, 280), ("Y", 0, 5, 5)])
+
+    def test_options_sold_the_same_day(self):   # Coca-Cola's chief executive used options and sold only those shares
+        t = lambda day, code, n, after, seq: {"owner_name": "X", "trade_date": day, "code": code, "acquired": code == "M", "shares": n, "value": n,
+                                              "shares_after": after, "direct": True, "accession": "a", "seq": seq}
+        rows = [t("2026-11-27", "S", 50, 100, 2), t("2026-11-27", "M", 50, 150, 1), t("2026-11-10", "S", 30, 100, 3), t("2026-11-10", "F", 10, 130, 2), t("2026-11-10", "M", 25, 140, 1)]
+        s = O.stakes(rows, D(2026, 12, 24))[0]
+        self.assertEqual((s["sold"], s["pay"], s["kept"]), (80, 65, 100))
+
+
+class Short(unittest.TestCase):
+    def test_split_in_the_history(self):
+        h = O.short_history([("2026-11-30", 80.0, 20.0), ("2026-11-13", 10.0, 2.0)], [(D(2026, 9, 30), 125.0)], SPLIT, 800.0, 1000.0)
+        self.assertEqual([(x["shares"], x["pct"], x["days"]) for x in h], [(80, 10.0, 4.0), (80, 10.0, 5.0)])
+
+    def test_reverse_split(self):   # Beyond Meat showed 880% sold short
+        h = O.short_history([("2026-08-14", 5.0, 1.0), ("2026-07-31", 120.0, 0)], [], [(D(2026, 8, 10), 1 / 30)], 16.0)
+        self.assertEqual((round(h[1]["pct"], 1), h[1]["shares"], h[1]["days"]), (25.0, 4, None))
+
+    def test_smaller_company_then(self):
+        h = O.short_history([("2026-06-30", 10.0, 1.0)], [(D(2026, 9, 30), 1000.0), (D(2026, 6, 30), 800.0)], [], 500.0)
+        self.assertEqual(h[0]["pct"], 2.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

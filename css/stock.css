@@ -225,16 +225,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-table tr.grp td > span { position: sticky; left: 0; }
 .sk-table tr.minor td:first-child { color: var(--k-mid); }
 
-.sk-ins-table td:nth-child(2), .sk-ins-table th:nth-child(2),
-.sk-ins-table td:nth-child(3), .sk-ins-table th:nth-child(3),
-.sk-ins-table td:nth-child(4), .sk-ins-table th:nth-child(4) { text-align: left; }
-.sk-ins-table td:nth-child(2) { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-.sk-ins-table td:nth-child(3) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; color: var(--k-mute); }
-.sk-ins-table td:first-child { color: var(--k-mid); }
-@media (max-width: 760px) {   /* phones: who, what and how much, without scrolling sideways */
-  .sk-ins-table :is(td, th):is(:nth-child(3), :nth-child(5), :nth-child(6), :nth-child(8)), .sk-table .sk-wide { display: none; }
-  .sk-table:is(.sk-ins-table, .sk-inst-table) :is(td, th):not(:first-child):not(:last-child) { padding-left: 6px; padding-right: 6px; } .sk-table.sk-ins-table :is(td, th) { font-size: 13px; } .sk-ins-table td:nth-child(2) { max-width: 104px; }
-}
 .sk-code { font-weight: 500; color: var(--k-mid); }
 .sk-code.buy { color: var(--k-good); } .sk-code.sell { color: var(--k-bad); }
 .sk-empty { color: rgba(16,24,40,0.35); font-size: 13px; padding: 12px 0; }
@@ -250,10 +240,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .sk-news-title { font-size: 14px; }
 }
 
-/* Institutional ownership */
-.sk-inst-table td:first-child { max-width: 420px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.sk-inst-table .ow { width: 24%; padding-left: 0; } .sk-inst-table .ow i { display: block; height: 8px; min-width: 3px; border-radius: 3px; background: var(--k-v); opacity: .82; }
-.sk-inst-table th:nth-child(2), .sk-inst-table td:nth-child(2) { width: 80px; }
 .sk-sub-val { font-size: 13.5px; font-weight: 500; margin-left: 4px; letter-spacing: 0; }
 .sk-an-est th { vertical-align: bottom; font-size: 14px; font-weight: 600; color: var(--k-ink); }
 .sk-an-est th, .sk-an-est td { width: 19%; } .sk-an-est th:first-child, .sk-an-est td:first-child { width: auto; }
@@ -262,8 +248,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   .sk-table th, .sk-table td { padding-left: 10px; padding-right: 10px; font-size: 14px; }
   .sk-table th:first-child, .sk-table td:first-child { padding-left: 0; }
   .sk-an-est td:first-child { white-space: normal; min-width: 110px; max-width: 130px; }
-  .sk-inst-table .ow, .sk-inst-table th:nth-child(3), .sk-inst-table td:nth-child(3), .sk-inst-table th:nth-child(4), .sk-inst-table td:nth-child(4) { display: none; }
-  .sk-inst-table td:first-child { max-width: 132px; }
 }
 
 /* Tags under the price (each opens a list) */
