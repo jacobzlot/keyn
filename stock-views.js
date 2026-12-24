@@ -32,6 +32,7 @@
   let byKey = {}, cmpSeen = null;
   const M = k => byKey[k] || {};
   // "Growth · Growing fast": the page's title with its one-word answer
+  // One-word verdicts: good (green), fair (light green: good, not the best), ok (amber: middling), bad (red), '' (no better side)
   const topline = (title, word, tn, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${esc(title)}</h2>${word ? `<b class="kv-word ${tn || ''}">${esc(word)}</b>` : ''}${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
   const stat = (l, v, tip, c = '') => v == null || v === '' || v === NA ? '' : `<div class="kv-s"><span class="kv-sl">${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span>` : l}</span><b class="${c}">${v}</b></div>`;
   const stats = list => { const h = list.filter(Boolean); return h.length ? `<div class="kv-stats n${h.length}">${h.join('')}</div>` : ''; };
@@ -191,16 +192,16 @@
     let shown = -1;
     show('fs-flow', !apart(rows[last]));
     const flow = i => { const k = i == null ? last : i, r = rows[k], b = $('fs-flow'); if (!b || !b.offsetParent || shown === k || apart(r)) return; shown = k; flowFig(b, r); };
-    chart('financials', 'fs-sales', b => salesFig(b, rows, period, 280, flow));
-    chart('financials', 'fs-flow', () => { shown = -1; flow(null); });
+    chart('summary', 'fs-sales', b => salesFig(b, rows, period, 280, flow));
+    chart('summary', 'fs-flow', () => { shown = -1; flow(null); });
     const mg = marginFig(rows, 210), debt = debtFig(rows, 210);
-    show('fs-margin', !!mg); if (mg) chart('financials', 'fs-margin', mg);
+    show('fs-margin', !!mg); if (mg) chart('summary', 'fs-margin', mg);
     const fcf = !bank && rows.filter(r => fin(r.free_cash_flow)).length > 1;
     show('fs-fcf', fcf);
-    if (fcf) chart('financials', 'fs-fcf', b => K.figure(b, { title: 'Free cash flow', tip: FIN_BY.free_cash_flow[3],
+    if (fcf) chart('summary', 'fs-fcf', b => K.figure(b, { title: 'Free cash flow', tip: FIN_BY.free_cash_flow[3],
       read: i => { const r = rows[i == null ? last : i]; return [{ k: r.t, v: cash(r.free_cash_flow), d: r.revenue > 0 && fin(r.free_cash_flow) ? `${pct(r.free_cash_flow / r.revenue)} of sales` : '' }]; },
       draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.free_cash_flow), look: 'soft' }], axis: v => cash(v), H: 210, label: 'Free cash flow by period', pick }) }));
-    show('fs-debt', !!debt); if (debt) chart('financials', 'fs-debt', debt);
+    show('fs-debt', !!debt); if (debt) chart('summary', 'fs-debt', debt);
     const n = [mg, fcf, debt].filter(Boolean).length; $('fs-three').className = 'kv-grid n' + n; $('fs-three').hidden = !n;
   }
 
@@ -303,7 +304,7 @@
   function dividends() {
     const g = S.glance || {}, st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ser = (S.phase && S.phase.series) || [];
     const y = fin(q.dividend_yield) ? q.dividend_yield / 100 : g.div_status === 'None' ? 0 : null, bb = M('buyback_yield').value, last = ser[ser.length - 1] || {};
-    const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'good'], Established: ['Steady dividend', 'good'], Starter: ['Pays a dividend', 'ok'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
+    const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'good'], Established: ['Steady dividend', 'fair'], Starter: ['Pays a dividend', 'fair'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
     const on = !isEtf() && (has.length > 0 || y > 0);
     show('dv-card', on); show('dv-year', has.length > 1); if (!on) return show('dv-shares', false);
     put($('dv-top'), topline('Dividends and buybacks', word && word[0], word && word[1]) + stats([
@@ -388,7 +389,7 @@
     return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
       draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
   }
-  const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'ok'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
+  const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'fair'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {
     const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || [];
     const vs = (keys, names) => keys.map((k, i) => ({ l: names[i], t: names[i], m: M(k) })).filter(x => fin(x.m.value) && fin(x.m.median));
@@ -406,7 +407,7 @@
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────
-  const VAL = { Cheap: 'good', 'Slightly cheap': 'good', 'In line': 'ok', 'Slightly expensive': 'ok', Expensive: 'bad' };
+  const VAL = { Cheap: 'good', 'Slightly cheap': 'fair', 'In line': 'ok', 'Slightly expensive': 'ok', Expensive: 'bad' };
   function valuation() {
     const g = S.glance || {}, p = price(), bank = isBank();
     // each yardstick as a price range: what the stock would cost if it were valued like the middle half of its industry
@@ -491,12 +492,9 @@
       const lo = g.some(x => x < 0), hi = g.some(x => x > 0), z = lo && hi ? 62 : lo ? 0 : 100;   // where zero sits
       add(pre, 'Predictability', m && (g.length ? lbl(`Sales growth each ${unit}`) + `<div class="kb-gr" style="--z:${z}%">${g.map(x => { const h = Math.max(4, Math.min(1, Math.abs(x) / top) * (x < 0 ? 100 - z : z)); return `<span><i class="${x < 0 ? 'dn' : ''}" style="top:${(x < 0 ? z : z - h).toFixed(1)}%;height:${h.toFixed(1)}%"></i></span>`; }).join('')}</div>` : lbl(`Sales by ${unit}`)) + `<div class="kb-two"><b>${+m[1] ? `Fell in ${m[1]} of ${m[2]}` : `Grew all ${m[2]}`}</b><span>${unit}s${peak ? `, busiest around ${esc(peak[1])}` : ''}</span></div>`);
     }
-    if (rep) {
-      const sub = row(rep, /subscriptions/i), ahead = [row(rep, /backlog/i), row(rep, /advance/i)].filter(Boolean).map(r => ({ l: r[0], x: /×/.test(r[1]) ? num(r[1]) * 100 : num(r[1]), v: r[1].replace(/ (of )?yearly sales/, '') })).sort((a, z) => z.x - a.x)[0], other = (rep.rows || [])[0];
-      add(rep, 'Recurring revenue', sub && (num(sub[1]) > 0 || !ahead) && (!ahead || num(sub[1]) >= ahead.x) ? lbl('Subscriptions and services') + share(num(sub[1]), sub[1], 'of sales') : ahead ? lbl(/backlog/i.test(ahead.l) ? 'Signed, not yet delivered' : 'Paid in advance') + share(ahead.x, ahead.v, ahead.v.includes('×') ? 'a year of sales' : 'of yearly sales') : other ? lbl(other[0]) + `<div class="kb-two"><b>${esc(other[1])}</b></div>` : '');
-    }
+    if (rep) { const r = (rep.rows || [])[0]; add(rep, 'Recurring revenue', rep.pair ? lbl(rep.pair.name) + pair(rep.pair) : r ? lbl(r[0]) + `<div class="kb-two"><b>${esc(r[1])}</b></div>` : ''); }
     if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => [l, l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
-    if (cap && row(cap, /spending/i)) { const w = num(row(cap, /spending/i)[1]); add(cap, 'Capital needs', lbl('Reinvested in plants and equipment') + share(w, `${w}¢`, 'of every $1 of sales')); }
+    if (cap && cap.pair) add(cap, 'Capital needs', lbl(cap.pair.name) + pair(cap.pair, v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}¢`));
     if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
     show('sk-biz-score', out.length > 0);
     put($('sk-biz-grid'), out.join('')); $('sk-biz-grid').className = 'kv-grid n' + (out.length % 3 === 0 ? 3 : out.length % 4 === 0 ? 4 : out.length > 3 ? 3 : out.length);
@@ -506,9 +504,9 @@
   const LEVELS = ['None', 'Thin', 'Narrow', 'Wide'], VERD = ['None', 'Some', 'Strong'];
   // The company's figure over its industry's, on one scale
   const small = v => v > 0 && v < 0.001 ? '<0.1%' : pct(v, v && Math.abs(v) < 0.01 ? 1 : 0);
-  const pair = p => {
+  const pair = (p, f = small) => {
     const mx = p.them == null ? Math.max(Math.abs(p.me), 1) : Math.max(Math.abs(p.me), Math.abs(p.them), 0.0001);
-    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(small(v))}</b></div>`;
+    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(f(v))}</b></div>`;
     return bar(cx.SYM, p.me, 'v') + (p.them == null ? '' : bar(p.them_name || 'Industry', p.them, 'g'));
   };
   // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled
@@ -547,10 +545,20 @@
     show('mt-dir', nums.length > 0);
     if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
-      put($('mt-dir-body'), nums.map(({ key, move, years }) => {
+      const views = nums.map(({ key, move, years }) => {
         const f = key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, vs = years.map(r => r.v), hi = Math.max(...vs, 0), lo = Math.min(...vs, 0), a = years[0], z = years[years.length - 1];
-        const y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), xy = years.map(r => [+((r.fy - a.fy) / (z.fy - a.fy) * 100).toFixed(1), y(r.v)]), line = K.curve(xy), end = r => `<span><b>${f(r.v)}</b><em>FY${r.fy}</em></span>`;
-        return `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg>${xy.map(([l, t], i) => `<i style="left:${l}%;top:${t}%"${cx.tipAttr(`FY${years[i].fy}: ${f(years[i].v)}`)}></i>`).join('')}</div><div class="kd-v">${end(a)}${end(z)}</div></div>`; }).join(''));
+        const y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), xy = years.map(r => [+((r.fy - a.fy) / (z.fy - a.fy) * 100).toFixed(1), y(r.v)]), line = K.curve(xy), end = r => `<b>${f(r.v)}</b><em>FY${r.fy}</em>`;
+        return { xy, end: years.map(end), html: `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(NM[key][0])}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg><u></u><i></i></div><div class="kd-v"><span>${end(a)}</span><span>${end(z)}</span></div></div>` };
+      });
+      put($('mt-dir-body'), views.map(v => v.html).join(''));
+      // the year under the pointer gets the dot, and its figure takes the latest one's place
+      $('mt-dir-body').querySelectorAll('.kd').forEach((el, k) => {
+        const { xy, end } = views[k], n = xy.length, box = el.querySelector('.kd-p'), now = el.querySelector('.kd-v').lastElementChild;
+        K.track(box, n, x => { const at = x / box.clientWidth * 100; return xy.reduce((b, p, i) => Math.abs(p[0] - at) < Math.abs(xy[b][0] - at) ? i : b, 0); }, i => {
+          box.classList.toggle('on', i != null); now.innerHTML = end[i == null ? n - 1 : i];
+          if (i != null) { box.style.setProperty('--x', xy[i][0] + '%'); box.style.setProperty('--y', xy[i][1] + '%'); }
+        });
+      });
       $('mt-dir-body').className = 'kv-grid n' + nums.length;
     }
     const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
@@ -565,7 +573,7 @@
   // One row per question: the yearly figures as a small curve, then the answer on a four-step scale
   function phase() {
     const d = S.phase; if (!d) return;
-    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'good', 'good'];
+    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'fair', 'good'];
     const back = rows.length >= 4 ? rows[rows.length - 4] : null, ev = Object.fromEntries((d.evidence || []).map(([k, v, n]) => [k, [v, n]]));
     const add = (q, key, f, words, on, tn, tip, name) => out.push({ q, key, f, words, on, tn: tn || T4[on], tip, name });
     const m = v => money(v, cur), p = v => pct(v);
@@ -577,7 +585,7 @@
       const on = bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3;
       add('Is it buying back stock?', 'buybacks', m, ['No', 'Less than it issues', 'Holding steady', 'Shares falling'], on, on === 0 ? 'na' : T4[on], `Money spent on its own shares each year.${ch == null ? '' : ` The number of shares went ${ch < 0 ? 'down' : 'up'} ${pct(Math.abs(ch), 1)} in 3 years.`}`, 'Buybacks');
       const last = rows[rows.length - 1], dn = last.dividends || 0, dt = back ? back.dividends || 0 : 0, r = dn && dt ? dn / dt - 1 : null, o2 = !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2;
-      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, o2 === 0 ? 'na' : o2 === 1 ? 'bad' : 'good', 'Dividends paid each year.', 'Dividends');
+      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, ['na', 'bad', 'fair', 'good'][o2], 'Dividends paid each year.', 'Dividends');
     }
     show('sk-ph-proof', out.length > 0);
     put($('sk-ph-grid'), out.map((t, i) => `<div class="kq"><div class="kq-q">${esc(t.q)} ${info(t.tip, rows.slice(-6).reverse().filter(r => r[t.key] != null).map(r => ['Fiscal ' + r.fy, t.f(r[t.key])]))}</div><div class="kq-c" id="ph-c${i}"></div>${K.meter(4, t.on, t.tn, t.words[t.on], t.words[0], t.words[3])}</div>`).join(''));
@@ -605,7 +613,7 @@
       document.addEventListener('click', e => {
         const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]'), o = e.target.closest('[data-ovp]');
         if (o) { ovp = o.dataset.ovp; pin = null; books(); }
-        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('financials'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
+        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('summary'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
         else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
         if (p || a || l || o) { const k = p ? 'period' : a ? 'axis' : o ? 'ovp' : 'line', q = (p || a || l || o).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
       });

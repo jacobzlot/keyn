@@ -522,26 +522,26 @@
   const POPULAR = ['keyn', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_level', 'moat_dir',
                    'phase', 'resilience', 'concentration', 'div_status', 'cap', 'sector', 'trend'];
 
-  // Labels with a fixed order and a tone (g good, m middle, b bad, n neutral)
+  // Labels with a fixed order and a tone (g good, f good but not the best, m middle, l low, b bad, n neutral)
   const TAGS = {
     phase: [['Startup', 'p1'], ['Hypergrowth', 'p2'], ['Self-funding', 'p3'], ['Scaling profits', 'p4'], ['Mature', 'p5'], ['Declining', 'p6']],
-    moat_level: [['Wide', 'g'], ['Narrow', 'm'], ['Thin', 'l'], ['None', 'b']],
+    moat_level: [['Wide', 'g'], ['Narrow', 'f'], ['Thin', 'l'], ['None', 'b']],
     moat_dir: [['Widening', 'g'], ['Stable', 'm'], ['Narrowing', 'b']],
     pricing: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     cost_adv: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     lockin: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     scale_adv: [['Strong', 'g'], ['Some', 'm'], ['None', 'n']],
     predictability: [['Steady', 'g'], ['Mixed', 'm'], ['Volatile', 'b']],
-    val_view: [['Cheap', 'g'], ['Slightly cheap', 'g'], ['In line', 'm'], ['Slightly expensive', 'l'], ['Expensive', 'b']],
-    growth_view: [['Hypergrowth', 'g'], ['Fast', 'g'], ['Steady', 'm'], ['Slow', 'l'], ['Shrinking', 'b']],
+    val_view: [['Cheap', 'g'], ['Slightly cheap', 'f'], ['In line', 'm'], ['Slightly expensive', 'l'], ['Expensive', 'b']],
+    growth_view: [['Hypergrowth', 'g'], ['Fast', 'g'], ['Steady', 'f'], ['Slow', 'l'], ['Shrinking', 'b']],
     profitable: [['Yes', 'g'], ['No', 'b']],
-    health: [['Strong', 'g'], ['Solid', 'g'], ['Fair', 'm'], ['Weak', 'l'], ['Distressed', 'b']],
+    health: [['Strong', 'g'], ['Solid', 'f'], ['Fair', 'm'], ['Weak', 'l'], ['Distressed', 'b']],
     risk: [['Low', 'g'], ['Moderate', 'm'], ['High', 'l'], ['Very high', 'b']],
     fail_risk: [['Low', 'g'], ['Elevated', 'm'], ['High', 'l'], ['Very high', 'b']],
-    mgmt: [['Excellent', 'g'], ['Good', 'g'], ['Mixed', 'm'], ['Poor', 'b']],
+    mgmt: [['Excellent', 'g'], ['Good', 'f'], ['Mixed', 'm'], ['Poor', 'b']],
     resilience: [['Resilient', 'g'], ['Cyclical', 'm'], ['Highly cyclical', 'b']],
     concentration: [['Diversified', 'g'], ['Some', 'm'], ['Concentrated', 'b']],
-    div_status: [['Grower', 'g'], ['Established', 'g'], ['Starter', 'm'], ['Cut', 'b'], ['None', 'n']],
+    div_status: [['Grower', 'g'], ['Established', 'f'], ['Starter', 'f'], ['Cut', 'b'], ['None', 'n']],
     is_spac: [['No', 'n'], ['Yes', 'm']],
     primary: [['Yes', 'g'], ['No', 'n']],
     options: [['Yes', 'g'], ['No', 'n']],

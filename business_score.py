@@ -187,10 +187,30 @@ INDUSTRY_RECURRING = [
 ]
 
 
-def recurring(mix, facts, industry=None, industry_grade=None):
+def recurring_figures(mix, facts, industry=None):
+    """How much of sales repeats: the share from subscriptions and services, and the contracted backlog and the
+    money paid in advance as shares of a year's sales. None where the filing doesn't say."""
+    prod, rev = mix.get("product") or mix.get("segment"), facts.get("revenue")
+    ahead = lambda k: facts[k] / rev if rev and rev > 0 and facts.get(k) else None
+    return {"share": sum(x["share"] for x in prod["items"] if _repeats(x["label"], industry)) if prod else None,
+            "rpo": ahead("rpo"), "deferred_revenue": ahead("deferred_revenue")}
+
+
+RECURRING_NAMES = {"share": "Subscriptions and services, share of sales",
+                   "rpo": "Sales signed, not yet delivered, share of a year",
+                   "deferred_revenue": "Sales paid in advance, share of a year"}
+
+
+def recurring(mix, facts, industry=None, base=None):
+    """base: the industry's typical figures (industry_figures), for the "pair" and for companies that report nothing."""
+    base = base or {}
     item = _recurring(mix, facts, industry)
     if item["grade"] is not None:
+        fig = {k: v for k, v in recurring_figures(mix, facts, industry).items() if v is not None}
+        k = max(fig, key=fig.get)   # the measure that shows the most, on a tie the first
+        item["pair"] = {"name": RECURRING_NAMES[k], "me": fig[k], "them": base.get(k)}
         return item
+    industry_grade = base.get("grade")
     for pat, grade, what in INDUSTRY_RECURRING:
         if pat.search(industry or ""):
             item.update(grade=grade, label=["Low", "Some", "High"][grade], labels=["Low", "Some", "High"],
@@ -214,22 +234,14 @@ def _repeats(label, industry):
 
 
 def _recurring(mix, facts, industry=None):
-    rows, share = [], None
-    prod = mix.get("product") or mix.get("segment")
-    if prod:
-        share = sum(x["share"] for x in prod["items"] if _repeats(x["label"], industry))
-        rows.append(["Subscriptions and services", _fmt_pct(share, False)])
-    rev = facts.get("revenue")
-    cover = None
-    if rev and rev > 0 and (facts.get("rpo") or facts.get("deferred_revenue")):
-        for k, name in (("rpo", "Contracted backlog"), ("deferred_revenue", "Paid in advance")):
-            if facts.get(k):
-                rows.append([name, f"{facts[k] / rev:.1f}× yearly sales" if facts[k] >= rev
-                             else f"{round(facts[k] / rev * 100)}% of yearly sales"])
-        cover = max(facts.get("rpo") or 0, facts.get("deferred_revenue") or 0) / rev
-    if share is None and cover is None:
+    fig = recurring_figures(mix, facts, industry)
+    if all(v is None for v in fig.values()):
         return _item("recurring", "Recurring revenue", None, None, [], RECURRING_TIP)
-    s, c = share or 0, cover or 0
+    rows = [["Subscriptions and services", _fmt_pct(fig["share"], False)]] if fig["share"] is not None else []
+    for k, name in (("rpo", "Contracted backlog"), ("deferred_revenue", "Paid in advance")):
+        if fig[k]:
+            rows.append([name, f"{fig[k]:.1f}× yearly sales" if fig[k] >= 1 else f"{round(fig[k] * 100)}% of yearly sales"])
+    s, c = fig["share"] or 0, max(fig["rpo"] or 0, fig["deferred_revenue"] or 0)
     grade = 2 if s >= 0.5 or c >= 0.5 else 1 if s >= 0.2 or c >= 0.15 else 0
     return _item("recurring", "Recurring revenue", grade, ["Low", "Some", "High"], rows, RECURRING_TIP)
 
@@ -299,15 +311,42 @@ def pricing_power(hist, peer, fund=None):
     return _item("pricing", "Pricing power", None, None, [], "")
 
 
-def capital(hist):
+def capital_share(hist):
+    """Capital spending as a share of sales over the last 3 years."""
     last = [h for h in hist[-3:] if h.get("capex") is not None and h.get("revenue") and h["revenue"] > 0]
-    if not last:
+    return sum(abs(h["capex"]) for h in last) / sum(h["revenue"] for h in last) if last else None
+
+
+def capital(hist, base=None):
+    r = capital_share(hist)
+    if r is None:
         return _item("capital", "Capital needs", None, None, [], "")
-    r = sum(abs(h["capex"]) for h in last) / sum(h["revenue"] for h in last)
-    return _item("capital", "Capital needs", 2 if r < 0.05 else 1 if r < 0.15 else 0,
+    item = _item("capital", "Capital needs", 2 if r < 0.05 else 1 if r < 0.15 else 0,
                  ["Heavy", "Moderate", "Light"], [["Capital spending", f"{round(r * 100)}% of sales"]],
                  "How much of each dollar of sales is reinvested in factories, stores and equipment "
                  "(capital spending, last 3 years). Less leaves more cash for owners.")
+    item["pair"] = {"name": "Reinvested in equipment for every $1 of sales", "me": r, "them": (base or {}).get("capex")}
+    return item
+
+
+def industry_figures(companies):
+    """companies: [{industry, sector, facts, mix, hist}] -> {("industry"|"sector", name): {figure: the median of the
+    companies that report it, 5 or more}}; industries also carry their typical recurring-revenue "grade"."""
+    groups = {}
+    for c in companies:
+        fig = recurring_figures(c["mix"], c["facts"], c["industry"]) if c["facts"] else {}
+        fig["capex"] = capital_share(c["hist"])
+        grade = _recurring(c["mix"], c["facts"], c["industry"])["grade"] if c["facts"] else None
+        for kind in ("industry", "sector"):
+            g = groups.setdefault((kind, c[kind]), {})
+            for k, v in {**fig, "grade": grade if kind == "industry" else None}.items():
+                if v is not None:
+                    g.setdefault(k, []).append(v)
+    med = {key: {k: statistics.median(v) for k, v in g.items() if len(v) >= 5} for key, g in groups.items() if key[1]}
+    for g in med.values():
+        if "grade" in g:
+            g["grade"] = round(g["grade"])
+    return med
 
 
 def cash_conversion(hist, fund=None):
@@ -405,15 +444,15 @@ def has_revenue(hist, facts, fund):
 
 
 def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None,
-              down_capture=None, industry_worst=None, fund=None, industry_recurring=None, last4=None):
+              down_capture=None, industry_worst=None, fund=None, industry_base=None, last4=None):
     facts = facts or {}
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
     rec = recession(hist, crashes, down_capture, industry_worst, fund, financial)
     if not has_revenue(hist, facts, fund):
         return [rec]  # pre-revenue: the other checks are about sales
-    items = [rec, predictability(hist, quarters), recurring(mix, facts, industry, industry_recurring),
+    items = [rec, predictability(hist, quarters), recurring(mix, facts, industry, industry_base),
              concentration(mix, facts.get("customers") or [], bool(facts.get("form"))),
-             pricing_power(hist, peer, fund), capital(hist), cash_conversion(hist, fund),
+             pricing_power(hist, peer, fund), capital(hist, industry_base), cash_conversion(hist, fund),
              seasonality(quarters, last4, ([g for _, g in _yoy(hist)] or [None])[-1])]
     # banks and insurers: gross margin, capex and cash flow (deposits, loans) mean something else
     if financial:
