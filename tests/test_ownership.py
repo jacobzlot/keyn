@@ -24,6 +24,11 @@ class Factor(unittest.TestCase):
 
 
 class Funds(unittest.TestCase):
+    def test_shares_in_and_out(self):
+        d = O.funds(held(a=120, b=50, n=30), held(a=100, b=80, g=40, late=70), {"a", "b", "n", "g"}, {"a", "b", "g", "n", "late"}, 1000, 10, 2, 2)
+        self.assertEqual(d["flow"], {"increased": 40, "new": 60, "decreased": 60, "closed": 80})   # one that hasn't reported yet sold nothing
+        self.assertIsNone(O.funds(held(a=1), {}, {"a"}, set())["flow"])
+
     def test_split_since_the_quarter(self):   # SanDisk: 9% of the company until the shares were restated
         d = O.funds(held(a=100, b=50), held(a=80, b=50), {"a", "b"}, {"a", "b"}, 1600, 12.5, 8, 8)
         self.assertEqual((d["shares"], d["ownership_pct"], d["value"]), (1200, 75.0, 15000))
@@ -90,6 +95,12 @@ class Trades(unittest.TestCase):
         rows = [t("2026-11-27", "S", 50, 100, 2), t("2026-11-27", "M", 50, 150, 1), t("2026-11-10", "S", 30, 100, 3), t("2026-11-10", "F", 10, 130, 2), t("2026-11-10", "M", 25, 140, 1)]
         s = O.stakes(rows, D(2026, 12, 24))[0]
         self.assertEqual((s["sold"], s["pay"], s["kept"]), (80, 65, 100))
+        self.assertEqual(s["recent"], 15)   # only what they already owned: 30 sold less the 15 that arrived that day
+
+    def test_recent_sales_apart(self):
+        t = lambda day, n, after: {"owner_name": "X", "trade_date": day, "code": "S", "shares": n, "value": n, "shares_after": after, "direct": True, "accession": day, "seq": 1}
+        s = O.stakes([t("2026-12-01", 10, 60), t("2026-03-01", 30, 70)], D(2026, 12, 24))[0]
+        self.assertEqual((s["sold"], s["recent"], s["kept"]), (40, 10, 60))
 
 
 class Short(unittest.TestCase):

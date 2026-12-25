@@ -39,13 +39,13 @@
 
   // ── Forecast: Wall Street's targets and ratings ─────────────────────────
   // stock.analysts has the averages; /api/stock/<sym>/forecast adds each firm's call and a year of targets
-  let fc = null, fcReq = null, fcFail = false, fcPick = '', fcAll = false;
+  let fc = null, fcReq = null, fcFail = false, fcPick = '', fcSort = 0, fcAll = false;
   const SAY = [[1.5, 'Strong Buy', 5], [2.5, 'Buy', 4], [3.5, 'Hold', 3], [4.5, 'Sell', 2], [9, 'Strong Sell', 1]];
   const RATE = { buy: ['Buy', 'gd'], hold: ['Hold', 'g'], sell: ['Sell', 'neg'] }, T5 = ['bad', 'weak', 'ok', 'fair', 'good'];
   const tint = v => cls(Math.abs(v) < 0.005 ? 0 : v);   // what reads as 0% gets no colour
   const px = v => cx.money(v).replace(/\.00$/, ''), step = (v, t) => t.findIndex(x => v < x);
   // what an average target says about the next 12 months, by how far it is from today's price
-  const MOVES = ['A big drop', 'A drop', 'Little change', 'A rise', 'A big rise'];
+  const MOVE_AT = [-0.25, -0.1, 0.1, 0.25, Infinity], MOVES = ['A big drop', 'A drop', 'Little change', 'A rise', 'A big rise'];
   function loadForecast() {
     if (fcReq || !(S.stock && S.stock.analysts)) return;
     fcFail = false;
@@ -58,7 +58,7 @@
     const c = ((S.stock && S.stock.analysts) || {}).consensus || {}, p = priceNow(), up = v => v && p ? v / p - 1 : null;
     const n = { buy: (c.strong_buy || 0) + (c.buy || 0), hold: c.hold || 0, sell: (c.sell || 0) + (c.strong_sell || 0) }, total = n.buy + n.hold + n.sell;
     const mean = c.rating_mean ?? (total ? ((c.strong_buy || 0) + 2 * (c.buy || 0) + 3 * n.hold + 4 * (c.sell || 0) + 5 * (c.strong_sell || 0)) / total : null);
-    const say = fin(mean) ? SAY.find(x => mean < x[0]) : null, avg = c.target_mean, u = up(avg), top = fc && fc.top, on = fin(u) ? step(u, [-0.25, -0.1, 0.1, 0.25, Infinity]) : -1;
+    const say = fin(mean) ? SAY.find(x => mean < x[0]) : null, avg = c.target_mean, u = up(avg), top = fc && fc.top, on = fin(u) ? step(u, MOVE_AT) : -1;
     const many = c.target_high > c.target_low, few = Math.max(total, c.analysts || 0) === 1;
     const some = !!(say || avg), chg = v => fin(v) ? ` <small class="${tint(v)}">${spct(v)}</small>` : '';
     const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
@@ -76,11 +76,11 @@
 
     why(c, n, total, say, p, hist, tg, sp);
     show('pg-fc-firms', firms.length > 0 || fcFail);
-    if (firms.length) firmTable(firms, up); else if (fcFail) put($('pg-fc-firms'), '<div class="pg-load">Each firm’s calls aren’t available right now. <button type="button" class="sk-read-more" data-retry>Try again</button></div>');
+    if (firms.length) firmList(firms, up, p); else if (fcFail) put($('pg-fc-firms'), '<div class="pg-load">Each firm’s calls aren’t available right now. <button type="button" class="sk-read-more" data-retry>Try again</button></div>');
     $('pg-fc-firms').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if ('retry' in b.dataset) return loadForecast();
-      if (b.dataset.k != null) { fcPick = b.dataset.k; fcAll = false; } else fcAll = !fcAll;
+      if (b.dataset.k != null) { fcPick = b.dataset.k; fcAll = false; } else if (b.dataset.o) fcSort = +b.dataset.o; else if ('all' in b.dataset) fcAll = !fcAll; else return;
       forecast();
     };
   }
@@ -124,21 +124,32 @@
     }
     put($('pg-fc-grid'), out.join('')); $('pg-fc-grid').className = 'kv-grid n' + (out.length || 1); show('pg-fc-why', out.length > 0);
   }
-  function firmTable(firms, up) {
-    const is = k => f => !k || (k === 'top' ? f.k >= fc.top_k : f.rating === k);
-    const who = f => ({ name: f.firm, firm: true, k: f.k, right: f.right == null ? null : f.right * 100, beat: f.beat == null ? null : f.beat * 100, calls: f.calls, rank: f.rank });
+  // Every firm's latest call: a bar from today's price to its target, all on one scale. The pale part is what a cut took off
+  function firmList(firms, up, p) {
+    const is = k => f => !k || (k === 'top' ? f.k >= fc.top_k : f.rating === k), low = s => String(s || '').toLowerCase();
     const kinds = [['', 'All'], ['buy', 'Buy'], ['hold', 'Hold'], ['sell', 'Sell'], ['top', 'Best-scored']].map(([k, l]) => [k, l, firms.filter(is(k)).length]).filter(x => x[2]);
-    const rows = firms.filter(is(fcPick)), list = fcAll ? rows : rows.slice(0, 10), low = s => esc(String(s || '').toLowerCase());
-    const did = f => f.action === 'up' && f.was ? `Upgraded from ${esc(f.was)}` : f.action === 'down' && f.was ? `Downgraded from ${esc(f.was)}` : f.action === 'init' ? 'Started coverage'
-      : f.target && f.prior && f.target > f.prior ? `<span class="pg-om">target </span>raised from ${px(f.prior)}` : f.target && f.prior && f.target < f.prior ? `<span class="pg-om">target </span>cut from ${px(f.prior)}` : 'No change';
+    const rows = firms.filter(is(fcPick)); if (fcSort) rows.sort((a, b) => (b.target || 0) - (a.target || 0));
+    const list = fcAll ? rows : rows.slice(0, 10), cut = f => f.target && f.prior > f.target * 1.001, raised = f => f.target && f.prior && f.target > f.prior * 1.001;
+    const did = f => f.action === 'up' && f.was ? ['up', `Upgraded from ${f.was}`] : f.action === 'down' && f.was ? ['dn', `Downgraded from ${f.was}`] : f.action === 'init' ? ['', 'Started coverage']
+      : raised(f) ? ['up', `Target raised from ${px(f.prior)}`] : cut(f) ? ['dn', `Target cut from ${px(f.prior)}`] : ['', 'No change'];
+    const who = f => ({ name: f.firm, firm: true, k: f.k, right: f.right == null ? null : f.right * 100, beat: f.beat == null ? null : f.beat * 100, calls: f.calls, rank: f.rank,
+      on: { symbol: cx.SYM, calls: [f, ...(f.before || [])].map(c => ({ at: cx.date(c.at), rating: RATE[c.rating] ? c.rating : '', word: RATE[c.rating] ? RATE[c.rating][0] : c.grade, target: c.target ? px(c.target) : '', did: did(c).map((w, i) => i ? w.replace(/^Target (.)/, (_, x) => x.toUpperCase()) : w) })) } });
+    // the scale is the same whatever is picked; one far-off target doesn't squeeze the rest
+    const us = firms.map(f => up(f.target)).filter(fin).sort((a, b) => a - b), q9 = us[Math.floor((us.length - 1) * 0.9)] || 0;
+    const hi = Math.max(0.1, Math.min(us[us.length - 1] || 0, Math.max(0.5, q9 * 1.5))), lo = Math.min(0, us[0] || 0), X = v => (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 100, z = X(0);
+    const span = (a, b) => `left:${Math.min(a, b).toFixed(2)}%;width:${Math.abs(b - a).toFixed(2)}%`;
+    const bar = f => { const v = up(f.target); if (!fin(v)) return '<span class="fr-no">No target given</span>'; const was = cut(f) ? up(f.prior) : null, t = T5[step(v, MOVE_AT)];
+      return `${was != null && was > 0 ? `<i class="fr-was" style="${span(z, X(was))}"></i>` : ''}<i class="fr-b ${t}${v > hi ? ' far' : ''}" style="${span(z, X(v))}"></i>`; };
     put($('pg-fc-firms'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Each firm’s latest call from the past 12 months. Not every call is made public, so there can be fewer here than analysts above.')}>What each firm says</span></h2><span class="sk-card-note"><a class="sk-ranklink" href="community.html#firms">Firm rankings</a></span></div>
-      <div class="pg-chips" role="group" aria-label="Which firms">${kinds.map(([k, l, m]) => `<button type="button" class="pg-chip${k === fcPick ? ' on' : ''}" data-k="${k}" aria-pressed="${k === fcPick}">${l} ${m}</button>`).join('')}</div>
-      <table class="sk-table pg-firms"><thead><tr><th>Firm</th><th>Rating</th><th>Target</th><th class="pg-om">Vs. today</th><th>Latest call</th></tr></thead><tbody>
-      ${list.map(f => { const r = RATE[f.rating], v = up(f.target); return `<tr><td><div class="pg-firm"${KScore.attr(who(f))}><a href="${esc(KScore.firmUrl(f.firm))}">${esc(f.firm)}</a>${f.k != null ? `<small>${KScore.chip(who(f), { bare: true })}<span class="pg-om">${spct(f.beat)} vs. S&amp;P 500</span></small>` : ''}</div></td>
-        <td><span class="pg-rate ${f.rating || ''}">${r ? r[0] : esc(f.grade || NA)}</span>${r && low(f.grade) !== f.rating ? `<small>${esc(f.grade)}</small>` : ''}</td>
-        <td><b>${f.target ? cx.money(f.target) : NA}</b><small class="pg-on ${tint(v)}">${fin(v) ? spct(v) : ''}</small></td><td class="pg-om ${tint(v)}">${spct(v)}</td>
-        <td><span class="pg-did">${did(f)}</span><small>${cx.date(f.at)}</small></td></tr>`; }).join('')}</tbody></table>
-      ${rows.length > 10 ? `<button type="button" class="sk-read-more">${fcAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
+      <div class="fr-top"><div class="pg-chips" role="group" aria-label="Which firms">${kinds.map(([k, l, m]) => `<button type="button" class="pg-chip${k === fcPick ? ' on' : ''}" data-k="${k}" aria-pressed="${k === fcPick}">${l} ${m}</button>`).join('')}</div>
+        <div class="fr-sort" role="group" aria-label="Order">${['Newest', 'Highest target'].map((l, i) => `<button type="button" data-o="${i}" aria-pressed="${i === fcSort}">${l}</button>`).join('')}</div></div>
+      <div class="fr-h" aria-hidden="true"><span>Firm</span><span>Rating</span><span class="fr-ax"><b style="${z < 14 ? 'left:0' : `left:${z.toFixed(2)}%;transform:translateX(-50%)`}">Today ${cx.money(p)}</b>${list.some(f => cut(f) && up(f.prior) > 0) ? '<span class="fr-key"><i></i>Cut from the last target</span>' : ''}</span><span>Target</span><span>Latest call</span></div>
+      <ul class="fr-l">${list.map(f => { const r = RATE[f.rating], v = up(f.target), [c, w] = did(f), a = who(f); return `<li><div class="fr-w"${KScore.attr(a)}><span class="fr-av" aria-hidden="true">${esc(KScore.initials(f.firm))}</span><span><a href="${esc(KScore.firmUrl(f.firm))}">${esc(f.firm)}</a>${f.k != null ? KScore.chip(a, { bare: true }) : ''}</span></div>
+        <div class="fr-r"><b class="${f.rating || ''}">${r ? r[0] : esc(f.grade || NA)}</b>${r && low(f.grade) !== f.rating ? `<small>${esc(f.grade)}</small>` : ''}</div>
+        <div class="fr-t" style="--z:${z.toFixed(2)}%">${bar(f)}</div>
+        <div class="fr-p"><b>${f.target ? cx.money(f.target) : NA}</b><small class="${tint(v)}">${fin(v) ? spct(v) : ''}</small></div>
+        <div class="fr-d"><span class="${c}">${esc(w)}</span><small>${cx.date(f.at)}</small></div></li>`; }).join('')}</ul>
+      ${rows.length > 10 ? `<button type="button" class="sk-read-more" data-all>${fcAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
   }
   // The past year's price running into a column of price targets on the same scale. The column is split at today's price:
   // green above it, red below. All of it is the range, the solid part is the gap from today to the average

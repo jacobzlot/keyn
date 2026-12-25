@@ -13,6 +13,7 @@ VALID_DAYS = 365          # a target is for the next 12 months; after that it no
 MIN_FIRMS = 3             # fewer targets than this don't make an average
 SANE = (0.2, 5.0)         # target / price outside this: another currency or share unit, not a forecast
 HISTORY_DAYS = 365
+EARLIER = 3               # calls before the latest one, for the firm's card
 
 
 def _split_factor(day, splits):
@@ -35,6 +36,21 @@ def all_splits(long_splits, profile):
     return sorted(out)
 
 
+def _prior(quoted, target, price, day, splits):
+    """The target a firm had before this call, in today's shares. Yahoo quotes it with every call, so it is right even when
+    a call in between is missing from the list. Shortly after a split it can still be from before it (JP Morgan on
+    SanDisk: $2,250, then $281 after an 8-for-1 split), so the reading closest to the new target counts."""
+    if not quoted:
+        return None
+    now = quoted / _split_factor(day, splits)
+    recent = [r for d, r in splits if d <= day < d + datetime.timedelta(days=VALID_DAYS)]
+    fit = [p for p in [now] + [now / r for r in recent] if not price or SANE[0] <= p / price <= SANE[1]]
+    if not fit:
+        return None
+    p = min(fit, key=lambda p: abs(math.log(p / target)))
+    return target if recent and abs(p / target - 1) < 0.005 else p   # $281.25 is a rounded $281, not a cut
+
+
 def clean_actions(acts, days, closes, splits):
     """analyst_actions rows -> [{firm, day, grade, was, action, target, prior}] oldest first, targets in
     today's shares. days / closes: split-adjusted daily closes, ascending."""
@@ -53,15 +69,10 @@ def clean_actions(acts, days, closes, splits):
             if px and not SANE[0] <= tgt / px <= SANE[1]:
                 tgt = None
         before = last.get(firm)
-        # the firm's own last target; the one Yahoo quotes can be from before a split
-        if before and before["target"]:
+        prior = _prior(a["pt_prior"], tgt, px, day, splits) if tgt else None
+        before = last.get(firm)
+        if prior is None and before:
             prior = before["target"]
-        elif a["pt_prior"] and tgt and not any(d <= day < d + datetime.timedelta(days=VALID_DAYS) for d, _ in splits):
-            prior = a["pt_prior"] / _split_factor(day, splits)
-            if px and not SANE[0] <= prior / px <= SANE[1]:
-                prior = None
-        else:
-            prior = None
         row = {"firm": firm, "day": day, "at": a["graded_at"], "grade": a["to_grade"], "was": a["from_grade"],
                "action": a["action"], "target": tgt, "prior": prior}
         out.append(row)
@@ -117,17 +128,21 @@ def revisions(rows, today, days):
 def firms_now(rows, scores, to_rating, today):
     """Each firm's latest call from the past year, newest first. scores: {firm: analyst_scores row}."""
     from features.ratings import k_score
-    latest = {}
+    latest, calls = {}, {}
     for r in rows:
+        calls.setdefault(r["firm"], []).append(r)
         if (today - r["day"]).days <= VALID_DAYS:
             latest[r["firm"]] = r
+    price = lambda v: v and round(v, 2)
     out = []
     for r in sorted(latest.values(), key=lambda r: r["at"], reverse=True):
         s = scores.get(r["firm"]) or {}
         out.append({"firm": r["firm"], "rating": to_rating(r["grade"]), "grade": r["grade"], "was": r["was"],
                     "action": r["action"], "at": r["at"].isoformat(),
-                    "target": r["target"] and round(r["target"], 2), "prior": r["prior"] and round(r["prior"], 2),
-                    "k": k_score(s.get("percentile")), "rank": s.get("rank"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored")})
+                    "target": price(r["target"]), "prior": price(r["prior"]),
+                    "k": k_score(s.get("percentile")), "rank": s.get("rank"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored"),
+                    "before": [{"at": c["at"].isoformat(), "rating": to_rating(c["grade"]), "grade": c["grade"], "was": c["was"], "action": c["action"],
+                                "target": price(c["target"]), "prior": price(c["prior"])} for c in calls[r["firm"]][-1 - EARLIER:-1][::-1]]})
     return out
 
 
