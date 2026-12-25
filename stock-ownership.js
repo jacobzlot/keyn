@@ -237,19 +237,21 @@
   let shAll = false;
   function shorts() {
     const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
-    show('sh-top', on); if (!on) { ['sh-hero', 'sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
-    const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio), red = v => `<span style="color:var(--k-${v})">`;
-    put($('sh-top'), topline('How heavily is it bet against?', ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'][k], ANTI[k], si ? when(si.as_of) : '') + stats([
-      stat('Sold short', pc2(now), 'Short sellers borrow shares and sell them, hoping to buy them back for less. This is what they have sold as a share of all the shares that trade freely.'),
-      kr >= 0 ? stat('Against its average', `${red(kr === 2 ? 'ok-ink' : kr > 2 ? 'bad' : 'good')}${spct(rel / 100)}</span>`, `How far that is from its own average of the past year, ${pc2(si.avg_pct)}.`) : '',
-      stat('Bet against it', si && p ? cx.big(si.shares * p) : null, si ? `${count(si.shares)} shares sold short, at today’s price.` : ''),
-      fin(days) ? stat('Days to buy back', days.toFixed(1), 'How many days of normal trading it would take short sellers to buy back everything they sold.') : '',
-      fin(oi) ? stat('Put to call ratio', oi.toFixed(2), 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.') : '']));
-    show('sh-hero', h.length > 5);
-    if (h.length > 5) chart('short', 'sh-chart', b => tide(b, h, si.avg_pct));
+    show('sh-top', on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
+    const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio);
+    put($('sh-head'), topline('How heavily is it bet against?', ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'][k], ANTI[k], si ? when(si.as_of) : ''));
+    const ds = h.map(r => r.days).filter(fin), da = ds.length > 5 ? ds.reduce((a, v) => a + v, 0) / ds.length : null, peers = (si && si.peers) || {}, cap = (state.S.live && state.S.live.marketCap) ?? (state.S.stock && state.S.stock.quote && state.S.stock.quote.market_cap);
+    const usd = si && p ? si.shares * p : null, part = usd && cap ? usd / cap * 100 : null, HOW = ['Very low', 'Low', 'Moderate', 'High', 'Very high'];
+    const peaks = [
+      { l: 'Sold short', v: pc2(now), n: now, at: LEVEL, z: 40, w: HOW, tip: 'Short sellers borrow shares and sell them, hoping to buy them back for less. This is what they have sold as a share of all the shares that trade freely.', say: [`${pc2(now)} of its shares`, peers.all && `${pc2(peers.all)} is usual for a stock`] },
+      usd && { l: 'Bet against it', v: cx.big(usd), n: part ?? now, at: LEVEL, z: 40, w: HOW, tip: 'What the shares sold short are worth at today’s price. The height is how large that is next to the whole company.', say: [`${count(si.shares)} shares sold short`, part && `${pc2(part)} of what the company is worth`] },
+      kr >= 0 && { l: 'Against its average', v: spct(rel / 100), n: rel, at: [-25, -8, 8, 25, Infinity], a: -60, z: 60, w: ['Far below', 'Below', 'About average', 'Above', 'Far above'], tip: 'How far the share sold short is from its own average of the past year.', say: [`${pc2(now)} sold short now`, `${pc2(si.avg_pct)} on average this past year`] },
+      fin(days) && { l: 'Days to buy back', v: days.toFixed(1), n: days, at: [2, 4, 7, 10, Infinity], z: 15, w: HOW, tip: 'How many days of normal trading it would take short sellers to buy back everything they sold.', say: [`${days.toFixed(1)} days of normal trading`, da && `${da.toFixed(1)} on average this past year`] },
+      fin(oi) && { l: 'Put to call ratio', v: oi.toFixed(2), n: oi, at: [0.4, 0.6, 0.9, 1.3, Infinity], z: 2, w: ['Expects a rise', 'Leans to a rise', 'Balanced', 'Leans to a fall', 'Expects a fall'], tip: 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.', say: [`${Math.round(oi * 100)} bets on a fall for every 100 on a rise`, 'Around 70 is usual'] }].filter(Boolean);
+    chart('short', 'sh-chart', b => ridge(b, peaks));
 
-    const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), peers = (si && si.peers) || {}, was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
-    const pm = Math.max(now, peers.group || 0, peers.all || 0), gap = peers.group ? now / peers.group : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1, ds = h.map(r => r.days).filter(fin), da = ds.length > 5 ? ds.reduce((a, v) => a + v, 0) / ds.length : null;
+    const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
+    const pm = Math.max(now, peers.group || 0, peers.all || 0), gap = peers.group ? now / peers.group : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1;
     const puts = pc && ((pc.put_oi || 0) + (pc.call_oi || 0)) ? pc.put_oi / (pc.put_oi + pc.call_oi) : null, ko = fin(oi) ? step(oi, [0.4, 0.6, 0.9, 1.3, Infinity]) : -1;
     cards('sh-why', 'sh-grid', [
       was.length > 2 && { t: 'Is it more than usual?', tip: 'Today’s short interest next to its own past. Rising bets mean more investors expect the price to fall.', body: was.map(([l, v, c]) => bar(l, v / wm, c, pc2(v))).join(''), words: ['Far below average', 'Below average', 'About average', 'Above average', 'Far above average'], on: kr, tn: ANTI[kr], a: 'Below', b: 'Above' },
@@ -267,24 +269,33 @@
     const on = Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
     return { on, tn: 'na', words: ['Unlikely', 'Not very likely', 'Possible', 'Primed for one'] };
   }
-  // The past year of short interest around its own average: red where more than usual was sold short, green where less
-  function tide(box, h, avg) {
-    const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 270 : 320, T = 26, B = H - 34, R = sm ? 74 : 104, x1 = W - R; if (W < 80) return;
-    const v = h.map(r => r.pct), n = h.length - 1, room = Math.max(avg * 0.2, 0.3), z = Math.max(...v, avg + room), a = Math.max(0, Math.min(...v, avg - room)), t = h.map(r => Date.parse(r.date)), X = i => (t[i] - t[0]) / (t[n] - t[0]) * x1, Y = q => T + (z - q) / (z - a) * (B - T), y = Y(avg), line = K.curve(h.map((r, i) => [X(i), Y(r.pct)])), shape = `${line}L${f1(x1)},${f1(y)}L0,${f1(y)}Z`;
-    let yn = Y(v[n]), ya = y; if (Math.abs(yn - ya) < 40) { const m = (yn + ya) / 2, s = yn <= ya ? -1 : 1; yn = m + s * 20; ya = m - s * 20; } const mv = Math.max(0, 18 - Math.min(yn, ya)) - Math.max(0, Math.max(yn, ya) - B + 14); yn += mv; ya += mv;
-    const mon = i => when(h[i].date, { month: 'short', year: 'numeric' }), side = q => q > avg * 1.005 ? 'dn' : q < avg * 0.995 ? 'up' : 'na';
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="ow-sh" role="img" aria-label="${pc2(v[n])} of the shares are sold short now, against an average of ${pc2(avg)} over the past year">
-      <defs><clipPath id="sh-a"><rect x="-4" y="-10" width="${W}" height="${f1(y + 10)}"/></clipPath><clipPath id="sh-b"><rect x="-4" y="${f1(y)}" width="${W}" height="${H}"/></clipPath></defs>
-      ${[['a', 'dn'], ['b', 'up']].map(([c, k]) => `<g clip-path="url(#sh-${c})" class="${k}"><path d="${shape}"/><path d="${line}" class="l"/></g>`).join('')}
-      <line x1="0" x2="${f1(x1)}" y1="${f1(y)}" y2="${f1(y)}" class="pt-now"/>
-      <text x="${f1(x1 + 14)}" y="${f1(yn - 5)}" class="pt-l">Now</text><text x="${f1(x1 + 14)}" y="${f1(yn + 13)}" class="pt-v ${side(v[n])}">${pc2(v[n])}</text><text x="${f1(x1 + 14)}" y="${f1(ya - 5)}" class="pt-l">Average</text><text x="${f1(x1 + 14)}" y="${f1(ya + 13)}" class="pt-v">${pc2(avg)}</text>
-      <text x="0" y="${H - 8}" class="pt-l">${mon(0)}</text><text x="${f1(x1)}" y="${H - 8}" text-anchor="end" class="pt-l">${mon(n)}</text>
-      <line class="kx-cross" y1="${T - 8}" y2="${B}"/><circle r="4.5" class="kx-hd main"/></svg>`;
-    const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), set = (el, o) => Object.entries(o).forEach(([k, q]) => el.setAttribute(k, q)), off = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
+  // Every figure is a peak in one range: the higher and redder it stands, the more heavily the stock is bet against.
+  // Heights follow the five levels the words and colours use, so peaks of different figures can be compared
+  function ridge(box, list) {
+    const W = Math.round(box.clientWidth), n = list.length, key = W + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
+    const sm = W < 620, T = sm ? 54 : 46, cw = W / n, X = i => cw * (i + 0.5), kn = list.map(q => step(q.n, q.at)), tone = i => ANTI[kn[i]];
+    const high = list.map((q, i) => { const lo = kn[i] ? q.at[kn[i] - 1] : q.a || 0, hi = fin(q.at[kn[i]]) ? q.at[kn[i]] : q.z; return Math.max(0.09, (kn[i] + Math.max(0, Math.min(1, (q.n - lo) / (hi - lo)))) / 5); });
+    const tall = sm ? 175 : 258, B = Math.round(T + Math.max(0.45, ...high) * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
+    // soft peaks that run into each other and come down to the ground at both ends
+    const s = cw * 0.36, end = x => { const u = Math.max(0, 1 - Math.min(x, W - x) / (cw * 0.5)); return (1 - u * u) ** 2 / Math.exp(-0.9 * (u * cw * 0.5 / s) ** 2); }, raw = x => high.reduce((a, v, i) => a + v * Math.exp(-0.9 * ((x - X(i)) / s) ** 2), 0) * end(x);
+    const fit = high.map((v, i) => v / raw(X(i))), m = 1.5, up = x => { const at = Math.max(0, Math.min(n - 1, x / cw - 0.5)), i = Math.floor(at), q = at - i, e = q * q * (3 - 2 * q); return raw(x) * (fit[i] + ((fit[i + 1] ?? fit[i]) - fit[i]) * e); };
+    const Y = v => B - m - v * tall, N = Math.round(W / 1.5), pts = Array.from({ length: N + 1 }, (_, i) => { const x = m + (W - 2 * m) * i / N; return [x, Y(up(x))]; }), line = 'M' + pts.map(p => p.map(f1).join()).join('L');
+    // green to red goes through the grey of an average figure, not through brown
+    const v = t => `var(--k-${t})`, mix = (a, b, q) => `color-mix(in srgb, ${v(b)} ${q}%, ${v(a)})`, good = t => t === 'good' || t === 'fair', stops = [];
+    list.forEach((_, i) => {
+      const a = tone(i), b = i < n - 1 ? tone(i + 1) : a, x = q => (X(i) + cw * (0.08 + 0.84 * q)) / W; stops.push([X(i) / W, v(a)]); if (a === b) return;
+      const turn = a !== 'ok' && b !== 'ok' && good(a) !== good(b), leg = (p, q, x0, x1) => [[0, 0], [0.2, 10], [0.35, 28], [0.5, 50], [0.65, 72], [0.8, 90], [1, 100]].forEach(([k, c]) => stops.push([x(x0 + (x1 - x0) * k), mix(p, q, c)]));
+      if (turn) { leg(a, 'ok', 0, 0.5); leg('ok', b, 0.5, 1); } else leg(a, b, 0, 1);
+    });
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="sh-r" role="img" aria-label="${list.map((q, i) => `${q.l} ${q.v}, ${q.w[kn[i]].toLowerCase()}`).join('. ')}">
+      <defs><linearGradient id="sh-c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${stops.map(([o, c]) => `<stop offset="${o.toFixed(4)}" style="stop-color:${c}"/>`).join('')}</linearGradient><linearGradient id="sh-f" gradientUnits="userSpaceOnUse" x1="0" y1="${B - tall}" x2="0" y2="${B}"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient><mask id="sh-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#sh-f)"/></mask></defs>
+      <g class="r"><path d="${line}Z" fill="url(#sh-c)" mask="url(#sh-m)"/><path d="${line}Z" class="l"/></g>${list.map((q, i) => `<text x="${f1(X(i))}" y="${f1(Math.min(...pts.filter(p => Math.abs(p[0] - X(i)) < 26).map(p => p[1])) - (sm ? 10 : 14))}" text-anchor="middle">${q.v}</text>`).join('')}</svg>
+      <div class="sh-k" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${list.map((q, i) => `<div><p><span class="sk-dotted"${cx.tipAttr(q.tip)}>${q.l}</span></p><b class="${tone(i)}">${q.w[kn[i]]}</b></div>`).join('')}</div>`;
+    const svg = box.firstChild, text = svg.querySelectorAll('text'), cols = box.querySelectorAll('.sh-k > div'), tip = tipFor(box, W), off = () => { box.classList.remove('hot'); [...text, ...cols].forEach(t => t.classList.remove('on')); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = e => {
-      const mx = e.clientX - svg.getBoundingClientRect().left; if (mx > x1 + 8) return off();
-      const i = h.reduce((m, _, j) => Math.abs(X(j) - mx) < Math.abs(X(m) - mx) ? j : m, 0), x = X(i), c = v[i] / avg - 1, same = Math.abs(c) < 0.005; set(cross, { x1: x, x2: x }); set(dot, { cx: x, cy: Y(v[i]) }); cross.classList.add('on'); dot.classList.add('on');
-      tip.show(x < W / 2 ? x + 12 : x - 12, Math.max(0, Y(v[i]) - 78), `<b>${pc2(v[i])} sold short</b><span>${same ? 'Its average' : `${pct(Math.abs(c))} ${c > 0 ? 'above' : 'below'} its average`}</span><small>${when(h[i].date)}</small>`);
+      const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left) / cw))), q = list[i], x = X(i); off(); box.classList.add('hot'); text[i].classList.add('on'); cols[i].classList.add('on');
+      const by = text[i].getBBox().width / 2 + 14; tip.show(0, Math.min(B - 58, Math.max(0, Y(high[i]) - 44)), `<b>${q.say[0]}</b>${q.say[1] ? `<span>${q.say[1]}</span>` : ''}`);
+      const t = box.querySelector('.pg-tip'), w = t.offsetWidth; if (sm) { t.style.left = `${Math.max(0, Math.min(W - w, x - w / 2))}px`; t.style.top = `${text[i].getBBox().y - t.offsetHeight - 6}px`; } else t.style.left = `${x + by + w <= W ? x + by : x - by - w}px`;   // beside the figure or above it, never over it
     };
     svg.onpointerleave = off;
   }
