@@ -319,6 +319,10 @@ def compute(A, Q, splits=()):
     for n in (3, 5, 10):
         old = _ago(A, A[0]["period_end"], n) if A else None
         o[f"roic_chg_{n}y"] = A[0]["roic"] - old["roic"] if old and A[0]["roic"] is not None and old["roic"] is not None else None
+    # the usual profit margin: the middle one of the last five years, so one boom or one bad year doesn't move it
+    nm = sorted(r["net_income"] / r["revenue"] for r in A[:5] if r.get("net_income") is not None and (r.get("revenue") or 0) > 0)
+    if len(nm) >= 3:
+        o["nm_5y"] = max(-5.0, min(5.0, (nm[(len(nm) - 1) // 2] + nm[len(nm) // 2]) / 2))
     for k in ("roe_5y", "roa_5y", "roic_5y"):
         if o[k] is not None and abs(o[k]) > 5:
             o[k] = None
@@ -352,6 +356,22 @@ def eps_history(A, splits):
     fs = split_factors(A, splits, max(filed) if filed else None, 2)
     return [(r["period_end"], r["eps_diluted"] / f) for r, f in zip(A, fs)
             if f is not None and r.get("eps_diluted") is not None]
+
+
+def sales_history(A, Q, splits):
+    """[(period_end, sales per share on today's basis)], oldest first: every fiscal year, then the last four quarters
+    when they end later."""
+    A, Q = (sorted(x, key=lambda r: r["period_end"], reverse=True) for x in (A, Q))
+    filed = [r["filed"] for r in A + Q if r.get("filed")]
+    last = max(filed) if filed else None
+    out = [(r["period_end"], r["revenue"] / (r["shares_diluted"] * f)) for r, f in zip(A, split_factors(A, splits, last, 2))
+           if f and (r.get("shares_diluted") or 0) > 0 and (r.get("revenue") or 0) > 0]
+    ttm = _ttm(Q, "revenue")
+    if ttm and ttm > 0 and (not out or Q[0]["period_end"] > out[0][0]):
+        f = split_factors(Q[:1], splits, last, 1)[0]
+        if f and (Q[0].get("shares_diluted") or 0) > 0:
+            out.insert(0, (Q[0]["period_end"], ttm / (Q[0]["shares_diluted"] * f)))
+    return out[::-1]
 
 
 def parse_splits(js):

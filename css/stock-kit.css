@@ -392,7 +392,7 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 
 /* Fair value: the zones under the hill, and the methods */
 .vl-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 56px; } .vl-two.solo { grid-template-columns: minmax(0, 760px); }
-.vl-two .kv-top { margin-bottom: 14px; } .vl-two .kv-s { flex: 1 1 auto; min-width: 0; padding: 12px 20px 12px 0; } .vl-two .kv-s b small.up { color: var(--k-good); } .vl-two .kv-s b small.dn { color: var(--k-bad); }
+.vl-two .kv-top { margin-bottom: 14px; } .vl-none { margin: 0; font-size: 14px; color: var(--k-muted, #6b7280); } .vl-two .kv-s { flex: 1 1 auto; min-width: 0; padding: 12px 20px 12px 0; } .vl-two .kv-s b small.up { color: var(--k-good); } .vl-two .kv-s b small.dn { color: var(--k-bad); }
 .vl-peaks { position: relative; margin-top: 8px; } .vl-peaks svg { display: block; touch-action: pan-y; } .vl-peaks .a { opacity: .14; } .vl-peaks .f { opacity: .13; transition: opacity .15s; } .vl-peaks .e { fill: none; stroke-width: 2.25; stroke-linejoin: round; }
 .vl-peaks .hot .f:not(.on) { opacity: .05; } .vl-peaks .f.on { opacity: .6; } .vl-peaks .now { stroke: var(--k-ink); stroke-width: 1.5; }
 .vl-peaks .gap { stroke-width: 5; stroke-linecap: round; stroke: var(--k-ok); } .vl-peaks .gap.good { stroke: var(--k-good); } .vl-peaks .gap.fair { stroke: var(--k-fair); } .vl-peaks .gap.weak { stroke: var(--k-weak); } .vl-peaks .gap.bad { stroke: var(--k-bad); }

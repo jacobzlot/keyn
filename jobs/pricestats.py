@@ -248,9 +248,33 @@ def pe_avgs(pdays, pvals, px, eps_hist):
     return out
 
 
-def compute(dly, lng, bench, rf, eps_hist=()):
+def ps_rel(pdays, pvals, sales):
+    """The usual price / sales over the last 5 years (the middle of its quarterly readings), as a multiple of
+    today's. Both come from the same series, so currencies and share classes cancel out. sales: oldest first."""
+    if len(sales) < 2 or not pvals or (pdays[-1] - sales[-1][0]).days > 550:
+        return None
+    ends = [e for e, _ in sales]
+
+    def ratio(d):
+        p, t = at(pdays, pvals, d), d - timedelta(days=60)   # sales are public about two months after a period ends
+        if p is None or d < pdays[0] or t < ends[0]:
+            return None
+        i = bisect.bisect_right(ends, t)
+        s = sales[i - 1][1]
+        if i < len(sales):
+            s += (sales[i][1] - s) * (t - ends[i - 1]).days / (ends[i] - ends[i - 1]).days
+        return p / s
+
+    now = pvals[-1] / sales[-1][1]
+    v = sorted(x for x in (ratio(pdays[-1] - timedelta(days=91 * k)) for k in range(1, 21)) if x)
+    if len(v) < 4 or now <= 0:
+        return None
+    return max(0.02, min(50.0, (v[(len(v) - 1) // 2] + v[len(v) // 2]) / 2 / now))
+
+
+def compute(dly, lng, bench, rf, eps_hist=(), sales=()):
     """dly: daily_series(); lng: price_long row dict or None; bench: prepared benchmark series;
-    eps_hist: [(fiscal year end, EPS on today's share basis)] newest first."""
+    eps_hist: [(fiscal year end, EPS on today's share basis)] newest first; sales: statements.sales_history()."""
     s = {}
     dd, close, adj = dly["days"], dly["close"], dly["adj"]
     today, px = dd[-1], close[-1]
@@ -299,6 +323,7 @@ def compute(dly, lng, bench, rf, eps_hist=()):
 
     if eps_hist and pdays and pdays[0] <= eps_hist[-1][0]:
         s.update(pe_avgs(pdays, pvals, px, eps_hist))
+    s["ps_rel"] = ps_rel(pdays, pvals, sales)
 
     # 52-week and all-time highs and lows (intraday)
     i0 = bisect.bisect_left(dd, back(today, 1))
@@ -438,15 +463,19 @@ def _load_long(conn, symbols):
     return out
 
 
-def _load_eps(conn, symbols, longs):
-    """Annual diluted EPS per symbol on today's share basis, newest first."""
+def _load_history(conn, symbols, longs):
+    """Per symbol, on today's share basis: (yearly diluted EPS, newest first; sales per share, oldest first)."""
     rows = {}
     for r in conn.execute(
-            "SELECT t.symbol, f.period_end, f.eps_diluted, f.shares_diluted, f.filed FROM financials f "
-            "JOIN tickers t ON t.cik = f.cik WHERE t.symbol = ANY(%s) AND f.period_type = 'A'", (symbols,)):
-        rows.setdefault(r[0], []).append({"period_end": r[1], "eps_diluted": r[2], "shares_diluted": r[3], "filed": r[4]})
-    return {sym: statements.eps_history(a, statements.parse_splits((longs.get(sym) or {}).get("splits")))
-            for sym, a in rows.items()}
+            "SELECT t.symbol, f.period_type, f.period_end, f.eps_diluted, f.shares_diluted, f.filed, f.revenue FROM financials f "
+            "JOIN tickers t ON t.cik = f.cik WHERE t.symbol = ANY(%s) AND f.period_type IN ('A', 'Q')", (symbols,)):
+        rows.setdefault(r[0], {"A": [], "Q": []})[r[1]].append(
+            {"period_end": r[2], "eps_diluted": r[3], "shares_diluted": r[4], "filed": r[5], "revenue": r[6]})
+    out = {}
+    for sym, x in rows.items():
+        splits = statements.parse_splits((longs.get(sym) or {}).get("splits"))
+        out[sym] = statements.eps_history(x["A"], splits), statements.sales_history(x["A"], x["Q"], splits)
+    return out
 
 
 def _rf(conn):
@@ -520,13 +549,13 @@ def run(conn, limit=None):
     for b in range(0, len(symbols), BATCH):
         batch = symbols[b:b + BATCH]
         daily, longs = _load_daily(conn, batch, start), _load_long(conn, batch)
-        eps = _load_eps(conn, batch, longs)
+        hist = _load_history(conn, batch, longs)
         for sym in batch:
             rows = daily.get(sym)
             if not rows or (latest - rows[-1][0]).days > STALE_DAYS or len(rows) < 2:
                 continue
             try:
-                stats[sym] = div_record(sym, compute(daily_series(rows), longs.get(sym), bench, rf, eps.get(sym) or ()),
+                stats[sym] = div_record(sym, compute(daily_series(rows), longs.get(sym), bench, rf, *hist.get(sym, ())),
                                         rows[-1][0].year - 1)
             except Exception as e:   # one odd series must not sink the job
                 failed += 1

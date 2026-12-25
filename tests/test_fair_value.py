@@ -43,8 +43,10 @@ def test_company():
     assert m["dcf"]["low"] < m["dcf"]["value"] < m["dcf"]["high"]
     assert m["graham_fv"]["fits"] and m["lynch_fv"]["fits"]
     assert not m["graham_num"]["fits"] and m["graham_num"]["why"]   # earns 50% on its book value
-    vals = sorted(x["value"] for x in m.values() if x["fits"])
-    assert out["answer"]["n"] == len(vals) == 5 and out["answer"]["value"] == vals[2] and out["answer"]["sure"]
+    vals = [x["value"] for x in m.values() if x["fits"] and x["group"] != "street"]
+    a = out["answer"]
+    assert a["n"] == len(vals) == 4 and a["sure"] and min(vals) < a["value"] < 100 and a["low"] < a["value"] < a["high"]
+    assert run(target=500.0)[0]["answer"] == a              # Wall Street has its own panel
     assert out["needs"]["what"] == "growth" and out["cost"] == {"what": "roic", "ret": 0.3, "cost": 0.1}
 
 
@@ -81,6 +83,59 @@ def test_one_off_profit_counts_nowhere():
 def test_loss_maker_gets_no_verdict_from_two_methods_far_apart():
     out, m = run(eps_ttm=-2.0, net_income=-2e9, fcf_sbc=-3e9, graham_fv=None, graham_num=None, lynch_fv=None)
     assert set(m) == {"ps", "target"} and not out["answer"]["sure"]
+
+
+def row(key, value, group="industry"):
+    return {"key": key, "group": group, "value": value, "fits": True}
+
+
+def test_a_company_never_priced_like_its_industry():
+    near = f._answer([row("pe_ttm", 100), row("ps_own", 110)], 100)["value"]
+    assert 100 < near < 110
+    # its industry says $10, its own past $80: the past gets 80% of the say, and the answer stays unsure
+    far = f._answer([row("pe_ttm", 10), row("ev_ebitda", 10), row("pe_fwd", 10), row("ps_own", 80)], 100)
+    assert 50 < far["value"] < 80 and not far["sure"]
+    # four methods of one kind have one say, like one
+    one = f._answer([row("pe_ttm", 10), row("ps_own", 80)], 100)
+    assert abs(one["value"] - far["value"]) < 0.01
+
+
+def test_far_answers_are_pulled_back_but_keep_their_order():
+    vals = [f._answer([row("pe_ttm", v), row("ps_own", v)], 100) for v in (20, 90, 100, 120, 300, 500)]
+    got = [a["value"] for a in vals]
+    assert got == sorted(got) and got[2] == 100 and 116 < got[3] < 120 and 170 < got[4] < 200
+    wide = [a["high"] / a["low"] for a in vals]
+    assert wide[4] > wide[3] > wide[2]                      # and are less certain
+
+
+def test_a_boom_is_not_priced_as_if_it_lasts():
+    kw = dict(revenue=25e9, nm_5y=0.02)                     # keeps 20% of its sales, usually 2%
+    assert abs(run(**kw)[1]["pe_ttm"]["value"] - 75 * 0.55) < 0.01
+    assert "above its usual level" in run(**kw)[1]["pe_ttm"]["what"]
+    grow = dict(PEERS, rev_3y={"value": 0.4, "low": 0.0, "median": 0.05, "high": 0.1})
+    assert run(grow, rev_3y=0.4, revenue=25e9, nm_5y=0.2)[1]["pe_ttm"]["value"] > 100      # steady and faster than its industry
+    assert run(grow, rev_3y=0.4, **kw)[1]["pe_ttm"]["value"] < 42                          # a boom's growth earns nothing extra
+    # a new company without a past of its own: its industry's usual margin
+    young = run(dict(PEERS, net_margin={"value": 0.2, "low": 0.0, "median": 0.02, "high": 0.1}), revenue=25e9)
+    assert abs(young[1]["pe_ttm"]["value"] - 75 * 0.55) < 0.01
+
+
+def test_usual_price_to_sales():
+    from datetime import date, timedelta
+    import statements
+    from jobs.pricestats import ps_rel
+    days = [date(2020, 1, 3) + timedelta(days=7 * i) for i in range(364)]
+    A = [{"period_end": date(y, 12, 31), "revenue": 100.0 * 1.2 ** (y - 2019), "shares_diluted": 10, "filed": date(y + 1, 2, 10)} for y in range(2019, 2026)]
+    sales = statements.sales_history(A, [], [])
+    assert sales[0] == (date(2019, 12, 31), 10.0) and len(sales) == 7
+    flat = ps_rel(days, [50.0] * 364, sales)                # sales grew under a flat price: it used to cost more
+    assert 1.3 < flat < 1.5
+    up = ps_rel(days, [50.0] * 363 + [100.0], sales)
+    assert abs(up - flat / 2) < 1e-6                        # twice today's price: half the way back
+    assert ps_rel(days[-30:], [50.0] * 30, sales) is None   # listed half a year ago
+    Q = [{"period_end": date(2026, 3 * q, 28), "revenue": 90.0, "shares_diluted": 10, "filed": date(2026, 11, 1)} for q in (1, 2, 3)]
+    Q.append({"period_end": date(2025, 12, 28), "revenue": 90.0, "shares_diluted": 10, "filed": date(2026, 2, 1)})
+    assert statements.sales_history(A, Q, [])[-1] == (date(2026, 9, 28), 36.0)
 
 
 def test_foreign_company_and_missing_figures():
