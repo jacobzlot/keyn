@@ -65,6 +65,7 @@ def test_a_subsidiary_in_the_same_filing_is_not_added():       # Dominion and Vi
 def test_the_printed_name_settles_a_wrong_tag():       # W. R. Berkley
     assert owed(("JuniorSubordinatedNotes", "Other liabilities", 17), ("OtherLiabilities", "Subordinated debentures", 10),
                 ("wrb:SeniorNotesAndOtherDebt", "Senior notes and other debt", 18))[0] == 28
+    assert owed(("DeferredTaxLiabilitiesOther", "Convertible senior notes, net of deferred financing costs", 145))[0] == 145       # CorMedix
 
 
 def test_a_part_listed_apart_from_the_total():       # Regions: the home loan bank advances are inside short-term borrowings
@@ -75,6 +76,11 @@ def test_a_part_listed_apart_from_the_total():       # Regions: the home loan ba
 def test_a_banks_total_that_holds_more_than_its_parts():       # First Merchants
     assert owed(("Deposits", "Deposits", 9000), ("FederalFundsPurchased", "Federal funds purchased", 99), ("FederalHomeLoanBankAdvances", "FHLB advances", 904),
                 ("SubordinatedDebt", "Subordinated notes", 185), ("DebtLongtermAndShorttermCombinedAmount", "Total borrowings", 1188))[0] == 1188
+
+
+def test_costs_are_taken_off():       # New Mountain
+    lines = [("UnsecuredDebt", "Unsecured notes", 778), ("LineOfCredit", "Credit facility", 422), ("DeferredFinanceCostsNet", "Debt issuance costs", 15)]
+    assert owed(*lines)[0] == owed(*lines, ("LongTermDebt", "Total debt", 1185))[0] == 1185
 
 
 def test_what_is_not_borrowing():

@@ -56,8 +56,10 @@ NOT_LABEL = re.compile(
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
 # where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
 PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
-PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|senior notes|notes payable|borrowings)\b", re.I)
+PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes"
+                   r"|notes payable|borrowings)\b(?!.*(?:receivable|interest|lease|warrant|equity|tax))", re.I)
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
+COSTS = re.compile(r"(?:Unamortized|DebtInstrumentUnamortized|DeferredFinanceCosts|DeferredDebt|Debt(?:Issuance|Financing)Costs)")   # taken off the debt
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
 FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesToCustomers|SecuritiesLoaned|BrokeragePayables")   # a bank or broker
 SHELL = 10_000   # dollars of assets: a company set up for an offering, whose business isn't in it yet
@@ -192,13 +194,15 @@ def _figure(line, day, entities=False, vie_apart=False):
 
 def _is_debt(line, bank):
     tag, label = line["concept"].split(":")[-1], line["label"]
+    if PLAIN.match(label) and not REPO.search(tag):
+        return True
     if NOT_CONCEPT.search(tag) or PLAIN_NOT.match(label):
         return False
     if REPO.search(tag) or REPO.search(label):
         return not bank
     if re.search("lease", tag + label, re.I) and not re.search("debt|borrow|note|loan", tag + label, re.I):
         return False
-    if NAMED.search(tag) or OTHER.match(tag) and PLAIN.match(label) and not NOT_LABEL.search(label):
+    if NAMED.search(tag):
         return True
     return bool(LABEL.search(label)) and not OTHER.match(tag) and not NOT_LABEL.search(label)
 
@@ -210,11 +214,9 @@ def owed(lines, day):
 
 
 def _owed(lines, day, entities=False):
-    if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(":Assets")), default=0) < SHELL:
-        return None
-    ends = ("Assets", END if any(x["concept"].endswith(":" + END) for x in lines) else FUND_END)
+    ends = (":Assets", ":" + (END if any(x["concept"].endswith(":" + END) for x in lines) else FUND_END))
     filled = lambda d: sum(d in x["values"] or d in x["split"] for x in lines)
-    if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ends) \
+    if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(ends)), default=0) < SHELL \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
         return None      # a few figures of another day come from the notes: that's no balance sheet
     found, on, seen, leases = [], False, set(), 0
@@ -234,6 +236,8 @@ def _owed(lines, day, entities=False):
         elif on and tag not in seen and _is_debt(x, bank):
             seen.add(tag)
             v = _figure(x, day, entities, vie_apart)
+            if v and COSTS.match(tag):
+                v = -abs(v) if found else 0
             if not v:
                 continue
             part = sum(f[1] for f in found if f[2] == later)
