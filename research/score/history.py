@@ -1,26 +1,25 @@
 """
-Each stock's Keyn rating on every day of the last YEARS years, for the chart on the stock page.
+Each stock's Keyn rating on every day since FIRST, for the chart on the stock page.
 
 Kept in data/score.json: "hist" {"from": day 0, "live": the first day recorded as published} and "past"
 {ticker: [day, rating, day, rating, ...]}, only the days the rating changed (counted from "from"; 0 = no rating).
 
 The first run works the past out week by week with today's method and only what was known at the time,
 as the backtest does (without estimate revisions, which have no history). It builds weekly panels a
-year at a time, ranked against the same stocks as the live rating, and takes some 10 minutes. After
-that every night adds the rating the site shows, and past days are never touched again.
+year at a time, ranked against the same stocks as the live rating, about a minute each. After that
+every night adds the rating the site shows, and past days are never touched again. If FIRST is moved
+back, the next run works out the days before "from" and leaves the rest as it is.
 """
 import os
 import subprocess
 import sys
 from datetime import date, timedelta
 
-YEARS = 5
+# prices go back to 2009, and SEC's company figures cover most stocks of size only from the reports of 2011
+FIRST = date(2012, 1, 2)
 SETTLE = 70       # days worked out before the first one kept: points carry over from week to week
 BLIP = 7          # a stock missing for up to this many days keeps its line unbroken
-
-
-def _ago(day, years):
-    return date(day.year - years, day.month, min(day.day, 28))
+GONE = 35         # ... and one missing for longer than this had no rating in between
 
 
 def load(prev):
@@ -31,9 +30,8 @@ def load(prev):
 
 
 def add(past, meta, as_of, ratings):
-    """Records the ratings published on `as_of` ({ticker: 1-10}) and drops what is over YEARS old."""
-    day0, today = date.fromisoformat(meta["from"]), date.fromisoformat(as_of)
-    n, cut = (today - day0).days, (_ago(today, YEARS) - day0).days
+    """Records the ratings published on `as_of` ({ticker: 1-10})."""
+    n = (date.fromisoformat(as_of) - date.fromisoformat(meta["from"])).days
     for t in set(past) | set(ratings):
         h, r = past.setdefault(t, []), int(ratings.get(t) or 0)
         if h and h[-2] >= n:                     # a second run on the same day replaces the first
@@ -42,8 +40,6 @@ def add(past, meta, as_of, ratings):
             del h[-2:]
         if r != (h[-1] if h else 0):
             h += [n, r]
-        while len(h) >= 4 and h[2] <= cut:
-            del h[:2]
         if not any(h[1::2]):
             del past[t]
     meta.setdefault("live", as_of)
@@ -72,13 +68,11 @@ def _week_scores(first, until, cy):
     return pd.DataFrame({"t": d["ticker"], "d": d["date"].dt.date, "raw": pct * 1000}).dropna()
 
 
-def rebuild(cy, as_of):
-    """(past, meta) for the weeks before the one of `as_of`."""
+def rebuild(cy, start, end):
+    """{ticker: [day, rating, ...]} for the weeks from `start` to `end`, days counted from `start`."""
     import pandas as pd
 
     from research.score.stability import step
-    today = date.fromisoformat(as_of)
-    start, end = _ago(today, YEARS), today - timedelta(days=today.weekday() + 1)
     parts, a = [], start - timedelta(days=SETTLE)
     a -= timedelta(days=a.weekday())             # whole weeks, so none is split between two panels
     while a <= end:
@@ -91,16 +85,48 @@ def rebuild(cy, as_of):
         state, prev, h = None, None, []
         for day, raw in zip(g["d"], g["raw"]):
             gap = (day - prev).days if prev else 7
-            if h and gap > 35:                   # not rated for over a month
+            if h and gap > GONE:
                 h += [(prev - start).days + 7, 0]
                 state = None
             state, prev = step(state, float(raw), max(1, round(gap * 5 / 7))), day
             if not h or h[-1] != state[1]:
                 h += [(day - start).days, int(state[1])]
-        if (end - prev).days > 35:
+        if (end - prev).days > GONE:
             h += [(prev - start).days + 7, 0]
         while len(h) >= 4 and h[2] <= 0:
             del h[:2]
         if any(h[1::2]):
             past[t] = h
-    return past, {"from": str(start)}
+    return past
+
+
+def join(older, past, days):
+    """`older` followed by `past`, whose day 0 is day `days` of `older`."""
+    out = {}
+    for t in set(older) | set(past):
+        h, new = list(older.get(t, [])), past.get(t, [])
+        if h and h[-1] and (not new or new[0] > GONE):
+            h += [days, 0]
+        for day, r in zip(new[::2], new[1::2]):
+            if r != (h[-1] if h else 0):
+                h += [max(day, 0) + days, r]
+        out[t] = h
+    return out
+
+
+def ready(prev, cy, as_of):
+    """(past, meta) up to the last run, reaching back to FIRST."""
+    have = load(prev)
+    if not have:
+        today = date.fromisoformat(as_of)
+        return rebuild(cy, FIRST, today - timedelta(days=today.weekday() + 1)), {"from": str(FIRST)}
+    past, meta = have
+    day0 = date.fromisoformat(meta["from"])
+    if day0 <= FIRST:
+        return have
+    try:
+        older = rebuild(cy, FIRST, day0 - timedelta(days=1))
+    except Exception as e:      # what is already kept can't be worked out again: never lose it
+        print(f"rating history before {day0} FAILED: {type(e).__name__}: {e}")
+        return have
+    return join(older, past, (day0 - FIRST).days), {**meta, "from": str(FIRST)}
