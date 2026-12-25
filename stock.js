@@ -472,7 +472,7 @@
     if (hoverHdr) {
       $('sk-price').textContent = fp(hoverHdr.price);
       $('sk-delta').innerHTML = deltaPair(hoverHdr.chg, hoverHdr.pct, fd);
-      $('sk-sub-line').innerHTML = `<span>${esc(hoverHdr.label)}</span>`;
+      $('sk-sub-line').innerHTML = `<span class="sk-hov">${esc(hoverHdr.label)}</span>`;
       return;
     }
     $('sk-price').textContent = fp(price);
@@ -510,7 +510,7 @@
   let extras = null;      // /api/stock/<sym>/extras (short interest, put/call, size rank)
   async function loadExtras() {
     if (isOther || (stock && stock.is_etf)) return;
-    try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
+    try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { extras = {}; }
     renderTags();
     updateTabs();
   }
@@ -849,7 +849,9 @@
   }
 
   function setHover(h) {
-    const was = hoverHdr;
+    const was = hoverHdr, line = $('sk-sub-line');
+    if (h && !was) line.style.minHeight = line.offsetHeight + 'px';   // the line can wrap at rest: it keeps its height while pointing, so the page under it stays put
+    else if (!h) line.style.minHeight = '';
     hoverHdr = h;
     if (h || was) renderHeader();
   }

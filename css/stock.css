@@ -61,6 +61,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px;
   font-size: 14px; font-weight: 400; color: #86868b; min-height: 20px;
 }
+.sk-hov { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-sub-line b { color: rgba(16,24,40,0.9); font-weight: 600; }
 .sk-sub-line .sk-up, .sk-sub-line .sk-dn { margin-right: 4px; font-weight: 400; }
 .sk-sep { display: inline-block; width: 14px; }

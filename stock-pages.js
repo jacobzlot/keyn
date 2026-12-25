@@ -404,12 +404,14 @@
     show('mg-ceo', known && ceos.length > 0);
     if (known && ceos.length) {
       const by = ((ld && ld.founders) || []).slice(0, 3), f = ld && ld.founder, now = new Date().getFullYear(), yrs = ceos.map(c => c.since || null);
-      put($('mg-ceo'), topline(ceos.length > 1 ? 'Chief executives' : 'Chief executive', ceos.map(c => c.name).join(' and '), 'ink') + stats([
-        f == null ? '' : stat('Founder still in charge', f ? 'Yes' : `No${by.length ? `<small class="mg-by">Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</small>` : ''}`),
-        stat('In charge since', both(yrs, y => y) && both(yrs, y => y) + (yrs.length === 1 && now - yrs[0] > 0 ? `<small class="mg-by">${now - yrs[0]} year${now - yrs[0] === 1 ? '' : 's'}</small>` : '')),
+      const made = by.length ? `Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : '', one = yrs.length === 1 && yrs[0], n = one ? now - one : 0;
+      const role = ceos.length > 1 ? 'Chief executives' : /chair/i.test(ceos[0].title || '') ? 'Chief executive and chair' : 'Chief executive';
+      put($('mg-ceo'), `<div class="mg-c"><div class="mg-c-id"><span class="mg-c-p">${ceos.slice(0, 2).map(c => face(c.name)).join('')}</span><div><h2>${esc(ceos.map(c => c.name).join(' and '))}</h2><p>${role}</p></div>
+        ${f == null ? '' : `<div class="mg-c-f">${f ? '<b>Founder still in charge</b>' : `<span>The founder isn’t in charge</span>${made ? `<small>${made}</small>` : ''}`}</div>`}</div>${stats([
+        stat('In charge since', both(yrs, y => y) && both(yrs, y => y) + (n > 0 ? `<small>${n} year${n === 1 ? '' : 's'}</small>` : '')),
         stat('Age', both(ceos.map(c => c.age || null), a => a)),
         stat('Pay last year', both(ceos.map(c => c.pay || null), p => cx.pay(p)), 'Salary, bonus and other pay in the latest yearly report. Stock awards are often not counted.'),
-        stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')]));
+        stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')])}</div>`);
     }
     // reported against expected
     const rec = (ld ? ld.eps.map(x => ({ l: x.l, e: x.e, a: x.a }))
@@ -450,22 +452,42 @@
       }
     }
     show('pg-people', ppl.length > 0);
-    if (ppl.length) put($('pg-people-table'), `<thead><tr><th>Name</th><th>Role</th><th>Age</th><th>Pay last year</th></tr></thead><tbody>${ppl.map(o =>
-      `<tr><td><b>${esc((ceos.find(c => c.filed === o.name) || {}).name || person(o.name))}</b></td><td>${esc(o.title || NA)}</td><td>${o.age || NA}</td><td>${o.pay ? cx.pay(o.pay) : NA}</td></tr>`).join('')}</tbody>`);
+    if (ppl.length) team(ppl.map(o => ({ ...o, show: (ceos.find(c => c.filed === o.name) || {}).name || person(o.name) })));
+  }
+  const face = name => { const w = name.replace(/,.*$/, '').replace(/\b(Jr|Sr|II|III|IV|Ph\.?D|J\.?D|M\.?B\.?A|CPA|LCA)\b\.?/g, '').trim().split(/\s+/); return `<span class="mg-f" aria-hidden="true">${esc((w[0] || '')[0] || '')}${w.length > 1 ? esc(w[w.length - 1][0]) : ''}</span>`; };
+
+  // The team as a tree: the chief executive, then one branch for each part of the company with its most senior person first.
+  // Companies don't publish who reports to whom, so people are placed by their job title
+  const BRANCH = [['Finance', /financ|\bcfo\b|account|controller|treasur|investor relations/i], ['Legal and people', /legal|counsel|secretary|\bpeople\b|human|\bchro\b|compliance|government|public affairs|administrative/i],
+    ['Business and operations', /\bcoo\b|operat|\bpresident\b|\bceo of\b|chief executive|manufactur|supply|construction/i], ['Products and technology', /\bct?io\b|\bcto\b|technolog|engineer|product|design|scien|research|information|software|hardware|medical|digital|\bdata\b/i],
+    ['Sales and marketing', /sales|marketing|\bc[mr]o\b|commercial|customer|consumer|retail|revenue|brand|communications|merchandis/i]];
+  const ORDER = [2, 3, 4, 0, 1], bare = t => (t || '').replace(/(senior |executive |corporate )?vice president|\b[es]?vp\b/gi, ' ');
+  const branch = o => { const t = /retail|sales/i.test(o.title || '') && !/\bc[a-z]o\b|chief/i.test(o.title) ? 4 : BRANCH.findIndex(b => b[1].test(bare(o.title))); return t < 0 ? 2 : t; };
+  const rank = o => { const t = o.title || ''; return /chief accounting|principal accounting/i.test(t) ? 2 : /\bchief\b|\bc[a-z]o\b/i.test(t) ? 5 : /\bpresident\b/i.test(bare(t)) ? 5 : /general counsel/i.test(t) ? 4 : /executive (vice president|vp)|\bevp\b/i.test(t) ? 3.5 : /senior (vice president|vp)|\bsvp\b/i.test(t) ? 3 : /vice president|\bvp\b|head/i.test(t) ? 1.5 : 1; };
+  function team(ppl) {
+    const top = ppl.filter(isCeo), chair = ppl.filter(o => !isCeo(o) && /chair/i.test(o.title || '') && !/vice.chair/i.test(o.title)), rest = ppl.filter(o => !top.includes(o) && !chair.includes(o));
+    const card = (o, k = '') => `<div class="mg-n ${k}">${face(o.show)}<div><b>${esc(o.show)}</b><span title="${esc(o.title || '')}">${esc(o.title || '')}</span>${o.age || o.pay ? `<small>${[o.age && `Age ${o.age}`, o.pay && `${cx.pay(o.pay)} last year`].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`;
+    // one clear head: the others hang from them. Several as senior as each other: they all hang from the name of the branch
+    const col = p => { const solo = p.length < 2 || rank(p[0]) - rank(p[1]) >= 1 || rank(p[0]) < 3; return solo ? card(p[0]) + (p.length > 1 ? `<div class="mg-kids">${p.slice(1).map(o => card(o)).join('')}</div>` : '') : `<div class="mg-kids peers">${p.map(o => card(o)).join('')}</div>`; };
+    const cols = ORDER.map(i => ({ l: BRANCH[i][0], p: rest.filter(o => branch(o) === i).sort((a, b) => rank(b) - rank(a) || (b.pay || 0) - (a.pay || 0)) })).filter(c => c.p.length);
+    put($('pg-people-tree'), `<div class="mg-tree">${[chair, top].filter(l => l.length).map((l, i) => `<div class="mg-top${i ? ' under' : ''}">${l.map(o => card(o, l === top ? 'ceo' : '')).join('')}</div>`).join('')}
+      ${cols.length ? `<div class="mg-br n${cols.length}${top.length + chair.length ? '' : ' no'}">${cols.map(c => `<section><h3>${c.l}</h3>${col(c.p)}</section>`).join('')}</div>` : ''}</div>
+      <p class="mg-tr-n">Placed by job title. Companies don’t publish who reports to whom.</p>`);
   }
 
   // Every buy and sale of one quarter, newest first
+  const TR_ROWS = 5;   // the list is always this tall, whatever quarter is picked: only "Show all" makes it longer
   let tr = null, trReq = null, trFail = false, trQ = null, trAll = false;
   function trades(q, qn) {
     const box = $('mg-ins-l'); if (!box) return;
     if (!tr && !trReq) { trFail = false; trReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/insider-trades`).then(j => { tr = j.trades || []; }).catch(() => { trFail = true; trReq = null; }).then(() => paint()); }
     const paint = () => {
-      const on = q.find(r => r.start === trQ) || q.find(r => r.buys || r.sells) || q[0], rows = (tr || []).filter(x => x.quarter === on.start), list = trAll ? rows : rows.slice(0, 6), held = (on.trades || rows.length) - rows.length;
+      const on = q.find(r => r.start === trQ) || q.find(r => r.buys || r.sells) || q[0], rows = (tr || []).filter(x => x.quarter === on.start), list = trAll || rows.length <= TR_ROWS ? rows : rows.slice(0, TR_ROWS - 1), held = (on.trades || rows.length) - rows.length;
       put(box, `<div class="kf-t mg-tr-t">Each buy and sale</div>${q.length > 1 ? `<div class="mg-qs" role="group" aria-label="Quarter">${q.map(r => `<button type="button" class="pg-chip${r === on ? ' on' : ''}" data-q="${r.start}" aria-pressed="${r === on}">${qn(r).replace(' 20', ' ’')}</button>`).join('')}</div>` : ''}`
-        + (trFail ? '<p class="mg-tr-n">These could not be loaded. <button type="button" class="sk-read-more" data-retry>Try again</button></p>' : !tr ? '<p class="mg-tr-n">Loading…</p>' : !rows.length ? `<p class="mg-tr-n">No insider bought or sold on the market in ${qn(on)}.</p>`
-          : list.map(x => `<div class="mg-tr"><span><b>${esc(filed(x.owner_name))}</b><small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : 'dn'}">${x.code === 'P' ? 'Bought' : 'Sold'} ${x.value ? cx.big(x.value) : NA}</b><small>${x.shares ? `${Math.round(x.shares).toLocaleString('en-US')} shares${x.value ? ` at ${cx.money(x.value / x.shares)}` : ''}<i> · </i>` : ''}${cx.date(x.trade_date)}</small></span></div>`).join('')
-            + (rows.length > 6 ? `<button type="button" class="sk-read-more" data-all>${trAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : '') + (trAll && held > 0 ? `<p class="mg-tr-n">And ${held} earlier in the quarter.</p>` : '')));
-      box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) { trQ = b.dataset.q; trAll = false; paint(); const o = box.querySelector('.pg-chip.on'); if (o) o.focus({ preventScroll: true }); } else if (b.dataset.all != null) { trAll = !trAll; paint(); } else if (b.dataset.retry != null) trades(q, qn); };
+        + `<div class="mg-list" style="--n:${TR_ROWS}">` + (trFail ? '<p class="mg-tr-n">These could not be loaded. <button type="button" class="sk-read-more" data-retry>Try again</button></p>' : !tr ? '<p class="mg-tr-n">Loading…</p>' : !rows.length ? `<p class="mg-tr-n">No insider bought or sold on the market in ${qn(on)}.</p>`
+          : list.map(x => `<div${K.src(x.url).replace('k-src', 'mg-tr k-src') || ' class="mg-tr"'}><span>${K.from(x.url, `<b>${esc(filed(x.owner_name))}</b>`, 'Open the filing')}<small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : 'dn'}">${x.code === 'P' ? 'Bought' : 'Sold'} ${x.value ? cx.big(x.value) : NA}</b><small>${x.shares ? `${Math.round(x.shares).toLocaleString('en-US')} shares${x.value ? `<i> at ${cx.money(x.value / x.shares)}</i>` : ''} · ` : ''}${cx.date(x.trade_date)}</small></span></div>`).join('')
+            + (rows.length > TR_ROWS ? `<div class="mg-tr more"><button type="button" class="sk-read-more" data-all>${trAll ? 'Show fewer' : `Show all ${rows.length}`}</button></div>` : '') + (trAll && held > 0 ? `<p class="mg-tr-n">And ${held} earlier in the quarter.</p>` : '')) + '</div>');
+      box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) { trQ = b.dataset.q; trAll = false; paint(); const o = box.querySelector('.pg-chip.on'); if (o) o.focus({ preventScroll: true }); } else if (b.dataset.all != null) { trAll = !trAll; paint(); const o = box.querySelector('[data-all]'); if (o) o.focus({ preventScroll: true }); } else if (b.dataset.retry != null) trades(q, qn); };
     };
     paint();
   }

@@ -9,6 +9,11 @@ November 2026 made funds look like they owned 9% of it instead of 73%).
 import datetime
 import math
 
+def filing_url(cik, accession):
+    """A filing's own page on SEC.gov."""
+    return f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}/{accession}-index.htm" if cik and accession else None
+
+
 HOLLOW = 0.1      # a filing with under a tenth of the positions of the quarter next to it leaves most of them out
 PARTIAL = 0.5     # a quarter with under half the funds of the next one was only partly collected
 
@@ -46,7 +51,7 @@ def reported(filers, beside):
 
 def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_prev=1):
     """The funds that own a stock this quarter and how they changed since the last.
-    cur, prev: {filer: {name, shares, value}}. filed, filed_prev: the filers that reported each quarter at all; one
+    cur, prev: {filer: {name, shares, value, accession}}. filed, filed_prev: the filers that reported each quarter at all; one
     that hasn't reported yet has not sold, and one that is new to the filings has not bought.
     f_cur, f_prev: the two quarters' shares in today's."""
     if not cur:
@@ -84,9 +89,11 @@ def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_
         "late": sum(1 for c in was if c not in now and c not in filed) if known else None,
         "top10_pct": pct(sum(now[c] for c in order[:10])),
         "list": [{"name": cur[c]["name"], "shares": round(now[c]), "value": worth(c), "pct_out": pct(now[c]), "status": st[c], "cik": c,
+                  "url": filing_url(c, cur[c].get("accession")),
                   "prev_shares": round(was[c]) if c in was else None,
                   "change": round(now[c] - was[c]) if c in was else None} for c in order],
-        "closed": [{"name": prev[c]["name"], "prev_shares": round(was[c]), "prev_pct": pct(was[c])}
+        "closed": [{"name": prev[c]["name"], "prev_shares": round(was[c]), "prev_pct": pct(was[c]),
+                    "url": filing_url(c, prev[c].get("accession"))}
                    for c in sorted(gone, key=was.get, reverse=True)],
     }
 

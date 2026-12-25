@@ -843,6 +843,38 @@
     return { code: main, sign, price: s => (unit ? s + unit : sign + s), whole: ['JPY', 'KRW', 'VND', 'CLP', 'IDR'].includes(main) };
   }
 
+  // ── Footer ────────────────────────────────────────────────────────────────
+  const FOOT_MKT = [['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^KEYN', 'Keyn Top Rated']];
+  const FOOT = [
+    ['Product', [['Markets', '/markets'], ['Screener', 'screener.html'], ['Portfolio', 'portfolio.html'], ['Community', 'community.html'], ['Pricing', 'pricing.html']]],
+    ['Popular stocks', [['Nvidia', 'NVDA'], ['Apple', 'AAPL'], ['Microsoft', 'MSFT'], ['Amazon', 'AMZN'], ['Tesla', 'TSLA']].map(([n, s]) => [n, 'stock.html?s=' + s])],
+    ['Company', [['Contact', 'mailto:support@keyninvest.com'], ['Terms', 'terms.html'], ['Privacy', 'privacy.html']]],
+  ];
+  function initFooter() {
+    if (document.getElementById('kfoot')) return;
+    const f = document.createElement('footer'); f.className = 'kfoot'; f.id = 'kfoot';
+    f.innerHTML = `<div class="kfoot-in">
+      <div class="kfoot-mkt">${FOOT_MKT.map(([s, n]) => `<a href="stock.html?s=${encodeURIComponent(s)}" data-s="${esc(s)}"><span>${esc(n)}</span><b></b><em></em></a>`).join('')}</div>
+      <div class="kfoot-main">
+        <div class="kfoot-brand"><img src="content/brand/webp/keyn-logo.webp" alt="Keyn" width="346" height="180" loading="lazy" /><p>Every stock, explained in plain words. Built on company filings.</p></div>
+        ${FOOT.map(([h, l]) => `<nav aria-label="${h}"${h === 'Popular stocks' ? ' class="kfoot-pop"' : ''}><h2>${h}</h2>${l.map(([n, u]) => `<a href="${u}">${n}</a>`).join('')}</nav>`).join('')}
+      </div>
+      <div class="kfoot-end"><span>© ${new Date().getFullYear()} Keyn</span><p>Keyn is a research tool, not investment advice. Company filings come from the SEC and short interest from FINRA. Market data may be delayed.</p></div>
+    </div>`;
+    document.body.appendChild(f);
+    // the index figures are only fetched once the footer is close to the screen
+    const load = () => fetch('/api/quotes?symbols=' + FOOT_MKT.map(x => encodeURIComponent(x[0])).join(',')).then(r => (r.ok ? r.json() : {})).then(q => {
+      f.querySelectorAll('[data-s]').forEach(a => {
+        const d = q[a.dataset.s]; if (!d || !isFinite(d.price) || d.price == null) return;
+        a.querySelector('b').textContent = Number(d.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (d.changePct == null || !isFinite(d.changePct)) return;
+        const v = +d.changePct.toFixed(2), e = a.querySelector('em'); e.textContent = (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'; e.className = v > 0 ? 'up' : v < 0 ? 'dn' : '';
+      });
+    }).catch(() => {});
+    if (!('IntersectionObserver' in window)) return load();
+    const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '300px' }); io.observe(f);
+  }
+
   // ── Public API ────────────────────────────────────────────────────────────
 
   window.KEYN = {
@@ -861,6 +893,7 @@
       initAccount();
       initSearch();
       initTickerLinks();
+      if (host) initFooter();
     },
 
     auth: auth,

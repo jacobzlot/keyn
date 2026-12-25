@@ -95,7 +95,7 @@
   }
   function overview() {
     const yr = isEtf() || !S.stock ? [] : annual().slice(-6);
-    show('ov-two', yr.length > 1);
+    show('ov-trend', yr.length > 1); show('ov-two', yr.length > 1 || !$('ov-short').hidden);
     if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
     if (!cx.isOther) books();
   }
@@ -226,7 +226,7 @@
     const head = rows.map(r => period === 'A' ? `FY ${r.fiscal_year || r.period_end.slice(0, 4)}` : `${r.fiscal_period || 'Q'} ${r.fiscal_year || ''}`.trim());
     const have = FIN.filter(r => !r[1] || rows.some(x => x[r[1]] != null)), body = have.filter((r, i) => r[1] || (have[i + 1] && have[i + 1][1]));
     if (!body.some(r => r[1] === line)) line = (body.find(r => r[1]) || [])[1];
-    put($('sk-fin-table'), `<thead><tr><th></th><th class="sp"></th>${head.map((h, i) => `<th title="${esc(longLabel(rows[i], period))}">${esc(h)}<div class="sk-th-sub">${cx.date(rows[i].period_end, { month: 'short', year: 'numeric' })}</div></th>`).join('')}</tr></thead><tbody>`
+    put($('sk-fin-table'), `<thead><tr><th></th><th class="sp"></th>${head.map((h, i) => `<th title="${esc(longLabel(rows[i], period))}">${K.from(filingOf(rows[i].period_end), esc(h))}<div class="sk-th-sub">${cx.date(rows[i].period_end, { month: 'short', year: 'numeric' })}</div></th>`).join('')}</tr></thead><tbody>`
       + body.map(([name, k, kind]) => !k ? `<tr class="grp"><td colspan="${rows.length + 2}"><span>${name}</span></td></tr>`
         : `<tr class="${kind === 'sub' ? 'minor' : ''}${k === line ? ' on' : ''}" data-line="${k}"><td data-m="fin:${k}"><button type="button" aria-pressed="${k === line}">${name}</button></td><td class="sp">${spark(rows.map(r => r[k]))}</td>${rows.map(r => `<td class="${fin(r[k]) && r[k] < 0 && k !== 'capex' ? 'sk-neg' : ''}">${finFmt(k)(r[k])}</td>`).join('')}</tr>`).join('') + '</tbody>');
     const ends = `${period} ${rows.length}`;   // phones: the table starts at the newest period
@@ -269,13 +269,22 @@
       read: i => { const r = items[i == null ? last : i]; return [fin(r.a) ? { k: r.filed ? 'Reported, as filed' : 'Reported', sw: r.filed ? 'dt filed' : r.s == null ? 'dt' : r.s < 0 ? 'dt bad' : 'dt good', v: est2(r.a), d: fin(r.s) ? spct(r.s, 1) : '', dc: dir(r.s) } : null, fin(r.e) ? { k: 'Expected', sw: r.est ? 'rg next' : 'rg', v: est2(r.e) } : null]; }, when: i => items[i == null ? last : i].t,
       draw: (box, pick) => K.dots(box, { items, axis: est2, H, label: 'Reported and expected earnings per share by quarter', pick }) });
   }
+  // Where each report can be read: /api/stock/<sym>/reports has the filing behind a quarter and the release of the day
+  let reports = null, reportsReq = null;
+  function loadReports() {
+    if (reportsReq || cx.isOther || isEtf()) return;
+    reportsReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/reports`).then(j => { reports = j; earnings(); statements(); }).catch(() => {});   // without it the tables have no links
+  }
+  const release = x => { const at = x.reported && reports && new Date(x.reported * 1000).toISOString().slice(0, 10), r = at && reports.releases.find(f => Math.abs(Date.parse(f.filed) - Date.parse(at)) < 2.5 * 864e5); return r ? r.url : null; };
+  const report = x => { const f = reports && reports.filings.find(r => r.quarter === x.quarter); return f ? f.url : release(x); };
+  const filingOf = end => { const f = reports && reports.filings.find(r => Math.abs(Date.parse(r.period) - Date.parse(end)) < 8 * 864e5); return f ? f.url : null; };
   function earnings() {
     const e = S.prof && S.prof.earnings; if (!e) return;
     const hist = reported(e), soon = e.next_date && e.next_date * 1000 > Date.now() - 864e5;
-    show('sk-next-card', !!soon);
+    show('sk-next-card', !!soon); show('er-two', !!soon || hist.length > 0); $('er-two-g').className = 'ke-two' + (soon && hist.length ? '' : ' n1');
     if (soon) {
       const d = Math.ceil((e.next_date * 1000 - Date.now()) / 864e5);
-      put($('sk-next-body'), `${topline('Next earnings')}<div class="ke-next"><div class="ke-d"><b>${day(e.next_date, { month: 'short', day: 'numeric' })}</b><span>${d > 1 ? `in ${d} days` : d === 1 ? 'tomorrow' : 'today'}${e.next_is_estimate ? ', date not confirmed' : ''}</span></div>${stats([
+      put($('sk-next-card'), `<h2 class="kf-t">Next earnings</h2><div class="ke-next"><div class="ke-d"><b>${day(e.next_date, { month: 'short', day: 'numeric' })}</b><span>${d > 1 ? `in ${d} days` : d === 1 ? 'tomorrow' : 'today'}${e.next_is_estimate ? ', date not confirmed' : ''}</span></div>${stats([
         stat('Quarter', e.next_quarter ? qLabel(e.next_quarter) : null), stat('Expected EPS', fin(e.eps_est) ? est2(e.eps_est) : null, fin(e.eps_low) ? `Earnings per share. Analysts’ guesses run from ${est2(e.eps_low)} to ${est2(e.eps_high)}.` : ''), stat('Expected sales', fin(e.rev_est) ? money(e.rev_est, finCur()) : null)])}</div>`);
     }
     show('sk-eps-card', hist.length > 0); if (!hist.length) return;
@@ -288,7 +297,7 @@
     put($('er-more'), rows.length > SHOW ? `<button type="button" class="sk-read-more">${pastAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''); $('er-more').onclick = ev => { if (ev.target.closest('button')) { pastAll = !pastAll; earnings(); } };
     put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + shown.map(x => {
       const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
-      return `<tr><td><b>${esc(qLabel(x.quarter))}</b>${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? cx.date(new Date(x.reported * 1000).toISOString()) : x.filed ? `${cx.date(x.filed)}<span class="ke-fq">Filed</span>` : NA}</td><td>${fin(x.estimate) ? est2(x.estimate) : NA}</td><td>${x.as_filed ? `<span class="ke-fq f"><span class="sk-dotted"${cx.tipAttr('From the company’s own filing. It includes one-off gains and costs that analysts leave out, so it can’t be set against the quarters above.')}>As filed</span></span>` : ''}<b>${est2(x.actual)}</b></td>
+      return `<tr${K.src(report(x))}><td>${K.from(report(x), `<b>${esc(qLabel(x.quarter))}</b>`)}${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? K.from(release(x), cx.date(new Date(x.reported * 1000).toISOString()), 'Open the results as the company announced them') : x.filed ? `${cx.date(x.filed)}<span class="ke-fq">Filed</span>` : NA}</td><td>${fin(x.estimate) ? est2(x.estimate) : NA}</td><td>${x.as_filed ? `<span class="ke-fq f"><span class="sk-dotted"${cx.tipAttr('From the company’s own filing. It includes one-off gains and costs that analysts leave out, so it can’t be set against the quarters above.')}>As filed</span></span>` : ''}<b>${est2(x.actual)}</b></td>
         <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d >= 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
     show('sk-earn-hist-card', true);
   }
@@ -300,7 +309,12 @@
     const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'good'], Established: ['Steady dividend', 'fair'], Starter: ['Pays a dividend', 'fair'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
     const on = !isEtf() && (has.length > 0 || y > 0);
     show('dv-card', on); show('dv-year', has.length > 1); if (!on) return show('dv-shares', false);
-    put($('dv-top'), topline('Dividends and buybacks', word && word[0], word && word[1]) + stats([
+    put($('dv-top'), topline('Dividends and buybacks', word && word[0], word && word[1]));
+    // the last fiscal year: the cash that came in, and how much of it went to shareholders
+    const all12 = has[has.length - 1], fy = all12 && all12 === last ? all12 : null, cashIn = fy && histCur() === 'USD' && !isBank() ? (all('A').find(r => r.fiscal_year === fy.fy) || {}).free_cash_flow : null;
+    show('dv-flow', !!fy); $('dv-two').className = 'kv-grid' + (fy ? '' : ' n1');
+    if (fy) chart('dividends', 'dv-flow', b => payout(b, fy, cashIn));
+    put($('dv-stats'), stats([
       stat('Dividend yield', fin(y) ? pct(y, 2) : null, 'A year of dividends as a share of today’s price.'), stat('Buyback yield', fin(bb) ? pct(bb, 2) : null, 'Shares bought back in the past year, minus new ones sold, as a share of the company’s value. Below zero means it sold more than it bought.'),
       stat('Dividend a share', st.dividend_rate ? '$' + st.dividend_rate.toFixed(2) : null, 'Over the next 12 months, at the current rate.'), stat('Share of profit paid out', st.payout_ratio > 0 ? pct(st.payout_ratio) : null, 'Over 100% can’t last.', st.payout_ratio > 1 ? 'dn' : ''),
       stat('Buy before', st.ex_dividend && st.ex_dividend * 1000 > Date.now() ? day(st.ex_dividend, { month: 'short', day: 'numeric', year: 'numeric' }) : null, 'The ex-dividend date: own the stock before this day to get the next payment.')]));
@@ -313,6 +327,13 @@
     }
     const sh = shareRun(); show('dv-shares', sh.length > 2);
     if (sh.length > 2) chart('dividends', 'dv-shares', b => sharesFig(b, sh, 'Number of shares'));
+  }
+  // What came in on the left, where it went on the right. More paid out than came in: the rest is savings or new debt
+  function payout(host, r, inn) {
+    const d = r.dividends || 0, b = r.buybacks || 0, out = d + b, cash = v => money(v, histCur()), known = fin(inn), free = Math.max(0, inn || 0), short = known ? Math.max(0, out - free) : 0;
+    const ins = known ? [['Free cash flow', free, 'v'], ['Savings or new debt', short, 'g']] : [['Paid to shareholders', out, 'v']], outs = [['Dividends', d, 'v'], ['Buybacks', b, 'vs'], ['Kept', known ? Math.max(0, free - out) : 0, 'g']];
+    K.figure(host, { title: known ? 'Where the cash went' : 'How it was paid', tip: known ? `Free cash flow is the cash left after running the business and investing in it. This is how much of it went to shareholders in fiscal ${r.fy}.` : '', right: `<span class="kf-w">Fiscal ${r.fy}</span>`,
+      draw: box => K.flow(box, { ins, outs, fmt: cash, label: `Fiscal ${r.fy}: ${[...ins, ...outs].filter(x => x[1] > 0).map(x => `${x[0]} ${cash(x[1])}`).join(', ')}` }) });
   }
   // Share count by year: only the stretch on one share basis. The Management page draws it too
   function shareRun() {
@@ -610,8 +631,8 @@
     show('mt-ret', known.length > 1);
     if (known.length > 1) { const pp = v => pct(v); chart('moat', 'mt-ret', b => K.figure(b, { title: d.financial ? 'Profit on the owners’ money' : 'Profit on the money invested', tip: `${d.measure}: ${d.financial ? 'yearly profit as a share of the owners’ money.' : 'yearly profit as a share of all the money put into the business.'} The shaded gap is what the moat earns.`,
         read: i => { const r = ser[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: pp(r.ret) }, { k: 'Industry', sw: 'g', v: pp(r.ind) }]; }, when: i => items[i == null ? n : i].t,
-        draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 300, label: `${d.measure} by year, against the industry`, pick }) })); }
-    cx.lockNote($('mt-ret'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
+        draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 260, label: `${d.measure} by year, against the industry`, pick }) })); }
+    cx.lockNote($('mt-two-g'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
     // which way it is going: each lead over the last 6 years. The colour is the verdict: 3-year averages for the leads, 3 years apart for the share
     const dn = d.direction, NM = { ret: ['Return lead over its industry', 'Green or red when the average of the last 3 years moved 3 points or more from the 3 years before.'], gm: ['Gross margin lead', 'Green or red when the average of the last 3 years moved 2 points or more from the 3 years before.'], share: ['Share of industry sales', 'Green or red when the share moved by a tenth or more, and at least half a point, from 3 years ago.'] };
     const pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`, nums = ((dn && dn.nums) || []).filter(x => x.years && x.years.length > 1);
@@ -637,9 +658,10 @@
       $('mt-dir-body').className = 'kv-grid n' + nums.length;
     }
     const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
+    show('mt-two', known.length > 1 || peers.length > 1); $('mt-two-g').className = 'kv-grid' + (known.length > 1 && peers.length > 1 ? '' : ' n1');
     if (peers.length > 1) { const me = Math.max(0, peers.findIndex(p => p.self)); chart('moat', 'mt-peers', b => K.figure(b, { title: 'Against its closest rivals',
         read: i => { const p = peers[i == null ? me : i]; return [{ k: p.symbol, sw: p.self ? 'v' : 'g', v: p.score.toFixed(1), d: p.level === 'None' ? 'No moat' : p.level }]; }, when: i => short((peers[i == null ? me : i] || {}).name),
-        draw: (box, pick) => { K.cols(box, { items: peers.map(p => ({ l: p.symbol })), series: [{ v: peers.map(p => p.self ? p.score : null), look: 'solid' }, { v: peers.map(p => p.self ? null : p.score), look: 'grey' }].map(s => s), axis: v => String(v), top: i => peers[i].score.toFixed(1), H: 230, label: 'Moat score of the closest rivals', pick });
+        draw: (box, pick) => { K.cols(box, { items: peers.map(p => ({ l: p.symbol })), series: [{ v: peers.map(p => p.self ? p.score : null), look: 'solid' }, { v: peers.map(p => p.self ? null : p.score), look: 'grey' }].map(s => s), axis: v => String(v), top: i => peers[i].score.toFixed(1), H: 260, label: 'Moat score of the closest rivals', pick });
           const svg = box.querySelector('svg'); if (svg) { svg.style.cursor = 'pointer'; svg.onclick = e => { const x = Math.floor((e.clientX - svg.getBoundingClientRect().left) / ((svg.clientWidth - (svg.clientWidth < 460 ? 42 : 52)) / peers.length)), p = peers[x]; if (p && !p.self) location.href = `stock.html?s=${encodeURIComponent(p.symbol)}#moat`; }; } } })); }
   }
   const short = s => (s || '').replace(/\s*\(.*$/, '').replace(/\s+(American Depositary|Common Stock|Ordinary Shares).*$/i, '').replace(/\s+-\s+Class .*$/i, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
@@ -701,6 +723,6 @@
       });
     },
     render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
-    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); draw(page); },
+    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();

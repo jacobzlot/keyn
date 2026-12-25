@@ -75,5 +75,20 @@ class Past(unittest.TestCase):
             self.assertEqual(E.parse_calendar(bad), [])
 
 
+
+class Reports(unittest.TestCase):
+    LIST = {"form": ["10-Q", "8-K", "8-K", "4", "10-K/A", "10-K", "10-Q"],
+            "filingDate": ["2026-10-22", "2026-10-21", "2026-10-05", "2026-10-01", "2026-04-30", "2026-01-29", "2015-01-05"],
+            "reportDate": ["2026-09-30", "2026-10-21", "2026-10-05", "", "2025-12-31", "2025-12-31", "2014-09-30"],
+            "accessionNumber": [f"0001-26-00000{i}" for i in range(7)],
+            "primaryDocument": ["q3.htm", "r.htm", "x.htm", "f.xml", "ka.htm", "k.htm", "old.htm"],
+            "items": ["", "2.02,9.01", "5.02", "", "", "", ""]}
+
+    def test_each_quarter_has_its_filing(self):
+        r = E.reports([self.LIST, {}, self.LIST], 1318605, "2016-01-01")   # the same list twice adds nothing
+        self.assertEqual([(f["quarter"], f["form"]) for f in r["filings"]], [("3Q2026", "10-Q"), ("4Q2025", "10-K")])
+        self.assertEqual(r["filings"][0]["url"], "https://www.sec.gov/Archives/edgar/data/1318605/000126000000/q3.htm")
+        self.assertEqual([x["filed"] for x in r["releases"]], ["2026-10-21"])   # not every 8-K is a release
+
 if __name__ == "__main__":
     unittest.main()

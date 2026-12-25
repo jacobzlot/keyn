@@ -1129,9 +1129,9 @@
     const chg = (b.c / prevC - 1) * 100;
     el.innerHTML = `<span>O <b>${px(b.o)}</b></span><span>H <b>${px(b.h)}</b></span><span>L <b>${px(b.l)}</b></span><span>C <b class="${dir(chg)}">${px(b.c)}</b></span>`
       + `<span class="${dir(chg)}">${sgn(chg, 2)}</span><span>Vol <b>${bigNum(b.v)}</b></span>`;
-    lg.innerHTML = [['sma20', 'MA20'], ['sma50', 'MA50'], ['sma200', 'MA200'], ['vwap', 'VWAP']].filter(([k]) => on[k] && s[k] && fin(s[k][b.b]))
-      .map(([k, l]) => `<span><i style="background:${COL[k]}"></i>${l} <b>${px(s[k][b.b])}</b></span>`).join('')
-      + (on.bands && fin(s.bb_up[b.b]) ? `<span><i style="background:${COL.band}"></i>BB <b>${px(s.bb_lo[b.b])}–${px(s.bb_up[b.b])}</b></span>` : '');
+    lg.innerHTML = [['sma20', 'MA20'], ['sma50', 'MA50'], ['sma200', 'MA200'], ['vwap', 'VWAP']].filter(([k]) => on[k] && s[k] && B.some(q => fin(s[k][q.b])))   // an average that starts later shows a dash before it, so the row never gets shorter
+      .map(([k, l]) => `<span><i style="background:${COL[k]}"></i>${l} <b>${fin(s[k][b.b]) ? px(s[k][b.b]) : '–'}</b></span>`).join('')
+      + (on.bands && B.some(q => fin(s.bb_up[q.b])) ? `<span><i style="background:${COL.band}"></i>BB <b>${fin(s.bb_up[b.b]) ? `${px(s.bb_lo[b.b])}–${px(s.bb_up[b.b])}` : '–'}</b></span>` : '');
     if (!opts.onHover) return;
     if (hoverI == null) { opts.onHover(null); return; }
     const base = !src.daily && fin(s.base) ? s.base : B[0].c;

@@ -86,8 +86,6 @@ em.dn { color: var(--red); }
 #pg-fc-firms > .sk-read-more { margin-top: 14px; }
 
 /* Management */
-.pg-people td { white-space: normal; }
-.sk-table.pg-people td:nth-child(2), .sk-table.pg-people th:nth-child(2) { text-align: left; }
 
 /* Seasonals */
 .pg-heat { width: 100%; min-width: 760px; margin-top: 18px; border-collapse: separate; border-spacing: 2px; font-size: 13.5px; font-variant-numeric: tabular-nums; table-layout: fixed; }

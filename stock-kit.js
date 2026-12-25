@@ -222,6 +222,22 @@
       <rect x="0" y="${f1((H - trunk) / 2)}" width="4" height="${f1(trunk)}" rx="2" class="ks-trunk"/></svg>`;
     return trunk;
   }
+  // Money from one or two places on the left to up to three on the right, each stream as thick as its amount. ins, outs: [[name, amount, colour]]
+  function flow(box, { ins, outs, fmt, label, H = 250 }) {
+    const W = Math.round(box.clientWidth), has = l => l.filter(x => x[1] > 0), L = has(ins), R = has(outs), tot = L.reduce((a, x) => a + x[1], 0); if (W < 80 || !tot || !R.length) return;
+    const id = 'k' + (++uid), cap = 5, side = W < 420 ? 104 : 138, gap = 26, room = H - gap * (Math.max(L.length, R.length) - 1) - 8, x0 = side, x1 = W - side;
+    const lay = l => { const h = l.map(x => Math.max(3, x[1] / tot * room)), all = h.reduce((a, v) => a + v, 0) + gap * (l.length - 1); let y = (H - all) / 2; return l.map((x, i) => { const o = { n: x[0], v: x[1], c: x[2], y, h: h[i], at: y }; y += h[i] + gap; return o; }); };
+    // names stay clear of each other where a stream is thin
+    const words = (l, x, anchor) => { let low = -99; return l.map(o => { const y = Math.max(low + 40, Math.min(H - 22, o.y + o.h / 2 - 3)); low = y; return `<text x="${f1(x)}" y="${f1(y)}" class="ks-n" style="text-anchor:${anchor}"><tspan>${esc(o.n)}</tspan><tspan x="${f1(x)}" dy="19" class="v">${fmt(o.v)}</tspan></text>`; }).join(''); };
+    const l = lay(L), r = lay(R); let g = '', k = 0, left = l[0].v;
+    r.forEach(o => { let need = o.v; while (need > tot * 1e-6 && k < l.length) {   // each stream is filled from the top source down
+      const s = l[k], q = Math.min(need, left), hs = q / s.v * s.h, ho = q / o.v * o.h;
+      g += `<path d="${band(x0 + cap, s.at, s.at + hs, x1 - cap, o.at, o.at + ho)}" class="ks-f ${o.c}"/>`; s.at += hs; o.at += ho; need -= q; left -= q;
+      if (left <= tot * 1e-6) { k++; left = l[k] ? l[k].v : 0; } } });
+    const ends = (list, x) => list.map(o => `<rect x="${f1(x)}" y="${f1(o.y)}" width="${cap}" height="${f1(o.h)}" rx="2" class="ks-e ${o.c}"/>`).join('');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" id="${id}">${g}${ends(l, x0)}${ends(r, x1 - cap)}${words(l, 0, 'start')}${words(r, x1 + 14, 'start')}</svg>`;
+  }
+
   // Sales on the left, what is left of them after each cost on the right. A company losing money has
   // no profit to follow, so its costs are drawn against its sales plus the loss that covers the rest.
   function income(box, { rev, gp, oi, ni, fmt, label, H: h0 }) {
@@ -329,6 +345,17 @@
     draw(q('.kf-c'), paint);
   }
 
+  // ── Links to the source ─────────────────────────────────────────────────
+  // A table row that opens the report it came from: put src(url) in its <tr>, and its first words in from(url, html),
+  // the link the keyboard reaches. Pages without a url show plain text
+  const OUT = '<svg class="k-out" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h6v6M12 4 4.5 11.5"/></svg>', web = u => /^https:\/\//.test(u || '');
+  const src = u => web(u) ? ` class="k-src" data-src="${esc(u)}"` : '';
+  const from = (u, html, what = 'Open the report') => web(u) ? `<a class="k-from" href="${esc(u)}" target="_blank" rel="noopener" title="${what}">${html}${OUT}</a>` : html;
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-src]'); if (!r || e.target.closest('a,button') || String(window.getSelection())) return;
+    window.open(r.dataset.src, '_blank', 'noopener');
+  });
+
   // ── Cards ───────────────────────────────────────────────────────────────
   // A row of companies or funds. list: [{ sym, name, v: the figure, c: its class, s: a word under it, pic }]
   const ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>';
@@ -390,5 +417,5 @@
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
 
-  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();
