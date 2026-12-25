@@ -1,7 +1,7 @@
 /**
  * Stock page: what each page shows (window.KeynViews), drawn with stock-kit.js.
  *
- *   Overview                          performance against the S&P 500, sales and profit
+ *   Overview                          sales and profit, year by year
  *   Business                          revenue lines, customers; Moat; Phase > How we know
  *   Financials                        Summary, Statements, Ratios, Earnings, Dividends & buybacks, Risk
  *   Growth, Valuation > Fair value
@@ -84,33 +84,19 @@
   }
 
   // ── Overview ────────────────────────────────────────────────────────────
-  let perf = null, perfReq = null;
+  let dayCloses = null, pricesReq = null;
   const closes = j => { const r = j && j.chart && j.chart.result && j.chart.result[0]; if (!r) return []; const c = r.indicators.quote[0].close || []; const p = (r.timestamp || []).map((t, i) => [t * 1000, c[i]]).filter(x => fin(x[1])), m = r.meta || {}, t = m.regularMarketTime * 1000;
     if (p.length && fin(m.regularMarketPrice) && t > p[p.length - 1][0] + 6 * 36e5) p.push([t, m.regularMarketPrice]);   // the last day's bar can come without a close
     return p; };
-  const SPANS = [['1W', 'Past week', d => d.setDate(d.getDate() - 7)], ['1M', 'Past month', d => d.setMonth(d.getMonth() - 1)], ['3M', 'Past 3 months', d => d.setMonth(d.getMonth() - 3)],
-    ['6M', 'Past 6 months', d => d.setMonth(d.getMonth() - 6)], ['YTD', 'This year', d => { d.setMonth(0, 1); d.setHours(0, 0, 0, 0); d.setTime(d.getTime() - 1); }], ['1Y', 'Past year', d => d.setFullYear(d.getFullYear() - 1)]];
-  function loadPerf() {
-    if (perfReq || cx.isKeyn) return;
-    const get = (s, range = '2y') => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1d&range=${range}`).then(closes);
-    perfReq = Promise.all([get(cx.SYM, '10y'), cx.SYM === '^GSPC' ? [] : get('^GSPC').catch(() => [])]).then(([a, b]) => { perf = { a, b }; overview(); cx.changed(); }).catch(() => { perfReq = null; });
+  function loadPrices() {
+    if (pricesReq || cx.isKeyn) return;
+    pricesReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1d&range=10y`).then(closes)
+      .then(p => { dayCloses = p; cx.changed(); }).catch(() => { pricesReq = null; });
   }
   function overview() {
-    if (perf && perf.a.length > 5) {
-      const now = (p, live) => live || p[p.length - 1][1];
-      const ret = (p, move, live) => { if (p.length < 6) return null; const d = new Date(p[p.length - 1][0]); move(d); const t = d.getTime(); if (p[0][0] > t + 4 * 864e5) return null; let b = p[0][1]; for (const q of p) { if (q[0] > t) break; b = q[1]; } return now(p, live) / b - 1; };
-      const rows = SPANS.map(([l, t, m]) => ({ l, t, a: ret(perf.a, m, S.live && S.live.price), b: ret(perf.b, m) })).filter(r => fin(r.a));
-      const spx = rows.some(r => fin(r.b));
-      show('ov-perf-card', rows.length > 1);
-      if (rows.length > 1) chart('overview', 'ov-perf', b => K.figure(b, { title: 'Performance',
-        read: i => { const r = rows[i == null ? rows.length - 1 : i]; return [{ k: cx.SYM[0] === '^' ? (S.live && S.live.name) || cx.SYM.slice(1) : cx.SYM, sw: 'v', v: spct(r.a, 1), c: dir(r.a) }, spx && fin(r.b) ? { k: 'S&P 500', sw: 'g', v: spct(r.b, 1) } : null]; },
-        when: i => rows[i == null ? rows.length - 1 : i].t,
-        draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.a), look: 'solid', plain: true }, ...(spx ? [{ v: rows.map(r => r.b), look: 'grey' }] : [])], mode: 'side', axis: v => pct(v), H: 236, label: `Return of ${cx.SYM} and the S&P 500 over six periods`, pick }) }));
-    }
     const yr = isEtf() || !S.stock ? [] : annual().slice(-6);
-    show('ov-trend-card', yr.length > 1);
+    show('ov-two', yr.length > 1);
     if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
-    const two = $('ov-two'); if (two) two.hidden = $('ov-perf-card').hidden && $('ov-trend-card').hidden;
     if (!cx.isOther) books();
   }
   // The Overview's one picture of the money: a sale and what is left of it on top, and under it the same periods in every row.
@@ -720,7 +706,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => perf && perf.a, loadPrices: () => { loadPerf(); return perfReq || Promise.resolve(); },
-    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPerf(); draw(page); },
+    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); draw(page); },
   };
 })();

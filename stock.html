@@ -101,7 +101,9 @@
         } catch (e) {} })();
       </script>
 
-      <!-- Price chart (Overview); its ranges also drive the Technicals chart -->
+      <!-- Price chart (Overview) with the key statistics beside it; its ranges also drive the Technicals chart -->
+      <div class="sk-top">
+       <div class="sk-top-l">
         <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
           <button type="button" class="sk-range active" data-range="1D">1D</button>
           <button type="button" class="sk-range" data-range="5D">5D</button>
@@ -119,11 +121,13 @@
             <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
             <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
           </div>
-
-      <!-- ══ OVERVIEW: the opening page. Prices and dates, what it is, news, performance, companies like it -->
-      <div class="sk-tab" data-tab="overview">
+       </div>
         <section class="ko-stats" id="sk-quick" aria-label="Key statistics" hidden></section>
         <section class="ko-stats sk-skel" aria-hidden="true"><dl class="ko-g"><div class="ko-q"><dt><i class="ksk" style="width:78px"></i></dt><dd><i class="ksk" style="width:54px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:62px"></i></dt><dd><i class="ksk" style="width:34px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:92px"></i></dt><dd><i class="ksk" style="width:44px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:106px"></i></dt><dd><i class="ksk" style="width:52px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:72px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:70px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:74px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:54px"></i></dt><dd><i class="ksk" style="width:50px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:88px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:84px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:98px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:92px"></i></dt><dd><i class="ksk" style="width:84px"></i></dd></div></dl></section>
+      </div>
+
+      <!-- ══ OVERVIEW: the opening page. Prices and dates, what it is, news, sales and profit, companies like it -->
+      <div class="sk-tab" data-tab="overview">
         <section class="sk-sec" id="sk-hold" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Holdings</h2><span class="sk-card-note" id="sk-hold-meta"></span></div>
           <div class="sk-table-wrap"><table class="sk-hold-table" id="sk-hold-table"></table></div>
@@ -144,8 +148,7 @@
         </section>
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
         <section class="sk-sec ko-two" id="ov-two" hidden>
-          <div id="ov-perf-card" hidden><div id="ov-perf"></div></div>
-          <div id="ov-trend-card" hidden><div id="ov-trend"></div></div>
+          <div><div id="ov-trend"></div></div>
         </section>
         <i id="ov-mark" aria-hidden="true"></i>
         <section class="sk-sec" id="ov-fin" hidden>

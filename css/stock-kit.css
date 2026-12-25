@@ -53,7 +53,7 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .ko-q dd { margin: 3px 0 0; color: var(--k-mid); font-variant-numeric: tabular-nums; }
 .ko-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 40px 56px; }
 .ko-two .kf-t { font-size: var(--fs-20); }
-.sk-tab > .ko-stats:not([hidden]) ~ .sk-sec { border-top: 1px dashed rgba(134, 134, 139, .35); }
+.sk-tab[data-tab="overview"] > .sk-sec { border-top: 1px dashed rgba(134, 134, 139, .35); }
 .ko-more { font-size: 14px; font-weight: 500; color: var(--k-mute); text-decoration: none; }
 .ko-more:hover { color: var(--accent); }
 .kst-w { overflow: hidden; } .kst-w svg { overflow: visible; }
