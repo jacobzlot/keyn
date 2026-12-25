@@ -32,7 +32,7 @@ class Funds(unittest.TestCase):
     def test_split_since_the_quarter(self):   # SanDisk: 9% of the company until the shares were restated
         d = O.funds(held(a=100, b=50), held(a=80, b=50), {"a", "b"}, {"a", "b"}, 1600, 12.5, 8, 8)
         self.assertEqual((d["shares"], d["ownership_pct"], d["value"]), (1200, 75.0, 15000))
-        self.assertEqual(d["list"][0], {"name": "a", "shares": 800, "value": 10000.0, "pct_out": 50.0, "status": "increased",
+        self.assertEqual(d["list"][0], {"name": "a", "shares": 800, "value": 10000.0, "pct_out": 50.0, "status": "increased", "cik": "a",
                                         "prev_shares": 640, "change": 160})
         self.assertEqual(d["list"][1]["status"], "unchanged")
 

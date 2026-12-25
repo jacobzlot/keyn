@@ -102,13 +102,17 @@
     if (fundsFor === full) return; fundsFor = full; box._h = null;
     const list = (full.holders || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), gone = (full.closed || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), of = s => list.filter(x => x.status === s), max = Math.max(0.01, ...list.map(x => x.pct_out || 0));
     if (!list.length) return show('ow-funds-all', false);
+    const px = priceNow(), paid = !!px && list.some(x => fin(x.cost)), cost = x => {   // what it paid a share, and how today's price compares
+      if (!fin(x.cost)) return NA; const g = px / x.cost - 1, r = Math.round(g * 100);
+      return `<span class="ow-p"${cx.tipAttr(`${x.early ? 'Owned it before its reports start, in' : 'Has owned it since'} ${quarter(x.since)}${x.early ? '. Those shares are counted at the price then' : ''}.`)}>${cx.money(x.cost)}</span><small class="${r > 0 ? 'up' : r < 0 ? 'dn' : ''}">${r > 0 ? '+' : r < 0 ? '−' : ''}${num(Math.abs(r))}%</small>`;
+    };
     table(box, { title: 'Every fund', cls: 'ow-f', find: 'Find a fund', note: d.holders > list.length ? `The ${list.length} biggest of ${num(d.holders)}` : '',
       tip: 'From the filings large investors send the SEC after each quarter. They have 45 days to file, so the newest trades aren’t in them. Values are at today’s price.' + (d.late ? ` ${num(d.late)} funds that owned it a quarter earlier haven’t listed their holdings for ${q} yet.` : ''),
       kinds: [['', 'All', list.length], ['increased', 'Added', of('increased').length], ['new', 'New', of('new').length], ['decreased', 'Trimmed', of('decreased').length], ['gone', 'Sold out', gone.length]].filter(x => x[2]),
       rows: s => s === 'gone' ? gone : s ? of(s) : list,
-      head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th>Worth</th><th>Change</th>',
+      head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th' + (paid ? ' class="pg-om"' : '') + '>Worth</th>' + (paid ? `<th><span class="sk-dotted"${cx.tipAttr('An estimate: funds never report what they paid. The shares a fund added in a quarter are counted at the stock’s average price that quarter, from its reports since 2013. Below it is how far today’s price is from that.')}>Avg. cost<span class="pg-om">, est.</span></span></th>` : '') + '<th>Change</th>',
       line: (x, s) => s === 'gone' ? `<td><b>${esc(fund(x.name))}</b></td><td>${p100(x.prev_pct, 2)}</td><td class="pg-om">${count(x.prev_shares)}</td><td class="dn">Sold out</td>`
-        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td>${x.value ? cx.big(x.value) : NA}</td><td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
+        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td${paid ? ' class="pg-om"' : ''}>${x.value ? cx.big(x.value) : NA}</td>${paid ? `<td>${cost(x)}</td>` : ''}<td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
   }
   // Circles packed as close to the middle as they fit, the largest first. Wide boxes get a wide group
   function pack(rs, flat) {
@@ -230,6 +234,7 @@
     const two = l.length && r.length, most = Math.max(1, l.length, r.length), sum = a => a.reduce((t, x) => t + x.n, 0), top = Math.max(sum(l), sum(r)) || 1, FULL = most < 2 && !two ? 58 : sm ? 104 : 132, thick = a => a.map(x => Math.max(4, x.n / top * FULL)), room = a => a.map(t => Math.max(sm ? 40 : 44, t + 12)), tall = a => room(thick(a)).reduce((p, q) => p + q, 0);
     const H = Math.max(most < 2 && !two ? 130 : sm ? 168 : 196, tall(l) + 16, tall(r) + 16);
     const LW = sm ? (two ? 86 : 132) : 176, CW = sm ? (two ? 104 : 124) : 232, cx0 = two ? (W - CW) / 2 : l.length ? W - CW - 2 : r.length ? 2 : (W - CW) / 2, mid = H / 2, ch = Math.min(H - 6, FULL + 44);
+    const id = `${box.id}-`;   // Funds and Insiders are on the page together, and a colour taken from a hidden chart draws nothing
     const side = (list, dir) => {   // dir -1: comes in from the left, 1: goes out to the right
       const th = thick(list), all = th.reduce((a, b) => a + b, 0), xo = dir < 0 ? LW : W - LW, xi = dir < 0 ? cx0 + 14 : cx0 + CW - 14; let y = mid - all / 2;
       const need = room(th), tot = tall(list), gap = list.length > 1 ? Math.min(34, (H - 16 - tot) / (list.length - 1)) : 0; let yo = mid - (tot + gap * (list.length - 1)) / 2;
@@ -237,12 +242,12 @@
         const t = th[i], a = y, b = y + t, m = yo + need[i] / 2, p = m - t / 2, q = m + t / 2, k = (xi - xo) * 0.5, rr = Math.min(9, t / 2), d = Math.sign(xi - xo); y = b; yo += need[i] + gap;
         const edge = `M${f1(xi)},${f1(a)}C${f1(xi - k)},${f1(a)} ${f1(xo + k)},${f1(p)} ${f1(xo + d * rr)},${f1(p)}Q${f1(xo)},${f1(p)} ${f1(xo)},${f1(p + rr)}V${f1(q - rr)}Q${f1(xo)},${f1(q)} ${f1(xo + d * rr)},${f1(q)}C${f1(xo + k)},${f1(q)} ${f1(xi - k)},${f1(b)} ${f1(xi)},${f1(b)}`;
         const tx = dir < 0 ? 0 : W - LW + 14, fit = Math.floor((LW - 14) / (sm ? 6.3 : 7.5)), long = x.l.length > fit && x.s ? x.s : x.l, name = long.length > fit ? long.slice(0, fit - 1).trim() + '…' : long;
-        return `<g data-s="${dir < 0 ? 'l' : 'r'}" data-i="${i}"><rect x="${f1(dir < 0 ? 0 : cx0 + CW)}" y="${f1(m - need[i] / 2)}" width="${f1(dir < 0 ? cx0 : W - cx0 - CW)}" height="${f1(need[i])}" fill="none" pointer-events="all"/><path d="${edge}Z" class="f" fill="url(#st-${dir < 0 ? 'l' : 'r'})"/><path d="${edge}" class="e" stroke="url(#st-${dir < 0 ? 'l' : 'r'})"/><text x="${tx}" y="${f1(m - 5)}">${esc(name)}</text><text x="${tx}" y="${f1(m + 14)}" class="n">${x.v}</text></g>`;
+        return `<g data-s="${dir < 0 ? 'l' : 'r'}" data-i="${i}"><rect x="${f1(dir < 0 ? 0 : cx0 + CW)}" y="${f1(m - need[i] / 2)}" width="${f1(dir < 0 ? cx0 : W - cx0 - CW)}" height="${f1(need[i])}" fill="none" pointer-events="all"/><path d="${edge}Z" class="f" fill="url(#${id}${dir < 0 ? 'l' : 'r'})"/><path d="${edge}" class="e" stroke="url(#${id}${dir < 0 ? 'l' : 'r'})"/><text x="${tx}" y="${f1(m - 5)}">${esc(name)}</text><text x="${tx}" y="${f1(m + 14)}" class="n">${x.v}</text></g>`;
       }).join('');
     };
-    const grad = (id, a, b, x0, x1) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f1(x0)}" x2="${f1(x1)}" y1="0" y2="0"><stop offset=".25" stop-color="var(--k-${a})"/><stop offset="1" stop-color="var(--k-${b})"/></linearGradient>`;
+    const grad = (g, a, b, x0, x1) => `<linearGradient id="${g}" gradientUnits="userSpaceOnUse" x1="${f1(x0)}" x2="${f1(x1)}" y1="0" y2="0"><stop offset=".25" stop-color="var(--k-${a})"/><stop offset="1" stop-color="var(--k-${b})"/></linearGradient>`;
     const big = Math.min(sm ? 21 : 30, (CW - 20) / (String(c[1]).length * 0.6)), X = cx0 + CW / 2;
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="st" role="img" aria-label="${esc(`${at}. ${c.join(' ')}. ${[...l, ...r].map(x => `${x.l}: ${x.v}`).join(', ')}`)}"><defs>${grad('st-l', 'good', tn, LW, cx0 + 14)}${grad('st-r', 'bad', tn, W - LW, cx0 + CW - 14)}</defs>${side(l, -1)}${side(r, 1)}
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="st" role="img" aria-label="${esc(`${at}. ${c.join(' ')}. ${[...l, ...r].map(x => `${x.l}: ${x.v}`).join(', ')}`)}"><defs>${grad(id + 'l', 'good', tn, LW, cx0 + 14)}${grad(id + 'r', 'bad', tn, W - LW, cx0 + CW - 14)}</defs>${side(l, -1)}${side(r, 1)}
       <g class="c ${tn}" data-s="c"><rect x="${f1(cx0)}" y="${f1(mid - ch / 2)}" width="${CW}" height="${f1(ch)}" rx="${sm ? 18 : 24}" class="bg"/><rect x="${f1(cx0)}" y="${f1(mid - ch / 2)}" width="${CW}" height="${f1(ch)}" rx="${sm ? 18 : 24}" class="b"/><text x="${f1(X)}" y="${f1(mid - big * 0.75 - 3)}">${c[0]}</text><text x="${f1(X)}" y="${f1(mid + big * 0.34)}" class="n" style="font-size:${f1(big)}px">${c[1]}</text><text x="${f1(X)}" y="${f1(mid + big * 0.34 + (sm ? 20 : 25))}">${c[2]}</text></g></svg>`;
     const svg = box.firstChild, tip = tipFor(box, W), off = () => { svg.classList.remove('hot'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = e => {

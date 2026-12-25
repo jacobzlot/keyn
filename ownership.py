@@ -83,12 +83,27 @@ def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_
                  "closed": round(sum(was[c] for c in gone))} if known else None,
         "late": sum(1 for c in was if c not in now and c not in filed) if known else None,
         "top10_pct": pct(sum(now[c] for c in order[:10])),
-        "list": [{"name": cur[c]["name"], "shares": round(now[c]), "value": worth(c), "pct_out": pct(now[c]), "status": st[c],
+        "list": [{"name": cur[c]["name"], "shares": round(now[c]), "value": worth(c), "pct_out": pct(now[c]), "status": st[c], "cik": c,
                   "prev_shares": round(was[c]) if c in was else None,
                   "change": round(now[c] - was[c]) if c in was else None} for c in order],
         "closed": [{"name": prev[c]["name"], "prev_shares": round(was[c]), "prev_pct": pct(was[c])}
                    for c in sorted(gone, key=was.get, reverse=True)],
     }
+
+
+def cost(before, shares, price, period, bought_in=False):
+    """What a fund paid a share, estimated: {cost, since, early} in today's shares, or None when it can't be told.
+    before: its position a quarter earlier from fund_costs {shares, paid, since, early} (shares in today's), or None.
+    price: the stock's average over the quarter `period`, at which the shares it added are counted."""
+    if not shares:
+        return None
+    if not before:
+        return {"cost": price, "since": str(period), "early": False} if bought_in and price else None
+    had, paid = before["shares"], before["paid"]
+    if paid is None or (shares > had and not price):
+        return None
+    paid = paid + (shares - had) * price if shares > had else paid * shares / had
+    return {"cost": paid / shares, "since": str(before["since"]) if before["since"] else None, "early": bool(before["early"])} if paid > 0 else None
 
 
 def quarters(rows, splits, shares_out=None):
