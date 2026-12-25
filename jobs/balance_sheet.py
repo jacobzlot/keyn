@@ -35,24 +35,29 @@ END = "LiabilitiesAndStockholdersEquity"
 NAMED = re.compile(
     r"Debt|Borrowing|NotesPayable|LoansPayable|CommercialPaper|Lines?OfCredit|ConvertibleNotes|SeniorNotes|NotesAndLoans"
     r"|FederalHomeLoanBank|JuniorSubordinated|MortgageLoansOnRealEstate|Debenture|LongTermNotes|FinancingObligation|NotesIssued"
-    r"|BankOverdraft|FloorPlan|Warehouse|SecuritizationNotes", re.I)
+    r"|BankOverdraft|FloorPlan|Warehouse|SecuritizationNotes|SecuredFinancing", re.I)
 LABEL = re.compile(
     r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
     r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
     r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|asset.backed|term facility"
     r"|capital securities", re.I)
-REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase", re.I)
+REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase", re.I)
 NOT_CONCEPT = re.compile(
-    r"Equity|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
-    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|InterestPayable|Derivative|Warrant|Receivable|Deposits|HeldForSale|Discontinued"
+    r"Equity|AccumulatedOther|AvailableForSale|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
+    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|HeldForSale|Discontinued"
     r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
 NOT_LABEL = re.compile(
     r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
     r"|deferred|commitment|guarant|reserve|allowance|premium|loans? sold|escrow|participation|servic|tax|settlement of|customer|embedded"
-    r"|unfunded|funds withheld|insurance|not yet purchased|sold,? not|sold short|lending agree|securities loaned|trade notes"
+    r"|unfunded|funds withheld|insurance|not yet purchased|sold,? not|sold short|loan owners|debt securities|lending agree|securities loaned|trade notes"
     r"|bank acceptance|royalt|notes and accounts|accounts and notes", re.I)
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
-FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesTo(?:Customers|Broker)|BrokeragePayables")   # a bank or broker
+# where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
+PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|accounts payable|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
+PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|senior notes|notes payable|borrowings)\b", re.I)
+VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
+TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
+FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesToCustomers|SecuritiesLoaned|BrokeragePayables")   # a bank or broker
 SAME = 0.002     # a line this close to the sum of its neighbours is their total
 
 
@@ -108,8 +113,8 @@ def order(pre_bytes):
 
 def read(inst_bytes, pre_bytes, lab_bytes, end):
     """[{concept, label, values: {date: figure}, split: {date: [(axis, member, figure)]}}] in the sheet's order.
-    split only for a line the sheet doesn't total."""
-    contexts, units, facts = _parse_instance(inst_bytes)
+    split only for a line the sheet doesn't total (an axis like "A+B": split two ways at once)."""
+    contexts, units, facts = _parse_instance(inst_bytes, typed=True)
     names = labels(lab_bytes) if lab_bytes else {}
     rows = order(pre_bytes)
     want = {c.split(":", 1)[-1] for c, _ in rows}
@@ -118,12 +123,14 @@ def read(inst_bytes, pre_bytes, lab_bytes, end):
         if tag not in want or ctx not in contexts or not unit:
             continue
         start, at, dims = contexts[ctx]
-        if start:
+        if start or any(m.startswith("typed:") for _, m in dims):
             continue
-        if not dims:
-            whole.setdefault(tag, {})[at.isoformat()] = v
-        elif len(dims) == 1:
-            split.setdefault(tag, {}).setdefault(at.isoformat(), {})[dims[0]] = v
+        day = at.isoformat()
+        if not dims:      # the first is the statement's own: notes repeat it, some rounded
+            whole.setdefault(tag, {}).setdefault(day, v)
+        else:
+            key = ("+".join(a for a, _ in dims), "+".join(m for _, m in dims))
+            split.setdefault(tag, {}).setdefault(day, {}).setdefault(key, v)
     out = []
     for c, _ in rows:
         tag = c.split(":", 1)[-1]
@@ -154,12 +161,15 @@ def sheet(cik, filing=None):
             "lines": read(got[inst], got[pre], got.get(lab), date.fromisoformat(end))}
 
 
-def _figure(line, day):
-    """The line's figure, or the sum of its parts where the sheet gives no total."""
+def _figure(line, day, entities=False, vie_apart=False):
+    """The line's figure, or the sum of its parts where the sheet gives no total. Parts by legal entity count
+    only if asked: they're mostly a subsidiary that files along with its parent (Dominion), whose lines hold them already."""
     if day in line["values"]:
         return line["values"][day]
     axes = {}
     for axis, member, v in line["split"].get(day) or ():
+        if "+" in axis or axis.startswith("FairValue") or axis == "LegalEntityAxis" and not entities or member == VIE and vie_apart:
+            continue
         axes.setdefault(axis, []).append(v)
     best = 0
     for vs in axes.values():
@@ -172,22 +182,32 @@ def _figure(line, day):
 
 def _is_debt(line, bank):
     tag, label = line["concept"].split(":")[-1], line["label"]
-    if NOT_CONCEPT.search(tag):
+    if NOT_CONCEPT.search(tag) or PLAIN_NOT.match(label):
         return False
     if REPO.search(tag) or REPO.search(label):
         return not bank
     if re.search("lease", tag + label, re.I) and not re.search("debt|borrow|note|loan", tag + label, re.I):
         return False
-    if NAMED.search(tag):
+    if NAMED.search(tag) or OTHER.match(tag) and PLAIN.match(label) and not NOT_LABEL.search(label):
         return True
     return bool(LABEL.search(label)) and not OTHER.match(tag) and not NOT_LABEL.search(label)
 
 
 def owed(lines, day):
     """What the company had borrowed on `day` ("2026-09-30"). None if the sheet has no figures for that day."""
-    if not any(x["concept"].endswith((":Assets", ":" + END)) and day in x["values"] for x in lines):
-        return None
-    found, on = [], False
+    o = _owed(lines, day)
+    return _owed(lines, day, True) if o and not o[0] else o      # Textron gives every line split by group
+
+
+def _owed(lines, day, entities=False):
+    filled = lambda d: sum(d in x["values"] or d in x["split"] for x in lines)
+    if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ("Assets", END)) \
+            or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
+        return None      # a few figures of another day come from the notes: that's no balance sheet
+    found, on, seen = [], False, set()
+    alone = lambda x: [m for a, m, _ in x["split"].get(day) or () if a == "ConsolidatedEntitiesAxis"]
+    # Corebridge gives those funds' debt on a line of its own, and again as a part of the main one
+    vie_apart = any(_is_debt(x, False) and len(alone(x)) == 1 and alone(x) != [VIE] and "Exclud" not in alone(x)[0] for x in lines)
     bank = any(FUNDED.search(x["concept"].split(":")[-1]) for x in lines)
     later = not any(x["concept"].endswith(":LiabilitiesCurrent") and day in x["values"] for x in lines)   # no such split: all of it
     for x in lines:
@@ -198,13 +218,14 @@ def owed(lines, day):
             later = True
         elif tag == END and on:
             break
-        elif on and _is_debt(x, bank):
-            v = _figure(x, day)
+        elif on and tag not in seen and _is_debt(x, bank):
+            seen.add(tag)
+            v = _figure(x, day, entities, vie_apart)
             if not v:
                 continue
             for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
                 if abs(sum(f[1] for f in found[j:]) - v) <= SAME * abs(v):
-                    del found[j:]
+                    del found[0 if tag in TOTAL else j:]
                     break
             found.append((x["label"], v, later))
     for j, (_, v, _) in enumerate(found):                # or of the lines just below it

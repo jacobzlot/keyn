@@ -37,6 +37,26 @@ def test_a_total_and_its_parts_count_once():
     assert owed(("LongTermDebt", "Debt", parts)) == (100, 100)
 
 
+def test_every_line_split_by_group():       # Textron
+    part = lambda who, v: [("LegalEntityAxis", who, v)]
+    assert owed(("LongTermDebtCurrent", "Current portion of long-term debt", part("Manufacturing", 3)),
+                ("LongTermDebtNoncurrent", "Long-term debt", part("Manufacturing", 31)), ("LongTermDebt", "Debt", part("Finance", 4)))[0] == 38
+
+
+def test_a_subsidiary_in_the_same_filing_is_not_added():       # Dominion and Virginia Electric
+    assert owed(("LongTermDebt", "Long-term debt", 48), ("d:Other", "Long-term debt", [("LegalEntityAxis", "VirginiaElectric", 23)])) == (48, 48)
+
+
+def test_the_printed_name_settles_a_wrong_tag():       # W. R. Berkley
+    assert owed(("JuniorSubordinatedNotes", "Other liabilities", 17), ("OtherLiabilities", "Subordinated debentures", 10),
+                ("wrb:SeniorNotesAndOtherDebt", "Senior notes and other debt", 18))[0] == 28
+
+
+def test_a_part_listed_apart_from_the_total():       # Regions: the home loan bank advances are inside short-term borrowings
+    assert owed(("FederalHomeLoanBankAdvances", "FHLB advances", 40), ("ShortTermBorrowings", "Short-term borrowings", 45),
+                ("LongTermDebt", "Long-term borrowings", 60), ("DebtAndCapitalLeaseObligations", "Total borrowed funds", 105))[0] == 105
+
+
 def test_what_is_not_borrowing():
     assert owed(("OperatingLeaseLiability", "Operating leases", 9), ("InterestPayableCurrent", "Accrued interest on debt", 9),
                 ("x:CustomerNotes", "Notes receivable sold", 9), ("x:Royalty", "Liability from sale of future royalties, long-term debt", 9),
@@ -52,6 +72,10 @@ def test_overnight_funding_is_not_debt_for_a_bank_but_is_for_a_mortgage_fund():
 
 def test_a_day_the_sheet_does_not_cover():
     assert B.owed(sheet(), "2025-09-30") is None
+    lines = sheet(("LongTermDebt", "Debt", 50), ("AccountsPayableCurrent", "Payables", 9), ("StockholdersEquity", "Equity", 9), ("Liabilities", "", 9))
+    for x in lines[:1] + lines[-1:]:
+        x["values"]["2025-09-30"] = 900        # only the totals, from a note: not "no debt"
+    assert B.owed(lines, "2025-09-30") is None
 
 
 def test_utility_sheets_list_equity_first():       # Atmos, American Water
