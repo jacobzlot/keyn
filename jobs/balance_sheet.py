@@ -392,7 +392,7 @@ def run(conn, ciks=None, lookback=10, limit=None):
     failed = set()
     with ThreadPoolExecutor(max_workers=6) as ex:
         for cik, was_older, got, err in ex.map(fetch, jobs):
-            changed = False
+            changed = cik not in seen and bool(got)      # with no sheet to read, its debt goes blank
             for acc, s in got:
                 ok = bool(s) and store(conn, cik, s)
                 changed |= ok
