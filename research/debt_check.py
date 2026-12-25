@@ -50,7 +50,7 @@ def lines(s):
             if x["concept"].split(":")[-1].startswith(("CommonStock", "PreferredStock", "AdditionalPaid", "TreasuryStock", "RetainedEarn")):
                 continue
             keep.append([x["concept"].replace("us-gaap:", ""), x["label"][:90], {d: x["values"][d] for d in days if d in x["values"]},
-                         {d: [[a, m.split(":")[-1], v] for a, m, v in x["split"][d]][:12] for d in days if d in x["split"]}])
+                         {d: [[a, m.split(":")[-1], v] for a, m, v in x["split"][d] if "+" not in a][:30] for d in days if d in x["split"]}])
         if on and tag == B.END:
             break
     return keep

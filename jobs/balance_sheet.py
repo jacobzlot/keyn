@@ -58,7 +58,7 @@ PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).te
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
 FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesToCustomers|SecuritiesLoaned|BrokeragePayables")   # a bank or broker
-SAME = 0.002     # a line this close to the sum of its neighbours is their total
+SHORT = 0.03     # liabilities may exceed the lines read by this share
 
 
 def filings(cik, n=1):
@@ -129,15 +129,15 @@ def read(inst_bytes, pre_bytes, lab_bytes, end):
         if not dims:      # the first is the statement's own: notes repeat it, some rounded
             whole.setdefault(tag, {}).setdefault(day, v)
         else:
-            key = ("+".join(a for a, _ in dims), "+".join(m for _, m in dims))
+            key = ("+".join(a for a, _ in dims), "+".join(m.split(":")[-1] for _, m in dims))
             split.setdefault(tag, {}).setdefault(day, {}).setdefault(key, v)
     out = []
     for c, _ in rows:
         tag = c.split(":", 1)[-1]
         parts = {d: [(a, m, v) for (a, m), v in sorted(x.items())] for d, x in split.get(tag, {}).items()
                  if d not in whole.get(tag, {})}
-        if tag in whole or parts:
-            out.append({"concept": c, "label": names.get(c) or tag, "values": whole.get(tag, {}), "split": parts})
+        if c:
+            out.append({"concept": c, "label": names.get(c) or tag, "values": whole.get(tag, {}), "split": parts})      # neither: no figure for the whole line
     return out
 
 
@@ -161,6 +161,12 @@ def sheet(cik, filing=None):
             "lines": read(got[inst], got[pre], got.get(lab), date.fromisoformat(end))}
 
 
+def _same(a, b):
+    """The same amount, but for rounding in the unit the sheet is in: a line that equals its neighbours is their total."""
+    unit = next((u for u in (1e6, 1e5, 1e3) if a % u == b % u == 0), 1)
+    return abs(a - b) <= 3 * unit
+
+
 def _figure(line, day, entities=False, vie_apart=False):
     """The line's figure, or the sum of its parts where the sheet gives no total. Parts by legal entity count
     only if asked: they're mostly a subsidiary that files along with its parent (Dominion), whose lines hold them already."""
@@ -174,7 +180,7 @@ def _figure(line, day, entities=False, vie_apart=False):
     best = 0
     for vs in axes.values():
         total = sum(vs)
-        if len(vs) > 2 and abs(total - 2 * max(vs)) <= 3 * SAME * max(vs):
+        if len(vs) > 2 and _same(total, 2 * max(vs)):
             total = max(vs)      # one of the parts is the total of the others
         best = max(best, total)
     return best
@@ -224,7 +230,9 @@ def _owed(lines, day, entities=False):
             if not v:
                 continue
             for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
-                if abs(sum(f[1] for f in found[j:]) - v) <= SAME * abs(v):
+                run = sum(f[1] for f in found[j:])
+                # DTE's total also holds a few finance leases
+                if _same(run, v) or "Lease" in tag and 0 < v - run < 0.01 * v and all(f[2] == later for f in found[j:]):
                     del found[0 if tag in TOTAL else j:]
                     break
             found.append((x["label"], v, later))
@@ -232,13 +240,43 @@ def _owed(lines, day, entities=False):
         run = 0
         for n in range(j + 1, len(found)):
             run += found[n][1]
-            if n - j >= 2 and abs(run - v) <= SAME * abs(v):
+            if n - j >= 2 and _same(run, v):
                 del found[j + 1:n + 1]
                 break
         else:
             continue
         break
     return sum(f[1] for f in found), sum(f[1] for f in found if f[2]), [f[:2] for f in found]
+
+
+def adds_up(lines, day):
+    """False if the lines read come to clearly less than the sheet's own total (current) liabilities and the line that is
+    missing may be debt: it's named like debt, or it can't be told which one it is."""
+    parts, plain, blank, on = [], 0, [], False
+    for x in lines:
+        tag = x["concept"].split(":")[-1]
+        if tag == "Assets":
+            on = True
+        elif tag == END or re.search("StockholdersEquity|CommonStock", tag):
+            return True          # equity listed first, or no total to compare with
+        elif on:
+            v = _figure(x, day, True)
+            if tag in ("Liabilities", "LiabilitiesCurrent"):
+                if v and min(v - sum(parts), abs(v - plain)) > SHORT * v:
+                    return bool(blank) and not any(_is_debt(b, False) for b in blank)
+                if tag == "Liabilities":
+                    return True
+                parts, plain = [v or 0], v or 0
+                continue
+            if day not in x["values"] and not v and not re.search("Abstract|LineItems|Axis|Domain|Member|Table", tag):
+                blank.append(x)
+            plain += v or 0
+            for j in range(len(parts) - 1):
+                if v and _same(sum(parts[j:]), v):      # a subtotal
+                    del parts[j:]
+                    break
+            parts.append(v or 0)
+    return True
 
 
 NONE, PAST = "none", "past"      # markers in balance_sheets_read: no report at all / older reports read
@@ -254,12 +292,12 @@ def store(conn, cik, got):
         if o is None:
             continue
         new = True
-        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, lines, accession, filed)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, adds_up, lines, accession, filed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                         ON CONFLICT (cik, period_end) DO UPDATE SET total = EXCLUDED.total, long_term = EXCLUDED.long_term,
-                          lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
+                          adds_up = EXCLUDED.adds_up, lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
                         WHERE balance_debt.filed <= EXCLUDED.filed""",
-                     (cik, day, o[0], o[1], json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
+                     (cik, day, o[0], o[1], adds_up(got["lines"], day), json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
     return new
 
 

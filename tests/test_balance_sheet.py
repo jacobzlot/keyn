@@ -18,6 +18,12 @@ def owed(*lines):
     return B.owed(sheet(*lines), DAY)[:2]
 
 
+def test_a_total_that_also_holds_leases():       # DTE
+    assert owed(("ShortTermBorrowings", "Short-term borrowings", 737), ("LiabilitiesCurrent", "", 5000), ("OtherLongTermDebtNoncurrent", "Mortgage bonds", 21942),
+                ("JuniorSubordinatedLongTermNotes", "Junior subordinated debentures", 2987), ("FinanceLeaseLiabilityNoncurrent", "Finance leases", 10),
+                ("LongTermDebtAndCapitalLeaseObligations", "Total", 24939)) == (25676, 24939)
+
+
 def test_debt_split_by_business():       # Ford: no total for the whole company
     parts = lambda a, b: [("Segments", "CompanyExcludingFordCredit", a), ("Segments", "FordCreditMember", b)]
     assert owed(("DebtCurrent", "Debt payable within one year", parts(4, 49)), ("LiabilitiesCurrent", "", 110),
@@ -90,7 +96,7 @@ ASSETS = {END: 1000}
 
 
 def use(sheets, facts=FACTS):
-    return F._verified(lambda d: facts.get(d, (None, None)), sheets, ASSETS)
+    return F._verified(lambda d: facts.get(d, (None, None)), {d: (*v, True)[:3] if len(v) == 2 else v for d, v in sheets.items()}, ASSETS)
 
 
 def test_the_sheet_wins():
@@ -102,6 +108,21 @@ def test_other_dates_show_only_if_the_two_agree():
     assert use({END: (101, 80)})(date(2026, 6, 30)) == (90, 70)
     assert use({END: (163, 110)})(date(2026, 6, 30)) == (None, None)
     assert use({END: (163, 110)}, {})(date(2026, 6, 30)) == (None, None)
+
+
+def test_a_sheet_with_a_line_missing_needs_a_second_source():
+    assert use({END: (101, 80, False)})(END) == (101, 80)
+    assert use({END: (163, 110, False)})(END) == (None, None)
+
+
+def test_a_missing_line_is_noticed():
+    lines = lambda total: sheet(("AccountsPayableCurrent", "", 20), ("DebtCurrent", "", 10), ("LiabilitiesCurrent", "", 30),
+                                ("LongTermDebtNoncurrent", "", 50), ("DeferredTax", "", 5), ("LiabilitiesNoncurrent", "", 55), ("Liabilities", "", total))
+    assert B.adds_up(lines(85), DAY) and not B.adds_up(lines(120), DAY)
+    empty = lambda c, label: {"concept": "x:" + c, "label": label, "values": {}, "split": {}}
+    short = lines(120)
+    assert B.adds_up(short[:2] + [empty("Derivatives", "Derivative liabilities")] + short[2:], DAY)       # not debt
+    assert not B.adds_up(short[:2] + [empty("TermLoan", "Term loan")] + short[2:], DAY)
 
 
 def test_older_reports_are_the_periods_shown():

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS balance_debt (
     period_end  DATE NOT NULL,
     total       DOUBLE PRECISION NOT NULL,   -- leases left out; 0 = the sheet has no debt line
     long_term   DOUBLE PRECISION NOT NULL,   -- the part due after a year
+    adds_up     BOOLEAN NOT NULL,            -- false: the sheet's total liabilities are more than the lines read
     lines       JSONB NOT NULL,              -- [[line, dollars], ...] that make up the total
     accession   TEXT NOT NULL,               -- the filing it was read from
     filed       DATE NOT NULL,

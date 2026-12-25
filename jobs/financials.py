@@ -354,18 +354,22 @@ def _debt(gaap, bank=False):
 
 def _verified(debt, sheets, assets):
     """at(period end) -> (total debt, long-term debt). The company's own balance sheets come first (`sheets`, read by the
-    balance_sheet job: {date: (total, long-term)}). For a date without one, companyfacts' figure counts only if
-    it matches the sheets on every date they share; otherwise it's unknown, never a guess."""
+    balance_sheet job: {date: (total, long-term, whether its lines add up)}). For a date without one, companyfacts' figure
+    counts only if it matches the sheets on every date they share; so does a sheet with a line missing. Otherwise the
+    debt is unknown, never a guess."""
     if not sheets:
         return debt
 
-    def matches(day, total):
-        v = debt(day)[0]
+    def matches(day):
+        v, total = debt(day)[0], sheets[day][0]
         return v is not None and abs(v - total) <= max(0.03 * total, 0.002 * (_near(assets, day) or 0))
-    good = all(matches(day, total) for day, (total, _) in sheets.items())
+    good = {day for day in sheets if matches(day)}
 
     def at(end):
-        return _near(sheets, end) or (debt(end) if good else (None, None))
+        day = next((d for d in sheets if abs((d - end).days) <= 7), None)
+        if day:
+            return sheets[day][:2] if sheets[day][2] or day in good else (None, None)
+        return debt(end) if len(good) == len(sheets) else (None, None)
     return at
 
 
@@ -662,8 +666,8 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
     if limit:
         ciks = ciks[:limit]
     sheets = {}
-    for cik, day, total, later in conn.execute("SELECT cik, period_end, total, long_term FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
-        sheets.setdefault(cik, {})[day] = (total, later)
+    for cik, day, *row in conn.execute("SELECT cik, period_end, total, long_term, adds_up FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
+        sheets.setdefault(cik, {})[day] = tuple(row)
     done = failed = 0
     with ThreadPoolExecutor(max_workers=4) as ex:
         for cik, facts, err in ex.map(fetch, ciks):
