@@ -70,6 +70,7 @@ def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_
     count = lambda s: sum(1 for x in st.values() if x == s) if known else None
     order = sorted(now, key=now.get, reverse=True)
     pct = lambda v: round(v / shares_out * 100, 3) if shares_out else None
+    grew = lambda s: round(sum(abs(now[c] - was.get(c, 0)) for c, x in st.items() if x == s))
     total = sum(now.values())
     return {
         "holders": len(now), "shares": round(total), "ownership_pct": pct(total),
@@ -77,6 +78,9 @@ def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_
         "shares_change_pct": round((b / a - 1) * 100, 2) if known and a else None,
         "new_positions": count("new"), "closed_positions": len(gone) if known else None,
         "increased": count("increased"), "decreased": count("decreased"), "unchanged": count("unchanged"),
+        # the shares behind those counts: what came in and what went out, in today's shares
+        "flow": {"increased": grew("increased"), "new": grew("new"), "decreased": grew("decreased"),
+                 "closed": round(sum(was[c] for c in gone))} if known else None,
         "late": sum(1 for c in was if c not in now and c not in filed) if known else None,
         "top10_pct": pct(sum(now[c] for c in order[:10])),
         "list": [{"name": cur[c]["name"], "shares": round(now[c]), "value": worth(c), "pct_out": pct(now[c]), "status": st[c],
@@ -99,12 +103,14 @@ def quarters(rows, splits, shares_out=None):
     return out
 
 
-def stakes(rows, today=None, days=365, n=12):
+def stakes(rows, today=None, days=365, n=12, recent=90):
     """What each insider bought and sold on the market over the past year next to what they still hold, the biggest first.
     rows: Form 4 rows newest first, in today's shares. Shares held directly and through a trust are reported apart,
     each with its own balance, so the latest of each is added up. pay: the part of `sold` that came from options used or
-    shares received the same day (less what was kept back for tax), so it never was part of what they held."""
-    since, by = (today or datetime.date.today()) - datetime.timedelta(days=days), {}
+    shares received the same day (less what was kept back for tax), so it never was part of what they held.
+    recent: how much of what they did hold went in the past `recent` days."""
+    today = today or datetime.date.today()
+    since, new, by = today - datetime.timedelta(days=days), str(today - datetime.timedelta(days=recent)), {}
     for r in rows:
         if not r.get("trade_date") or _day(r["trade_date"]) < since:
             continue
@@ -127,7 +133,8 @@ def stakes(rows, today=None, days=365, n=12):
             p[k + "_value"] += r.get("value") or 0
             p["last"] = max(p["last"] or "", str(r["trade_date"]))
     out = [{**{k: v for k, v in p.items() if k not in ("held", "days")},
-            "pay": sum(min(d["sold"], max(0, d["got"])) for d in p["days"].values()), "kept": sum(v for _, v in p["held"].values()) if p["held"] else None}
+            "pay": sum(min(d["sold"], max(0, d["got"])) for d in p["days"].values()),
+            "recent": sum(max(0, d["sold"] - max(0, d["got"])) for day, d in p["days"].items() if day >= new), "kept": sum(v for _, v in p["held"].values()) if p["held"] else None}
            for p in by.values() if p["last"]]
     return sorted(out, key=lambda p: -(p["sold_value"] + p["bought_value"]))[:n]
 

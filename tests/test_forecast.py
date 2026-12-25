@@ -33,10 +33,6 @@ class Revisions(unittest.TestCase):
         self.assertIsNone(forecast.revisions([], TODAY, 365))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def test_firm_carries_its_earlier_calls():
     """The latest call from the past year, with up to three before it, newest first, however old."""
     def act(firm, day, grade, target, was=None, action="main"):
@@ -54,3 +50,7 @@ def test_firm_carries_its_earlier_calls():
     assert (a["firm"], a["target"], a["prior"]) == ("A", 110.0, 130.0)
     assert [(c["at"][:10], c["rating"], c["target"], c["prior"]) for c in a["before"]] == [
         ("2026-02-10", "buy", 130.0, 120.0), ("2025-06-10", "buy", 120.0, 95.0), ("2025-01-10", "hold", 95.0, 90.0)]
+
+
+if __name__ == "__main__":
+    unittest.main()
