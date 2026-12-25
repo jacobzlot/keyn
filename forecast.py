@@ -116,6 +116,7 @@ def revisions(rows, today, days):
 
 def firms_now(rows, scores, to_rating, today):
     """Each firm's latest call from the past year, newest first. scores: {firm: analyst_scores row}."""
+    from features.ratings import k_score
     latest = {}
     for r in rows:
         if (today - r["day"]).days <= VALID_DAYS:
@@ -126,15 +127,15 @@ def firms_now(rows, scores, to_rating, today):
         out.append({"firm": r["firm"], "rating": to_rating(r["grade"]), "grade": r["grade"], "was": r["was"],
                     "action": r["action"], "at": r["at"].isoformat(),
                     "target": r["target"] and round(r["target"], 2), "prior": r["prior"] and round(r["prior"], 2),
-                    "stars": s.get("stars"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored")})
+                    "k": k_score(s.get("percentile")), "rank": s.get("rank"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored")})
     return out
 
 
-def top_firms(firms, last_split, price, min_stars):
+def top_firms(firms, last_split, price, min_k):
     """The best-scored firms' average target, by the screener's Top Target rule (screener_data._extras):
     calls since the last split, targets of a plausible size."""
     ts = [f["target"] for f in firms
-          if (f["stars"] or 0) >= min_stars and f["rating"] and f["target"]
+          if (f["k"] or 0) >= min_k and f["rating"] and f["target"]
           and (not last_split or datetime.date.fromisoformat(f["at"][:10]) >= last_split)
           and (not price or SANE[0] * price <= f["target"] <= SANE[1] * price)]
     return {"n": len(ts), "target": round(sum(ts) / len(ts), 2)} if ts else None
@@ -163,7 +164,7 @@ def restate(rows, splits, shares_now):
 def load(q, sym, today=None):
     """q(sql, params) -> list of dict rows. None when no firm has made a call on the stock in three years."""
     from features.ratings import grade_to_rating
-    from screener_data import TOP_STARS
+    from screener_data import TOP_K
     today = today or datetime.date.today()
     acts = q("""SELECT firm, graded_at, action, from_grade, to_grade, pt_prior, pt_current
                 FROM analyst_actions WHERE symbol = %s ORDER BY graded_at""", (sym,))
@@ -177,10 +178,10 @@ def load(q, sym, today=None):
     splits = all_splits(ls[0]["splits"] if ls else None, pr[0] if pr else None)
     rows = clean_actions(acts, days, closes, splits)
     names = sorted({r["firm"] for r in rows})
-    scores = {r["entity"]: r for r in q("""SELECT entity, stars, success_rate, avg_excess, scored FROM analyst_scores
+    scores = {r["entity"]: r for r in q("""SELECT entity, percentile, rank, success_rate, avg_excess, scored FROM analyst_scores
                                            WHERE kind = 'firm' AND entity = ANY(%s)""", (names,))}
     firms = firms_now(rows, scores, grade_to_rating, today)
     recent = [d for d, _ in splits]
     return {"symbol": sym, "firms": firms, "history": target_history(rows, days, closes, today),
-            "top": top_firms(firms, recent[-1] if recent else None, closes[-1] if closes else None, TOP_STARS),
-            "top_stars": TOP_STARS, "revisions": [r for r in (revisions(rows, today, d) for d in (90, 365)) if r]}
+            "top": top_firms(firms, recent[-1] if recent else None, closes[-1] if closes else None, TOP_K),
+            "top_k": TOP_K, "revisions": [r for r in (revisions(rows, today, d) for d in (90, 365)) if r]}

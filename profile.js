@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const A = window.KEYNAccount, $ = id => document.getElementById(id);
-  const { esc, money, pct, tone, date, ago, horizon, pill, stars, avatar, toast, modal, X, errMsg, api, signedIn, profileUrl, stockUrl } = window.KC;
+  const { esc, money, pct, tone, date, ago, horizon, pill, kscore, avatar, toast, modal, X, errMsg, api, signedIn, profileUrl, stockUrl } = window.KC;
   const params = new URLSearchParams(location.search);
   let handle = (params.get('u') || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
   let user = null;
@@ -84,7 +84,7 @@
       const d = await api(`/api/users/${encodeURIComponent(user.handle)}/${which}`, { auth: signedIn() });
       m.el.querySelector('[data-list]').innerHTML = d.users.length ? `<div class="cm-calls">${d.users.map(u => `<div class="cm-call">${avatar(u, { size: 32 })}
         <div style="min-width:0"><a class="cm-call-nm" href="${profileUrl(u.handle)}">${esc(u.displayName)}</a>
-        <div class="cm-call-meta">${u.stars != null ? stars(u.stars) + ' · ' : ''}@${esc(u.handle)}</div></div><span></span></div>`).join('')}</div>`
+        <div class="cm-call-meta">${u.kScore != null ? kscore(u) + ' · ' : ''}@${esc(u.handle)}</div></div><span></span></div>`).join('')}</div>`
         : `<p class="cm-sub" style="font-size:14.5px">${which === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</p>`;
     } catch (x) { m.el.querySelector('[data-list]').innerHTML = `<p class="cm-err">${esc(errMsg(x))}</p>`; }
   }
@@ -100,7 +100,7 @@
       return;
     }
     const right = a.successRate != null && a.scored ? Math.round(a.successRate / 100 * a.scored) : null;
-    $('pf-rec-sub').innerHTML = `${a.stars != null ? stars(a.stars) + ' ' : ''}` + (a.percentile != null
+    $('pf-rec-sub').innerHTML = `${kscore(user, a)}` + (a.percentile != null
       ? `Better than <b>${Math.round(a.percentile)}%</b> of analysts on Keyn`
       : a.ranked ? 'Ranked on the Keyn leaderboard' : `${a.scored || 0} of ${a.minRanked} scored ratings needed to be ranked`);
     const bar = a.successRate != null ? `<div class="pf-bar"><i style="width:${Math.max(2, Math.min(100, a.successRate))}%"></i></div>` : '';

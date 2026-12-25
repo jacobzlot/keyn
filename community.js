@@ -6,7 +6,8 @@
  *   Keyn members  members only (kind=members)
  *   Wall Street   firms only (kind=firms)
  *
- * Member rows open the member's profile (their analysis, ratings and public lists).
+ * Member rows open the member's profile (their analysis, ratings and public lists), firm rows the firm's page
+ * (firm.html: its record and every call). Names and K scores show the record on hover (partials/keyn-kscore.js).
  * community.html?post=ID still shows one shared post (links from share buttons and moderation).
  */
 (function () {
@@ -26,13 +27,17 @@
   const MEDAL = ['#d4a72c', '#98a2b3', '#c07a45'];
   const FIRM = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.2L8 3l6 3.2M3.5 6.5v5.5M6.5 6.5v5.5M9.5 6.5v5.5M12.5 6.5v5.5M2 13.5h12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+  const urlOf = r => r.kind === 'firm' ? KScore.firmUrl(r.by.displayName) : r.by && r.by.handle ? KC.profileUrl(r.by.handle) : '';
+  const hover = r => KScore.attr(KC.analyst(r.by || {}, r, r.kind === 'firm'));
+  const score = (r, opts) => KC.kscore(r.by || {}, r, { firm: r.kind === 'firm', ...opts });
+
   function who(r, size) {
     const by = r.by || {};
     if (r.kind === 'firm') {
-      return `<span class="lb-who">${KC.avatar(by, { size, firm: true })}<span class="lb-who-t"><b>${esc(by.displayName)}</b><span class="lb-firm">${FIRM}Wall Street firm</span></span></span>`;
+      return `<span class="lb-who"${hover(r)}>${KC.avatar(by, { size, firm: true })}<span class="lb-who-t"><a href="${urlOf(r)}" class="lb-nm">${esc(by.displayName)}</a><span class="lb-firm">${FIRM}Wall Street firm</span></span></span>`;
     }
     const nm = by.handle ? `<a href="${KC.profileUrl(by.handle)}" class="lb-nm">${esc(by.displayName)}</a>` : `<b>${esc(by.displayName)}</b>`;
-    return `<span class="lb-who">${KC.avatar(by, { size })}<span class="lb-who-t">${nm}<span>${by.handle ? '@' + esc(by.handle) : 'Hidden'}${by.isMe ? '<i class="lb-you-tag">You</i>' : ''}</span></span></span>`;
+    return `<span class="lb-who"${hover(r)}>${KC.avatar(by, { size })}<span class="lb-who-t">${nm}<span>${by.handle ? '@' + esc(by.handle) : 'Hidden'}${by.isMe ? '<i class="lb-you-tag">You</i>' : ''}</span></span></span>`;
   }
   const bar = v => v == null ? '' : `<i class="lb-acc-bar"><i style="width:${Math.max(0, Math.min(100, v))}%"></i></i>`;
   function followBtn(r) {
@@ -43,15 +48,15 @@
 
   function rowHTML(r) {
     const by = r.by || {};
-    const link = r.kind === 'member' && by.handle ? ` data-href="${KC.profileUrl(by.handle)}"` : '';
+    const link = urlOf(r) ? ` data-href="${urlOf(r)}"` : '';
     const rank = r.rank ? r.rank : '<span class="cm-muted">–</span>';
     return `<div class="lb-row${link ? ' link' : ''}${by.isMe ? ' me' : ''}" role="row"${link}>
       <span class="lb-c-rank" role="cell">${rank}</span>
       <span role="cell" class="lb-c-who">${who(r, 36)}</span>
-      <span role="cell" class="lb-c-num"><b>${r.successRate != null ? pct(r.successRate, false, 0) : '–'}</b>${bar(r.successRate)}</span>
+      <span role="cell" class="lb-c-num lb-hide-sm"><b>${r.successRate != null ? pct(r.successRate, false, 0) : '–'}</b>${bar(r.successRate)}</span>
       <span role="cell" class="lb-c-num ${tone(r.avgExcess)}"><b>${pct(r.avgExcess)}</b></span>
-      <span role="cell" class="lb-c-num lb-hide-sm">${r.scored != null ? `<span class="lb-frac"><b>${r.scored}</b><span class="cm-muted">/${r.ratings}</span></span>` : '<span class="cm-muted">–</span>'}</span>
-      <span role="cell" class="lb-c-stars lb-hide-md">${r.stars != null ? KC.stars(r.stars) : `<span class="cm-hint">${r.ratings ? 'Not ranked yet' : 'No ratings yet'}</span>`}</span>
+      <span role="cell" class="lb-c-num lb-hide-md">${r.scored != null ? `<span class="lb-frac"><b>${r.scored}</b><span class="cm-muted">/${r.ratings}</span></span>` : '<span class="cm-muted">–</span>'}</span>
+      <span role="cell" class="lb-c-k">${r.kScore != null ? score(r) : `<span class="cm-hint">${r.ratings ? 'Not ranked yet' : 'No ratings yet'}</span>`}</span>
       <span role="cell" class="lb-c-act">${followBtn(r)}</span>
     </div>`;
   }
@@ -59,24 +64,23 @@
   function podiumHTML(top) {
     return top.map((r, i) => {
       const by = r.by || {};
-      const href = r.kind === 'member' && by.handle ? KC.profileUrl(by.handle) : null;
-      const tag = href ? 'a' : 'div';
-      return `<${tag} class="lb-pod"${href ? ` href="${href}"` : ''}>
+      const href = urlOf(r);
+      return `<div class="lb-pod"${href ? ` data-href="${href}"` : ''}>
         <div class="lb-pod-top"><span class="lb-medal" style="--m:${MEDAL[i]}">${r.rank}</span>${r.kind === 'firm' ? `<span class="lb-firm">${FIRM}Wall Street</span>` : '<span class="lb-mem">Keyn member</span>'}</div>
         <div class="lb-pod-id">${KC.avatar(by, { size: 52, firm: r.kind === 'firm', link: false })}
-          <div class="lb-pod-nm"><b>${esc(by.displayName)}</b>${r.stars != null ? KC.stars(r.stars) : ''}</div></div>
+          <div class="lb-pod-nm">${href ? `<a href="${href}">${esc(by.displayName)}</a>` : `<b>${esc(by.displayName)}</b>`}</div>${score(r, { size: 'lg' })}</div>
         <div class="lb-pod-stats">
           <div><span>Accuracy</span><b>${pct(r.successRate, false, 0)}</b></div>
           <div><span>Avg vs S&amp;P</span><b class="${tone(r.avgExcess)}">${pct(r.avgExcess)}</b></div>
           <div><span>Scored</span><b>${r.scored}</b></div>
-        </div></${tag}>`;
+        </div></div>`;
     }).join('');
   }
 
   const skel = () => Array.from({ length: 8 }, (_, i) => `<div class="lb-row" aria-hidden="true"><span class="lb-c-rank"><i class="ksk" style="width:14px"></i></span>
     <span class="lb-who"><i class="ksk" style="width:36px;height:36px;border-radius:50%"></i><span class="lb-who-t"><i class="ksk" style="width:${110 + i * 23 % 60}px"></i><i class="ksk" style="width:70px;height:9px"></i></span></span>
-    <span class="lb-c-num"><i class="ksk" style="width:40px"></i></span><span class="lb-c-num"><i class="ksk" style="width:46px"></i></span>
-    <span class="lb-c-num lb-hide-sm"><i class="ksk" style="width:36px"></i></span><span class="lb-c-stars lb-hide-md"><i class="ksk" style="width:70px"></i></span><span></span></div>`).join('');
+    <span class="lb-c-num lb-hide-sm"><i class="ksk" style="width:40px"></i></span><span class="lb-c-num"><i class="ksk" style="width:46px"></i></span>
+    <span class="lb-c-num lb-hide-md"><i class="ksk" style="width:36px"></i></span><span class="lb-c-k"><i class="ksk" style="width:46px"></i></span><span></span></div>`).join('');
 
   async function load(more) {
     const id = ++req;
@@ -130,10 +134,10 @@
       <a class="cm-btn sm" href="${KC.profileUrl(m.handle)}">Your profile</a>`;
   }
 
-  // Row clicks open the member (buttons and links inside keep their own behavior)
-  $('lb-rows').addEventListener('click', e => {
+  // Row and podium clicks open the member or firm (buttons and links inside keep their own behavior)
+  $('lb-board').addEventListener('click', e => {
     if (e.target.closest('a, button')) return;
-    const row = e.target.closest('.lb-row[data-href]');
+    const row = e.target.closest('[data-href]');
     if (row) location.href = row.dataset.href;
   });
 

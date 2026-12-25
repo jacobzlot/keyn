@@ -220,5 +220,28 @@ class LoadSplits(unittest.TestCase):
                          {"AAA": [(D(2020, 8, 31), 4.0), (D(2025, 6, 10), 10.0)]})
 
 
+class KScore(unittest.TestCase):
+    def test_percentile_as_0_to_100(self):
+        self.assertEqual([ratings.k_score(p) for p in (None, 1.0, 0.875, 0.694, 0.695, 0.0)], [None, 100, 88, 69, 70, 0])
+
+
+class FirmPage(unittest.TestCase):
+    """/api/firm measures one page of calls at a time; the result must match what the nightly scores use."""
+    prices = {"AAA": closes(D(2024, 12, 23), TODAY, step=0.1), "SPY": closes(D(2024, 12, 23), TODAY)}
+
+    def test_page_matches_the_scores(self):
+        acts = [action("Firm ", "AAA", D(2025, 2, 3), target=130), action("Firm ", "AAA", D(2025, 6, 2), "Sell")]
+        conn = FakeConn(acts, self.prices)
+        items = ratings.firm_items(acts)
+        nxt = ratings._closers(items, lambda i: i["firm"])
+        first = ratings.measure_firm_items(conn, items[:1], nxt, TODAY)[0]    # without the call that replaced it
+        self.assertEqual((first["closed"], first["end_day"], first["success"]), (True, D(2025, 6, 2), True))
+        self.assertAlmostEqual(first["start_price"], dict((d, c) for d, c, _ in self.prices["AAA"])[D(2025, 2, 3)])
+        self.assertEqual((score_firms(conn, TODAY)["Firm"]["scored"], score_firms(conn, TODAY)["Firm"]["success_rate"]), (2, 0.5))
+
+    def test_unknown_grades_are_left_out(self):
+        self.assertEqual(ratings.firm_items([action("Firm", "AAA", D(2025, 2, 3), "Not Rated"), action("", "AAA", D(2025, 2, 3))]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 /**
- * Keyn community UI – keyn-community.js (after keyn-account.js and keyn-partials.js; with css/community.css)
+ * Keyn community UI – keyn-community.js (after keyn-account.js, keyn-partials.js and keyn-kscore.js; with css/community.css)
  *
  *   KC.feed(el, { query, composer, empty })   posts list with paging, likes, replies, edit/delete/report
  *   KC.rate(symbol, { onDone })               the permanent Buy / Hold / Sell dialog
@@ -7,7 +7,7 @@
  *   KC.leaderboard(el, { kind, mini })        analyst rankings
  *   KC.people(el)                             members to follow
  *   KC.follow(btn, handle)                    wires a follow button
- *   helpers: esc, money, pct, ago, avatar, stars, pill, toast, needAccount, me
+ *   helpers: esc, money, pct, ago, avatar, kscore, pill, toast, needAccount, me
  */
 (function () {
   'use strict';
@@ -50,18 +50,10 @@
     const href = tag === 'a' ? ` href="${profileUrl(by.handle)}" tabindex="-1"` : '';
     return `<${tag} class="cm-av"${href} style="background:${hue(by.handle)};${opts.size ? '--s:' + opts.size + 'px' : ''}" aria-hidden="true">${inner}</${tag}>`;
   }
-  const STAR = '<path d="M7 1.2l1.76 3.57 3.94.57-2.85 2.78.67 3.92L7 10.2l-3.52 1.84.67-3.92L1.3 5.34l3.94-.57z"/>';
-  function stars(n, title) {
-    if (n == null) return '';
-    let h = '';
-    for (let i = 1; i <= 5; i++) {
-      const f = n >= i ? 1 : n >= i - 0.5 ? 0.5 : 0, id = 'st' + Math.random().toString(36).slice(2, 8);
-      h += f === 0.5
-        ? `<svg viewBox="0 0 14 14"><defs><linearGradient id="${id}"><stop offset="50%" stop-color="#f5a524"/><stop offset="50%" stop-color="#e4e7ec"/></linearGradient></defs><g fill="url(#${id})">${STAR}</g></svg>`
-        : `<svg viewBox="0 0 14 14"><g fill="${f ? '#f5a524' : '#e4e7ec'}">${STAR}</g></svg>`;
-    }
-    return `<span class="cm-stars" role="img" aria-label="${esc(title || n + ' of 5 stars')}">${h}</span>`;
-  }
+  /** What KScore needs from an API identity (kScore, successRate, avgExcess, scored, rank); stats: where those are, if not on `by`. */
+  const analyst = (by, stats = by, firm = false) => ({ name: by.displayName || by.handle, firm, handle: firm ? null : by.handle,
+    k: stats.kScore, right: stats.successRate, beat: stats.avgExcess, calls: stats.scored, rank: stats.rank });
+  const kscore = (by, stats, opts = {}) => window.KScore.chip(analyst(by, stats, opts.firm), opts);
   const pill = r => `<span class="cm-pill ${esc(r)}">${esc(label(r))}</span>`;
 
   /** Escaped post text with $TICKER, @handle and https links made clickable. */
@@ -185,7 +177,7 @@
       ${avatar(by)}
       <div style="min-width:0">
         <div class="cm-post-hd"><a class="nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>
-          ${by.stars != null ? stars(by.stars, `${by.stars} star analyst`) : ''}
+          ${kscore(by)}
           <a class="hd" href="${profileUrl(by.handle)}">@${esc(by.handle)}</a><span class="dot">·</span>
           <time datetime="${esc(p.createdAt)}" title="${esc(new Date(p.createdAt).toLocaleString())}">${ago(p.createdAt)}</time>
           ${p.edited ? '<span class="cm-muted">· edited</span>' : ''}${sym}${sent ? '&nbsp;' + sent : ''}</div>
@@ -514,7 +506,7 @@
   function callRow(r) {
     const by = r.by || {};
     const nm = by.handle ? `<a class="cm-call-nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-call-nm">${esc(by.displayName)}</span>`;
-    const meta = [by.stars != null ? stars(by.stars) : '', by.successRate != null ? `${pct(by.successRate, false, 0)} success` : '', ago(r.createdAt) + ' ago'].filter(Boolean).join(' <span class="cm-muted">·</span> ');
+    const meta = [kscore(by), by.successRate != null ? `${pct(by.successRate, false, 0)} success` : '', ago(r.createdAt) + ' ago'].filter(Boolean).join(' <span class="cm-muted">·</span> ');
     return `<div class="cm-call">${avatar(by, { size: 32 })}<div style="min-width:0">${nm}<div class="cm-call-meta">${meta}</div></div>
       <div class="cm-call-r">${pill(r.rating)}<span class="cm-muted">${r.priceTarget ? 'PT ' + money(r.priceTarget) : 'No target'}</span></div></div>`;
   }
@@ -590,7 +582,7 @@
   // ── Leaderboard ───────────────────────────────────────────────────────────
   function lbWho(r) {
     const by = r.by || {}, firm = r.kind === 'firm';
-    const nm = by.handle ? `<a href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="n">${esc(by.displayName)}</span>`;
+    const nm = firm ? `<a href="${window.KScore.firmUrl(by.displayName)}">${esc(by.displayName)}</a>` : by.handle ? `<a href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="n">${esc(by.displayName)}</span>`;
     return `<div class="who">${avatar(by, { firm, size: 30 })}${nm}<span class="cm-pill ${firm ? 'firm' : 'member'}">${firm ? 'Wall Street' : 'Member'}</span></div>`;
   }
   function leaderboard(el, { kind = 'all', mini = false } = {}) {
@@ -605,7 +597,7 @@
       offset += d.rows.length;
       if (mini) {
         el.innerHTML = rowsAll.length ? `<div class="cm-mini-lb">${rowsAll.slice(0, 5).map((r, i) => {
-          const by = r.by || {}, tag = by.handle ? 'a' : 'div', href = by.handle ? ` href="${profileUrl(by.handle)}"` : '';
+          const by = r.by || {}, to = r.kind === 'firm' ? window.KScore.firmUrl(by.displayName) : by.handle ? profileUrl(by.handle) : '', tag = to ? 'a' : 'div', href = to ? ` href="${to}"` : '';
           return `<${tag} class="${tag === 'div' ? 'row' : ''}"${href}><span class="rk">${r.rank || i + 1}</span>${avatar(by, { firm: r.kind === 'firm', size: 28, link: false })}
             <span class="n">${esc(by.displayName)}</span><span class="v ${tone(r.avgExcess)}">${pct(r.avgExcess)}</span></${tag}>`;
         }).join('')}</div>` : `<p class="cm-sub" style="font-size:14px">Rankings start once members have ${d.minRanked} scored ratings.</p>`;
@@ -615,9 +607,9 @@
         ? `You're ranked <b>#${d.me.rank}</b> overall${d.me.userRank ? ` and <b>#${d.me.userRank}</b> among members` : ''}, ${pct(d.me.successRate, false, 0)} success over ${d.me.scored} scored calls.`
         : `You have <b>${d.me.scored || 0}</b> of ${d.me.minRanked} scored ratings needed to be ranked. Ratings are scored once they are 30 days old.`}</div>` : '';
       el.innerHTML = meRow + (rowsAll.length ? `<div class="cm-lb-wrap"><table class="cm-lb">
-        <thead><tr><th>Rank</th><th>Analyst</th><th>Rating</th><th title="Share of calls that beat the S&P 500 (or lagged it, for Sells)">Success</th>
+        <thead><tr><th>Rank</th><th>Analyst</th><th>K score</th><th title="Share of calls that beat the S&P 500 (or lagged it, for Sells)">Success</th>
         <th title="Average return vs the S&P 500 per call">Avg vs S&amp;P</th><th>Calls</th></tr></thead>
-        <tbody>${rowsAll.map(r => `<tr><td class="rk">${r.rank}</td><td>${lbWho(r)}</td><td>${stars(r.stars)}</td>
+        <tbody>${rowsAll.map(r => `<tr><td class="rk">${r.rank}</td><td>${lbWho(r)}</td><td>${kscore(r.by || {}, r, { firm: r.kind === 'firm' })}</td>
           <td>${pct(r.successRate, false, 0)}</td><td class="${tone(r.avgExcess)}">${pct(r.avgExcess)}</td><td>${r.scored}</td></tr>`).join('')}</tbody></table></div>
         ${offset < d.total ? '<div class="cm-more"><button class="cm-btn sm" type="button" data-more>Show more</button></div>' : ''}`
         : `<div class="cm-empty"><b>No rankings yet</b>Analysts are ranked once they have ${d.minRanked} ratings at least 30 days old.</div>`);
@@ -652,7 +644,7 @@
     const list = (d.users || []).filter(u => !m || u.handle !== m.handle).slice(0, 6);
     el.innerHTML = list.length ? `<div class="cm-calls">${list.map(u => `<div class="cm-call">${avatar(u, { size: 32 })}
       <div style="min-width:0"><a class="cm-call-nm" href="${profileUrl(u.handle)}">${esc(u.displayName)}</a>
-      <div class="cm-call-meta">${u.stars != null ? stars(u.stars) + ' · ' : ''}@${esc(u.handle)}</div></div>
+      <div class="cm-call-meta">${u.kScore != null ? kscore(u) + ' · ' : ''}@${esc(u.handle)}</div></div>
       <button type="button" class="cm-btn sm" data-follow="${esc(u.handle)}">Follow</button></div>`).join('')}</div>`
       : '<p class="cm-sub" style="font-size:14px">Members show up here as they join.</p>';
     el.querySelectorAll('[data-follow]').forEach(b => follow(b, b.dataset.follow));
@@ -763,7 +755,7 @@
   }
 
   window.KC = {
-    esc, money, pct, tone, date, ago, horizon, label, avatar, stars, pill, linkify, md, toast, modal, X,
+    esc, money, pct, tone, date, ago, horizon, label, avatar, analyst, kscore, pill, linkify, md, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
     feed, rate, stockRatings, leaderboard, people, follow, callRow, thesisRow, postHTML, quote, lineChart,
   };
