@@ -298,7 +298,8 @@
   const LEVEL = [2, 5, 10, 20, Infinity], ANTI = ['good', 'fair', 'ok', 'weak', 'bad'];
   const pc2 = v => p100(v, v < 2 ? 2 : 1);   // small figures differ in the second decimal
   let shAll = false;
-  const FINRA = d => `https://cdn.finra.org/equity/otcmarket/biweekly/shrt${d.replace(/-/g, '')}.csv`;   // the report itself: every stock on that day
+  // the report itself: every stock on that day. The file comes out later than the figures, so the newest report has no link yet
+  const FINRA = d => Date.now() - Date.parse(d) > 21 * 864e5 ? `https://cdn.finra.org/equity/otcmarket/biweekly/shrt${d.replace(/-/g, '')}.csv` : null;
   function shorts() {
     const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
     show('sh-top', on); shortCard(on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
