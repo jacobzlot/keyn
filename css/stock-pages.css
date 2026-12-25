@@ -64,7 +64,10 @@ em.dn { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { .kb-1 { animation: none; } }
 .pg-firms td { vertical-align: top; white-space: normal; }
 .pg-firms td small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--k-mute); }
-.pg-firms td small i { font-style: normal; font-weight: 600; color: var(--pg-t2); }
+.pg-firm { display: inline-block; }
+.pg-firm > a { color: inherit; font-weight: 600; text-decoration: none; }
+.pg-firm > a:hover { color: var(--accent); }
+.pg-firms .pg-firm small { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
 .sk-table.pg-firms td:nth-child(2), .sk-table.pg-firms th:nth-child(2) { text-align: left; }
 .pg-firms td.up, .pg-firms small.up { color: var(--green); font-weight: 600; }
 .pg-firms td.dn, .pg-firms small.dn { color: var(--red); font-weight: 600; }

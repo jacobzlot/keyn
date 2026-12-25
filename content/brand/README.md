@@ -13,7 +13,7 @@ All colour art has a transparent background and works on light and dark.
 
 Copies served elsewhere: `/favicon.ico`, `content/favicon-32.png`, `content/apple-touch-icon.png`, `content/Keyn-Logo.png`.
 The pages link the icons with `?v=2`; raise it when they change, because browsers hold on to favicons.
-The flat mark is also inlined in `stock.js` (rating badge), `auth.js` (sign-up art) and `partials/keyn-field.js` (login art).
+The flat mark is also inlined in `stock.js` (rating badge), `auth.js` (sign-up art) and `partials/keyn-field.js` (login art) and `partials/keyn-kscore.js` (K score).
 
 ## Colours
 | Role | Hex | Use |

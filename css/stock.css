@@ -217,6 +217,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-table th, .sk-table td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--k-hair); }
 .sk-table th { padding-top: 10px; padding-bottom: 10px; font-size: 13px; font-weight: 500; color: var(--k-mute); background: var(--bg); border-bottom-color: var(--k-line); }
 .sk-table th:first-child, .sk-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg); padding-left: 0; }
+/* Each sticky cell is its own layer, so lift the one showing a tip or the rows below cover it */
+.sk-table :is(th, td):first-child:has([data-tip]:hover, [data-tip]:focus) { z-index: 2; }
 .sk-table th:last-child, .sk-table td:last-child { padding-right: 0; }
 .sk-table td { color: var(--k-ink); }
 .sk-table td.sk-up { color: var(--k-good); } .sk-table td.sk-dn, .sk-table td.sk-neg { color: var(--k-bad); }

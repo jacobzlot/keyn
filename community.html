@@ -56,10 +56,10 @@
       <div class="lb-row lb-head" role="row">
         <span role="columnheader" class="lb-c-rank">#</span>
         <span role="columnheader">Analyst</span>
-        <span role="columnheader" class="lb-c-num" title="Share of scored Buy and Sell ratings that beat (Buy) or lagged (Sell) the S&amp;P 500">Accuracy</span>
+        <span role="columnheader" class="lb-c-num lb-hide-sm" title="Share of scored Buy and Sell ratings that beat (Buy) or lagged (Sell) the S&amp;P 500">Accuracy</span>
         <span role="columnheader" class="lb-c-num" title="Average return per scored rating above the S&amp;P 500, signed so a Sell scores when the stock lags">Avg vs S&amp;P</span>
-        <span role="columnheader" class="lb-c-num lb-hide-sm" title="Scored ratings of all ratings">Ratings</span>
-        <span role="columnheader" class="lb-c-stars lb-hide-md">Rating</span>
+        <span role="columnheader" class="lb-c-num lb-hide-md" title="Scored ratings of all ratings">Ratings</span>
+        <span role="columnheader" class="lb-c-k" title="0 to 100: the share of ranked analysts this one is ahead of">K score</span>
         <span role="columnheader" class="lb-c-act"></span>
       </div>
       <div id="lb-rows"></div>
@@ -71,7 +71,7 @@
       <div class="lb-how-grid">
         <div><b>Permanent calls</b><p>A rating can't be edited or deleted. Changing your mind means posting a new rating, which closes the old one.</p></div>
         <div><b>Measured against the S&amp;P 500</b><p>From the price when it was posted, over its 3, 6 or 12 month time frame. A Buy succeeds when the stock beats the index; a Sell when it lags.</p></div>
-        <div><b>Ranked on results</b><p>Calls count once they're 30 days old. Ranking starts at 5 scored calls and favors analysts with more of them, so a few lucky calls can't top the board.</p></div>
+        <div><b>Ranked on results</b><p>Calls count once they're 30 days old. Ranking starts at 5 scored calls and favors analysts with more of them, so a few lucky calls can't top the board. The K score is that rank from 0 to 100: 87 is ahead of 87% of analysts.</p></div>
         <div><b>Wall Street included</b><p>Firms are scored the same way from their published upgrades, downgrades and reiterations.</p></div>
       </div>
     </section>
@@ -80,6 +80,7 @@
 <script src="partials/keyn-account.js"></script>
 <script src="partials/keyn-partials.js"></script>
 <script>KEYN.initPage('community');</script>
+<script src="partials/keyn-kscore.js"></script>
 <script src="partials/keyn-community.js"></script>
 <script src="community.js"></script>
 </body>

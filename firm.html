@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn – Wall Street firm</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png?v=2" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/keyn-simple.css" />
+<link rel="stylesheet" href="css/community.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+<main class="cm cm-page pf-page">
+
+  <!-- Not found / failed -->
+  <section class="cm-set-sec" id="fm-msg" hidden style="margin-top:12px">
+    <h1 class="cm-h2" id="fm-msg-h"></h1>
+    <p class="cm-lede" id="fm-msg-p"></p>
+    <div class="cm-save"><a class="cm-btn" href="community.html#firms">See all firms</a></div>
+  </section>
+
+  <div id="fm" hidden>
+    <a class="cm-btn ghost sm" href="community.html#firms" style="margin-left:-10px">All Wall Street firms</a>
+    <header class="pf-hero">
+      <span id="fm-av"></span>
+      <div class="pf-id">
+        <h1 class="pf-nm" id="fm-name"></h1>
+        <div class="pf-sub">Wall Street firm</div>
+        <div class="pf-meta" id="fm-meta"></div>
+      </div>
+      <div class="fm-k" id="fm-k"></div>
+    </header>
+
+    <section class="pf-card pf-rec" style="padding-bottom:24px">
+      <div class="pf-card-hd"><div><h2 class="pf-h2">Track record</h2><p class="pf-hint" id="fm-rec"></p></div></div>
+      <div class="pf-kpis" id="fm-kpis"></div>
+    </section>
+
+    <section class="pf-sec">
+      <div class="pf-sec-hd"><h2 class="pf-h2">Calls</h2><div class="fm-pick" id="fm-pick" role="group" aria-label="Which calls"></div></div>
+      <div class="pf-tbl"><table class="cm-rt pf-rt">
+        <thead><tr><th>Stock</th><th>Call</th><th>Date</th><th class="pf-hide-sm">Price then</th><th class="pf-hide-sm">Target</th><th>Return</th><th>vs S&amp;P 500</th><th>Result</th></tr></thead>
+        <tbody id="fm-rows"></tbody></table></div>
+      <div class="cm-more"><button class="cm-btn sm" type="button" id="fm-more" hidden>Show more calls</button></div>
+      <p class="pf-fine">Each call is measured from the close on the day it came out until 12 months later, or until the firm’s next call on the same stock. A Buy counts as right when the stock beats the S&amp;P 500, a Sell when it lags. Holds aren’t scored.</p>
+    </section>
+  </div>
+</main>
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('community');</script>
+<script src="partials/keyn-kscore.js"></script>
+<script src="partials/keyn-community.js"></script>
+<script src="firm.js"></script>
+</body>
+</html>

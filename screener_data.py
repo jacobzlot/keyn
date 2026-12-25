@@ -44,7 +44,7 @@ def is_paid(key):
 # Columns built from the nightly insider, 13F and analyst tables (see _extras)
 EXTRA_KEYS = ("ins_buyers_90", "ins_buy_90", "inst_chg", "inst_holders_chg", "target_chg", "net_upgrades",
               "top_rating", "top_count", "top_target", "top_upside")
-TOP_STARS = 4          # Top Analysts: Wall Street firms rated 4 stars or more on the analyst leaderboard
+TOP_K = 70             # Top Analysts: Wall Street firms with a K score of 70 or more (the top 30% of the analyst leaderboard)
 STRONG = {"strong buy", "conviction buy", "top pick", "strong outperform", "strong sell"}
 
 
@@ -414,7 +414,7 @@ def _extras(q, inst_periods, target_days):
     open-market insider purchases (Form 4 code P), 13F totals of the last two reported quarters,
     analyst price targets 90 days ago, and rating upgrades and downgrades. target_days: the days
     of the current price targets, for the split check."""
-    from features.ratings import grade_to_rating
+    from features.ratings import K_SCORE_SQL, grade_to_rating
     x = {"ins": {}, "inst": {}, "tgt_then": {}, "moves": {}, "periods": inst_periods, "top": {}}
     for r in q("""SELECT issuer_cik, COALESCE(owner_cik::text, lower(owner_name)) AS who,
                          COALESCE(value, shares * price) AS v
@@ -438,13 +438,13 @@ def _extras(q, inst_periods, target_days):
                   FROM analyst_actions WHERE graded_at > now() - interval '90 days' GROUP BY symbol"""):
         x["moves"][r["symbol"]] = r["n"]
     # Top Analysts: each top-rated firm's latest call on the stock in the last year, from after its last split
-    for r in q("""SELECT DISTINCT ON (a.symbol, btrim(a.firm)) a.symbol, a.to_grade, a.pt_current
+    for r in q(f"""SELECT DISTINCT ON (a.symbol, btrim(a.firm)) a.symbol, a.to_grade, a.pt_current
                   FROM analyst_actions a
-                  JOIN analyst_scores s ON s.kind = 'firm' AND s.entity = btrim(a.firm) AND s.stars >= %s
+                  JOIN analyst_scores s ON s.kind = 'firm' AND s.entity = btrim(a.firm) AND {K_SCORE_SQL} >= %s
                   LEFT JOIN company_profile p ON p.symbol = a.symbol
                   WHERE a.graded_at > now() - interval '365 days'
                     AND (p.split_date IS NULL OR a.graded_at::date >= p.split_date)
-                  ORDER BY a.symbol, btrim(a.firm), a.graded_at DESC""", (TOP_STARS,)):
+                  ORDER BY a.symbol, btrim(a.firm), a.graded_at DESC""", (TOP_K,)):
         rt = grade_to_rating(r["to_grade"])
         if rt:
             g = (r["to_grade"] or "").strip().lower().replace("-", " ")
