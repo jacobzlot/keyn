@@ -5,7 +5,7 @@ SEC's companyfacts (financials job) leaves out figures a company only gives spli
 Credit) and lines it named itself (Deere), so debt can't always be read there. The filing has both: its
 presentation file lists the balance sheet's lines in order, its instance the figures.
 
-  sheet(cik) -> {"accession", "form", "filed", "end", "lines": [...]}   the newest 10-Q or 10-K
+  sheet(cik) -> {"accession", "form", "filed", "end", "lines": [...]}   the newest quarterly or annual report, dollar figures
   owed(lines, day) -> (all it has borrowed, the part due after a year, [(line, figure)]) or None
 
 run() reads every company's newest report once, then those of the companies that file, and stores what they owed
@@ -27,9 +27,11 @@ from jobs.business import ARCHIVE, SUBMISSIONS, _local, _parse_instance, labels
 from jobs import sec_index
 from jobs.common import log, sec_get
 
-FORMS = ("10-Q", "10-K", "10-KT", "10-QT")
+ANNUAL = ("10-K", "10-KT", "20-F", "40-F")
+FORMS = ("10-Q", "10-QT", *ANNUAL)
 XL = "{http://www.w3.org/1999/xlink}"
 END = "LiabilitiesAndStockholdersEquity"
+FUND_END = "AssetsNet"      # a fund's sheet ends in net assets
 
 # A line is debt by the name of its concept, or else by its label (lines a company named itself)
 NAMED = re.compile(
@@ -91,7 +93,8 @@ def order(pre_bytes):
                 kids.setdefault(el.get(XL + "from"), []).append(
                     (float(el.get("order") or 0), el.get(XL + "to"), (el.get("preferredLabel") or "").rsplit("/", 1)[-1]))
                 tops.add(el.get(XL + "to"))
-        if not any(c.endswith(":" + END) for c in loc.values()):
+        tags = {c.split(":", 1)[-1] for c in loc.values()}
+        if END not in tags and not {"Assets", "Liabilities", FUND_END} <= tags:
             continue
         out, seen = [], set()
 
@@ -106,7 +109,7 @@ def order(pre_bytes):
             if node not in tops:
                 walk(node, "")
         role = link.get(XL + "role", "").lower()
-        rank = ("detail" in role or "parent" in role or "condensedfinancialinformation" in role, )
+        rank = (END not in tags, "detail" in role or "parent" in role or "condensedfinancialinformation" in role)
         if best is None or rank < best[0]:
             best = (rank, out)
     return best[1] if best else []
@@ -121,7 +124,7 @@ def read(inst_bytes, pre_bytes, lab_bytes, end):
     want = {c.split(":", 1)[-1] for c, _ in rows}
     whole, split = {}, {}
     for tag, ctx, unit, v in facts:
-        if tag not in want or ctx not in contexts or not unit:
+        if tag not in want or ctx not in contexts or units.get(unit) != "USD":      # foreign companies often give both
             continue
         start, at, dims = contexts[ctx]
         if start or any(m.startswith("typed:") for _, m in dims):
@@ -209,8 +212,9 @@ def owed(lines, day):
 def _owed(lines, day, entities=False):
     if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(":Assets")), default=0) < SHELL:
         return None
+    ends = ("Assets", END if any(x["concept"].endswith(":" + END) for x in lines) else FUND_END)
     filled = lambda d: sum(d in x["values"] or d in x["split"] for x in lines)
-    if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ("Assets", END)) \
+    if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ends) \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
         return None      # a few figures of another day come from the notes: that's no balance sheet
     found, on, seen, leases = [], False, set(), 0
@@ -225,7 +229,7 @@ def _owed(lines, day, entities=False):
             on = True
         elif tag == "LiabilitiesCurrent":
             later, leases = True, 0
-        elif tag == END and on:
+        elif tag in (END, FUND_END) and on:
             break
         elif on and tag not in seen and _is_debt(x, bank):
             seen.add(tag)
@@ -281,7 +285,7 @@ def adds_up(lines, day):
         tag = x["concept"].split(":")[-1]
         if tag == "Assets":
             on = True
-        elif tag == END or re.search("StockholdersEquity|CommonStock", tag):
+        elif tag in (END, FUND_END) or re.search("StockholdersEquity|CommonStock", tag):
             return True          # equity listed first, or no total to compare with
         elif on:
             v = _figure(x, day, True)
@@ -329,7 +333,7 @@ def store(conn, cik, got):
 def past(reports):
     """The reports that hold the periods the site shows: six annual reports and twelve quarters."""
     since = (date.today() - timedelta(days=366 * PAST_YEARS)).isoformat()
-    return [r for i, r in enumerate(reports) if r[3] >= since and (r[1].startswith("10-K") or i < 12)]
+    return [r for i, r in enumerate(reports) if r[3] >= since and (r[1] in ANNUAL or i < 12)]
 
 
 def fetch(job):

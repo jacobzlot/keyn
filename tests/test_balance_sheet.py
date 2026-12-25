@@ -145,6 +145,37 @@ def test_a_sheet_with_a_line_missing_needs_a_second_source():
     assert use({END: (163, 110, False, False)})(END) == (None, None)
 
 
+def test_no_sheet_to_check_with():       # NetEase: companyfacts reads 0
+    assert use({})(END) == (None, None)
+    assert F._verified("not read yet", None, ASSETS) == "not read yet"
+
+
+def test_a_fund_ends_in_net_assets():       # Prospect Capital
+    lines = sheet(("LineOfCredit", "Credit facility", 80), ("Liabilities", "Total liabilities", 90))
+    lines[-1]["concept"] = "us-gaap:AssetsNet"
+    assert B.owed(lines, DAY)[0] == 80
+
+
+XBRL = """<xbrl xmlns:g="http://fasb.org/us-gaap/2026" xmlns:d="http://xbrl.org/2006/xbrldi">
+<context id="now"><period><instant>2026-09-30</instant></period></context>
+<context id="part"><entity><segment><d:typedMember dimension="g:YearAxis"><x>2027</x></d:typedMember></segment></entity><period><instant>2026-09-30</instant></period></context>
+<unit id="usd"><measure>iso4217:USD</measure></unit><unit id="cny"><measure>iso4217:CNY</measure></unit>
+<g:Assets contextRef="now" unitRef="cny">7000000</g:Assets><g:Assets contextRef="now" unitRef="usd">1000000</g:Assets>
+<g:LongTermDebt contextRef="now" unitRef="cny">700</g:LongTermDebt><g:LongTermDebt contextRef="now" unitRef="usd">100</g:LongTermDebt>
+<g:LongTermDebt contextRef="part" unitRef="usd">9</g:LongTermDebt>
+<g:LiabilitiesAndStockholdersEquity contextRef="now" unitRef="usd">1000000</g:LiabilitiesAndStockholdersEquity></xbrl>"""
+PRE = """<linkbase xmlns:l="http://www.w3.org/1999/xlink"><presentationLink l:role="http://x/BalanceSheet">
+<loc l:label="a" l:href="s.xsd#us-gaap_Assets"/><loc l:label="b" l:href="s.xsd#us-gaap_LongTermDebt"/>
+<loc l:label="c" l:href="s.xsd#us-gaap_LiabilitiesAndStockholdersEquity"/><loc l:label="r" l:href="s.xsd#us-gaap_StatementAbstract"/>
+<presentationArc l:from="r" l:to="a" order="1"/><presentationArc l:from="r" l:to="b" order="2"/><presentationArc l:from="r" l:to="c" order="3"/>
+</presentationLink></linkbase>"""
+
+
+def test_reading_a_filing_takes_dollars_and_whole_lines_only():
+    lines = B.read(XBRL.encode(), PRE.encode(), None, END)
+    assert B.owed(lines, DAY)[0] == 100
+
+
 def test_a_missing_line_is_noticed():
     lines = lambda total: sheet(("AccountsPayableCurrent", "", 20), ("DebtCurrent", "", 10), ("LiabilitiesCurrent", "", 30),
                                 ("LongTermDebtNoncurrent", "", 50), ("DeferredTax", "", 5), ("LiabilitiesNoncurrent", "", 55), ("Liabilities", "", total))

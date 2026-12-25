@@ -363,8 +363,8 @@ def _verified(debt, sheets, assets):
     balance_sheet job: {date: (total, long-term, whether its lines add up, whether it leaves out what is due within a
     year)}); that last part is added from the notes. For a date without a sheet, companyfacts' figure counts only if it
     matches the sheets on every date they share; so does a sheet with a line missing. Otherwise the debt is unknown,
-    never a guess."""
-    if not sheets:
+    never a guess. None: the job hasn't got to this company yet; empty: it has no sheet that can be read."""
+    if sheets is None:
         return debt
     soon = lambda day, total: v if (v := debt.soon(day)) < total / 2 else 0      # as large as the rest: the same debt under another name
     sheets = {d: (total + (soon(d, total) if long_only else 0), later, sure) for d, (total, later, sure, long_only) in sheets.items()}
@@ -378,7 +378,7 @@ def _verified(debt, sheets, assets):
         day = next((d for d in sheets if abs((d - end).days) <= 7), None)
         if day:
             return sheets[day][:2] if sheets[day][2] or day in good else (None, None)
-        return debt(end) if len(good) == len(sheets) else (None, None)
+        return debt(end) if sheets and len(good) == len(sheets) else (None, None)
     return at
 
 
@@ -435,7 +435,7 @@ def extract(facts, sheets=None):
     if other and (not history or score(other) > score(history)
                   or (history[0].get("revenue") is None and other[0].get("revenue") is not None)):
         history = other
-    return periods, _fundamentals(periods, shares, bool(sheets)), history
+    return periods, _fundamentals(periods, shares, sheets is not None), history
 
 
 def _main_unit(tax, flow_map):
@@ -674,7 +674,7 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
         log(f"financials: {len(recent)} new filers, {len(backfill)} to backfill")
     if limit:
         ciks = ciks[:limit]
-    sheets = {}
+    sheets = {r[0]: {} for r in conn.execute("SELECT DISTINCT cik FROM balance_sheets_read WHERE cik = ANY(%s)", (ciks,))}
     for cik, day, *row in conn.execute("SELECT cik, period_end, total, long_term, adds_up, long_only FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
         sheets.setdefault(cik, {})[day] = tuple(row)
     done = failed = 0
