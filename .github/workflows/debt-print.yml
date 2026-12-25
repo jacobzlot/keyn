@@ -1,0 +1,43 @@
+# Temporary: prints the lines the "Debt check" run read, so they can be looked at. Reads and writes nothing else.
+name: Debt print
+on:
+  push:
+    branches: [claude/youthful-noether-q56ukf]
+    paths: [.github/workflows/debt-print.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PARTS: "0"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51830219162
+          github-token: ${{ github.token }}
+          path: in
+      - run: |
+          python3 - <<'E'
+          import base64, glob, gzip, json, lzma, os
+          out = {}
+          for p in os.environ["PARTS"].split():
+              for f in glob.glob(f"in/sheets_{p}/*.gz"):
+                  for cik, v in json.load(gzip.open(f)).items():
+                      ls, keep, on = v.get("lines") or [], [], False
+                      for l in ls:
+                          tag = l["concept"].split(":")[-1]
+                          if tag in ("Assets", "AssetsNet"): on = True
+                          if on or tag in ("Assets",):
+                              e = v["end"]
+                              sp = l["split"].get(e)
+                              if l["values"].get(e) is not None or sp:
+                                  keep.append([l["concept"].replace("us-gaap:", ""), l["label"][:90], l["values"].get(e), sp and [[a, m.split(":")[-1], x] for a, m, x in sp][:12]])
+                          if tag == "LiabilitiesAndStockholdersEquity" and on: break
+                      out[cik] = [v["t"], v.get("form"), v.get("end"), v.get("err"), len(ls), keep]
+          b = base64.b64encode(lzma.compress(json.dumps(out, separators=(",", ":")).encode())).decode()
+          print("SIZE", len(out), len(b))
+          for i in range(0, len(b), 8000): print("DATA" + b[i:i+8000])
+          E
