@@ -66,6 +66,7 @@ class Book:
         self.shares, self.paid = array("d", bytes(8 * n)), array("d", bytes(8 * n))
         self.since, self.early = array("l", bytes(array("l").itemsize * n)), bytearray(n)
         self.positions = {}   # fund -> how many positions its last full report had
+        self.empty = Counter()   # fund -> almost empty reports since then
 
     def step(self, period, reports, held, price, split):
         """reports: {fund: positions in its report}; held: {fund: {stock: shares}}; price: {stock: average of the quarter, in
@@ -74,14 +75,18 @@ class Book:
         self.began = self.began or period
         for cik, rows in sorted(self.at.items(), key=lambda x: x[0] in self.old):   # before what they took over changes
             n = reports.get(cik)
-            # no report, or one that keeps most of it confidential, says nothing about what was sold
+            # no report, or one that keeps most of it confidential, says nothing about what was sold. Some funds
+            # report in full once a year only (Norges Bank); one that stays small for longer has sold.
             silent = not n or n < HOLLOW * self.positions.get(cik, 0)
-            first = cik not in self.positions
-            if n:
-                self.positions[cik] = n
+            if silent and n:
+                self.empty[cik] += 1
+                silent = self.empty[cik] < 4
+            first = not silent and self.positions.get(cik, 0) < HOLLOW * n   # nothing, or almost nothing, reported before
+            if not silent:
+                self.positions[cik], self.empty[cik] = n, 0
             mine = held.get(cik) or {}
             old = self.at.get(self.after.get(cik)) if first else None
-            told = not first or (period - self.began).days < 200   # what it paid before its first report
+            told = not first or (period - self.began).days < 280   # what it paid before its first report
             for sym, i in rows.items():
                 had = self.shares[i] * split.get(sym, 1.0)
                 if silent:
@@ -418,9 +423,11 @@ def advance(conn, prev, target, newest):
         if sym in top:
             top[sym].setdefault(cik, 0)
     book, prices = Book(pairs_of(top), began=date.min), Prices(conn, sorted(top))
-    before, held = stored(conn, prev, book)
+    _, held = stored(conn, prev, book)
     known = set()
-    book.positions = {c: n for c, n in before.items() if n}
+    for cik, n in conn.execute("""SELECT filer_cik, sum(positions)::int FROM inst_filings WHERE effective AND period <= %s
+                                  GROUP BY filer_cik, period""", (prev,)):   # the last report may be an almost empty one
+        book.positions[cik] = max(n or 0, book.positions.get(cik, 0))
     for sym, cik, shares, paid, since, early in rows:
         i = book.at.get(cik, {}).get(sym)
         if i is None:

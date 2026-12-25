@@ -53,6 +53,19 @@ class Position(unittest.TestCase):
         r = book([(100, 40, 1, 10), (400, 11, 4, 10), (800, 20, 1, 10)])
         self.assertEqual((r[3], r[4]), (800, 100 * 40 + 400 * 20))
 
+    def test_full_report_once_a_year(self):   # Norges Bank: one position in the other three
+        b, q = F.Book({1: ["A"]}), D(2013, 3, 31)
+        for i in range(9):
+            full = i % 4 == 3
+            b.step(q, {1: 2000 if full else 1}, {1: {"A": 100 + i}} if full else {}, {"A": 10 + i}, {})
+            q = F.next_end(q + F.timedelta(1))
+        (r,) = b.rows(q)
+        self.assertEqual((r[3], r[4], r[5], r[6]), (107, 103 * 13 + 4 * 17, D(2013, 12, 31), True))
+        for _ in range(3):   # small for a year: it sold
+            b.step(q, {1: 1}, {}, {"A": 9}, {})
+            q = F.next_end(q + F.timedelta(1))
+        self.assertEqual(list(b.rows(q)), [])
+
     def test_no_report_and_a_confidential_one(self):
         for gap in ((None, 20, 1, 0), (0, 20, 1, 3)):
             r = book([(100, 10, 1, 1000), gap, (100, 30, 1, 1000)])

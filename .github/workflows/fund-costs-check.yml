@@ -3,7 +3,7 @@ name: Fund costs check
 on:
   push:
     branches: [claude/youthful-noether-q56ukf]
-    paths: [.github/workflows/fund-costs-check.yml]
+    paths: [.github/workflows/fund-costs-check.yml, research/fund_costs_check.py]
 permissions:
   contents: read
 jobs:
