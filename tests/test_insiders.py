@@ -5,7 +5,7 @@ Insider trades from SEC's quarterly files (jobs/insiders.py).
 import io
 import unittest
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 from jobs import insiders as I
@@ -112,6 +112,43 @@ class Backfill(unittest.TestCase):
         c = Conn(first=date(2026, 11, 3), done=[d for d in I.quarter_starts(date(2026, 12, 24)) if d != date(2026, 1, 1)], have=["a1"])
         self.run_it(c)
         self.assertEqual({r[0] for r in c.rows}, {"a4"})
+
+    def test_daily_filings_reach_back_over_a_missing_quarterly_file(self):
+        class Db:
+            def execute(self, sql, args=()):
+                return mock.Mock(fetchone=lambda: (date(2026, 1, 1),))
+        for today, days in ((date(2026, 12, 25), 268), (date(2026, 4, 5), 30)):
+            with mock.patch.object(I, "_known", lambda c: set()), mock.patch.object(I, "log"), \
+                    mock.patch.object(I, "date", mock.Mock(wraps=date, today=lambda t=today: t)), \
+                    mock.patch.object(I.sec_index, "pending_days", return_value=[]) as pending:
+                I.run(Db())
+            self.assertEqual(pending.call_args[0][2], days)       # from 1 April, or the usual 30
+
+    def test_a_day_with_a_failed_filing_is_read_again_at_first(self):
+        for age, again in ((1, True), (10, False)):
+            day, marked = date.today() - timedelta(age), []
+            conn = mock.Mock(); conn.execute.return_value.fetchone.return_value = (None,); conn.execute.return_value.__iter__ = lambda s: iter([])
+            with mock.patch.object(I, "_known", lambda c: {1}), mock.patch.object(I, "log"), \
+                    mock.patch.object(I.sec_index, "pending_days", return_value=[day]), \
+                    mock.patch.object(I.sec_index, "filings", return_value=[("4", 1, "x/a1.txt")]), \
+                    mock.patch.object(I.sec_index, "mark_done", lambda c, j, d: marked.append(d)), \
+                    mock.patch.object(I, "fetch", lambda item: (item[0], None, ValueError("cut off"))):
+                I.run(conn)
+            self.assertEqual(marked == [], again)
+
+    def test_a_quarter_held_only_in_part_ends_the_chart(self):
+        import app
+        starts = I.quarter_starts(date(2026, 12, 25)) + [date(2026, 10, 1)]
+        def quarters(daily, loaded):
+            rows = [{"start": s, "trades": 1} for s in starts]
+            with mock.patch.object(app, "_db_rows", side_effect=[[{"daily": daily, "quarters": loaded}], rows]):
+                q = app._insider_quarters(1)
+            return len(q["quarters"]), q["quarters_from"]
+        old = starts[:5]                                          # up to the first quarter of 2026
+        self.assertEqual(quarters(date(2026, 6, 8), old), (3, "2026-06-08"))
+        self.assertEqual(quarters(date(2026, 4, 1), old), (8, "2025-01-01"))
+        self.assertEqual(quarters(date(2026, 6, 8), old + [date(2026, 4, 1)]), (8, "2025-01-01"))
+        self.assertEqual(quarters(date(2026, 11, 3), []), (1, "2026-11-03"))
 
     def test_quarters_over_a_year_end(self):
         self.assertEqual(I.quarter_starts(date(2027, 1, 5))[-4], date(2026, 1, 1))
