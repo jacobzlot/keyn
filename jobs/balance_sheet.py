@@ -39,12 +39,12 @@ NAMED = re.compile(
 LABEL = re.compile(
     r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
     r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
-    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|asset.backed|term facility"
+    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|inventory financing|asset.backed|term facility"
     r"|capital securities", re.I)
 REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase", re.I)
 NOT_CONCEPT = re.compile(
     r"Equity|AccumulatedOther|AvailableForSale|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
-    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|HeldForSale|Discontinued"
+    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
     r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
 NOT_LABEL = re.compile(
     r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
@@ -53,11 +53,12 @@ NOT_LABEL = re.compile(
     r"|bank acceptance|royalt|notes and accounts|accounts and notes", re.I)
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
 # where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
-PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
+PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
 PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|senior notes|notes payable|borrowings)\b", re.I)
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
 FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesToCustomers|SecuritiesLoaned|BrokeragePayables")   # a bank or broker
+SHELL = 10_000   # dollars of assets: a company set up for an offering, whose business isn't in it yet
 SHORT = 0.03     # liabilities may exceed the lines read by this share
 
 
@@ -206,6 +207,8 @@ def owed(lines, day):
 
 
 def _owed(lines, day, entities=False):
+    if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(":Assets")), default=0) < SHELL:
+        return None
     filled = lambda d: sum(d in x["values"] or d in x["split"] for x in lines)
     if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ("Assets", END)) \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
@@ -229,11 +232,13 @@ def _owed(lines, day, entities=False):
             v = _figure(x, day, entities, vie_apart)
             if not v:
                 continue
+            if bank and tag.startswith(TOTAL) and v >= sum(f[1] for f in found):      # a bank's total, some parts left out here
+                found = []
             for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
                 run = sum(f[1] for f in found[j:])
                 # DTE's total also holds a few finance leases
                 if _same(run, v) or "Lease" in tag and 0 < v - run < 0.01 * v and all(f[2] == later for f in found[j:]):
-                    del found[0 if tag in TOTAL else j:]
+                    del found[0 if tag.startswith(TOTAL) else j:]
                     break
             found.append((x["label"], v, later))
     for j, (_, v, _) in enumerate(found):                # or of the lines just below it

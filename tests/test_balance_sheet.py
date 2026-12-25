@@ -7,7 +7,7 @@ DAY = "2026-09-30"
 END = date(2026, 9, 30)
 
 
-def sheet(*lines, assets=1000):
+def sheet(*lines, assets=1_000_000):
     """Balance sheet lines: (concept, label, figure) or (concept, label, [(axis, member, figure)])."""
     row = lambda c, l, v: {"concept": c if ":" in c else "us-gaap:" + c, "label": l,
                            "values": {} if isinstance(v, list) else {DAY: v}, "split": {DAY: v} if isinstance(v, list) else {}}
@@ -63,6 +63,11 @@ def test_a_part_listed_apart_from_the_total():       # Regions: the home loan ba
                 ("LongTermDebt", "Long-term borrowings", 60), ("DebtAndCapitalLeaseObligations", "Total borrowed funds", 105))[0] == 105
 
 
+def test_a_banks_total_that_holds_more_than_its_parts():       # First Merchants
+    assert owed(("Deposits", "Deposits", 9000), ("FederalFundsPurchased", "Federal funds purchased", 99), ("FederalHomeLoanBankAdvances", "FHLB advances", 904),
+                ("SubordinatedDebt", "Subordinated notes", 185), ("DebtLongtermAndShorttermCombinedAmount", "Total borrowings", 1188))[0] == 1188
+
+
 def test_what_is_not_borrowing():
     assert owed(("OperatingLeaseLiability", "Operating leases", 9), ("InterestPayableCurrent", "Accrued interest on debt", 9),
                 ("x:CustomerNotes", "Notes receivable sold", 9), ("x:Royalty", "Liability from sale of future royalties, long-term debt", 9),
@@ -81,8 +86,12 @@ def test_a_day_the_sheet_does_not_cover():
     assert B.owed(sheet(), "2025-09-30") is None
     lines = sheet(("LongTermDebt", "Debt", 50), ("AccountsPayableCurrent", "Payables", 9), ("StockholdersEquity", "Equity", 9), ("Liabilities", "", 9))
     for x in lines[:1] + lines[-1:]:
-        x["values"]["2025-09-30"] = 900        # only the totals, from a note: not "no debt"
+        x["values"]["2025-09-30"] = 900_000        # only the totals, from a note: not "no debt"
     assert B.owed(lines, "2025-09-30") is None
+
+
+def test_a_shell_says_nothing_about_the_business():       # set up for an offering, before the company is in it
+    assert B.owed(sheet(assets=1), DAY) is None
 
 
 def test_utility_sheets_list_equity_first():       # Atmos, American Water
@@ -115,6 +124,7 @@ def test_other_dates_show_only_if_the_two_agree():
 
 def test_debt_due_soon_that_only_the_notes_give():       # Amazon: inside accrued expenses
     assert use({END: (173, 173, True, True)}, soon=7)(END) == (180, 173)
+    assert use({END: (173, 173, True, True)}, soon=175)(END) == (173, 173)       # Neogen: the same debt again
     lines = lambda *soon: sheet(*soon, ("LiabilitiesCurrent", "", 90), ("LongTermDebtNoncurrent", "Long-term debt", 173))
     assert B.long_only(lines(), DAY)
     assert not B.long_only(lines(("LongTermDebtCurrent", "Current maturities", 0)), DAY)       # stated as none

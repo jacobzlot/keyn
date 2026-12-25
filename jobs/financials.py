@@ -366,7 +366,8 @@ def _verified(debt, sheets, assets):
     never a guess."""
     if not sheets:
         return debt
-    sheets = {d: (total + (debt.soon(d) if long_only else 0), later, sure) for d, (total, later, sure, long_only) in sheets.items()}
+    soon = lambda day, total: v if (v := debt.soon(day)) < total / 2 else 0      # as large as the rest: the same debt under another name
+    sheets = {d: (total + (soon(d, total) if long_only else 0), later, sure) for d, (total, later, sure, long_only) in sheets.items()}
 
     def matches(day):
         v, total = debt(day)[0], sheets[day][0]
