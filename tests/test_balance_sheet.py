@@ -21,7 +21,16 @@ def owed(*lines):
 def test_a_total_that_also_holds_leases():       # DTE
     assert owed(("ShortTermBorrowings", "Short-term borrowings", 737), ("LiabilitiesCurrent", "", 5000), ("OtherLongTermDebtNoncurrent", "Mortgage bonds", 21942),
                 ("JuniorSubordinatedLongTermNotes", "Junior subordinated debentures", 2987), ("FinanceLeaseLiabilityNoncurrent", "Finance leases", 10),
-                ("LongTermDebtAndCapitalLeaseObligations", "Total", 24939)) == (25676, 24939)
+                ("LongTermDebtAndCapitalLeaseObligations", "Total", 24939)) == (25666, 24929)
+
+
+def test_a_total_of_debt_and_leases_is_not_added():       # Flowers Foods
+    assert owed(("LongTermDebtCurrent", "Current maturities", 0), ("LiabilitiesCurrent", "", 635), ("LongTermDebtNoncurrent", "Noncurrent long-term debt", 1675),
+                ("OperatingLeaseLiabilityNoncurrent", "Operating leases", 257), ("flo:LongTermDebtAndRightOfUseLeaseLiabilities", "Total", 1932)) == (1675, 1675)
+
+
+def test_debt_can_not_be_more_than_everything_owed():
+    assert not B.adds_up(sheet(("LongTermDebt", "Notes", 300), ("Liabilities", "Total liabilities", 200)), DAY)
 
 
 def test_debt_split_by_business():       # Ford: no total for the whole company

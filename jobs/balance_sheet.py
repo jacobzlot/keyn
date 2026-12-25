@@ -39,12 +39,12 @@ NAMED = re.compile(
 LABEL = re.compile(
     r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
     r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
-    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|inventory financing|asset.backed|term facility"
+    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|(?:inventory|product|construction) financ|^financing agreements?\b|hmbs|asset.backed|term facility"
     r"|capital securities", re.I)
 REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase", re.I)
 NOT_CONCEPT = re.compile(
     r"Equity|AccumulatedOther|AvailableForSale|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
-    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
+    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|FaceAmount|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
     r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
 NOT_LABEL = re.compile(
     r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
@@ -213,7 +213,7 @@ def _owed(lines, day, entities=False):
     if not all(any(x["concept"].endswith(":" + t) and day in x["values"] for x in lines) for t in ("Assets", END)) \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
         return None      # a few figures of another day come from the notes: that's no balance sheet
-    found, on, seen = [], False, set()
+    found, on, seen, leases = [], False, set(), 0
     alone = lambda x: [m for a, m, _ in x["split"].get(day) or () if a == "ConsolidatedEntitiesAxis"]
     # Corebridge gives those funds' debt on a line of its own, and again as a part of the main one
     vie_apart = any(_is_debt(x, False) and len(alone(x)) == 1 and alone(x) != [VIE] and "Exclud" not in alone(x)[0] for x in lines)
@@ -224,7 +224,7 @@ def _owed(lines, day, entities=False):
         if tag == "Assets":
             on = True
         elif tag == "LiabilitiesCurrent":
-            later = True
+            later, leases = True, 0
         elif tag == END and on:
             break
         elif on and tag not in seen and _is_debt(x, bank):
@@ -232,6 +232,9 @@ def _owed(lines, day, entities=False):
             v = _figure(x, day, entities, vie_apart)
             if not v:
                 continue
+            part = sum(f[1] for f in found if f[2] == later)
+            if leases and part and "lease" in tag.lower() and _same(part + leases, v):
+                continue             # a total of debt and leases (Flowers Foods): the debt is counted already
             if bank and tag.startswith(TOTAL) and v >= sum(f[1] for f in found):      # a bank's total, some parts left out here
                 found = []
             for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
@@ -241,6 +244,9 @@ def _owed(lines, day, entities=False):
                     del found[0 if tag.startswith(TOTAL) else j:]
                     break
             found.append((x["label"], v, later))
+        elif on and tag not in seen and re.search("Lease.*Liabilit|LeaseObligation", tag):
+            seen.add(tag)
+            leases += _figure(x, day, entities) or 0
     for j, (_, v, _) in enumerate(found):                # or of the lines just below it
         run = 0
         for n in range(j + 1, len(found)):
@@ -264,8 +270,12 @@ def long_only(lines, day):
 
 
 def adds_up(lines, day):
-    """False if the lines read come to clearly less than the sheet's own total (current) liabilities and the line that is
+    """False if the debt comes to more than all the company owes, or if the lines read come to clearly less than the sheet's own total (current) liabilities and the line that is
     missing may be debt: it's named like debt, or it can't be told which one it is."""
+    o = owed(lines, day)
+    all_owed = next((x["values"][day] for x in lines if x["concept"].endswith(":Liabilities") and day in x["values"]), None)
+    if o and all_owed is not None and o[0] > all_owed * 1.005:
+        return False
     parts, plain, blank, on = [], 0, [], False
     for x in lines:
         tag = x["concept"].split(":")[-1]
