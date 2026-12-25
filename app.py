@@ -1044,9 +1044,9 @@ def _holders(cusips, period):
 
 
 def _filers(period):
-    """Every manager with a 13F for the quarter, whatever it holds."""
-    return cached(f"13f:{period}", 3600, lambda: {r["filer_cik"] for r in _db_rows(
-        "SELECT DISTINCT filer_cik FROM inst_filings WHERE effective AND period = %s", (period,))})
+    """{manager: positions} of every 13F for the quarter, whatever it holds."""
+    return cached(f"13f:{period}", 3600, lambda: {r["filer_cik"]: r["n"] for r in _db_rows(
+        "SELECT filer_cik, sum(positions)::int AS n FROM inst_filings WHERE effective AND period = %s GROUP BY 1", (period,))})
 
 
 def _funds(sym):
@@ -1057,8 +1057,8 @@ def _funds(sym):
             return None
         period, prev = _report_periods()
         q = (_db_rows("SELECT shares_out, price FROM quotes WHERE symbol = %s", (sym,)) or [{}])[0]
-        sp = _splits(sym)
-        d = ownership.funds(_holders(cusips, period), _holders(cusips, prev), _filers(period), _filers(prev),
+        sp, now, was = _splits(sym), _filers(period), _filers(prev)
+        d = ownership.funds(_holders(cusips, period), _holders(cusips, prev), ownership.reported(now, was), ownership.reported(was, now),
                             q.get("shares_out"), q.get("price"), ownership.factor(sp, period), ownership.factor(sp, prev))
         if not d:
             return None
@@ -2886,16 +2886,17 @@ def _short_interest(sym, float_now):
 
 
 def _short_peers(sym):
-    """The middle short interest (of the shares that trade freely, in %) of the stock's industry, when 8 or more
-    companies are in it, and of all US stocks worth $300M or more."""
+    """The middle short interest (of the shares that trade freely, in %) of the stock's industry (its sector when
+    fewer than 8 others are in the industry) and of all US stocks worth $300M or more."""
     rows = cached("shortpeers", 6 * 3600, lambda: _db_rows(
-        """SELECT t.symbol, t.industry, p.short_pct_float::float8 * 100 AS pct
+        """SELECT t.symbol, t.industry, t.sector, p.short_pct_float::float8 * 100 AS pct
            FROM company_profile p JOIN tickers t USING (symbol) JOIN quotes q USING (symbol)
            WHERE p.short_pct_float IS NOT NULL AND q.market_cap >= 300000000"""))
     import statistics
-    mine = next((r["industry"] for r in rows if r["symbol"] == sym), None)
-    ind = [r["pct"] for r in rows if mine and r["industry"] == mine and r["symbol"] != sym]
-    return {"industry": round(statistics.median(ind), 2) if len(ind) >= 8 else None,
+    me = next((r for r in rows if r["symbol"] == sym), {})
+    group = lambda k: [r["pct"] for r in rows if me.get(k) and r[k] == me[k] and r["symbol"] != sym]
+    kind = next((k for k in ("industry", "sector") if len(group(k)) >= 8), None)
+    return {"kind": kind, "group": round(statistics.median(group(kind)), 2) if kind else None,
             "all": round(statistics.median(r["pct"] for r in rows), 2) if len(rows) > 100 else None}
 
 

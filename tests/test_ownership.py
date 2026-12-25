@@ -40,6 +40,11 @@ class Funds(unittest.TestCase):
         self.assertEqual((d["closed_positions"], d["late"]), (1, 1))
         self.assertEqual(d["shares_change_pct"], round((110 / 140 - 1) * 100, 2))
 
+    def test_confidential_report_is_not_a_sale(self):   # Norges Bank files a near-empty report and lists its shares a year later
+        was, now = {"norges": 1500, "small": 3, "none": 4}, {"norges": 2, "small": 2, "none": 0, "first": 9}
+        self.assertEqual(O.reported(now, was), {"small", "first"})
+        self.assertEqual(O.reported(was, now), {"norges", "small", "none"})
+
     def test_new_to_the_filings_is_not_a_purchase(self):
         d = O.funds(held(a=100, first=900, new=5), held(a=100), {"a", "first", "new"}, {"a", "new"}, 2000, 1)
         self.assertEqual({r["name"]: r["status"] for r in d["list"]}, {"first": None, "a": "unchanged", "new": "new"})

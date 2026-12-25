@@ -9,6 +9,7 @@ November 2026 made funds look like they owned 9% of it instead of 73%).
 import datetime
 import math
 
+HOLLOW = 0.1      # a filing with under a tenth of the positions of the quarter next to it leaves most of them out
 PARTIAL = 0.5     # a quarter with under half the funds of the next one was only partly collected
 
 
@@ -34,6 +35,13 @@ def trades_today(rows, splits):
         if r.get("price"):
             r["price"] = r["price"] / f
     return rows
+
+
+def reported(filers, beside):
+    """The filers whose report for a quarter lists what they own. filers, beside: {filer: positions} for the quarter and the
+    one next to it. Some may keep their holdings confidential for a year and file an almost empty report until
+    then (Norges Bank, every second quarter): that says nothing about what they sold."""
+    return {c for c, n in filers.items() if n and n >= HOLLOW * (beside.get(c) or 0)}
 
 
 def funds(cur, prev, filed, filed_prev, shares_out=None, price=None, f_cur=1, f_prev=1):
