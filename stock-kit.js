@@ -312,6 +312,7 @@
 
   // ── A titled chart with headline numbers that follow the pointer ────────
   // read(i): [{ k: name, sw: swatch class, v: value, d: small print, c: class }], when(i): period; i null = latest
+  // The period stands on the title's line: beside the numbers, a wide one (-111%) would push it down and move the chart.
   function figure(host, { title, right = '', read, when, draw, tip }) {
     if (!host._fig) {
       host.classList.add('kf');
@@ -319,9 +320,11 @@
       host._fig = true;
     }
     const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
-    put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
+    const above = when && title && !right, day = i => `<span class="kf-w">${esc(when(i))}</span>`;
+    if (!above) put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
     const paint = i => {
-      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
+      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when && !above ? day(i) : ''}` : '');
+      if (above) put(q('.kf-o'), day(i));
     };
     paint(null);
     draw(q('.kf-c'), paint);
