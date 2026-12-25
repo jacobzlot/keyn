@@ -177,5 +177,8 @@ html.tx-dark .pg-chain td.itm { background: rgba(162,123,240,.13); }
 .ow-find { width: 220px; height: 34px; padding: 0 14px; border: 1px solid var(--pg-line); border-radius: 999px; background: none; font: 500 13.5px/1 inherit; font-family: inherit; color: var(--text); } .ow-find:focus { outline: none; border-color: var(--accent); }
 .ow-t td b { font-weight: 600; } .ow-t td small { display: block; margin-top: 2px; font-size: 13px; color: var(--pg-mute); } .ow-t .up { color: var(--k-good); } .ow-t .dn { color: var(--k-bad); } .ow-t td { font-variant-numeric: tabular-nums; }
 .ow-t td.ow { width: 150px; } .ow-t td.ow i { display: block; height: 9px; min-width: 2px; border-radius: 2px 4px 4px 2px; background: var(--k-v); } .ow-t .ow-0 { padding: 22px 0; text-align: left; color: var(--pg-mute); } .ow-no { margin-top: 14px; font-size: 15px; color: var(--k-mute); }
+.ow-p { display: inline-block; cursor: help; }
+/* near the right edge: the explanation opens to the left */
+.ow-t :is(td, th) [data-tip]::after { left: auto; right: 0; text-align: left; pointer-events: none; }
 #ow-funds-all .sk-read-more, #ow-ins-all .sk-read-more, #sh-all .sk-read-more { margin-top: 14px; }
 @media (max-width: 760px) { .ow-k > div { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; } .ow-k .b { grid-column: 1 / -1; grid-row: 2; height: 18px; } .ow-find { width: 100%; } .ow-t td:first-child { white-space: normal; } }
