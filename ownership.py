@@ -106,6 +106,18 @@ def cost(before, shares, price, period, bought_in=False):
     return {"cost": paid / shares, "since": str(before["since"]) if before["since"] else None, "early": bool(before["early"])} if paid > 0 else None
 
 
+def bias(days, closes, since):
+    """Shares owned before a fund's reports begin are counted at the price of that first quarter, `since`. "high" when the
+    stock was usually cheaper in the ten years before (it likely paid less), "low" when it was dearer, None when it can't be told."""
+    start = datetime.date(since.year, since.month - 2, 1)
+    then = [c for d, c in zip(days, closes) if start <= d <= since]
+    ago = [c for d, c in zip(days, closes) if start.replace(year=start.year - 10) <= d < start]
+    if not then or len(ago) < 26:   # weekly closes: half a year
+        return None
+    k = (sum(ago) / len(ago)) / (sum(then) / len(then))
+    return "high" if k < 0.95 else "low" if k > 1.05 else None
+
+
 def quarters(rows, splits, shares_out=None):
     """[{period, holders, shares, ownership_pct}] oldest first, without a first quarter that was only partly collected."""
     out = []

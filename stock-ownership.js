@@ -104,7 +104,9 @@
     if (!list.length) return show('ow-funds-all', false);
     const px = priceNow(), paid = !!px && list.some(x => fin(x.cost)), cost = x => {   // what it paid a share, and how today's price compares
       if (!fin(x.cost)) return NA; const g = px / x.cost - 1, r = Math.round(g * 100);
-      return `<span class="ow-p"${cx.tipAttr(`${x.early ? 'Owned it before its reports start, in' : 'Has owned it since'} ${quarter(x.since)}${x.early ? '. Those shares are counted at the price then' : ''}.`)}>${cx.money(x.cost)}</span><small class="${r > 0 ? 'up' : r < 0 ? 'dn' : ''}">${r > 0 ? '+' : r < 0 ? '−' : ''}${num(Math.abs(r))}%</small>`;
+      const hi = x.bias === 'high', lo = x.bias === 'low', why = !x.early ? `Has owned it since ${quarter(x.since)}.`
+        : `${hi ? 'Likely too high. ' : lo ? 'Likely too low. ' : ''}It already owned shares when its reports start, in ${quarter(x.since)}. What it paid for those isn’t known, so they’re counted at the price then. ${hi || lo ? `The stock was usually ${hi ? 'cheaper' : 'more expensive'} in the years before, so it probably paid ${hi ? 'less' : 'more'}.` : 'It may have paid more or less.'}`;
+      return `<span class="ow-p"${cx.tipAttr(why)}>${cx.money(x.cost)}<small class="${r > 0 ? 'up' : r < 0 ? 'dn' : ''}">${r > 0 ? '+' : r < 0 ? '−' : ''}${num(Math.abs(r))}%</small></span>`;
     };
     table(box, { title: 'Every fund', cls: 'ow-f', find: 'Find a fund', note: d.holders > list.length ? `The ${list.length} biggest of ${num(d.holders)}` : '',
       tip: 'From the filings large investors send the SEC after each quarter. They have 45 days to file, so the newest trades aren’t in them. Values are at today’s price.' + (d.late ? ` ${num(d.late)} funds that owned it a quarter earlier haven’t listed their holdings for ${q} yet.` : ''),

@@ -74,6 +74,14 @@ class Quarters(unittest.TestCase):
         self.assertEqual([(x["period"], x["shares"], x["ownership_pct"]) for x in q], [("2026-06-30", 800, 80.0), ("2026-09-30", 880, 88.0)])
 
 
+class Bias(unittest.TestCase):
+    def test_which_way(self):   # shares owned before the reports begin are counted at that quarter's price
+        days = [D(2003, 1, 6) + datetime.timedelta(7 * i) for i in range(560)]
+        at = lambda before: O.bias(days, [before if d < D(2013, 4, 1) else 40 for d in days], D(2013, 6, 30))
+        self.assertEqual([at(20), at(80), at(40)], ["high", "low", None])
+        self.assertIsNone(O.bias([D(2013, 3, 1), D(2013, 5, 1)], [1, 9], D(2013, 6, 30)))   # hardly any prices before
+
+
 class Trades(unittest.TestCase):
     def test_in_todays_shares(self):
         r = O.trades_today([{"trade_date": "2026-11-05", "shares": 10, "price": 1600.0, "value": 16000, "shares_after": 90},

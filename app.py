@@ -1081,18 +1081,22 @@ def _fund_costs(sym, rows, period, splits):
     ok = base and all(r["period"] == start - datetime.timedelta(1) for r in base.values())
     price = ok and _db_rows("SELECT avg(close)::float8 AS p FROM price_daily WHERE symbol = %s AND day BETWEEN %s AND %s",
                             (sym, start, period))[0]["p"]
+    old = ok and any(r["early"] for r in base.values()) and _db_rows("SELECT days, closes FROM price_long WHERE symbol = %s", (sym,))
+    lean = {q: ownership.bias(old[0]["days"], old[0]["closes"], q) for q in {r["since"] for r in base.values() if r["early"]}} if old else {}
     for r in rows:
         b, new = base.get(r.pop("cik")), r["status"] == "new"
         if ok:
             b = b and {**b, "shares": b["shares"] * ownership.factor(splits, b["period"])}
             r.update(ownership.cost(b, r["shares"], price, period, new) or {})
+            if r.get("early"):   # whether that makes the estimate too high or too low
+                r["bias"] = lean.get(b["since"])
 
 
 def _load_institutions(sym):
     """The funds that own a stock: totals, what changed in the quarter, and the biggest 25."""
     d = _funds(sym)
     return d and {**{k: v for k, v in d.items() if k not in ("list", "closed")}, 
-                  "top": [{k: v for k, v in r.items() if k not in ("cost", "since", "early")} for r in d["list"][:25]]}
+                  "top": [{k: v for k, v in r.items() if k not in ("cost", "since", "early", "bias")} for r in d["list"][:25]]}
 
 
 def _load_analysts(sym):
