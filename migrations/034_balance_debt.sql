@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS balance_debt (
     long_term   DOUBLE PRECISION NOT NULL,   -- the part due after a year
     adds_up     BOOLEAN NOT NULL,            -- false: the sheet's total liabilities are more than the lines read
     long_only   BOOLEAN NOT NULL,            -- true: it has no line for debt due within a year, only the notes may give that
+    overnight   DOUBLE PRECISION NOT NULL,   -- a bank's or broker's overnight funding that total leaves out
     lines       JSONB NOT NULL,              -- [[line, dollars], ...] that make up the total
     accession   TEXT NOT NULL,               -- the filing it was read from
     filed       DATE NOT NULL,

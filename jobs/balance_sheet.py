@@ -61,7 +61,8 @@ PLAIN_NOT = re.compile(r"(?:trade|accounts?)(?: accounts?)? (?:and|&) (?:notes|b
 PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes|non-?recourse debt"
                    r"|notes payable|borrowings)\b(?!.*(?:receivable|interest|lease|warrant|equity|tax))", re.I)
 # breakdowns a sheet itself is split by; one by loan or lender comes from the notes and may be incomplete
-SPLITS = re.compile(r"Segment|ProductOrService|BusinessGroup|ConsolidatedEntities|ConsolidationItems|RelatedParty|LegalEntity|CounterpartyName")
+SPLITS = re.compile(r"Segment|RecourseStatus|ProductOrService|BusinessGroup|ConsolidatedEntities|ConsolidationItems|RelatedParty|LegalEntity|CounterpartyName")
+PARENT = "ParentCompanyMember"
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
 COSTS = re.compile(r"(?:Unamortized|DebtInstrumentUnamortized|DeferredFinanceCosts|DeferredDebt|Debt(?:Issuance|Financing)Costs)")   # taken off the debt
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
@@ -191,8 +192,20 @@ def _figure(line, day, entities=False, vie_apart=False):
     only if asked: they're mostly a subsidiary that files along with its parent (Dominion), whose lines hold them already."""
     if day in line["values"]:
         return line["values"][day]
+    given = line["split"].get(day) or ()
+    return _sum(given, entities, vie_apart) or _sum([_plain(*p) for p in given], entities, vie_apart)
+
+
+def _sum(parts, entities, vie_apart):
     axes = {}
-    for axis, member, v in line["split"].get(day) or ():
+    who = {m: v for a, m, v in parts if a == "ConsolidatedEntitiesAxis"}
+    again = set()
+    if any(m != PARENT and abs(v - who.get(PARENT, 0)) < 0.02 * v for m, v in who.items()):
+        again.add(PARENT)        # the parent's own debt is in there (Ameriprise); with Ares it's a part of its own
+    if any(m != VIE and re.search("VariableInterestEntit.*Primar", m) for m in who):
+        again.add(VIE)           # AIG gave them twice
+    parts = [p for p in parts if p[0] != "ConsolidatedEntitiesAxis" or p[1] not in again]
+    for axis, member, v in parts:
         if "+" in axis or axis.startswith("FairValue") or axis == "LegalEntityAxis" and not entities or member == VIE and vie_apart:
             continue
         axes.setdefault(axis, []).append(v)
@@ -205,6 +218,14 @@ def _figure(line, day, entities=False, vie_apart=False):
             total = max(vs)      # one of the parts is the total of the others
         best = max(best, total)
     return best
+
+
+def _plain(axis, member, v):
+    """Without the tag that only says "a segment, before eliminations" (Ford's older reports: that and Ford Credit)."""
+    if axis.count("+") != member.count("+"):
+        return axis, member, v
+    pairs = [(a, m) for a, m in zip(axis.split("+"), member.split("+")) if (a, m.split(":")[-1]) != ("ConsolidationItemsAxis", "OperatingSegmentsMember")]
+    return ("+".join(a for a, _ in pairs), "+".join(m for _, m in pairs), v) if pairs and "+" in axis else (axis, member, v)
 
 
 def _is_debt(line, bank):
@@ -260,6 +281,8 @@ def _owed(lines, day, entities=False):
                 v = -abs(v) if found else 0
             if not v or "FaceAmount" in tag and day not in x["values"]:
                 continue
+            if found and v == found[-1][1] and day not in x["values"]:
+                continue             # the line above again, by its parts (DTE)
             part = sum(f[1] for f in found if f[2] == later)
             if aside and part and _same(part + aside, v):
                 continue             # a total of the debt and what isn't counted here (Flowers Foods' leases, a bank's repurchase agreements)
@@ -301,6 +324,15 @@ def long_only(lines, day):
     return bool(split and o and o[0] and o[0] == o[1] and not any(_is_debt(x, False) for x in lines[start:split]))
 
 
+def overnight(lines, day):
+    """What owed() leaves out for a bank or broker: its repurchase agreements and overnight loans."""
+    if not any(FUNDED.search(x["concept"].split(":")[-1]) for x in lines):
+        return 0
+    seen = {x["concept"]: _figure(x, day) for x in lines if REPO.search(x["concept"].split(":")[-1] + " " + x["label"])
+            and not re.search("Asset|Resell|Receivable|resell", x["concept"] + x["label"])}
+    return max(seen.values(), default=0)
+
+
 def adds_up(lines, day):
     """False if the debt comes to more than all the company owes, or if the lines read come to clearly less than the sheet's own total (current) liabilities and the line that is
     missing may be debt: it's named like debt, or it can't be told which one it is."""
@@ -311,16 +343,23 @@ def adds_up(lines, day):
     # parts from the notes count only where the sheet's total bears them out
     sure = not any(_is_debt(x, False) and day not in x["values"] and _figure(x, day) and not any(
         SPLITS.search(a) for a, _, _ in x["split"][day]) for x in lines)
+    pieced = any(_is_debt(x, False) and day not in x["values"] and not _sum(x["split"].get(day) or (), True, False)
+                 and _figure(x, day, True) for x in lines)
+    both = not (_owed(lines, day) or (0,))[0]
     parts, plain, blank, on = [], 0, [], False
     for x in lines:
         tag = x["concept"].split(":")[-1]
         if tag == "Assets":
             on = True
+        elif tag.endswith("Abstract"):
+            continue
         elif tag in (END, FUND_END) or re.search("StockholdersEquity|CommonStock", tag):
             return sure          # equity listed first, or no total to compare with
         elif on:
-            v = _figure(x, day, True)
+            v = _figure(x, day, both or not _is_debt(x, False))      # debt just as owed() counted it
             if tag in ("Liabilities", "LiabilitiesCurrent"):
+                if v and pieced and sum(parts) > (1 + SHORT) * v:
+                    return False         # something was counted twice
                 if v and min(v - sum(parts), abs(v - plain)) > SHORT * v:
                     return sure and bool(blank) and not any(_is_debt(b, False) for b in blank)
                 if tag == "Liabilities":
@@ -350,12 +389,12 @@ def store(conn, cik, got):
         if o is None:
             continue
         new = True
-        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, adds_up, long_only, lines, accession, filed)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, adds_up, long_only, overnight, lines, accession, filed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         ON CONFLICT (cik, period_end) DO UPDATE SET total = EXCLUDED.total, long_term = EXCLUDED.long_term,
-                          adds_up = EXCLUDED.adds_up, long_only = EXCLUDED.long_only, lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
+                          adds_up = EXCLUDED.adds_up, long_only = EXCLUDED.long_only, overnight = EXCLUDED.overnight, lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
                         WHERE balance_debt.filed <= EXCLUDED.filed""",
-                     (cik, day, o[0], o[1], adds_up(got["lines"], day), long_only(got["lines"], day),
+                     (cik, day, o[0], o[1], adds_up(got["lines"], day), long_only(got["lines"], day), overnight(got["lines"], day),
                       json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
     return new
 

@@ -111,6 +111,43 @@ def test_debt_backed_by_receivables():       # American Electric Power
                 ("ShortTermBankLoansAndNotesPayable", "Other Short-term Debt", 975), ("ShortTermBorrowings", "Short-Term Debt", 1875))[0] == 1875
 
 
+def test_segment_parts_with_a_second_tag():       # Ford until 2025
+    axis = "ConsolidationItemsAxis+StatementBusinessSegmentsAxis"
+    debt = ("DebtCurrent", "Total debt payable within one year", [(axis, "OperatingSegmentsMember+CompanyExcludingFordCreditMember", 477),
+                                                                  (axis, "OperatingSegmentsMember+FordCreditMember", 49192)])
+    assert owed(debt)[0] == 49669
+
+
+def test_the_parents_own_debt_is_not_added():       # Ameriprise
+    axis = "ConsolidatedEntitiesAxis"
+    assert owed(("LongTermDebt", "Long-term debt", [(axis, "ConsolidatedEntityExcludingVariableInterestEntitiesVIEMember", 3399),
+                                                    (axis, "ParentCompanyMember", 3398), (axis, B.VIE, 2155)]))[0] == 5554
+
+
+def test_the_parent_can_be_a_part():       # Ares
+    axis = "ConsolidatedEntitiesAxis"
+    assert owed(("LongTermDebt", "Debt", [(axis, "ParentCompanyMember", 4778), (axis, "ConsolidatedEntityExcludingVieMember", 900)]))[0] == 5678
+
+
+def test_a_heading_does_not_end_the_check():       # KKR: every line after "Liabilities and Equity" went unchecked
+    lines = sheet(("LiabilitiesAndStockholdersEquityAbstract", "Liabilities and Equity", []), ("LongTermDebt", "Debt obligations", [("A+B", "x+y", 530)]),
+                  ("AccountsPayableCurrent", "Payables", 200), ("Liabilities", "Total liabilities", 730))
+    assert not B.adds_up(lines, DAY)
+
+
+def test_debt_left_out_does_not_count_as_found():       # Ares until 2022: its funds' loans
+    lines = sheet(("LongTermDebt", "Debt", [("ConsolidatedEntitiesAxis", "ParentCompanyMember", 150)]), ("AccountsPayableCurrent", "Payables", 40),
+                  ("ares:LoanObligations", "Loan obligations", [("LegalEntityAxis", "ConsolidatedFundsMember", 1066)]), ("Liabilities", "Total liabilities", 1256))
+    assert not B.adds_up(lines, DAY)
+
+
+def test_pieced_together_debt_must_fit_the_total():
+    axis = "ConsolidationItemsAxis+StatementBusinessSegmentsAxis"
+    debt = ("LongTermDebt", "Debt", [(axis, "OperatingSegmentsMember+A", 500), (axis, "OperatingSegmentsMember+B", 400)])
+    assert B.adds_up(sheet(debt, ("AccountsPayableCurrent", "Payables", 100), ("Liabilities", "Total liabilities", 1000)), DAY)
+    assert not B.adds_up(sheet(debt, ("AccountsPayableCurrent", "Payables", 400), ("Liabilities", "Total liabilities", 1000)), DAY)
+
+
 def test_the_same_line_twice():       # American Water, First Commonwealth
     assert owed(("LongTermDebtNoncurrent", "Long-term debt", 13987), ("awk:LongTermDebtIncludesPreferredStock", "Long-term debt", 13990))[0] == 13987
     assert owed(("SubordinatedDebt", "Subordinated debentures", 122), ("LongTermDebtAndCapitalLeaseObligations", "Total long-term debt", 122))[0] == 122
@@ -161,7 +198,14 @@ ASSETS = {END: 1000}
 def use(sheets, facts=FACTS, soon=0):
     debt = lambda d: facts.get(d, (None, None))
     debt.soon = lambda d: soon
-    return F._verified(debt, {d: v if len(v) == 4 else (*v, True, False) for d, v in sheets.items()}, ASSETS)
+    return F._verified(debt, {d: (*v, *(True, False, 0)[len(v) - 2:]) for d, v in sheets.items()}, ASSETS)
+
+
+def test_overnight_funding_once_part_of_a_banks_debt():       # Wells Fargo until 2025
+    at = use({END: (193, 175, True, False, 233), date(2025, 9, 30): (408, 178)})
+    assert at(END) == (193, 175) and at(date(2025, 9, 30)) == (None, None)
+    lines = sheet(("Deposits", "Deposits", 1300), ("SecuritiesSoldUnderAgreementsToRepurchase", "Securities sold under agreements to repurchase", 233), ("ShortTermBorrowings", "Short-term borrowings", 18))
+    assert B.overnight(lines, DAY) == 233 and B.owed(lines, DAY)[0] == 18
 
 
 def test_the_sheet_wins():
