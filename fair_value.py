@@ -1,9 +1,9 @@
 """
 What a share is worth, for the stock page (Valuation > Fair value): every method that suits the company, and
-the middle of them as the answer.
+one answer from all of them.
 
-Three kinds of method. What its industry pays for the same profit, cash or book value (industry_compare.py's
-middle half). What the company's own profit, cash or dividend is worth by a formula. And Wall Street's targets.
+What its industry pays for the same profit, cash or book value (industry_compare.py's middle half), what
+investors have usually paid for the company itself, and what its cash, dividends or profit are worth by a formula.
 A formula made for one kind of company misleads for another, so each has a test, read from the company's own
 figures, and only those that fit count towards the answer:
 
@@ -17,6 +17,23 @@ figures, and only those that fit count towards the answer:
   Graham number                    worth that sits in assets
   Lynch                            growth of 10% a year or more
 
+Tested on 92,000 past cases (2011-2025, only what was known then; survivors only), which set these rules:
+
+  growth     an industry's price goes up for a company that grows faster, keeps more of each sale or spends more
+             on research than its industry, and down for one that does less
+  a boom     profit is taken halfway between today's margin and the company's usual one: neither a record year
+             nor a slump is priced as if it lasts
+  the vote   each kind of method has one say however many methods it has (its industry two). What investors
+             usually pay for the company itself gets half of the total, and up to 80% the further that has always
+             been from what the figures say: a company never priced like its industry (Tesla) isn't about to be
+  past sales a bank's aren't comparable over the years, and a usual margin over 100% means they weren't read
+             right: neither is used
+  analysts   not counted: Wall Street has its own panel, and this answer stays independent of it
+
+This is what a company looks worth today, not where its price is heading. So an answer far from the price stays far
+from it: that is the point of it. The past cases only served to find where the methods go wrong (answers of under
+half the price: 11% of stocks with the plain middle of all methods, 5% now; over twice the price: 10% and 5%).
+
 Lynch's value and Graham's two are listed even where they don't count, with the reason. They and WACC are the
 screener's own columns (screener_more.py), so both pages always agree.
 
@@ -25,6 +42,7 @@ screener's own columns (screener_more.py), so both pages always agree.
   # row: one stock's screener columns; tnx: the 10-year Treasury yield in percent;
   # peers: {"pe_ttm": {"value", "low", "median", "high"}, ...} from industry_compare.for_stock()
 """
+import math
 import re
 
 BANK = re.compile(r"bank|savings inst|insurance(?! agents)|credit (?:inst|agenc)|loan corresp", re.I)
@@ -32,6 +50,10 @@ COMMODITY = re.compile(r"petroleum|oil & gas|drilling|metal|mining|\bores?\b|coa
 PREMIUM = 0.05            # what shares have returned a year over government bonds
 YEARS = 10                # how long a cash flow is followed before it grows like the economy
 STEP = 0.01               # the range shown: a required return one point higher and lower
+GROWTH = (("rev_fwd", 0.6, -0.2, 0.5), ("rev_3y", 0.25, -0.2, 0.5), ("rev_growth", 0.15, -0.3, 0.6))   # column, weight, limits
+MAX_PS = 25               # a company without a profit that costs more than this many times its sales: nothing to be sure of
+OWN = ("pe_own", "ps_own")                       # what investors usually pay for the company itself
+CASH = ("dcf", "dividend", "roe")
 TRUST = "Property trusts report profit after wear on buildings that rarely lose value."
 ODD = "The past year's profit includes a large one-off, and this is worked out from that profit."
 CYCLE = "Made for steady profit. This one rises and falls with the price of what it sells or ships."
@@ -98,10 +120,52 @@ def _odd_year(r):
     return bool(a and b and a > 0 and b > 0 and r.get("fin_cur") in (None, "USD") and not 0.5 <= a / b <= 1.5)
 
 
-def _middle(vals, q=0.5):
-    x = q * (len(vals) - 1)
-    i = int(x)
-    return vals[i] + (vals[min(i + 1, len(vals) - 1)] - vals[i]) * (x - i)
+def _normal(margin, usual):
+    """What profit would be, as a share of today's, with its margin halfway back to the usual one (0.25 to 4)."""
+    if not margin or margin <= 0 or usual is None:
+        return 1.0
+    return max(0.25, min(4.0, (margin + max(0.0, usual)) / 2 / margin))
+
+
+def _premium(r, peers):
+    """How much more (or less) than its industry a company deserves to cost, as a log, and why."""
+    def gap(key, lo, hi):
+        m = peers.get(key) or {}
+        return None if m.get("median") is None or r.get(key) is None else max(lo, min(hi, r[key])) - max(lo, min(hi, m["median"]))
+    g = [(w, x) for key, w, lo, hi in GROWTH for x in [gap(key, lo, hi)] if x is not None]
+    parts = {"growth": sum(w * x for w, x in g) / sum(w for w, _ in g) if g else 0.0,
+             "margin": 0.5 * (gap("gross_margin", 0, 1) or 0), "research": 1.7 * (gap("rnd_pct", 0, 0.4) or 0)}
+    return max(-0.8, min(0.8, sum(parts.values()))), max(parts, key=lambda k: abs(parts[k]))
+
+
+def _answer(models, p, firm=True):
+    """One value from every method that fits: see "the vote" above. Averages are of ratios (logs). firm: its figures
+    are something to go by."""
+    x = {m["key"]: (m["group"], max(-2.5, min(2.5, math.log(m["value"] / p)))) for m in models if m["fits"] and m["group"] != "street"}
+    if not x:
+        return None
+
+    def mean(test):
+        v = [v for k, (group, v) in x.items() if test(k, group)]
+        return sum(v) / len(v) if v else None
+    own = mean(lambda k, g: k in OWN)
+    kinds = [(w, v) for w, v in ((2, mean(lambda k, g: g == "industry" and k not in OWN)), (1, mean(lambda k, g: k in CASH)),
+                                 (1, mean(lambda k, g: g == "formula" and k not in CASH))) if v is not None]
+    figures = sum(w * v for w, v in kinds) / sum(w for w, _ in kinds) if kinds else None
+    if own is None or figures is None:
+        share, at = (1.0, own) if figures is None else (0.0, figures)
+    else:
+        share = 0.5 + 0.3 * min(1.0, abs(own - figures) / 1.4)
+        at = own * share + figures * (1 - share)
+    all_ = ([(share, own)] if own is not None else []) + [((1 - share) * w / sum(k for k, _ in kinds), v) for w, v in kinds]
+    spread = math.sqrt(sum(w * (v - at) ** 2 for w, v in all_))
+    half = max(0.08, 0.67 * spread)
+    out = lambda v: _r(p * math.exp(v))
+    # sure: the kinds are within reach of each other (its past and its figures within 3.5 times), or, with no past
+    # to go by, the answer is near the price
+    near = abs(at) < 0.7 if own is None or figures is None else abs(own - figures) < 1.25
+    sure = firm and len(x) > 1 and spread < 0.8 and near
+    return {"value": out(at), "low": out(at - half), "high": out(at + half), "n": len(x), "sure": sure}
 
 
 def for_stock(r, rates, peers=None):
@@ -126,35 +190,67 @@ def for_stock(r, rates, peers=None):
                            "high": _r(max(lo, hi)), "fits": bool(fits), "why": None if fits else tidy(why)})
 
     # ── the price if it cost what the middle half of its industry does
-    def like(key, name, of, at=None):
+    rev = r.get("revenue")
+    margin = ni / rev if ni is not None and rev and rev > 0 else None
+    # its usual margin: its own over 5 years, or its industry's when it hasn't reported that long
+    # A bank's sales aren't comparable over the years, and a usual margin over 100% means past sales weren't read right
+    usual, broken = r.get("nm_5y"), (r.get("nm_5y") or 0) > 1
+    if usual is None or broken:
+        usual = (peers.get("net_margin") or {}).get("median")
+    if k == "bank":
+        usual = None
+    normal = _normal(margin, usual)
+    ahead = cap / r["pe_fwd"] / (rev * (1 + (r.get("rev_fwd") or 0))) if r.get("pe_fwd") and margin is not None and home else margin
+    normal_fwd = _normal(ahead, usual)
+    extra, driver = _premium({**r, "rev_3y": None, "rev_growth": None} if k == "bank" or broken else r, peers)
+    if normal < 0.8:
+        extra = min(0.0, extra)      # a boom's growth is the same boom, not a reason to pay more
+    more = math.exp(extra)
+
+    def note(f, premium=True):
+        out = ""
+        if premium and abs(more - 1) >= 0.05:
+            out += (f" That is {abs(more - 1) * 100:.0f}% {'more' if more > 1 else 'less'} than its industry, because it "
+                    + {"growth": "grows faster" if more > 1 else "grows more slowly", "margin": f"keeps {'more' if more > 1 else 'less'} of each sale",
+                       "research": f"spends {'more' if more > 1 else 'less'} on research"}[driver] + ".")
+        if abs(f - 1) >= 0.1:
+            out += f" Its profit is far {'above' if f < 1 else 'below'} its usual level, so only half of the difference is counted."
+        return out
+
+    def like(key, name, of, at=None, f=1.0, premium=True):
         m = peers.get(key) or {}
         v, a, mid, b = (m.get(x) for x in ("value", "low", "median", "high"))
         if v and mid and v > 0 and a is not None and a > 0:
-            at = at or (lambda x: p * x / v)
-            add("industry", key, name, f"The price if it cost {a:.3g} to {b:.3g} times {of}, like the middle half of its industry. "
-                f"It costs {v:.3g} times now.", at(mid), at(a), at(b))
+            at, k_ = at or (lambda x: p * x / v), more if premium else 1.0
+            a, mid, b = a * k_, mid * k_, b * k_
+            add("industry", key, name, f"The price if it cost {a:.3g} to {b:.3g} times {of}, like the middle half of its industry."
+                + note(f, premium) + f" It costs {v:.3g} times now.", at(mid * f), at(a * f), at(b * f))
 
     cash = r.get("fcf_sbc") if r.get("fcf_sbc") is not None else r.get("fcf")   # after the cost of paying staff in shares
     follows = bool(home and cash and ni and cash > 0 and ni > 0 and 0.5 <= cash / ni <= 3 and cash / cap <= 0.15)
     if k == "reit":
-        like("p_ffo", "Price / FFO", "its FFO (profit before wear on its buildings)")
+        like("p_ffo", "Price / FFO", "its FFO (profit before wear on its buildings)", premium=False)
     else:
         if earns and not odd:
-            like("pe_ttm", "P/E", "its profit")
-        like("pe_fwd", "Forward P/E", "the profit analysts expect")
+            like("pe_ttm", "P/E", "its profit", f=normal)
+        like("pe_fwd", "Forward P/E", "the profit analysts expect", f=normal_fwd)
     if k == "bank":
-        like("pb", "Price / book", "its book value")
+        like("pb", "Price / book", "its book value", premium=False)
     elif not earns:
         like("ps", "Price / sales", "its sales")
     elif k in ("company", "commodity") and follows:
         like("p_fcf", "Price / free cash flow", "its free cash flow")
     eb, ev = (peers.get("ev_ebitda") or {}).get("value"), r.get("ev")
     if k != "bank" and eb and eb > 0 and ev and r.get("debt") is not None:
-        like("ev_ebitda", "EV / EBITDA", "its EBITDA, debt counted in", lambda x: (ev * x / eb - (ev - cap)) / shares)
+        like("ev_ebitda", "EV / EBITDA", "its EBITDA, debt counted in", lambda x: (ev * x / eb - (ev - cap)) / shares, f=normal)
     own, pe = r.get("pe_avg_5y"), r.get("pe_ttm")
     if own and pe and own > 0 and pe > 0 and own < 60 and not odd and k not in ("reit", "commodity"):
-        add("industry", "pe_own", "Its own 5-year P/E", f"The price at {own:.3g} times its profit, its average over 5 years. "
-            f"It costs {pe:.3g} times now.", p * own / pe)
+        add("industry", "pe_own", "Its usual P/E", f"The price at {own:.3g} times its profit, its average over 5 years."
+            + note(normal, False) + f" It costs {pe:.3g} times now.", p * own / pe * normal)
+    rel, ps = r.get("ps_rel"), r.get("ps")
+    if rel and k != "bank" and not broken:
+        add("industry", "ps_own", "Its usual price / sales", (f"The price at {ps * rel:.3g} times its sales, the middle of the past 5 years. "
+            f"It costs {ps:.3g} times now." if ps else "The price if its sales cost what they usually have over the past 5 years."), p * rel)
 
     # ── what its own cash, dividend or profit is worth
     pay = lambda x: f"{x * 100:.1f}%"
@@ -215,11 +311,10 @@ def for_stock(r, rates, peers=None):
     add("street", "target", "Analysts' targets", "Where analysts expect the price in 12 months, from the lowest to the highest"
         + (f". {int(n)} analysts." if n else "."), r.get("target"), r.get("target_low"), r.get("target_high"))
 
-    vals = sorted(m["value"] for m in models if m["fits"])
     out["models"] = models
-    if len(vals) > 1:
-        out["answer"] = {"value": _r(_middle(vals)), "low": _r(_middle(vals, 0.25)), "high": _r(_middle(vals, 0.75)), "n": len(vals),
-                         "sure": len(vals) > 2 or vals[-1] <= 1.6 * vals[0]}   # two methods far apart say little
+    answer = _answer(models, p, earns or (r.get("ps") or 0) <= MAX_PS)
+    if answer:
+        out["answer"] = answer
     # what its money earns against what that money costs
     ret, cost = (r.get("roe"), coe) if k == "bank" else (None, None) if k == "reit" else (r.get("roic"), wacc)
     if ret is not None and cost is not None:

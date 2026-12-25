@@ -167,7 +167,7 @@ def _peers(cols, i, nice):
         v = cols[col][i]
         if not v:
             continue
-        rows = [j for j, w in enumerate(cols[col]) if w == v and (cap[j] or 0) >= MIN_CAP and (not primary or primary[j])]
+        rows = [j for j, w in enumerate(cols[col]) if w == v and (cap[j] or 0) >= MIN_CAP and (not primary or primary[j] != "No")]
         if len([j for j in rows if j != i]) >= MIN_PEERS:
             return rows, (nice(v) if nice and kind == "industry" else v), kind
     return None, None, None
@@ -185,7 +185,7 @@ def hills(table):
         n = [0] * 20
         for j, v in enumerate(cols.get(col) or []):
             v = _num(v)
-            if v is not None and (cap[j] or 0) >= MIN_CAP and (not primary or primary[j]):
+            if v is not None and (cap[j] or 0) >= MIN_CAP and (not primary or primary[j] != "No"):
                 n[min(19, max(0, int((v - lo) / (hi - lo) * 20)))] += 1
         if sum(n) >= 100:
             out[name] = [lo, hi, n]
@@ -250,7 +250,7 @@ def for_stock(table, sym, at=None, nice=None, hill=None):
                 if not wider:
                     prim = cols.get("primary")
                     wider = [j for j, w in enumerate(cols["sector"]) if w == cols["sector"][i] and j != i
-                             and (cols["market_cap"][j] or 0) >= MIN_CAP and (not prim or prim[j])]
+                             and (cols["market_cap"][j] or 0) >= MIN_CAP and (not prim or prim[j] != "No")]
                 more, under = known(col, bad, wider)
                 if len(more) >= MIN_PEERS:
                     vals, below, m["of"] = more, under, cols["sector"][i]

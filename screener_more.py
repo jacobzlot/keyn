@@ -20,7 +20,8 @@ STATS = ["rsi", "rsi_w", "rsi_m", "rs", "atr", "atr_pct", "ma20", "ma150",
          "vol_3y", "vol_5y", "vol_10y", "perf_3y", "perf_5y", "perf_10y", "perf_15y", "perf_20y",
          "tr_1w", "tr_1m", "tr_3m", "tr_6m", "tr_ytd", "tr_1y", "tr_3y", "tr_5y", "tr_10y", "tr_15y", "tr_20y", "tr_all",
          "cagr_1y", "cagr_3y", "cagr_5y", "cagr_10y", "cagr_15y", "cagr_20y", "cagr_all",
-         "ath", "atl", "last_div", "div_1y", "div_up_years", "div_freq", "div_ttm", "pe_avg_3y", "pe_avg_5y", "pe_avg_10y"]
+         "ath", "atl", "last_div", "div_1y", "div_up_years", "div_freq", "div_ttm", "pe_avg_3y", "pe_avg_5y", "pe_avg_10y",
+         "ps_rel"]   # its usual price / sales as a multiple of today's (jobs/pricestats.py)
 STATS_DAYS = {"hi52_day": "hi52_day", "lo52_day": "lo52_day", "ath_day": "ath_day", "atl_day": "atl_day"}
 # copied as they are from fin_stats
 FIN = ["gp", "op_income", "ebit", "ocf", "da", "capex", "cfi", "cff", "net_cf", "net_borrowing", "sbc", "rnd", "tax",
@@ -34,7 +35,7 @@ FIN = ["gp", "op_income", "ebit", "ocf", "da", "capex", "cfi", "cff", "net_cf", 
        "nd_equity", "cash_debt", "asset_turnover", "gp_assets", "sloan", "roce", "inv_turnover", "dio", "dso", "dpo",
        "ccc", "wc_turnover", "debt_g_yoy", "debt_g_qoq", "net_cash_g", "shares_qoq", "debt_3y", "debt_5y", "bvps_3y",
        "bvps_5y", "bvps_10y", "roe_5y", "roa_5y", "roic_5y", "roic_chg_3y", "roic_chg_5y", "roic_chg_10y", "piotroski",
-       "report_date", "last_10k"]
+       "report_date", "last_10k", "nm_5y"]
 OWN = [  # computed in row()
     "open", "day_low", "day_high", "prev_close", "price_date", "dollar_vol", "pre_price", "pre_chg", "pre_close",
     "post_price", "post_chg", "low_52w", "high_52w", "gap", "chg_open", "day_pos", "avg_volume_10d", "chg_52w_low",
