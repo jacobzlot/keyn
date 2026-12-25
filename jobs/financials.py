@@ -349,16 +349,24 @@ def _debt(gaap, bank=False):
             total = part or 0
         return total, min(total, later) if later else max(0, total - (current or 0))
 
+    def soon(end):
+        """Debt due within a year, where a filing states it as such."""
+        g = lambda *tags: next((v for t in tags if t in inst and (v := _near(inst[t], end))), 0)
+        return g("DebtCurrent") or (g("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent")
+                                    + g("ShortTermBorrowings", "CommercialPaper", "LinesOfCreditCurrent"))
+    at.soon = soon
     return at
 
 
 def _verified(debt, sheets, assets):
     """at(period end) -> (total debt, long-term debt). The company's own balance sheets come first (`sheets`, read by the
-    balance_sheet job: {date: (total, long-term, whether its lines add up)}). For a date without one, companyfacts' figure
-    counts only if it matches the sheets on every date they share; so does a sheet with a line missing. Otherwise the
-    debt is unknown, never a guess."""
+    balance_sheet job: {date: (total, long-term, whether its lines add up, whether it leaves out what is due within a
+    year)}); that last part is added from the notes. For a date without a sheet, companyfacts' figure counts only if it
+    matches the sheets on every date they share; so does a sheet with a line missing. Otherwise the debt is unknown,
+    never a guess."""
     if not sheets:
         return debt
+    sheets = {d: (total + (debt.soon(d) if long_only else 0), later, sure) for d, (total, later, sure, long_only) in sheets.items()}
 
     def matches(day):
         v, total = debt(day)[0], sheets[day][0]
@@ -666,7 +674,7 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
     if limit:
         ciks = ciks[:limit]
     sheets = {}
-    for cik, day, *row in conn.execute("SELECT cik, period_end, total, long_term, adds_up FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
+    for cik, day, *row in conn.execute("SELECT cik, period_end, total, long_term, adds_up, long_only FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
         sheets.setdefault(cik, {})[day] = tuple(row)
     done = failed = 0
     with ThreadPoolExecutor(max_workers=4) as ex:

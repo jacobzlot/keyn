@@ -53,7 +53,7 @@ NOT_LABEL = re.compile(
     r"|bank acceptance|royalt|notes and accounts|accounts and notes", re.I)
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
 # where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
-PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|accounts payable|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
+PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
 PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|senior notes|notes payable|borrowings)\b", re.I)
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
@@ -249,6 +249,15 @@ def _owed(lines, day, entities=False):
     return sum(f[1] for f in found), sum(f[1] for f in found if f[2]), [f[:2] for f in found]
 
 
+def long_only(lines, day):
+    """True if the sheet parts what is due within a year from the rest and has debt lines only in the rest: what's due
+    soon is then inside another line (Amazon's accrued expenses) and only the notes give it."""
+    split = next((i for i, x in enumerate(lines) if x["concept"].endswith(":LiabilitiesCurrent") and day in x["values"]), None)
+    start = next((i for i, x in enumerate(lines) if x["concept"].endswith(":Assets")), 0)
+    o = owed(lines, day)
+    return bool(split and o and o[0] and o[0] == o[1] and not any(_is_debt(x, False) for x in lines[start:split]))
+
+
 def adds_up(lines, day):
     """False if the lines read come to clearly less than the sheet's own total (current) liabilities and the line that is
     missing may be debt: it's named like debt, or it can't be told which one it is."""
@@ -292,12 +301,13 @@ def store(conn, cik, got):
         if o is None:
             continue
         new = True
-        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, adds_up, lines, accession, filed)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, adds_up, long_only, lines, accession, filed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                         ON CONFLICT (cik, period_end) DO UPDATE SET total = EXCLUDED.total, long_term = EXCLUDED.long_term,
-                          adds_up = EXCLUDED.adds_up, lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
+                          adds_up = EXCLUDED.adds_up, long_only = EXCLUDED.long_only, lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
                         WHERE balance_debt.filed <= EXCLUDED.filed""",
-                     (cik, day, o[0], o[1], adds_up(got["lines"], day), json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
+                     (cik, day, o[0], o[1], adds_up(got["lines"], day), long_only(got["lines"], day),
+                      json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
     return new
 
 

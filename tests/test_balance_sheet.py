@@ -67,6 +67,7 @@ def test_what_is_not_borrowing():
     assert owed(("OperatingLeaseLiability", "Operating leases", 9), ("InterestPayableCurrent", "Accrued interest on debt", 9),
                 ("x:CustomerNotes", "Notes receivable sold", 9), ("x:Royalty", "Liability from sale of future royalties, long-term debt", 9),
                 ("x:DebtAndLiabilitiesOfVariableInterestEntities", "Liabilities of consolidated funds", 9),
+                ("ShortTermBorrowings", "Structured accounts payable arrangements", 9),       # Mosaic: paying suppliers later
                 ("AccountsPayableCurrent", "Accounts payable", 9)) == (0, 0)
 
 
@@ -95,8 +96,10 @@ FACTS = {END: (100, 80), date(2026, 6, 30): (90, 70)}
 ASSETS = {END: 1000}
 
 
-def use(sheets, facts=FACTS):
-    return F._verified(lambda d: facts.get(d, (None, None)), {d: (*v, True)[:3] if len(v) == 2 else v for d, v in sheets.items()}, ASSETS)
+def use(sheets, facts=FACTS, soon=0):
+    debt = lambda d: facts.get(d, (None, None))
+    debt.soon = lambda d: soon
+    return F._verified(debt, {d: v if len(v) == 4 else (*v, True, False) for d, v in sheets.items()}, ASSETS)
 
 
 def test_the_sheet_wins():
@@ -110,9 +113,17 @@ def test_other_dates_show_only_if_the_two_agree():
     assert use({END: (163, 110)}, {})(date(2026, 6, 30)) == (None, None)
 
 
+def test_debt_due_soon_that_only_the_notes_give():       # Amazon: inside accrued expenses
+    assert use({END: (173, 173, True, True)}, soon=7)(END) == (180, 173)
+    lines = lambda *soon: sheet(*soon, ("LiabilitiesCurrent", "", 90), ("LongTermDebtNoncurrent", "Long-term debt", 173))
+    assert B.long_only(lines(), DAY)
+    assert not B.long_only(lines(("LongTermDebtCurrent", "Current maturities", 0)), DAY)       # stated as none
+    assert not B.long_only(sheet(("LongTermDebt", "Debt", 173)), DAY)       # no such parts
+
+
 def test_a_sheet_with_a_line_missing_needs_a_second_source():
-    assert use({END: (101, 80, False)})(END) == (101, 80)
-    assert use({END: (163, 110, False)})(END) == (None, None)
+    assert use({END: (101, 80, False, False)})(END) == (101, 80)
+    assert use({END: (163, 110, False, False)})(END) == (None, None)
 
 
 def test_a_missing_line_is_noticed():
