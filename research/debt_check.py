@@ -1,62 +1,31 @@
-"""Temporary: reads every company's own balance sheet with jobs/balance_sheet.py. Prints the lines, packed; writes nothing."""
+"""Temporary check: reads the older reports of a few companies and prints what each shows they owed. Writes nothing."""
 import base64
 import json
 import lzma
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from jobs import balance_sheet as B
-from jobs.common import log, sec_get
 
-part, parts = int(sys.argv[1]), int(sys.argv[2])
-L = json.load(open("data/score.json"))["stocks"]
-T = sec_get("https://www.sec.gov/files/company_tickers.json").json()
-ciks = {}
-for r in T.values():     # SEC lists the largest first
-    if r["ticker"] in L:
-        ciks.setdefault(r["cik_str"], r["ticker"])
-todo = list(ciks)
-size = 700
-todo = todo[part * size:(part + 1) * size] if part < parts - 1 else todo[part * size:]
+NEWEST = [2130357, 1046179, 2120882, 937966, 1114448, 901832, 1306965, 1089113, 1094517, 1000275, 1000184, 67088, 1577552, 1973239, 811809, 879764, 947263, 353278, 891478, 313838, 1668717, 1144967, 217410, 1022837, 1610520, 1103838, 1121404, 1737806, 1639920, 863064, 842180, 1303523, 1335730, 313807, 1119639, 927971, 1131399, 9631, 2161815, 1045520, 1017413, 1140625, 2809, 1039765, 1004315, 311337, 1002242, 929869, 16868, 1648416, 1697862, 1110646, 1232384, 312069, 1395064, 1122411, 1160106, 1086888, 1691493, 1323404, 844150, 1159508, 756894, 2155396, 835403, 1650107, 1456346, 1475260, 1067491, 1703399, 924613, 1243429, 715153, 1791942, 1468522, 1075124, 1745201, 1061736, 917851, 1900304, 1132924, 1565025, 932787, 1027664, 2134688, 1973832, 1097362, 839923, 1167379, 1445930, 1549802, 1070304, 717826, 1434265, 1172724, 1725964, 1190723, 1033767, 1038683, 1666175, 1546066, 1116578, 1263043, 1009001, 313216, 1160330, 1513845, 1001290, 1269238, 2004711, 1378789, 1163653, 1444406, 858446, 886986, 701818, 1329099, 1709048, 733099, 1809587, 1776985, 1066119, 1123799, 718940, 1015922, 1161125, 1988894, 1780232, 1061574, 1612042, 1744676, 1170858, 1985487, 1483994, 1264136, 1060955, 1127248, 868675, 889132, 1677250, 749098, 928876, 904851, 912958, 1047716, 1027552, 1355444, 771992, 909037, 845982, 1347557, 1076378, 887225, 1754581, 769218, 930157, 2071668, 1135951, 1791706, 2099039, 1015650, 1178819, 913290, 1001807, 1922641, 1333141, 1756607, 1855612, 1750264, 909327, 1342874, 938323, 1015820, 1131383, 2080845, 1203464, 1858985, 1838413, 1173382, 1605484, 1826168, 1023514, 1810997, 1109345, 1073404, 892450, 1787425, 1322422, 1041792, 1978954, 1123452, 1588823, 2019061, 1050140, 918608, 1913510, 314590, 1956827, 1372920, 1736541, 1842827, 1345105, 1627272, 1429937, 1637810, 1510599, 1061894, 1835963, 1829726, 1786909, 1094972, 1654795, 1604481, 1878057, 941221, 1659939, 2003292, 806968, 1762506, 1308648, 1468642, 1499620, 1529192, 1157557, 1114700, 1487326, 1013131, 1495153, 1723690, 932470, 1853717, 1857047, 1329394, 1468091, 1615903, 1003935, 1889109, 1698535, 913353, 1062579, 1207179, 1174169, 1530238, 1109138, 1419945, 1854587, 1861737, 1527636, 1369241, 2013649, 2035697, 1576789, 1648257, 2033377, 1829667, 1636639, 1866364, 1795589, 1094366, 1289877, 1503584, 1619762, 1000177, 1430725, 1715497, 1166663, 2142855, 1851112, 1508478, 1381640, 1969302, 1595761, 1392326, 911971, 2101833, 1871321, 1772253, 2097163, 1337117, 1702318, 1794338, 1434754, 1794350, 1684693, 1741530, 1838957, 1577437, 1278752, 1959455, 1842731, 808439, 1945565, 2047273, 1691445, 1287032, 1742692, 1477641, 1625791, 1824814, 1508475, 1837821, 1907085, 1920294, 1793663, 2011674, 1517396, 2035709, 1722608, 1341170, 1728190, 2033535, 1768259, 1940941, 1854545, 1839970, 2060016, 1143513, 1734107, 1481513, 1982961, 1338940, 1318885, 1448397, 1499543, 1802883, 1969928, 1375877, 1956166, 1835724, 2007846, 874501, 1165002, 2029769, 1655210, 2030829, 27367, 1871638, 1156041, 1956741, 1045742, 1697851, 1578348, 1840780, 1506492, 1627282, 1859199, 1716621, 1469443, 70502, 1404912, 1658566, 38777, 350894, 1423689, 350698, 1653653, 1061630, 1418076, 1630472, 1830033, 1786108, 890564, 1561032, 1544206, 1604665]
+PAST = [1318605, 1067983, 18230, 886982, 6951, 766704, 831001, 1283699, 753308, 6281, 315189, 316709, 1381197, 896159, 106040, 1045609, 8670, 76334, 895728, 2023554, 1868275, 107263, 1404912, 31462, 1937926, 796343, 16875, 21665, 87347, 4904]
 
 
-def one(cik):
+def one(job):
+    cik, older = job
     try:
-        return cik, B.sheet(cik), None
+        out = []
+        for r in B.past(B.filings(cik, 60)) if older else B.filings(cik):
+            s = B.sheet(cik, r)
+            days = sorted({d for x in (s or {"lines": []})["lines"] for d in x["values"]})
+            debt = [[x["concept"], x["label"][:60]] for x in (s or {"lines": []})["lines"] if not x["values"] and not x["split"] and B._is_debt(x, False)][:8]
+            out.append([*r, debt, [[d, *B.owed(s["lines"], d), B.adds_up(s["lines"], d)] for d in days if B.owed(s["lines"], d)]])
+        return job, out
     except Exception as e:
-        return cik, None, f"{type(e).__name__}: {e}"
+        return job, f"{type(e).__name__}: {e}"
 
 
-out, bad = {}, 0
 with ThreadPoolExecutor(6) as ex:
-    for i, (cik, s, err) in enumerate(ex.map(one, todo)):
-        bad += err is not None
-        if err and bad < 15:
-            log(f"{ciks[cik]} {err}")
-        out[cik] = {"t": ciks[cik], "err": err, **(s or {})}
-        if i % 100 == 0:
-            log(f"{i}/{len(todo)} {ciks[cik]} {len((s or {}).get('lines') or [])} lines, {bad} failed")
-log(f"{len(out)} companies, {bad} failed, {sum(1 for v in out.values() if v.get('lines'))} with lines")
-
-
-def lines(s):
-    """The lines after total assets, with the figures of the sheet's own dates."""
-    keep, on = [], False
-    for x in s.get("lines") or []:
-        tag = x["concept"].split(":")[-1]
-        on = on or tag == "Assets"
-        if on:
-            days = sorted(set(x["values"]) | set(x["split"]), reverse=True)[:3]
-            if x["concept"].split(":")[-1].startswith(("CommonStock", "PreferredStock", "AdditionalPaid", "TreasuryStock", "RetainedEarn")):
-                continue
-            keep.append([x["concept"].replace("us-gaap:", ""), x["label"][:90], {d: x["values"][d] for d in days if d in x["values"]},
-                         {d: [[a, m.split(":")[-1], v] for a, m, v in x["split"][d] if "+" not in a][:30] for d in days if d in x["split"]}])
-        if on and tag == B.END:
-            break
-    return keep
-
-
-b = base64.b64encode(lzma.compress(json.dumps({c: [v["t"], v.get("form"), v.get("end"), v["err"], lines(v)] for c, v in out.items()},
-                                              separators=(",", ":")).encode())).decode()
+    got = [[*j, r] for j, r in ex.map(one, [(c, False) for c in NEWEST] + [(c, True) for c in PAST])]
+b = base64.b64encode(lzma.compress(json.dumps(got).encode())).decode()
 for i in range(0, len(b), 8000):
     print("DATA" + b[i:i + 8000])
