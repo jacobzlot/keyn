@@ -1227,6 +1227,8 @@ def _insider_quarters(cik):
         if r["start"] not in loaded and not (daily and daily <= end):
             break
         held.insert(0, r)
+        if r["start"] not in loaded and daily > r["start"] + datetime.timedelta(4):   # only its last days (4: a holiday, a weekend)
+            break
     first = held[0]["start"] if held else None
     return {"quarters": [_jsonable(r) for r in held],
             "quarters_from": first and (first if first in loaded else max(first, daily)).isoformat()}

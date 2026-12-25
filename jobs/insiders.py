@@ -30,6 +30,7 @@ ARCHIVE = "https://www.sec.gov/Archives/"
 QUARTER_URL = ("https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/"
                "{y}q{q}_form345.zip")
 QUARTERS = 7     # before this one; the site shows 8
+GAP_DAYS = 400   # how far back the daily filings are read when SEC hasn't published the quarterly files since
 XML_RE = re.compile(r"<XML>(.*?)</XML>", re.S | re.I)
 
 
@@ -236,7 +237,7 @@ def run(conn, lookback=None, limit=None):
     known = _known(conn)
     last = conn.execute("SELECT max(day) FROM sec_index_done WHERE job = 'insider_quarters'").fetchone()[0]
     if last and not limit:   # the days between the last quarterly file and the first daily one
-        lookback = max(lookback, min(200, (date.today() - next_quarter(last)).days))
+        lookback = max(lookback, min(GAP_DAYS, (date.today() - next_quarter(last)).days))
     written = failed = 0
     for day in sec_index.pending_days(conn, "insiders", lookback):
         rows = sec_index.filings(day)
@@ -271,7 +272,8 @@ def run(conn, lookback=None, limit=None):
         log(f"  insiders {day}: {len(todo)} filings, {day_rows} transactions, {day_failed} failed")
         written += day_rows
         failed += day_failed
-        if day_failed <= max(5, len(todo) // 20):  # mostly fine: don't revisit this day
+        # a filing that couldn't be read is tried again for a few nights, then the day is left if it is mostly fine
+        if not day_failed or (sec_index.missing_ok(day) and day_failed <= max(5, len(todo) // 20)):
             sec_index.mark_done(conn, "insiders", day)
     log(f"insiders: {written} transactions written, {failed} filings failed")
     return written
