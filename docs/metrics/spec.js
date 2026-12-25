@@ -188,7 +188,7 @@ const S = {
   // ── Ownership & Shorts ────────────────────────────────────────────────────────
   target_chg:    { t: 'forecast', s: 'analysts', f: 'Average price target now ÷ average price target 90–100 days ago − 1. Left blank when a split falls between the two dates.' },
   net_upgrades:  { t: 'forecast', s: 'analysts', f: 'Rating upgrades − downgrades by brokerages in the last 90 days.' },
-  top_rating:    { t: 'forecast', s: 'analysts', f: 'Each top firm’s latest rating on the stock in the last 365 days (after its last split), averaged: Strong Buy 5, Buy 4, Hold 3, Sell 2, Strong Sell 1. Top firm: 4 stars or more on the Keyn analyst leaderboard, which scores each firm’s calls by their return over the S&P 500.' },
+  top_rating:    { t: 'forecast', s: 'analysts', f: 'Each top firm’s latest rating on the stock in the last 365 days (after its last split), averaged: Strong Buy 5, Buy 4, Hold 3, Sell 2, Strong Sell 1. Top firm: a K score of 70 or more, the top 30% of the Keyn analyst leaderboard, which ranks each firm’s calls by their return over the S&P 500.' },
   top_count:     { t: 'forecast', s: 'analysts', f: 'Number of top firms (as in Top Analysts Rating) with a rating on the stock in the last 365 days. 0 when analysts cover the stock but no top firm does.' },
   top_target:    { t: 'forecast', s: 'analysts', f: 'Average of the top firms’ latest price targets; a target under 0.2× or over 5× the price is left out.' },
   top_upside:    { t: 'forecast', s: 'analysts', f: 'Top Analysts Price Target ÷ Price − 1' },

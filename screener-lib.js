@@ -60,8 +60,8 @@
     eps_rev:       ['EPS Estimate Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average EPS estimate for next fiscal year over 90 days.', 'desc'],
     target_chg:    ['Price Target Change (90D)', 'Analysts & Earnings', 'chg', 'Change in the average analyst price target over the last 90 days.', 'desc'],
     net_upgrades:  ['Net Upgrades (90D)', 'Analysts & Earnings', 'sn', 'Wall Street rating upgrades minus downgrades in the last 90 days.', 'desc'],
-    top_rating:    ['Top Analysts Rating', 'Analysts & Earnings', 'five', 'Average latest rating from the Wall Street firms with the best track records (4+ stars on the analyst leaderboard), last 12 months, on a 1–5 scale.', 'desc'],
-    top_count:     ['Top Analysts Count', 'Analysts & Earnings', 'n', 'How many top-rated Wall Street firms (4+ stars) rated the stock in the last 12 months.', 'desc'],
+    top_rating:    ['Top Analysts Rating', 'Analysts & Earnings', 'five', 'Average latest rating from the Wall Street firms with the best track records (a K score of 70 or more on the analyst leaderboard), last 12 months, on a 1–5 scale.', 'desc'],
+    top_count:     ['Top Analysts Count', 'Analysts & Earnings', 'n', 'How many top Wall Street firms (a K score of 70 or more) rated the stock in the last 12 months.', 'desc'],
     top_target:    ['Top Analysts Price Target', 'Analysts & Earnings', 'price', 'Average latest price target from the top-rated firms.', 'desc'],
     top_upside:    ['Top Analysts Upside', 'Analysts & Earnings', 'chg', 'Top analysts’ average price target against today’s price.', 'desc'],
 

@@ -17,6 +17,7 @@ import db
 from features import accounts, ratings
 from features.accounts import admin_required, current_user, login_required
 from features.common import ApiError, body, execute, ok, one, rate_limit, require_db, rows, text
+from features.ratings import k_score
 
 bp = Blueprint("social", __name__)
 
@@ -30,7 +31,7 @@ POST_SQL = """
     SELECT po.id, po.user_id, po.symbol, po.parent_id, po.root_id, po.body, po.sentiment, po.rating_id,
            po.like_count, po.reply_count, po.created_at, po.edited_at, po.deleted_at, po.hidden_at,
            p.handle, p.display_name, p.avatar_url, p.deleted_at AS user_deleted,
-           s.stars, s.success_rate, s.rank,
+           s.percentile, s.success_rate, s.avg_excess, s.scored, s.rank,
            r.rating AS r_rating, r.price_target AS r_target, r.price_at AS r_price, r.horizon_days AS r_horizon,
            r.symbol AS r_symbol, (SELECT th.id FROM theses th WHERE th.rating_id = po.rating_id) AS thesis_id,
            (%(viewer)s::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM post_likes l
@@ -52,6 +53,13 @@ def _viewer():
     return u
 
 
+def analyst_brief(r):
+    """The analyst_scores part of a member's identity: what the K score's hover card shows."""
+    pct = lambda v: round(v * 100, 1) if v is not None else None
+    return {"kScore": k_score(r["percentile"]), "successRate": pct(r["success_rate"]), "avgExcess": pct(r["avg_excess"]),
+            "scored": r["scored"], "rank": r["rank"]}
+
+
 def post_json(r, viewer):
     vid = viewer["id"] if viewer else None
     gone = r["deleted_at"] is not None or r["hidden_at"] is not None or r["user_deleted"] is not None
@@ -61,9 +69,7 @@ def post_json(r, viewer):
            "likes": r["like_count"], "replies": r["reply_count"], "liked": bool(r["liked"]),
            "createdAt": r["created_at"].isoformat(), "edited": r["edited_at"] is not None, "mine": mine,
            "by": None if gone else {"handle": r["handle"], "displayName": r["display_name"] or r["handle"],
-                                    "avatarUrl": r["avatar_url"], "stars": r["stars"],
-                                    "successRate": round(r["success_rate"] * 100, 1) if r["success_rate"] is not None else None,
-                                    "rank": r["rank"]},
+                                    "avatarUrl": r["avatar_url"], **analyst_brief(r)},
            "rating": None}
     if r["rating_id"] and not gone:
         out["rating"] = {"id": r["rating_id"], "rating": r["r_rating"], "priceTarget": r["r_target"],
@@ -366,28 +372,25 @@ def api_follow_list(handle, which):
     require_db()
     p = _profile_by_handle(handle)
     col, other = ("follower_id", "followee_id") if which == "following" else ("followee_id", "follower_id")
-    rs = rows(f"""SELECT q.handle, q.display_name, q.avatar_url, q.bio, q.created_at, s.stars, s.success_rate
+    rs = rows(f"""SELECT q.handle, q.display_name, q.avatar_url, q.bio, q.created_at, s.percentile, s.success_rate, s.avg_excess,
+                         s.scored, s.rank
                   FROM follows f JOIN profiles q ON q.id = f.{other} AND q.deleted_at IS NULL
                   LEFT JOIN analyst_scores s ON s.kind = 'user' AND s.entity = q.id::text
                   WHERE f.{col} = %s ORDER BY f.created_at DESC LIMIT 200""", (p["id"],))
-    return ok({"users": [{**accounts.public_profile(r), "stars": r["stars"],
-                          "successRate": round(r["success_rate"] * 100, 1) if r["success_rate"] is not None else None}
-                         for r in rs]})
+    return ok({"users": [{**accounts.public_profile(r), **analyst_brief(r)} for r in rs]})
 
 
 @bp.route("/api/people")
 def api_people():
     """Members to follow: top-ranked analysts and the most followed."""
     require_db()
-    rs = rows("""SELECT p.handle, p.display_name, p.avatar_url, p.bio, p.created_at, s.stars, s.success_rate, s.user_rank,
+    rs = rows("""SELECT p.handle, p.display_name, p.avatar_url, p.bio, p.created_at, s.percentile, s.success_rate, s.avg_excess,
+                        s.scored, s.rank,
                         (SELECT count(*) FROM follows f WHERE f.followee_id = p.id) AS followers
                  FROM profiles p LEFT JOIN analyst_scores s ON s.kind = 'user' AND s.entity = p.id::text
                  WHERE p.deleted_at IS NULL AND NOT p.ratings_anonymous
                  ORDER BY s.user_rank NULLS LAST, followers DESC, p.created_at LIMIT 12""")
-    return ok({"users": [{**accounts.public_profile(r), "stars": r["stars"], "rank": r["user_rank"],
-                          "followers": r["followers"],
-                          "successRate": round(r["success_rate"] * 100, 1) if r["success_rate"] is not None else None}
-                         for r in rs]})
+    return ok({"users": [{**accounts.public_profile(r), **analyst_brief(r), "followers": r["followers"]} for r in rs]})
 
 
 # ── Moderation ──────────────────────────────────────────────────────────────

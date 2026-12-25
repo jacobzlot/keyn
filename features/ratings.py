@@ -16,7 +16,8 @@ Scoring (nightly, plus right after a member rates)
   scores when the stock lags. Holds are shown but not scored.
 - A Buy/Sell counts once it is MIN_AGE_DAYS old or closed: success = positive excess.
 - Ranking score = average excess return x n / (n + SHRINK): a few lucky calls can't top the board.
-  Ranked once an analyst has MIN_RANKED scored calls. Stars 1-5 come from the percentile.
+  Ranked once an analyst has MIN_RANKED scored calls. The K score shown on the site is the percentile
+  as 0-100 (k_score): 87 is ahead of 87% of the ranked analysts.
 - Wall Street firms (analyst_actions: upgrades, downgrades, reiterations) are scored the same way.
 - A call from before the stored closes begin has no start price, so it is listed but not scored.
 """
@@ -53,6 +54,15 @@ HOLD = {"hold", "neutral", "equal weight", "market perform", "sector perform", "
         "sector weight", "mixed", "perform", "fair value", "market weight", "average", "neutral weight"}
 SELL = {"sell", "strong sell", "underperform", "underweight", "negative", "reduce", "sector underperform",
         "market underperform", "moderate sell", "below average", "underperformer"}
+
+
+def k_score(percentile):
+    """An analyst's K score, 0-100, from analyst_scores.percentile. None until they are ranked."""
+    return None if percentile is None else int(percentile * 100 + 0.5)
+
+
+# The same in SQL (s: analyst_scores), for the screener's "top firms"
+K_SCORE_SQL = "floor(s.percentile * 100 + 0.5)"
 
 
 def grade_to_rating(g):
@@ -144,7 +154,7 @@ def measure(r, s, bench, today, closed_by_day=None):
     if tgt:
         window = s.raw[i0:i1 + 1]
         hit = (max(window) >= tgt) if tgt >= start else (min(window) <= tgt)
-    return {"end_day": s.days[i1], "end_price": s.raw[i1], "ret": ret, "bench_ret": bret, "excess": excess,
+    return {"start_price": s.raw[i0], "end_day": s.days[i1], "end_price": s.raw[i1], "ret": ret, "bench_ret": bret, "excess": excess,
             "success": success, "target_hit": hit, "closed": closed, "scored": success is not None}
 
 
@@ -213,30 +223,44 @@ def score_firms(conn, today=None):
     today = today or datetime.date.today()
     acts = conn.execute("""SELECT firm, symbol, to_grade, pt_current, graded_at FROM analyst_actions
                            WHERE graded_at > now() - interval '3 years'""").fetchall()
-    items = []
+    items = firm_items(acts)
+    if not items:
+        return {}
+    nxt = _closers(items, lambda i: i["firm"])
+    per = defaultdict(list)
+    for it, o in zip(items, measure_firm_items(conn, items, nxt, today)):
+        if o:
+            o["dir"] = 1 if it["rating"] == "buy" else -1
+        per[it["firm"]].append(o)
+    return {f: aggregate(v) for f, v in per.items()}
+
+
+def firm_items(acts):
+    """(firm, symbol, to_grade, pt_current, graded_at) rows as ratings measure() takes, without grades that
+    aren't a Buy, Hold or Sell."""
+    out = []
     for firm, sym, grade, pt, at in acts:
         rt = grade_to_rating(grade)
         if rt and firm:
-            items.append({"firm": firm.strip(), "symbol": sym, "rating": rt, "price_target": pt or None,
-                          "horizon_days": 365, "price_at": None, "created_at": at})
-    if not items:
-        return {}
-    # Yahoo leaves targets from before a split as published, while the stored closes are split-adjusted
+            out.append({"firm": firm.strip(), "symbol": sym, "rating": rt, "price_target": pt or None,
+                        "horizon_days": 365, "price_at": None, "created_at": at, "grade": grade})
+    return out
+
+
+def measure_firm_items(conn, items, closers, today):
+    """measure() for each item, in order. Puts their price targets in today's shares: Yahoo leaves targets
+    from before a split as published, while the stored closes are split-adjusted."""
     splits = load_splits(conn, [i["symbol"] for i in items])
     for i in items:
         if i["price_target"]:
             i["price_target"] /= _split_factor(i["created_at"].date(), splits.get(i["symbol"], ()))
     since = min(i["created_at"] for i in items).date() - datetime.timedelta(days=7)
     series = load_series(conn, [i["symbol"] for i in items] + [BENCH], since)
-    nxt = _closers(items, lambda i: i["firm"])
-    per = defaultdict(list)
+    out = []
     for it in items:
-        rep = nxt.get(id(it))
-        o = measure(it, series.get(it["symbol"]), series.get(BENCH), today, rep["created_at"].date() if rep else None)
-        if o:
-            o["dir"] = 1 if it["rating"] == "buy" else -1
-        per[it["firm"]].append(o)
-    return {f: aggregate(v) for f, v in per.items()}
+        rep = closers.get(id(it))
+        out.append(measure(it, series.get(it["symbol"]), series.get(BENCH), today, rep["created_at"].date() if rep else None))
+    return out
 
 
 def save_scores(conn, users, firms):
@@ -251,12 +275,11 @@ def save_scores(conn, users, firms):
     for kind, ent, a in allrows:
         rk = rank.get((kind, ent))
         pct = (1 - (rk - 1) / n) if rk and n > 1 else (1.0 if rk else None)
-        stars = round((1 + 4 * pct) * 2) / 2 if pct is not None else None
         conn.execute("""INSERT INTO analyst_scores (kind, entity, ratings, scored, success_rate, avg_excess, avg_return,
-                            target_hits, targets, score, rank, user_rank, percentile, stars)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            target_hits, targets, score, rank, user_rank, percentile)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                      (kind, ent, a["ratings"], a["scored"], a["success_rate"], a["avg_excess"], a["avg_return"],
-                      a["target_hits"], a["targets"], a["score"], rk, urank.get(ent) if kind == "user" else None, pct, stars))
+                      a["target_hits"], a["targets"], a["score"], rk, urank.get(ent) if kind == "user" else None, pct))
 
 
 def score_all(conn, today=None):
@@ -290,7 +313,7 @@ def scorecard(row):
     return {"ratings": row["ratings"], "scored": row["scored"], "successRate": pct(row["success_rate"]),
             "avgExcess": pct(row["avg_excess"]), "avgReturn": pct(row["avg_return"]),
             "targetHits": row["target_hits"], "targets": row["targets"], "rank": row["rank"],
-            "userRank": row.get("user_rank"), "percentile": pct(row["percentile"]), "stars": row["stars"],
+            "userRank": row.get("user_rank"), "percentile": pct(row["percentile"]), "kScore": k_score(row["percentile"]),
             "ranked": row["rank"] is not None, "minRanked": MIN_RANKED}
 
 
@@ -307,7 +330,7 @@ RATING_SQL = """
     SELECT r.id, r.user_id, r.symbol, r.rating, r.price_target, r.horizon_days, r.price_at, r.anonymous, r.note,
            r.created_at, o.end_day, o.end_price, o.ret, o.bench_ret, o.excess, o.success, o.target_hit, o.closed,
            o.closed_by, p.handle, p.display_name, p.avatar_url, p.deleted_at,
-           s.stars, s.success_rate AS user_success, s.rank AS user_rank_all, s.scored AS user_scored,
+           s.percentile, s.success_rate AS user_success, s.avg_excess AS user_excess, s.rank AS user_rank_all, s.scored AS user_scored,
            (SELECT th.id FROM theses th WHERE th.rating_id = r.id) AS thesis_id,
            pl.splits, cp.split_date, cp.split_factor
     FROM ratings r JOIN profiles p ON p.id = r.user_id
@@ -327,7 +350,8 @@ def rating_json(r, viewer_id=None):
     r = adjusted(r)
     who = _who(r, viewer_id)
     if not who["anonymous"] or (viewer_id and str(r["user_id"]) == str(viewer_id)):
-        who.update(stars=r.get("stars"), successRate=pct(r.get("user_success")), rank=r.get("user_rank_all"))
+        who.update(kScore=k_score(r.get("percentile")), successRate=pct(r.get("user_success")),
+                   avgExcess=pct(r.get("user_excess")), scored=r.get("user_scored"), rank=r.get("user_rank_all"))
     return {"id": r["id"], "symbol": r["symbol"], "rating": r["rating"], "priceTarget": r["price_target"],
             "horizonDays": r["horizon_days"], "priceAt": r["price_at"], "note": r["note"] or "",
             "createdAt": r["created_at"].isoformat(), "by": who,
@@ -526,6 +550,53 @@ def api_leaderboard():
     total = one(f"SELECT count(*) AS n FROM ({base} WHERE {where}) t", args)["n"]
     ranked_total = one("SELECT count(*) AS n FROM analyst_scores WHERE rank IS NOT NULL")["n"]
     return ok({"rows": out, "total": total, "rankedTotal": ranked_total, "me": me, "minRanked": MIN_RANKED})
+
+
+FIRM_PAGE = 25
+
+
+@bp.route("/api/firm")
+def api_firm():
+    """?name=JP Morgan: a Wall Street firm's record and its calls of the past three years, newest first, each
+    measured the way score_firms does. &rating=buy|hold|sell keeps one kind; &offset= pages."""
+    require_db()
+    name = (request.args.get("name") or "").strip()[:120]
+    rating = request.args.get("rating") or None
+    if rating not in (None, "buy", "hold", "sell"):
+        raise ApiError("rating must be buy, hold or sell")
+    try:
+        offset = max(0, int(request.args.get("offset") or 0))
+    except ValueError:
+        raise ApiError("offset must be a number")
+    acts = rows("""SELECT a.firm, a.symbol, a.to_grade, a.pt_current, a.graded_at, a.action, t.name
+                   FROM analyst_actions a JOIN tickers t ON t.symbol = a.symbol
+                   WHERE btrim(a.firm) = %s AND a.graded_at > now() - interval '3 years'
+                   ORDER BY a.graded_at DESC, a.symbol""", (name,)) if name else []
+    items = firm_items([(a["firm"], a["symbol"], a["to_grade"], a["pt_current"], a["graded_at"]) for a in acts])
+    if not items:
+        raise ApiError("No such firm", 404)
+    more = {(a["symbol"], a["graded_at"]): a for a in acts}
+    counts = {k: sum(i["rating"] == k for i in items) for k in ("buy", "hold", "sell")}
+    closers = _closers(items, lambda i: i["firm"])
+    shown = [i for i in items if rating in (None, i["rating"])]
+    part = shown[offset:offset + FIRM_PAGE]
+    out = []
+    if part:
+        with db.pool().connection() as conn:
+            outcomes = measure_firm_items(conn, part, closers, datetime.date.today())
+        pct = lambda v: round(v * 100, 2) if v is not None else None
+        for i, o in zip(part, outcomes):
+            a = more[(i["symbol"], i["created_at"])]
+            out.append({"symbol": i["symbol"], "name": a["name"], "rating": i["rating"], "grade": i["grade"],
+                        "action": a["action"], "createdAt": i["created_at"].isoformat(), "priceTarget": i["price_target"],
+                        "outcome": None if not o else {
+                            "startPrice": o["start_price"], "endPrice": o["end_price"], "endDay": o["end_day"].isoformat(),
+                            "return": pct(o["ret"]), "excess": pct(o["excess"]), "success": o["success"],
+                            "targetHit": o["target_hit"], "closed": o["closed"]}})
+    ranked = one("SELECT count(*) AS n FROM analyst_scores WHERE rank IS NOT NULL")["n"]
+    return ok({"name": name, "analyst": scorecard(one("SELECT * FROM analyst_scores WHERE kind = 'firm' AND entity = %s", (name,))),
+               "rankedTotal": ranked, "counts": counts, "stocks": len({i["symbol"] for i in items}),
+               "calls": out, "total": len(shown), "offset": offset + len(out)})
 
 
 def analyst_card(user_id):

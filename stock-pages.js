@@ -67,7 +67,7 @@
     if (some) put($('pg-forecast'), topline('What does Wall Street expect?', on < 0 ? say[1] : MOVES[on], T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
       stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Range', `${px(c.target_low)} to ${px(c.target_high)}`, 'The lowest and the highest target.') : '',
       sp ? stat('Agreement', `<span style="color:var(--k-${AGREE[sp.on][1]})">${AGREE[sp.on][0]}</span>`, `How close the targets are to each other. A typical one is ${pct(sp.off)} from the average.`) : '',
-      top && top.n > 1 ? stat('Best-scored firms', cx.money(top.target) + chg(up(top.target)), `The average of ${top.n} firms with ${fc.top_stars} stars or more from Keyn, scored on how their past calls did against the S&P 500.`) : '']));
+      top && top.n > 1 ? stat('Best-scored firms', cx.money(top.target) + chg(up(top.target)), `The average of ${top.n} firms with a K score of ${fc.top_k} or more. It ranks firms from 0 to 100 on how their past calls did against the S&P 500.`) : '']));
     show('pg-forecast', some);
 
     show('pg-fc', on >= 0 && (wait || hist.length > 1));
@@ -125,7 +125,8 @@
     put($('pg-fc-grid'), out.join('')); $('pg-fc-grid').className = 'kv-grid n' + (out.length || 1); show('pg-fc-why', out.length > 0);
   }
   function firmTable(firms, up) {
-    const star = fc.top_stars || 4, is = k => f => !k || (k === 'top' ? f.stars >= star : f.rating === k);
+    const is = k => f => !k || (k === 'top' ? f.k >= fc.top_k : f.rating === k);
+    const who = f => ({ name: f.firm, firm: true, k: f.k, right: f.right == null ? null : f.right * 100, beat: f.beat == null ? null : f.beat * 100, calls: f.calls, rank: f.rank });
     const kinds = [['', 'All'], ['buy', 'Buy'], ['hold', 'Hold'], ['sell', 'Sell'], ['top', 'Best-scored']].map(([k, l]) => [k, l, firms.filter(is(k)).length]).filter(x => x[2]);
     const rows = firms.filter(is(fcPick)), list = fcAll ? rows : rows.slice(0, 10), low = s => esc(String(s || '').toLowerCase());
     const did = f => f.action === 'up' && f.was ? `Upgraded from ${esc(f.was)}` : f.action === 'down' && f.was ? `Downgraded from ${esc(f.was)}` : f.action === 'init' ? 'Started coverage'
@@ -133,7 +134,7 @@
     put($('pg-fc-firms'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Each firm’s latest call from the past 12 months. Not every call is made public, so there can be fewer here than analysts above.')}>What each firm says</span></h2><span class="sk-card-note"><a class="sk-ranklink" href="community.html#firms">Firm rankings</a></span></div>
       <div class="pg-chips" role="group" aria-label="Which firms">${kinds.map(([k, l, m]) => `<button type="button" class="pg-chip${k === fcPick ? ' on' : ''}" data-k="${k}" aria-pressed="${k === fcPick}">${l} ${m}</button>`).join('')}</div>
       <table class="sk-table pg-firms"><thead><tr><th>Firm</th><th>Rating</th><th>Target</th><th class="pg-om">Vs. today</th><th>Latest call</th></tr></thead><tbody>
-      ${list.map(f => { const r = RATE[f.rating], v = up(f.target); return `<tr><td><b>${esc(f.firm)}</b>${f.stars ? `<small${cx.tipAttr(`Keyn’s score for this firm. Its last ${f.calls} calls ${f.beat < 0 ? 'trailed' : 'beat'} the S&P 500 by ${pct(Math.abs(f.beat))} on average, and ${pct(f.right)} of them came out ahead.`)}><i>★ ${f.stars.toFixed(1)}</i><span class="pg-om"> ${spct(f.beat)} vs. S&amp;P 500</span></small>` : ''}</td>
+      ${list.map(f => { const r = RATE[f.rating], v = up(f.target); return `<tr><td><div class="pg-firm"${KScore.attr(who(f))}><a href="${esc(KScore.firmUrl(f.firm))}">${esc(f.firm)}</a>${f.k != null ? `<small>${KScore.chip(who(f), { bare: true })}<span class="pg-om">${spct(f.beat)} vs. S&amp;P 500</span></small>` : ''}</div></td>
         <td><span class="pg-rate ${f.rating || ''}">${r ? r[0] : esc(f.grade || NA)}</span>${r && low(f.grade) !== f.rating ? `<small>${esc(f.grade)}</small>` : ''}</td>
         <td><b>${f.target ? cx.money(f.target) : NA}</b><small class="pg-on ${tint(v)}">${fin(v) ? spct(v) : ''}</small></td><td class="pg-om ${tint(v)}">${spct(v)}</td>
         <td><span class="pg-did">${did(f)}</span><small>${cx.date(f.at)}</small></td></tr>`; }).join('')}</tbody></table>

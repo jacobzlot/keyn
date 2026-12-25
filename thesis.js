@@ -31,7 +31,7 @@
     const by = a.by || {};
     const who = by.handle ? `<a class="ar-by-nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="ar-by-nm">${esc(by.displayName || 'You')}</span>`;
     const meta = [a.createdAt ? date(a.createdAt) : 'Draft', a.minutes ? `${a.minutes} min read` : ''].filter(Boolean).join('<i>·</i>');
-    const rec = [by.stars != null ? KC.stars(by.stars) : '', by.successRate != null ? `<span>${pct(by.successRate, false, 0)} accurate</span>` : '',
+    const rec = [KC.kscore(by), by.successRate != null ? `<span>${pct(by.successRate, false, 0)} accurate</span>` : '',
       by.rank ? `<span>#${by.rank} ranked</span>` : ''].filter(Boolean).join('');
     let body;
     if (a.body != null) body = KC.md(a.body);
@@ -429,7 +429,7 @@
     el.innerHTML = `<div class="ar-card-hd"><span class="cm-label">About the author</span></div>
       <div class="ar-au">${KC.avatar(by, { size: 44 })}<div style="min-width:0"><a class="ar-by-nm" href="${KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>
         <div class="cm-hint">@${esc(by.handle)}</div></div></div>
-      <div class="ar-au-stats">${stat(by.successRate != null ? pct(by.successRate, false, 0) : '–', 'Accuracy')}${stat(by.rank ? '#' + by.rank : '–', 'Rank')}${stat(by.stars != null ? by.stars.toFixed(1) : '–', 'Stars')}</div>
+      <div class="ar-au-stats">${stat(by.successRate != null ? pct(by.successRate, false, 0) : '–', 'Accuracy')}${stat(by.rank ? '#' + by.rank : '–', 'Rank')}${stat(by.kScore != null ? by.kScore : '–', 'K score')}</div>
       <div class="ar-au-btns">${t.mine ? '' : '<button class="cm-btn ink sm" id="ar-follow">Follow</button>'}
         <a class="cm-btn sm" href="${KC.profileUrl(by.handle)}">View profile</a></div>`;
     const f = $('ar-follow');
