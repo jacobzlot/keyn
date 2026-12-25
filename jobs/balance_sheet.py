@@ -109,9 +109,11 @@ def sheet(cik, filing=None):
     files = [x["name"] for x in idx["directory"]["item"]]
     inst = next((f for f in files if f.endswith("_htm.xml")), None) or next(
         (f for f in files if f.endswith(".xml") and not re.search(r"_(cal|def|lab|pre)\.xml$|FilingSummary", f)), None)
-    pre, lab = (next((f for f in files if f.endswith(x)), None) for x in ("_pre.xml", "_lab.xml"))
+    # newer filings carry both lists inside their schema file
+    pre, lab = (next((f for f in files if f.endswith(x)), None) or next((f for f in files if f.endswith(".xsd")), None)
+                for x in ("_pre.xml", "_lab.xml"))
     if not inst or not pre:
         return None
-    get = lambda name: sec_get(ARCHIVE.format(name=name, **base), timeout=60).content
+    got = {name: sec_get(ARCHIVE.format(name=name, **base), timeout=60).content for name in {inst, pre, lab} if name}
     return {"accession": acc, "form": form, "filed": filed, "end": end,
-            "lines": read(get(inst), get(pre), get(lab) if lab else None, date.fromisoformat(end))}
+            "lines": read(got[inst], got[pre], got.get(lab), date.fromisoformat(end))}

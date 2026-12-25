@@ -1,6 +1,7 @@
-"""Temporary: reads every company's own balance sheet with jobs/balance_sheet.py. Writes nothing but a file of lines."""
-import gzip
+"""Temporary: reads every company's own balance sheet with jobs/balance_sheet.py. Prints the lines, packed; writes nothing."""
+import base64
 import json
+import lzma
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -36,4 +37,24 @@ with ThreadPoolExecutor(6) as ex:
         if i % 100 == 0:
             log(f"{i}/{len(todo)} {ciks[cik]} {len((s or {}).get('lines') or [])} lines, {bad} failed")
 log(f"{len(out)} companies, {bad} failed, {sum(1 for v in out.values() if v.get('lines'))} with lines")
-json.dump(out, gzip.open(f"sheets_{part}.json.gz", "wt"))
+
+
+def lines(s):
+    """The lines after total assets, with the figures of the sheet's own dates."""
+    keep, on = [], False
+    for x in s.get("lines") or []:
+        tag = x["concept"].split(":")[-1]
+        on = on or tag == "Assets"
+        if on:
+            days = sorted(set(x["values"]) | set(x["split"]), reverse=True)[:3]
+            keep.append([x["concept"].replace("us-gaap:", ""), x["label"][:90], {d: x["values"][d] for d in days if d in x["values"]},
+                         {d: [[a, m.split(":")[-1], v] for a, m, v in x["split"][d]][:12] for d in days if d in x["split"]}])
+        if on and tag == B.END:
+            break
+    return keep
+
+
+b = base64.b64encode(lzma.compress(json.dumps({c: [v["t"], v.get("form"), v.get("end"), v["err"], lines(v)] for c, v in out.items()},
+                                              separators=(",", ":")).encode())).decode()
+for i in range(0, len(b), 8000):
+    print("DATA" + b[i:i + 8000])

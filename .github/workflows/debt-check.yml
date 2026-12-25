@@ -26,8 +26,3 @@ jobs:
           python-version: "3.13"
       - run: pip install -q -r requirements.txt
       - run: python research/debt_check.py ${{ matrix.part }} 6
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sheets_${{ matrix.part }}
-          path: sheets_*.json.gz
-          retention-days: 3
