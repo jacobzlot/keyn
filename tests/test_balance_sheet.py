@@ -73,14 +73,25 @@ def test_a_part_listed_apart_from_the_total():       # Regions: the home loan ba
                 ("LongTermDebt", "Long-term borrowings", 60), ("DebtAndCapitalLeaseObligations", "Total borrowed funds", 105))[0] == 105
 
 
-def test_a_banks_total_that_holds_more_than_its_parts():       # First Merchants
+def test_a_banks_total_that_holds_more_than_its_parts():       # First Merchants, Eastern Bankshares
     assert owed(("Deposits", "Deposits", 9000), ("FederalFundsPurchased", "Federal funds purchased", 99), ("FederalHomeLoanBankAdvances", "FHLB advances", 904),
-                ("SubordinatedDebt", "Subordinated notes", 185), ("DebtLongtermAndShorttermCombinedAmount", "Total borrowings", 1188))[0] == 1188
+                ("SubordinatedDebt", "Subordinated notes", 185), ("DebtLongtermAndShorttermCombinedAmount", "Total borrowings", 1188))[0] == 1089
+    assert owed(("Deposits", "Deposits", 9000), ("FederalHomeLoanBankAdvances", "FHLB advances", 821), ("DebtLongtermAndShorttermCombinedAmount", "Total", 904))[0] == 904
 
 
 def test_costs_are_taken_off():       # New Mountain
     lines = [("UnsecuredDebt", "Unsecured notes", 778), ("LineOfCredit", "Credit facility", 422), ("DeferredFinanceCostsNet", "Debt issuance costs", 15)]
     assert owed(*lines)[0] == owed(*lines, ("LongTermDebt", "Total debt", 1185))[0] == 1185
+
+
+def test_the_same_line_twice():       # American Water, First Commonwealth
+    assert owed(("LongTermDebtNoncurrent", "Long-term debt", 13987), ("awk:LongTermDebtIncludesPreferredStock", "Long-term debt", 13990))[0] == 13987
+    assert owed(("SubordinatedDebt", "Subordinated debentures", 122), ("LongTermDebtAndCapitalLeaseObligations", "Total long-term debt", 122))[0] == 122
+
+
+def test_parts_from_the_notes_need_the_sheets_total():       # Carlyle Secured Lending
+    debt = ("LineOfCredit", "Borrowings", [("CreditFacilityAxis", "One", 300), ("CreditFacilityAxis", "Two", 100)])
+    assert B.adds_up(sheet(debt, ("Liabilities", "", 405)), DAY) and not B.adds_up(sheet(debt), DAY)
 
 
 def test_what_is_not_borrowing():

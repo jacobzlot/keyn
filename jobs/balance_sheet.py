@@ -41,12 +41,12 @@ NAMED = re.compile(
 LABEL = re.compile(
     r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
     r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
-    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|(?:inventory|product|construction) financ|^financing agreements?\b|hmbs|asset.backed|term facility"
+    r"|advances from (?:the )?(?:federal|fhlb|affiliate|related|parent)|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|(?:inventory|product|construction) financ|^financing agreements?\b|hmbs|asset.backed|term facility"
     r"|capital securities", re.I)
 REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase", re.I)
 NOT_CONCEPT = re.compile(
     r"Equity|AccumulatedOther|AvailableForSale|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
-    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|FaceAmount|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
+    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|AffordableHousing|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
     r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
 NOT_LABEL = re.compile(
     r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
@@ -58,6 +58,8 @@ OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay"
 PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
 PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes"
                    r"|notes payable|borrowings)\b(?!.*(?:receivable|interest|lease|warrant|equity|tax))", re.I)
+# breakdowns a sheet itself is split by; one by loan or lender comes from the notes and may be incomplete
+SPLITS = re.compile(r"Segment|ProductOrService|BusinessGroup|ConsolidatedEntities|ConsolidationItems|RelatedParty|LegalEntity|CounterpartyName")
 VIE = "VariableInterestEntityPrimaryBeneficiaryMember"      # the part owed by funds it only runs or controls
 COSTS = re.compile(r"(?:Unamortized|DebtInstrumentUnamortized|DeferredFinanceCosts|DeferredDebt|Debt(?:Issuance|Financing)Costs)")   # taken off the debt
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
@@ -204,7 +206,8 @@ def _is_debt(line, bank):
         return False
     if NAMED.search(tag):
         return True
-    return bool(LABEL.search(label)) and not OTHER.match(tag) and not NOT_LABEL.search(label)
+    plain = re.sub(r"\(.*|,? (?:net|less|including|excluding)\b.*", "", label)      # "Notes (net of deferred costs)" are notes
+    return bool(LABEL.search(plain)) and not OTHER.match(tag) and not NOT_LABEL.search(plain)
 
 
 def owed(lines, day):
@@ -219,7 +222,7 @@ def _owed(lines, day, entities=False):
     if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(ends)), default=0) < SHELL \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
         return None      # a few figures of another day come from the notes: that's no balance sheet
-    found, on, seen, leases = [], False, set(), 0
+    found, on, seen, aside, last = [], False, set(), 0, ""
     alone = lambda x: [m for a, m, _ in x["split"].get(day) or () if a == "ConsolidatedEntitiesAxis"]
     # Corebridge gives those funds' debt on a line of its own, and again as a part of the main one
     vie_apart = any(_is_debt(x, False) and len(alone(x)) == 1 and alone(x) != [VIE] and "Exclud" not in alone(x)[0] for x in lines)
@@ -230,7 +233,7 @@ def _owed(lines, day, entities=False):
         if tag == "Assets":
             on = True
         elif tag == "LiabilitiesCurrent":
-            later, leases = True, 0
+            later, aside = True, 0
         elif tag in (END, FUND_END) and on:
             break
         elif on and tag not in seen and _is_debt(x, bank):
@@ -238,11 +241,14 @@ def _owed(lines, day, entities=False):
             v = _figure(x, day, entities, vie_apart)
             if v and COSTS.match(tag):
                 v = -abs(v) if found else 0
-            if not v:
+            if not v or "FaceAmount" in tag and day not in x["values"]:
                 continue
             part = sum(f[1] for f in found if f[2] == later)
-            if leases and part and "lease" in tag.lower() and _same(part + leases, v):
-                continue             # a total of debt and leases (Flowers Foods): the debt is counted already
+            if aside and part and _same(part + aside, v):
+                continue             # a total of the debt and what isn't counted here (Flowers Foods' leases, a bank's repurchase agreements)
+            if found and later == found[-1][2] and (v == found[-1][1] and tag.startswith(("LongTermDebtAndCapitalLease", *TOTAL))
+                                                    or tag[:12] == "LongTermDebt" == last[:12] and abs(v - found[-1][1]) < 0.001 * v):
+                continue             # the line above again (American Water's, with $3M of preferred stock)
             if bank and tag.startswith(TOTAL) and v >= sum(f[1] for f in found):      # a bank's total, some parts left out here
                 found = []
             for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
@@ -252,9 +258,10 @@ def _owed(lines, day, entities=False):
                     del found[0 if tag.startswith(TOTAL) else j:]
                     break
             found.append((x["label"], v, later))
-        elif on and tag not in seen and re.search("Lease.*Liabilit|LeaseObligation", tag):
+            last = tag
+        elif on and tag not in seen and (re.search("Lease.*Liabilit|LeaseObligation", tag) or REPO.search(tag)):
             seen.add(tag)
-            leases += _figure(x, day, entities) or 0
+            aside += _figure(x, day, entities) or 0
     for j, (_, v, _) in enumerate(found):                # or of the lines just below it
         run = 0
         for n in range(j + 1, len(found)):
@@ -284,13 +291,16 @@ def adds_up(lines, day):
     all_owed = next((x["values"][day] for x in lines if x["concept"].endswith(":Liabilities") and day in x["values"]), None)
     if o and all_owed is not None and o[0] > all_owed * 1.005:
         return False
+    # parts from the notes count only where the sheet's total bears them out
+    sure = not any(_is_debt(x, False) and day not in x["values"] and _figure(x, day) and not any(
+        SPLITS.search(a) for a, _, _ in x["split"][day]) for x in lines)
     parts, plain, blank, on = [], 0, [], False
     for x in lines:
         tag = x["concept"].split(":")[-1]
         if tag == "Assets":
             on = True
         elif tag in (END, FUND_END) or re.search("StockholdersEquity|CommonStock", tag):
-            return True          # equity listed first, or no total to compare with
+            return sure          # equity listed first, or no total to compare with
         elif on:
             v = _figure(x, day, True)
             if tag in ("Liabilities", "LiabilitiesCurrent"):
@@ -308,7 +318,7 @@ def adds_up(lines, day):
                     del parts[j:]
                     break
             parts.append(v or 0)
-    return True
+    return sure
 
 
 NONE, PAST = "none", "past"      # markers in balance_sheets_read: no report at all / older reports read
