@@ -6,19 +6,54 @@ Credit) and lines it named itself (Deere), so debt can't always be read there. T
 presentation file lists the balance sheet's lines in order, its instance the figures.
 
   sheet(cik) -> {"accession", "form", "filed", "end", "lines": [...]}   the newest 10-Q or 10-K
+  owed(lines, day) -> (all it has borrowed, the part due after a year, [(line, figure)]) or None
+
+run() reads every company's newest report once, then those of the companies that file, and stores what they owed
+(balance_debt). The financials job takes debt from there. A company whose companyfacts debt doesn't match its own
+sheets also gets its older reports read, a few hundred companies a night: until then those periods show no debt.
+
+Leases aren't counted, except where a company only gives one figure for both. Deposits, and the overnight
+repurchase agreements banks and brokers fund their trading with, aren't either.
 """
+import json
 import re
 import xml.etree.ElementTree as ET
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import requests
 
 from jobs.business import ARCHIVE, SUBMISSIONS, _local, _parse_instance, labels
-from jobs.common import sec_get
+from jobs import sec_index
+from jobs.common import log, sec_get
 
 FORMS = ("10-Q", "10-K", "10-KT", "10-QT")
 XL = "{http://www.w3.org/1999/xlink}"
 END = "LiabilitiesAndStockholdersEquity"
+
+# A line is debt by the name of its concept, or else by its label (lines a company named itself)
+NAMED = re.compile(
+    r"Debt|Borrowing|NotesPayable|LoansPayable|CommercialPaper|Lines?OfCredit|ConvertibleNotes|SeniorNotes|NotesAndLoans"
+    r"|FederalHomeLoanBank|JuniorSubordinated|MortgageLoansOnRealEstate|Debenture|LongTermNotes|FinancingObligation|NotesIssued"
+    r"|BankOverdraft|FloorPlan|Warehouse|SecuritizationNotes", re.I)
+LABEL = re.compile(
+    r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
+    r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
+    r"|advances from|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|asset.backed|term facility"
+    r"|capital securities", re.I)
+REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase", re.I)
+NOT_CONCEPT = re.compile(
+    r"Equity|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
+    r"|TransfersAccountedForAsSecured|DebtExcludingSecured|Royalt|DebtAndLiabilitiesOf|InterestPayable|Derivative|Warrant|Receivable|Deposits|HeldForSale|Discontinued"
+    r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
+NOT_LABEL = re.compile(
+    r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
+    r"|deferred|commitment|guarant|reserve|allowance|premium|loans? sold|escrow|participation|servic|tax|settlement of|customer|embedded"
+    r"|unfunded|funds withheld|insurance|not yet purchased|sold,? not|sold short|lending agree|securities loaned|trade notes"
+    r"|bank acceptance|royalt|notes and accounts|accounts and notes", re.I)
+OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
+FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesTo(?:Customers|Broker)|BrokeragePayables")   # a bank or broker
+SAME = 0.002     # a line this close to the sum of its neighbours is their total
 
 
 def filings(cik, n=1):
@@ -117,3 +152,165 @@ def sheet(cik, filing=None):
     got = {name: sec_get(ARCHIVE.format(name=name, **base), timeout=60).content for name in {inst, pre, lab} if name}
     return {"accession": acc, "form": form, "filed": filed, "end": end,
             "lines": read(got[inst], got[pre], got.get(lab), date.fromisoformat(end))}
+
+
+def _figure(line, day):
+    """The line's figure, or the sum of its parts where the sheet gives no total."""
+    if day in line["values"]:
+        return line["values"][day]
+    axes = {}
+    for axis, member, v in line["split"].get(day) or ():
+        axes.setdefault(axis, []).append(v)
+    best = 0
+    for vs in axes.values():
+        total = sum(vs)
+        if len(vs) > 2 and abs(total - 2 * max(vs)) <= 3 * SAME * max(vs):
+            total = max(vs)      # one of the parts is the total of the others
+        best = max(best, total)
+    return best
+
+
+def _is_debt(line, bank):
+    tag, label = line["concept"].split(":")[-1], line["label"]
+    if NOT_CONCEPT.search(tag):
+        return False
+    if REPO.search(tag) or REPO.search(label):
+        return not bank
+    if re.search("lease", tag + label, re.I) and not re.search("debt|borrow|note|loan", tag + label, re.I):
+        return False
+    if NAMED.search(tag):
+        return True
+    return bool(LABEL.search(label)) and not OTHER.match(tag) and not NOT_LABEL.search(label)
+
+
+def owed(lines, day):
+    """What the company had borrowed on `day` ("2026-09-30"). None if the sheet has no figures for that day."""
+    if not any(x["concept"].endswith((":Assets", ":" + END)) and day in x["values"] for x in lines):
+        return None
+    found, on = [], False
+    bank = any(FUNDED.search(x["concept"].split(":")[-1]) for x in lines)
+    later = not any(x["concept"].endswith(":LiabilitiesCurrent") and day in x["values"] for x in lines)   # no such split: all of it
+    for x in lines:
+        tag = x["concept"].split(":")[-1]
+        if tag == "Assets":
+            on = True
+        elif tag == "LiabilitiesCurrent":
+            later = True
+        elif tag == END and on:
+            break
+        elif on and _is_debt(x, bank):
+            v = _figure(x, day)
+            if not v:
+                continue
+            for j in range(len(found) - 2, -1, -1):      # the total of the lines just above it
+                if abs(sum(f[1] for f in found[j:]) - v) <= SAME * abs(v):
+                    del found[j:]
+                    break
+            found.append((x["label"], v, later))
+    for j, (_, v, _) in enumerate(found):                # or of the lines just below it
+        run = 0
+        for n in range(j + 1, len(found)):
+            run += found[n][1]
+            if n - j >= 2 and abs(run - v) <= SAME * abs(v):
+                del found[j + 1:n + 1]
+                break
+        else:
+            continue
+        break
+    return sum(f[1] for f in found), sum(f[1] for f in found if f[2]), [f[:2] for f in found]
+
+
+NONE, PAST = "none", "past"      # markers in balance_sheets_read: no report at all / older reports read
+PAST_YEARS = 6
+GAPS_A_NIGHT = 400
+
+
+def store(conn, cik, got):
+    """Saves what one filing's sheet shows for each of its dates; the newest filing wins, as it may restate."""
+    new = False
+    for day in sorted({d for x in got["lines"] for d in x["values"]}):
+        o = owed(got["lines"], day)
+        if o is None:
+            continue
+        new = True
+        conn.execute("""INSERT INTO balance_debt (cik, period_end, total, long_term, lines, accession, filed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (cik, period_end) DO UPDATE SET total = EXCLUDED.total, long_term = EXCLUDED.long_term,
+                          lines = EXCLUDED.lines, accession = EXCLUDED.accession, filed = EXCLUDED.filed
+                        WHERE balance_debt.filed <= EXCLUDED.filed""",
+                     (cik, day, o[0], o[1], json.dumps([[n[:120], v] for n, v in o[2]]), got["accession"], got["filed"]))
+    return new
+
+
+def past(reports):
+    """The reports that hold the periods the site shows: six annual reports and twelve quarters."""
+    since = (date.today() - timedelta(days=366 * PAST_YEARS)).isoformat()
+    return [r for i, r in enumerate(reports) if r[3] >= since and (r[1].startswith("10-K") or i < 12)]
+
+
+def fetch(job):
+    """(cik, whether to read the older reports, accessions read before) -> (cik, older, [(accession, sheet or None)], error)"""
+    cik, older, seen = job
+    out = []
+    try:
+        reports = filings(cik, 60) if older else filings(cik)
+        for r in past(reports) if older else reports:
+            if r[0] not in seen:
+                out.append((r[0], sheet(cik, r)))
+        return cik, older, out or ([] if reports else [(NONE, None)]), None
+    except Exception as e:
+        return cik, older, out, e
+
+
+def run(conn, ciks=None, lookback=10, limit=None):
+    known = [r[0] for r in conn.execute(
+        """SELECT t.cik FROM tickers t LEFT JOIN quotes q ON q.symbol = t.symbol
+           WHERE t.active AND NOT t.is_etf AND t.cik IS NOT NULL GROUP BY t.cik ORDER BY max(q.market_cap) DESC NULLS LAST""")]
+    seen = {}
+    for cik, acc in conn.execute("SELECT cik, accession FROM balance_sheets_read"):
+        seen.setdefault(cik, set()).add(acc)
+    days, filed = [], set()
+    if ciks is None:
+        for day in sec_index.pending_days(conn, "balance_sheet", lookback):
+            rows = sec_index.filings(day)
+            if rows is not None:
+                filed |= {cik for form, cik, _ in rows if form in FORMS}
+            if rows is not None or sec_index.missing_ok(day):
+                days.append(day)
+        gaps = {r[0] for r in conn.execute("SELECT cik FROM sec_facts_state WHERE debt_gaps")}
+        newest = [c for c in known if c in filed or c not in seen]
+        older = [c for c in known if c in gaps and c in seen and PAST not in seen[c] and NONE not in seen[c]][:GAPS_A_NIGHT]
+    else:
+        newest, older = list(ciks), []
+    jobs = [(c, False, seen.get(c, ())) for c in newest[:limit]] + [(c, True, seen.get(c, ())) for c in older[:limit]]
+    log(f"balance_sheet: {len(newest)} newest reports, older reports of {len(older)} companies")
+    done = read_ = 0
+    failed = set()
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for cik, was_older, got, err in ex.map(fetch, jobs):
+            changed = False
+            for acc, s in got:
+                ok = bool(s) and store(conn, cik, s)
+                changed |= ok
+                read_ += ok
+                conn.execute("INSERT INTO balance_sheets_read (cik, accession, ok) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                             (cik, acc, ok))
+            if err is not None:
+                failed.add(cik)
+                log(f"  CIK {cik}: {type(err).__name__}: {err}")
+            elif was_older:
+                conn.execute("INSERT INTO balance_sheets_read (cik, accession, ok) VALUES (%s, %s, true) ON CONFLICT DO NOTHING",
+                             (cik, PAST))
+            if changed:      # the financials job works this company out again
+                conn.execute("UPDATE sec_facts_state SET version = 0 WHERE cik = %s", (cik,))
+            conn.commit()
+            done += 1
+            if done % 500 == 0:
+                log(f"  {done}/{len(jobs)} companies")
+    if not failed & filed:       # otherwise those days are gone through again; what was read is skipped
+        for day in days:
+            sec_index.mark_done(conn, "balance_sheet", day)
+    log(f"balance_sheet: {read_} sheets read, {len(failed)} companies failed")
+    if len(failed) > max(20, len(jobs) // 5):
+        raise RuntimeError(f"{len(failed)} of {len(jobs)} companies failed")
+    return read_

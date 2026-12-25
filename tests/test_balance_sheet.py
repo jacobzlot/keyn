@@ -1,0 +1,87 @@
+"""What a company owes, added up from its own balance sheet (jobs/balance_sheet.owed), and how it is used."""
+from datetime import date
+
+from jobs import balance_sheet as B, financials as F
+
+DAY = "2026-09-30"
+END = date(2026, 9, 30)
+
+
+def sheet(*lines, assets=1000):
+    """Balance sheet lines: (concept, label, figure) or (concept, label, [(axis, member, figure)])."""
+    row = lambda c, l, v: {"concept": c if ":" in c else "us-gaap:" + c, "label": l,
+                           "values": {} if isinstance(v, list) else {DAY: v}, "split": {DAY: v} if isinstance(v, list) else {}}
+    return [row("Assets", "Total assets", assets), *[row(*x) for x in lines], row(B.END, "Total liabilities and equity", assets)]
+
+
+def owed(*lines):
+    return B.owed(sheet(*lines), DAY)[:2]
+
+
+def test_debt_split_by_business():       # Ford: no total for the whole company
+    parts = lambda a, b: [("Segments", "CompanyExcludingFordCredit", a), ("Segments", "FordCreditMember", b)]
+    assert owed(("DebtCurrent", "Debt payable within one year", parts(4, 49)), ("LiabilitiesCurrent", "", 110),
+                ("LongTermDebtAndCapitalLeaseObligations", "Long-term debt", parts(20, 90))) == (163, 110)
+
+
+def test_lines_the_company_named_itself():       # Deere, Bloom Energy
+    assert owed(("DebtCurrent", "Short-term borrowings", 15), ("SecuredDebt", "Short-term securitization borrowings", 5),
+                ("de:LongTermDebtAndFinanceLeasesNoncurrent", "Long-term borrowings", 40)) == (60, 60)
+    assert owed(("be:RecourseDebtExcludingRelatedParty", "Recourse debt", 24)) == (24, 24)
+
+
+def test_a_total_and_its_parts_count_once():
+    assert owed(("SeniorNotes", "Senior notes", 60), ("LoansPayable", "Term loan", 40), ("DebtLongtermAndShorttermCombinedAmount", "Total debt", 100)) == (100, 100)
+    assert owed(("LongTermDebt", "Debt", 100), ("SeniorNotes", "Senior notes", 60), ("LoansPayable", "Term loan", 40)) == (100, 100)
+    parts = [("A", "One", 60), ("A", "Two", 40), ("A", "Both", 100)]
+    assert owed(("LongTermDebt", "Debt", parts)) == (100, 100)
+
+
+def test_what_is_not_borrowing():
+    assert owed(("OperatingLeaseLiability", "Operating leases", 9), ("InterestPayableCurrent", "Accrued interest on debt", 9),
+                ("x:CustomerNotes", "Notes receivable sold", 9), ("x:Royalty", "Liability from sale of future royalties, long-term debt", 9),
+                ("x:DebtAndLiabilitiesOfVariableInterestEntities", "Liabilities of consolidated funds", 9),
+                ("AccountsPayableCurrent", "Accounts payable", 9)) == (0, 0)
+
+
+def test_overnight_funding_is_not_debt_for_a_bank_but_is_for_a_mortgage_fund():
+    repo = ("SecuritiesSoldUnderAgreementsToRepurchase", "Repurchase agreements", 50)
+    assert owed(("Deposits", "Deposits", 500), repo, ("LongTermDebt", "Long-term debt", 30))[0] == 30
+    assert owed(repo)[0] == 50
+
+
+def test_a_day_the_sheet_does_not_cover():
+    assert B.owed(sheet(), "2025-09-30") is None
+
+
+def test_utility_sheets_list_equity_first():       # Atmos, American Water
+    assert owed(("StockholdersEquity", "Equity", 400), ("LongTermDebtNoncurrent", "Long-term debt", 300), ("ShortTermBorrowings", "Short-term debt", 20),
+                ("LongTermDebtCurrent", "Current maturities", 5), ("LiabilitiesCurrent", "Current liabilities", 90))[0] == 325
+
+
+# --- how the financials job uses it
+
+FACTS = {END: (100, 80), date(2026, 6, 30): (90, 70)}
+ASSETS = {END: 1000}
+
+
+def use(sheets, facts=FACTS):
+    return F._verified(lambda d: facts.get(d, (None, None)), sheets, ASSETS)
+
+
+def test_the_sheet_wins():
+    assert use({END: (163, 110)})(END) == (163, 110)
+    assert use({END: (0, 0)}, {END: (50, 50)})(END) == (0, 0)
+
+
+def test_other_dates_show_only_if_the_two_agree():
+    assert use({END: (101, 80)})(date(2026, 6, 30)) == (90, 70)
+    assert use({END: (163, 110)})(date(2026, 6, 30)) == (None, None)
+    assert use({END: (163, 110)}, {})(date(2026, 6, 30)) == (None, None)
+
+
+def test_older_reports_are_the_periods_shown():
+    today = date.today()
+    q = [(str(i), "10-K" if i % 4 == 0 else "10-Q", "", date.fromordinal(today.toordinal() - 91 * i).isoformat()) for i in range(40)]
+    got = B.past(q)
+    assert sum(r[1] == "10-Q" for r in got) == 9 and sum(r[1] == "10-K" for r in got) == 7

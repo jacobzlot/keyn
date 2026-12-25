@@ -5,6 +5,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run universe      # F-2, weekly
   python -m jobs.run prices        # F-3, nightly
   python -m jobs.run history       # 2 years of daily bars per ticker (new tickers + monthly refresh)
+  python -m jobs.run balance_sheet # debt from the balance sheet in each company's own filing (new filers + backfill)
   python -m jobs.run financials    # F-4, nightly (new 10-K/10-Q filers + backfill)
   python -m jobs.run business      # revenue breakdowns + customers from the latest 10-K/20-F
   python -m jobs.run insiders      # F-5, nightly (new Form 4 filings)
@@ -40,13 +41,13 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import db
-from jobs import (analyst_scores, analysts, brokers, business, etf_holdings, financials, fund_costs, history, indexes, insiders,
+from jobs import (analyst_scores, analysts, balance_sheet, brokers, business, etf_holdings, financials, fund_costs, history, indexes, insiders,
                   institutions, keyn_index, longhistory, markets, news, premarket, pricestats, prices, profiles, screen_alerts,
                   sec_events, sp500, technicals, universe)
 from jobs.common import http, log
 
 JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
-        "financials": financials.run, "insiders": insiders.run, "insiders_past": insiders.past,
+        "balance_sheet": balance_sheet.run, "financials": financials.run, "insiders": insiders.run, "insiders_past": insiders.past,
         "institutions": institutions.run, "etf_holdings": etf_holdings.run, "fund_costs": fund_costs.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
@@ -55,7 +56,7 @@ JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
-                 "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
+                 "balance_sheet": 24 * 4, "financials": 24 * 4, "insiders": 24 * 4, "institutions": 24 * 4,
                  "analysts": 24 * 4, "sp500": 24 * 8, "news": 24 * 4, "business": 24 * 4,
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
                  "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8, "markets": 24 * 8,
@@ -176,6 +177,7 @@ def check():
 WEEKLY = ["universe", "sp500", "indexes", "markets"]
 NIGHTLY = ["prices",
            # SEC jobs first: they don't depend on Yahoo, so a slow Yahoo job can't hold them up
+           "balance_sheet",  # what each company owes, which financials uses
            "financials", "business", "sec_events", "insiders_past", "insiders", "institutions", "analysts", "news",
            "profiles",      # before longhistory: a new split there queues a re-fetch
            "history",       # the longest Yahoo job, and nothing above needs it
