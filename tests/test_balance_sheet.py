@@ -96,6 +96,21 @@ def test_mortgage_lenders():       # Finance of America, AG Mortgage, Claros, lo
     assert owed(("edap:TradeAccountsPayableAndNotesPayableCurrent", "Trade accounts and notes payable", 11), ("x:PromissoryNote", "Unsecured promissory note", 19))[0] == 19
 
 
+def test_notes_to_suppliers_are_not_debt():       # Li Auto, iQIYI
+    assert owed(("AccountsAndNotesPayable", "Trade and notes payable", 5803), ("NotesPayableCurrent", "Accounts and notes payable (including amounts of the VIEs)", 951),
+                ("ShortTermBorrowings", "Short-term borrowings", 889), ("NotesPayable", "Notes payable", 7))[0] == 896
+
+
+def test_one_business_under_two_names():       # Caterpillar
+    assert owed(("LongTermDebtNoncurrent", "Long-term debt due after one year", [("ProductOrServiceAxis", "FinancialProductsMember", 18787),
+                 ("ProductOrServiceAxis", "FinancialServicesMember", 18787), ("ProductOrServiceAxis", "MachineryMember", 8564)]))[0] == 27351
+
+
+def test_debt_backed_by_receivables():       # American Electric Power
+    assert owed(("TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount", "Short-term – Securitized Debt of Receivables", 900),
+                ("ShortTermBankLoansAndNotesPayable", "Other Short-term Debt", 975), ("ShortTermBorrowings", "Short-Term Debt", 1875))[0] == 1875
+
+
 def test_the_same_line_twice():       # American Water, First Commonwealth
     assert owed(("LongTermDebtNoncurrent", "Long-term debt", 13987), ("awk:LongTermDebtIncludesPreferredStock", "Long-term debt", 13990))[0] == 13987
     assert owed(("SubordinatedDebt", "Subordinated debentures", 122), ("LongTermDebtAndCapitalLeaseObligations", "Total long-term debt", 122))[0] == 122
@@ -220,3 +235,27 @@ def test_older_reports_are_the_periods_shown():
     q = [(str(i), "10-K" if i % 4 == 0 else "10-Q", "", date.fromordinal(today.toordinal() - 91 * i).isoformat()) for i in range(40)]
     got = B.past(q)
     assert sum(r[1] == "10-Q" for r in got) == 9 and sum(r[1] == "10-K" for r in got) == 7
+
+
+def test_older_reports_of_a_company_with_many_filings(monkeypatch):       # Goldman Sachs: a thousand filings in weeks
+    page = lambda forms, day: {"accessionNumber": [f"{day}-{i}" for i in range(len(forms))], "form": forms, "filingDate": [day] * len(forms),
+                               "reportDate": [day] * len(forms), "isXBRL": [1] * len(forms)}
+    old = lambda k: (B.date.today() - B.timedelta(days=k)).isoformat()
+    got = {"CIK": {"filings": {"recent": page(["424B2", "10-Q"], old(30)),
+                               "files": [{"name": "p1", "filingTo": old(60)}, {"name": "p2", "filingTo": old(5000)}]}},
+           "p1": page(["10-K", "8-K"], old(200))}
+    asked = []
+
+    class R:
+        def __init__(self, url): self.url = url
+        def json(self): return got["CIK" if "CIK" in self.url else self.url.rsplit("/", 1)[1]]
+    monkeypatch.setattr(B, "sec_get", lambda url, **k: asked.append(url) or R(url))
+    assert [r[1] for r in B.filings(886982)] == ["10-Q"] and len(asked) == 1
+    assert [r[1] for r in B.filings(886982, 60)] == ["10-Q", "10-K"]
+
+
+def test_a_damaged_file_counts_as_unreadable(monkeypatch):       # Brookfield Business
+    def broken(cik, r): raise B.ET.ParseError("not well-formed")
+    monkeypatch.setattr(B, "filings", lambda cik, n=1: [("a", "40-F", "2026-03-01", "2025-12-31")])
+    monkeypatch.setattr(B, "sheet", broken)
+    assert B.fetch((1, False, ())) == (1, False, [("a", None)], None)

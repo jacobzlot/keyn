@@ -29,6 +29,8 @@ from jobs.common import log, sec_get
 
 ANNUAL = ("10-K", "10-KT", "20-F", "40-F")
 FORMS = ("10-Q", "10-QT", *ANNUAL)
+PAGES = "https://data.sec.gov/submissions/{}"       # a company's older filings
+PAST_YEARS = 6
 XL = "{http://www.w3.org/1999/xlink}"
 END = "LiabilitiesAndStockholdersEquity"
 FUND_END = "AssetsNet"      # a fund's sheet ends in net assets
@@ -55,7 +57,7 @@ NOT_LABEL = re.compile(
     r"|bank acceptance|royalt|notes and accounts|loans eligible|contingent loan|revenue interest|accounts and notes", re.I)
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
 # where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
-PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
+PLAIN_NOT = re.compile(r"(?:trade|accounts?)(?: accounts?)? (?:and|&) (?:notes|bills) payables?\b|notes payables\b|(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
 PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes|non-?recourse debt"
                    r"|notes payable|borrowings)\b(?!.*(?:receivable|interest|lease|warrant|equity|tax))", re.I)
 # breakdowns a sheet itself is split by; one by loan or lender comes from the notes and may be incomplete
@@ -71,14 +73,23 @@ SHORT = 0.03     # liabilities may exceed the lines read by this share
 def filings(cik, n=1):
     """The newest n quarterly or annual reports: [(accession, form, filed, period end)]."""
     try:
-        sub = sec_get(SUBMISSIONS.format(cik), timeout=30).json()
+        sub = sec_get(SUBMISSIONS.format(cik), timeout=30).json().get("filings") or {}
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
             return []
         raise
-    r = (sub.get("filings") or {}).get("recent") or {}
+    out = _reports(sub.get("recent") or {})
+    since = (date.today() - timedelta(days=366 * PAST_YEARS)).isoformat()
+    for p in sub.get("files") or []:       # the first list holds 1,000 filings or a year: weeks of a big bank's
+        if len(out) >= n or p.get("filingTo", "") < since:
+            break
+        out += _reports(sec_get(PAGES.format(p["name"]), timeout=30).json())
+    return out[:n]
+
+
+def _reports(r):
     return [(r["accessionNumber"][i], f, r["filingDate"][i], r["reportDate"][i])
-            for i, f in enumerate(r.get("form") or []) if f in FORMS and r["isXBRL"][i]][:n]
+            for i, f in enumerate(r.get("form") or []) if f in FORMS and r["isXBRL"][i]]
 
 
 def order(pre_bytes):
@@ -186,7 +197,9 @@ def _figure(line, day, entities=False, vie_apart=False):
             continue
         axes.setdefault(axis, []).append(v)
     best = 0
-    for vs in axes.values():
+    for axis, vs in axes.items():
+        if SPLITS.search(axis):
+            vs = list(dict.fromkeys(vs))      # the same business under two names (Caterpillar's annual report)
         total = sum(vs)
         if len(vs) > 2 and _same(total, 2 * max(vs)):
             total = max(vs)      # one of the parts is the total of the others
@@ -197,6 +210,8 @@ def _figure(line, day, entities=False, vie_apart=False):
 def _is_debt(line, bank):
     tag, label = line["concept"].split(":")[-1], line["label"]
     if PLAIN.match(label) and (not REPO.search(tag) or "recourse" in label.lower()):
+        return True
+    if re.search("securitized debt", label, re.I):       # also "of receivables" (AEP)
         return True
     if NOT_CONCEPT.search(tag) or PLAIN_NOT.match(label):
         return False
@@ -324,7 +339,6 @@ def adds_up(lines, day):
 
 
 NONE, PAST = "none", "past"      # markers in balance_sheets_read: no report at all / older reports read
-PAST_YEARS = 6
 GAPS_A_NIGHT = 400
 
 
@@ -360,7 +374,10 @@ def fetch(job):
         reports = filings(cik, 60) if older else filings(cik)
         for r in past(reports) if older else reports:
             if r[0] not in seen:
-                out.append((r[0], sheet(cik, r)))
+                try:
+                    out.append((r[0], sheet(cik, r)))
+                except ET.ParseError:          # a damaged file stays damaged
+                    out.append((r[0], None))
         return cik, older, out or ([] if reports else [(NONE, None)]), None
     except Exception as e:
         return cik, older, out, e
