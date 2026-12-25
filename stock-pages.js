@@ -206,7 +206,7 @@
     // better or worse than the sector's middle in the same direction, not only by rank: loss-makers rank below any price
     const rows = full.filter(x => !x.nm && fin(x.value) && fin(x.score) && side(x.score) === way && Math.abs(x.value) < (x.fmt === 'pct' || x.fmt === 'pp' ? 10 : 1000) && (!way || !fin(x.median) || (x.value - x.median) * (x.better === 'low' ? -1 : 1) * way > 0)
       && !(x.key === 'eps_rev' && x.value > 1));
-    const join = (t, a, b) => way && a === b ? '' : `${t}. Sector: ${b}`;
+    const join = (t, a, b) => way && a === b ? '' : `${t}. <u>Sector: ${b}</u>`;
     for (const [k, say, med] of list) {
       const x = rows.find(y => y.key === k), t = x && say(x.value, way), out = t && (med && fin(x.median) ? join(t, med(x.value), med(x.median)) : t);
       if (out) return out;
