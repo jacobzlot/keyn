@@ -1066,15 +1066,33 @@ def _funds(sym):
                            FROM inst_holdings h JOIN inst_filings f USING (accession)
                            WHERE h.cusip = ANY(%s) AND f.effective AND f.period = ANY(%s)
                            GROUP BY f.period ORDER BY f.period""", (cusips, _quarter_ends(period, 8)))
+        _fund_costs(sym, d["list"], period, sp)
         return {**d, "period": period.isoformat(), "prev_period": prev.isoformat() if d["shares_change_pct"] is not None else None,
                 "history": ownership.quarters(hist, sp, q.get("shares_out"))}
     return cached(f"funds:{sym}", 3600, load)
 
 
+def _fund_costs(sym, rows, period, splits):
+    """Adds what each fund paid a share, estimated (ownership.cost), once jobs/fund_costs.py has worked it out."""
+    base = {r["filer_cik"]: r for r in _db_rows(
+        "SELECT filer_cik, period, shares, paid, since, early FROM fund_costs WHERE symbol = %s", (sym,))}
+    start = datetime.date(period.year, period.month - 2, 1)
+    # only when it holds the quarter right before the one shown
+    ok = base and all(r["period"] == start - datetime.timedelta(1) for r in base.values())
+    price = ok and _db_rows("SELECT avg(close)::float8 AS p FROM price_daily WHERE symbol = %s AND day BETWEEN %s AND %s",
+                            (sym, start, period))[0]["p"]
+    for r in rows:
+        b, new = base.get(r.pop("cik")), r["status"] == "new"
+        if ok:
+            b = b and {**b, "shares": b["shares"] * ownership.factor(splits, b["period"])}
+            r.update(ownership.cost(b, r["shares"], price, period, new) or {})
+
+
 def _load_institutions(sym):
     """The funds that own a stock: totals, what changed in the quarter, and the biggest 25."""
     d = _funds(sym)
-    return d and {**{k: v for k, v in d.items() if k not in ("list", "closed")}, "top": d["list"][:25]}
+    return d and {**{k: v for k, v in d.items() if k not in ("list", "closed")}, 
+                  "top": [{k: v for k, v in r.items() if k not in ("cost", "since", "early")} for r in d["list"][:25]]}
 
 
 def _load_analysts(sym):

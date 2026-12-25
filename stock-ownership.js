@@ -102,13 +102,17 @@
     if (fundsFor === full) return; fundsFor = full; box._h = null;
     const list = (full.holders || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), gone = (full.closed || []).map(x => ({ ...x, find: `${x.name} ${nick(x.name) || ''}`.toLowerCase() })), of = s => list.filter(x => x.status === s), max = Math.max(0.01, ...list.map(x => x.pct_out || 0));
     if (!list.length) return show('ow-funds-all', false);
+    const px = priceNow(), paid = !!px && list.some(x => fin(x.cost)), cost = x => {   // what it paid a share, and how today's price compares
+      if (!fin(x.cost)) return NA; const g = px / x.cost - 1, r = Math.round(g * 100);
+      return `<span class="ow-p"${cx.tipAttr(`${x.early ? 'Owned it before its reports start, in' : 'Has owned it since'} ${quarter(x.since)}${x.early ? '. Those shares are counted at the price then' : ''}.`)}>${cx.money(x.cost)}</span><small class="${r > 0 ? 'up' : r < 0 ? 'dn' : ''}">${r > 0 ? '+' : r < 0 ? '−' : ''}${num(Math.abs(r))}%</small>`;
+    };
     table(box, { title: 'Every fund', cls: 'ow-f', find: 'Find a fund', note: d.holders > list.length ? `The ${list.length} biggest of ${num(d.holders)}` : '',
       tip: 'From the filings large investors send the SEC after each quarter. They have 45 days to file, so the newest trades aren’t in them. Values are at today’s price.' + (d.late ? ` ${num(d.late)} funds that owned it a quarter earlier haven’t listed their holdings for ${q} yet.` : ''),
       kinds: [['', 'All', list.length], ['increased', 'Added', of('increased').length], ['new', 'New', of('new').length], ['decreased', 'Trimmed', of('decreased').length], ['gone', 'Sold out', gone.length]].filter(x => x[2]),
       rows: s => s === 'gone' ? gone : s ? of(s) : list,
-      head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th>Worth</th><th>Change</th>',
+      head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th' + (paid ? ' class="pg-om"' : '') + '>Worth</th>' + (paid ? `<th><span class="sk-dotted"${cx.tipAttr('An estimate: funds never report what they paid. The shares a fund added in a quarter are counted at the stock’s average price that quarter, from its reports since 2013. Below it is how far today’s price is from that.')}>Avg. cost<span class="pg-om">, est.</span></span></th>` : '') + '<th>Change</th>',
       line: (x, s) => s === 'gone' ? `<td><b>${esc(fund(x.name))}</b></td><td>${p100(x.prev_pct, 2)}</td><td class="pg-om">${count(x.prev_shares)}</td><td class="dn">Sold out</td>`
-        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td>${x.value ? cx.big(x.value) : NA}</td><td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
+        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td${paid ? ' class="pg-om"' : ''}>${x.value ? cx.big(x.value) : NA}</td>${paid ? `<td>${cost(x)}</td>` : ''}<td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
   }
   // Circles packed as close to the middle as they fit, the largest first. Wide boxes get a wide group
   function pack(rs, flat) {
