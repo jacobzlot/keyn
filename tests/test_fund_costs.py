@@ -53,6 +53,17 @@ class Position(unittest.TestCase):
         r = book([(100, 40, 1, 10), (400, 11, 4, 10), (800, 20, 1, 10)])
         self.assertEqual((r[3], r[4]), (800, 100 * 40 + 400 * 20))
 
+    def test_left_out_of_one_report(self):
+        r = book([(100, 10, 1, 10), (0, 20, 1, 10), (220, 15, 2, 10)])   # back at the same size, after a split
+        self.assertEqual((r[3], r[4], r[5]), (220, 1000 + 20 * 15, Q[0]))
+        self.assertEqual(book([(100, 10, 1, 10), (0, 20, 1, 10), (300, 15, 1, 10)])[4:6], (4500, Q[2]))   # sold, then bought
+        self.assertEqual(book([(100, 10, 1, 10), (0, 20, 1, 10), (0, 20, 1, 10), (100, 15, 1, 10)])[4], 1500)
+
+    def test_both_cusips(self):
+        got = F.by_stock({1: {"new": 100, "old": 101}, 2: {"new": 100, "old": 40}, 3: {"old": 7}, 4: {"late": 5}},
+                         {"new": "A", "old": "A", "late": "A"}, {"new": "A"}, {"old"})
+        self.assertEqual(got, {1: {"A": 101}, 2: {"A": 140}, 3: {"A": 7}, 4: {}})
+
     def test_full_report_once_a_year(self):   # Norges Bank: one position in the other three
         b, q = F.Book({1: ["A"]}), D(2013, 3, 31)
         for i in range(9):

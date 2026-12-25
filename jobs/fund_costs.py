@@ -67,6 +67,7 @@ class Book:
         self.since, self.early = array("l", bytes(array("l").itemsize * n)), bytearray(n)
         self.positions = {}   # fund -> how many positions its last full report had
         self.empty = Counter()   # fund -> almost empty reports since then
+        self.gone = {}   # pair -> what it was, when the newest report leaves it out
 
     def step(self, period, reports, held, price, split):
         """reports: {fund: positions in its report}; held: {fund: {stock: shares}}; price: {stock: average of the quarter, in
@@ -88,12 +89,19 @@ class Book:
             old = self.at.get(self.after.get(cik)) if first else None
             told = not first or (period - self.began).days < 280   # what it paid before its first report
             for sym, i in rows.items():
-                had = self.shares[i] * split.get(sym, 1.0)
+                had, left = self.shares[i] * split.get(sym, 1.0), None if silent else self.gone.pop(i, None)
                 if silent:
                     self.shares[i] = had
+                    if i in self.gone:
+                        self.gone[i] = (self.gone[i][0] * split.get(sym, 1.0), *self.gone[i][1:])
                     continue
                 now = mine.get(sym, 0)
+                # one in ten that is left out of a report is back in the next at the same size: it was never sold
+                if now and left and 0.8 < now / (left[0] * split.get(sym, 1.0)) < 1.25:
+                    had, self.paid[i], self.since[i], self.early[i] = left[0] * split.get(sym, 1.0), *left[1:]
                 if not now:
+                    if had:
+                        self.gone[i] = (had, self.paid[i], self.since[i], self.early[i])
                     self.shares[i] = self.paid[i] = 0.0
                     self.since[i] = self.early[i] = 0
                     continue
@@ -218,6 +226,21 @@ def read_set(content, funds, cusips):
     if acc:
         count[owner[acc]] += len(seen)
     return period, dict(count), held, {k: statistics.median(w) for k, w in worth.items() if w}
+
+
+def by_stock(by_cusip, cusips, now, fits):
+    """{fund: {cusip: shares}} -> {fund: {stock: shares}}, from the CUSIPs of today and the earlier ones that fit."""
+    held = {}
+    for cik, by in by_cusip.items():
+        mine, before = held.setdefault(cik, {}), {}
+        for c, n in by.items():
+            if c in now or c in fits:
+                to = mine if c in now else before
+                to[cusips[c]] = to.get(cusips[c], 0) + n
+        for s, n in before.items():   # in the quarter it changes some list the same shares under both
+            m = mine.get(s, 0)
+            mine[s] = max(m, n) if m and abs(m - n) < 0.02 * m else m + n
+    return held
 
 
 def fails_symbols(content):
@@ -388,12 +411,7 @@ def backfill(conn, target, newest):
         if prev and next_end(prev + timedelta(1)) != period:
             log(f"  fund costs: no file between {prev} and {period}")
         fits = {c for c in old if (p := prices.raw(prices.end, old[c], period)) and c in worth and 0.7 < worth[c] / p < 1.4}
-        held = {}
-        for cik, by in by_cusip.items():
-            for c, n in by.items():
-                if c in now or c in fits:
-                    mine = held.setdefault(cik, {})
-                    mine[cusips[c]] = mine.get(cusips[c], 0) + n
+        held = by_stock(by_cusip, cusips, now, fits)
         book.step(period, reports, held, *prices.step(prev, period))
         prev = period
         log(f"  fund costs {period}: {len(reports)} funds, {sum(map(len, held.values()))} positions, {len(fits)} under an earlier CUSIP")

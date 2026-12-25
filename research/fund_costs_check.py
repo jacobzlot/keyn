@@ -46,12 +46,7 @@ for _, link in sets:
         print(link, "again", period)
         continue
     fits = {c for c in old if (p := prices.raw(prices.end, old[c], period)) and c in worth and 0.7 < worth[c] / p < 1.4}
-    held = {}
-    for cik, l in by.items():
-        for c, n in l.items():
-            if c in NOW or c in fits:
-                mine = held.setdefault(cik, {})
-                mine[cusips[c]] = mine.get(cusips[c], 0) + n
+    held = F.by_stock(by, cusips, NOW, fits)
     price, split = prices.step(prev, period)
     order.append(period)
     for cik, l in held.items():
