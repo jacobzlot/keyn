@@ -35,3 +35,22 @@ class Revisions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_firm_carries_its_earlier_calls():
+    """The latest call from the past year, with up to three before it, newest first, however old."""
+    def act(firm, day, grade, target, was=None, action="main"):
+        return {"firm": firm, "graded_at": datetime.datetime.fromisoformat(day + "T15:00:00+00:00"), "action": action,
+                "from_grade": was, "to_grade": grade, "pt_prior": None, "pt_current": target}
+    today = datetime.date(2026, 12, 24)
+    days = [today - datetime.timedelta(days=k) for k in range(900, -1, -1)]
+    acts = [act("A", d, g, t) for d, g, t in (("2024-09-01", "Hold", 90.0), ("2025-01-10", "Hold", 95.0), ("2025-06-10", "Buy", 120.0),
+                                              ("2026-02-10", "Buy", 130.0), ("2026-11-10", "Buy", 110.0))]
+    acts += [act("B", "2026-12-01", "Neutral", None), act("OLD", "2025-03-01", "Buy", 100.0)]
+    rows = forecast.clean_actions(acts, days, [100.0] * len(days), [])
+    rate = lambda g: {"Buy": "buy", "Hold": "hold", "Neutral": "hold"}.get(g)
+    b, a = forecast.firms_now(rows, {}, rate, today)
+    assert (b["firm"], b["target"], b["before"]) == ("B", None, [])
+    assert (a["firm"], a["target"], a["prior"]) == ("A", 110.0, 130.0)
+    assert [(c["at"][:10], c["rating"], c["target"], c["prior"]) for c in a["before"]] == [
+        ("2026-02-10", "buy", 130.0, 120.0), ("2025-06-10", "buy", 120.0, 95.0), ("2025-01-10", "hold", 95.0, 90.0)]

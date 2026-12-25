@@ -43,7 +43,7 @@
   function avatar(by, opts = {}) {
     const s = opts.size ? ` style="--s:${opts.size}px"` : '';
     if (!by || by.anonymous && !by.handle) return `<span class="cm-av anon"${s} aria-hidden="true">?</span>`;
-    if (opts.firm) return `<span class="cm-av firm"${s} aria-hidden="true">${esc(initials(by.displayName))}</span>`;
+    if (opts.firm) return `<span class="cm-av firm"${s} aria-hidden="true">${esc(window.KScore ? window.KScore.initials(by.displayName) : initials(by.displayName))}</span>`;
     const inner = by.avatarUrl && /^https:\/\//.test(by.avatarUrl)
       ? `<img src="${esc(by.avatarUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(by.displayName || by.handle));
     const tag = opts.link !== false && by.handle ? 'a' : 'span';

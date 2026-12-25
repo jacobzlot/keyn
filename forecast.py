@@ -13,6 +13,7 @@ VALID_DAYS = 365          # a target is for the next 12 months; after that it no
 MIN_FIRMS = 3             # fewer targets than this don't make an average
 SANE = (0.2, 5.0)         # target / price outside this: another currency or share unit, not a forecast
 HISTORY_DAYS = 365
+EARLIER = 3               # calls before the latest one, for the firm's card
 
 
 def _split_factor(day, splits):
@@ -117,17 +118,21 @@ def revisions(rows, today, days):
 def firms_now(rows, scores, to_rating, today):
     """Each firm's latest call from the past year, newest first. scores: {firm: analyst_scores row}."""
     from features.ratings import k_score
-    latest = {}
+    latest, calls = {}, {}
     for r in rows:
+        calls.setdefault(r["firm"], []).append(r)
         if (today - r["day"]).days <= VALID_DAYS:
             latest[r["firm"]] = r
+    price = lambda v: v and round(v, 2)
     out = []
     for r in sorted(latest.values(), key=lambda r: r["at"], reverse=True):
         s = scores.get(r["firm"]) or {}
         out.append({"firm": r["firm"], "rating": to_rating(r["grade"]), "grade": r["grade"], "was": r["was"],
                     "action": r["action"], "at": r["at"].isoformat(),
-                    "target": r["target"] and round(r["target"], 2), "prior": r["prior"] and round(r["prior"], 2),
-                    "k": k_score(s.get("percentile")), "rank": s.get("rank"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored")})
+                    "target": price(r["target"]), "prior": price(r["prior"]),
+                    "k": k_score(s.get("percentile")), "rank": s.get("rank"), "right": s.get("success_rate"), "beat": s.get("avg_excess"), "calls": s.get("scored"),
+                    "before": [{"at": c["at"].isoformat(), "rating": to_rating(c["grade"]), "grade": c["grade"], "was": c["was"], "action": c["action"],
+                                "target": price(c["target"]), "prior": price(c["prior"])} for c in calls[r["firm"]][-1 - EARLIER:-1][::-1]]})
     return out
 
 
