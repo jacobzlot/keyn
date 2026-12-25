@@ -36,6 +36,21 @@ def all_splits(long_splits, profile):
     return sorted(out)
 
 
+def _prior(quoted, target, price, day, splits):
+    """The target a firm had before this call, in today's shares. Yahoo quotes it with every call, so it is right even when
+    a call in between is missing from the list. Shortly after a split it can still be from before it (JP Morgan on
+    SanDisk: $2,250, then $281 after an 8-for-1 split), so the reading closest to the new target counts."""
+    if not quoted:
+        return None
+    now = quoted / _split_factor(day, splits)
+    recent = [r for d, r in splits if d <= day < d + datetime.timedelta(days=VALID_DAYS)]
+    fit = [p for p in [now] + [now / r for r in recent] if not price or SANE[0] <= p / price <= SANE[1]]
+    if not fit:
+        return None
+    p = min(fit, key=lambda p: abs(math.log(p / target)))
+    return target if recent and abs(p / target - 1) < 0.005 else p   # $281.25 is a rounded $281, not a cut
+
+
 def clean_actions(acts, days, closes, splits):
     """analyst_actions rows -> [{firm, day, grade, was, action, target, prior}] oldest first, targets in
     today's shares. days / closes: split-adjusted daily closes, ascending."""
@@ -54,15 +69,10 @@ def clean_actions(acts, days, closes, splits):
             if px and not SANE[0] <= tgt / px <= SANE[1]:
                 tgt = None
         before = last.get(firm)
-        # the firm's own last target; the one Yahoo quotes can be from before a split
-        if before and before["target"]:
+        prior = _prior(a["pt_prior"], tgt, px, day, splits) if tgt else None
+        before = last.get(firm)
+        if prior is None and before:
             prior = before["target"]
-        elif a["pt_prior"] and tgt and not any(d <= day < d + datetime.timedelta(days=VALID_DAYS) for d, _ in splits):
-            prior = a["pt_prior"] / _split_factor(day, splits)
-            if px and not SANE[0] <= prior / px <= SANE[1]:
-                prior = None
-        else:
-            prior = None
         row = {"firm": firm, "day": day, "at": a["graded_at"], "grade": a["to_grade"], "was": a["from_grade"],
                "action": a["action"], "target": tgt, "prior": prior}
         out.append(row)
