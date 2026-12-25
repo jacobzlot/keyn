@@ -1,4 +1,6 @@
 """The past ratings behind the stock page's chart (research/score/history.py)."""
+from datetime import date
+
 from research.score import history
 
 META = {"from": "2026-01-01", "live": "2026-12-01"}
@@ -35,6 +37,31 @@ def test_missing_for_a_night_or_for_good():
     assert run(gap, "2026-03-12", 7) == [0, 7, 10, 0, 70, 7]
 
 
-def test_keeps_five_years():
-    # 2032-01-11 less five years is day 375: the rating in force then stays, older ones go
-    assert run([0, 7, 100, 8, 200, 9, 900, 5], "2032-01-11", 5) == [200, 9, 900, 5]
+def test_old_ratings_are_kept():
+    assert run([0, 7, 100, 8, 200, 9, 900, 5], "2032-01-11", 5) == [0, 7, 100, 8, 200, 9, 900, 5]
+
+
+def test_older_ratings_go_in_front():
+    join = lambda old, new: history.join({"A": old} if old else {}, {"A": new} if new else {}, 1000)["A"]
+    assert join([0, 7, 50, 8], [-28, 9, 40, 8]) == [0, 7, 50, 8, 1000, 9, 1040, 8]
+    assert join([0, 7], [-28, 7, 40, 8]) == [0, 7, 1040, 8]                     # same rating: no change on the seam
+    assert join([], [30, 5]) == [1030, 5]
+    assert join([0, 7], []) == [0, 7, 1000, 0]                                  # no longer rated
+    assert join([0, 7], [90, 7]) == [0, 7, 1000, 0, 1090, 7]                    # rated again much later
+    assert join([0, 7, 200, 0], [90, 7]) == [0, 7, 200, 0, 1090, 7]
+
+
+def test_reaching_further_back(monkeypatch):
+    prev = {"past": {"A": [-28, 9]}, "hist": {"from": "2021-12-24", "live": "2026-12-24"}}
+    days = (date(2021, 12, 24) - history.FIRST).days
+    asked = []
+    monkeypatch.setattr(history, "rebuild", lambda cy, a, b: asked.append((a, b)) or {"A": [0, 7]})
+    past, meta = history.ready(prev, None, "2026-12-28")
+    assert past == {"A": [0, 7, days, 9]} and meta == {"from": str(history.FIRST), "live": "2026-12-24"}
+    assert asked == [(history.FIRST, date(2021, 12, 23))]
+    assert history.ready({"past": past, "hist": meta}, None, "2026-12-29") == (past, meta) and len(asked) == 1
+
+    def broken(*a):
+        raise ValueError
+    monkeypatch.setattr(history, "rebuild", broken)
+    assert history.ready(prev, None, "2026-12-28") == ({"A": [-28, 9]}, prev["hist"])      # what was kept stays

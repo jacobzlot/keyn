@@ -255,51 +255,64 @@
       <text class="kb-n" y="${sm ? 5 : 9}" text-anchor="middle" style="fill:var(--k-${INK[on]})">${score}</text><text class="kb-o" y="${sm ? 21 : 30}" text-anchor="middle">of 10</text></svg>`;
   }
 
-  // The share price over five years, in the colour of the rating the stock had at the time. d.h: [day, rating, day, rating, ...],
+  // The share price in the colour of the rating the stock had at the time, for as long as it has been rated. d.h: [day, rating, day, rating, ...],
   // the days it changed, counted from d.hist.from (research/score/history.py; 0 = not rated)
   let past = null, pastReq = null;
   const DAY = 864e5, label = s => s <= 2 ? 0 : s === 3 ? 1 : s <= 7 ? 2 : s === 8 ? 3 : 4;
   function loadPast() {
     if (pastReq || !(S.score && S.score.h)) return;
-    pastReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1d&range=5y`).then(j => {
+    const bars = (iv, rng) => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=${iv}&range=${rng}`).then(j => {
       const q = j && j.chart && j.chart.result && j.chart.result[0], cl = (q && q.indicators.quote[0].close) || [], off = ((q && q.meta && q.meta.gmtoffset) || 0);
-      past = ((q && q.timestamp) || []).map((t, i) => ({ d: Math.floor((t + off) / 86400), p: cl[i] })).filter(x => fin(x.p)); rating();   // d: days since 1970
+      return ((q && q.timestamp) || []).map((t, i) => ({ d: Math.floor((t + off) / 86400), p: cl[i] })).filter(x => fin(x.p));   // d: days since 1970
+    });
+    // five years by day; before that by week, whose bars carry Monday's date and Friday's price
+    pastReq = Promise.all([bars('1d', '5y'), bars('1wk', 'max').catch(() => [])]).then(([near, far]) => {
+      if (!near.length) return;
+      past = [...far.map(x => ({ d: x.d + 4, p: x.p })).filter(x => x.d < near[0].d), ...near]; rating();
     }).catch(() => { pastReq = null; });
   }
   function course(d) {
     if (d.h && $('kr-more').offsetParent) loadPast();
     const zero = d.hist && Date.parse(d.hist.from) / DAY, live = d.hist && d.hist.live && Date.parse(d.hist.live) / DAY, h = d.h || [], pts = [];
     // before Keyn published ratings they are worked out for the last trading day of each week, after that for every day
+    // a new listing starts on its first day: it gets a rating once it has a year of prices
+    const fresh = h.length && past && past.length && zero + h[0] - past[0].d < 430;
     let k = -2;
     (h.length && past || []).forEach((q, i) => {
       const n = past[i + 1], week = x => Math.floor((x.d + 3) / 7); while (k + 2 < h.length && zero + h[k + 2] <= q.d) k += 2;
-      if (k >= 0 && (q.d >= live || !n || week(n) !== week(q))) pts.push({ ...q, s: h[k + 1] });
+      if ((k >= 0 || fresh) && (q.d >= live || !n || week(n) !== week(q))) pts.push({ ...q, s: k < 0 ? 0 : h[k + 1] });
     });
     const ok = pts.length >= 26; show('kr-time', ok); if (!ok) return;
     const l = pts[pts.length - 1]; l.s = d.s;
-    const was = pts.find(q => q.d >= l.d - 366), ago = was.d <= l.d - 330 ? 'a year ago' : `in ${MONTHS[new Date(was.d * DAY).getUTCMonth()]} ${new Date(was.d * DAY).getUTCFullYear()}`;
+    const was = pts.find(q => q.s && q.d >= l.d - 366) || l, ago = was.d <= l.d - 330 ? 'a year ago' : `in ${MONTHS[new Date(was.d * DAY).getUTCMonth()]} ${new Date(was.d * DAY).getUTCFullYear()}`;
     put($('kr-time-top'), topline('How has the rating changed?', !was.s ? '' : was.s === d.s ? `Same as ${ago}` : `${d.s > was.s ? 'Up' : 'Down'} from ${was.s} ${ago}`, !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
-    put($('kr-key'), T5.map((t, i) => pts.some(q => q.s && label(q.s) === i) ? `<span class="${t}"><i></i>${WORDS[i]}</span>` : '').join(''));
+    put($('kr-key'), T5.map((t, i) => pts.some(q => q.s && label(q.s) === i) ? `<span class="${t}"><i></i>${WORDS[i]}</span>` : '').join('') + (pts.some(q => !q.s) ? '<span class="none"><i></i>Not rated</span>' : ''));
     chart('score', 'kr-course', box => tinted(box, pts));
   }
-  function tinted(box, pts) {
-    const W = Math.round(box.clientWidth), n = pts.length, l = pts[n - 1], key = [W, n, l.d, l.p, l.s].join('|'); if (W < 80 || box._key === key) return; box._key = key;
-    const sm = W < 620, H = sm ? 250 : 330, T = 14, B = H - 32, f1 = v => v.toFixed(1), a = pts[0].d, vs = pts.map(q => q.p), lo = Math.min(...vs), hi = Math.max(...vs), low = lo - (hi - lo) * 0.12;
+  function tinted(box, all) {
+    const W = Math.round(box.clientWidth), l = all[all.length - 1], key = [W, all.length, l.d, l.p, l.s].join('|'); if (W < 80 || box._key === key) return; box._key = key;
+    // no more points than the width can show as a smooth line
+    const every = Math.ceil(all.length / (W / 2.4)), pts = all.filter((q, i) => (all.length - 1 - i) % every === 0);
+    const sm = W < 620, H = sm ? 250 : 330, T = 14, B = H - 32, f1 = v => v.toFixed(1), a = pts[0].d, vs = pts.map(q => q.p), lo = Math.min(...vs), hi = Math.max(...vs), low = lo - (hi - lo) * (hi > lo * 8 ? 0.22 : 0.12);   // the cheap early years of a stock that rose a lot still show their colour
     const X = d => 2 + (d - a) / (l.d - a) * (W - 6), Y = v => T + (hi - v) / ((hi - low) || 1) * (B - T), line = K.curve(pts.map(q => [X(q.d), Y(q.p)])), tone = q => q.s ? T5[label(q.s)] : 'none';
     // where the rating changes, one colour flows into the next: quickly on the line, wider in the shade below it. Each still
     // reaches its full strength in the middle of its stretch, so every change can be seen
     const runs = pts.filter((q, i) => !i || tone(q) !== tone(pts[i - 1])).map(q => ({ x: X(q.d), t: tone(q) }));
     const grad = (id, soft) => `<linearGradient id="${id}" class="ky-c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${runs.flatMap((q, i) => {
       if (!i) return [[0, q.t]]; const p = runs[i - 1], z = runs[i + 1] ? runs[i + 1].x : W;
-      const x0 = q.x - Math.min(soft, (q.x - p.x) / 2), x1 = q.x + Math.min(soft, (z - q.x) / 2), v = t => t === 'none' ? 'var(--k-g)' : `var(--k-${t})`;
+      const x0 = q.x - Math.min(soft, (q.x - p.x) / 2), x1 = q.x + Math.min(soft, (z - q.x) / 2), v = t => t === 'none' ? (id === 'ky-w' ? 'transparent' : 'var(--k-g)') : `var(--k-${t})`;
       // eased, not straight: a straight blend leaves a visible streak where it starts and ends
       return [[x0, p.t], ...[[0.2, 10], [0.35, 28], [0.5, 50], [0.65, 72], [0.8, 90]].map(([k, m]) => [x0 + (x1 - x0) * k, q.t, `color-mix(in srgb, ${v(q.t)} ${m}%, ${v(p.t)})`]), [x1, q.t]];
     }).map(([x, t, mix]) => `<stop offset="${(x / W).toFixed(4)}" class="${t}"${mix ? ` style="stop-color:${mix}"` : ''}/>`).join('')}</linearGradient>`;
-    const yrs = []; for (let y = new Date(a * DAY).getUTCFullYear() + 1; Date.UTC(y, 0, 1) / DAY < l.d; y++) yrs.push([y, X(Date.UTC(y, 0, 1) / DAY)]);
+    // the scale below: every year, or every second, third or fifth where they'd crowd; under three years, months too
+    const y0 = new Date(a * DAY).getUTCFullYear(), y1 = new Date(l.d * DAY).getUTCFullYear(), gap = sm ? 42 : 52, yr = 365.25 / (l.d - a) * (W - 6), each = [1, 2, 3, 5, 10].find(n => yr * n >= gap) || 20, mon = l.d - a < 1100 ? [1, 2, 3, 6].find(n => yr / 12 * n >= gap * (sm ? 1 : 1.8)) || 12 : 12, axis = [];
+    for (let y = y0; y <= y1; y++) for (let m = 0; m < 12; m += mon) {
+      const x = X(Date.UTC(y, m, 1) / DAY); if (x >= 14 && x <= W - 16 && (m || (y1 - y) % each === 0) && !(axis.length === 1 && axis[0][2] === 'start' && x < axis[0][1] + 84)) axis.push(m && !axis.length ? [`${MONTHS[m]} ${y}`, x - 14, 'start'] : [m ? MONTHS[m] : y, x, 'middle']);
+    }
     const day = q => new Date(q.d * DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     box.innerHTML = `<svg class="ky-s" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Share price since ${day(pts[0])}, coloured by the Keyn rating at the time: ${pts[0].s || 'not rated'} then, ${l.s} of 10 now">
       <defs>${grad('ky-c', sm ? 5 : 12)}${grad('ky-w', sm ? 16 : 44)}<linearGradient id="ky-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient><mask id="ky-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${B}"><rect y="${T}" width="${W}" height="${B - T}" fill="url(#ky-f)"/></mask></defs>
-      <path d="${line}L${f1(X(l.d))},${B}L${f1(X(a))},${B}Z" fill="url(#ky-w)" mask="url(#ky-m)"/><path d="${line}" class="ky-l"/>${yrs.filter(([, x]) => x < W - 34).map(([y, x]) => `<text x="${f1(x)}" y="${H - 8}" class="pt-l">${y}</text>`).join('')}
+      <path d="${line}L${f1(X(l.d))},${B}L${f1(X(a))},${B}Z" fill="url(#ky-w)" mask="url(#ky-m)"/><path d="${line}" class="ky-l"/>${axis.map(([t, x, at]) => `<text x="${f1(x)}" y="${H - 8}" text-anchor="${at}" class="pt-l">${t}</text>`).join('')}
       <line class="kx-cross" y1="${T}" y2="${B}"/><circle r="5" class="kx-hd"/></svg>`;
     const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), clear = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = ev => {

@@ -193,7 +193,7 @@ def main():
             prev = None
     from research.score import history
     try:
-        past = history.load(prev) or history.rebuild(cy, str(last.date()))
+        past = history.ready(prev, cy, str(last.date()))
     except Exception as e:   # the chart of past ratings never holds up tonight's ratings
         print(f"rating history FAILED: {type(e).__name__}: {e}")
         past = None
