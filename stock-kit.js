@@ -282,25 +282,24 @@
   }
 
   // ── Hill: how many companies sit where, this one marked ─────────────────
-  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle; mark: a dot and the figure on the curve
-  function hill(box, { spread, v, mid, fmt, H = 120, mark = true, midName = 'Industry', tone: tn = 'na', label, slice, foot = true, wide }) {
+  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle
+  function hill(box, { spread, v, mid, fmt, H = 120, midName = 'Industry', tone: tn = 'na', label }) {
     const W = Math.round(box.clientWidth); if (W < 80 || !spread) return;
-    const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - (foot ? 24 : 4);
-    const N = c.reduce((a, b) => a + b, 0), soft = wide ? 5 : N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
+    const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - 24;
+    const N = c.reduce((a, b) => a + b, 0), soft = N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
     const s = c.map((_, i) => { let a = 0, w = 0; for (let k = -7; k <= 7; k++) if (i + k >= 0 && i + k < n) { const q = Math.exp(-k * k / soft); a += c[i + k] * q; w += q; } return a / w; }), mx = Math.max(...s) || 1;
     const X = x => (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * W, Y = q => B - q / mx * (B - T);
-    const edge = (a, b) => wide ? Math.max(0, a + (a - b) / 2) : a * 0.92, p = [[0, Y(edge(s[0], s[1]))], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(edge(s[n - 1], s[n - 2]))]];
+    const p = [[0, Y(s[0] * 0.92)], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(s[n - 1] * 0.92)]];
     const yAt = x => { for (let i = 1; i < p.length; i++) if (p[i][0] >= x) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1); return p[p.length - 1][1]; };
     const line = curve(p), area = `${line}L${W},${B}L0,${B}Z`;
-    const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = slice ? X(slice[0]) : xv == null ? 0 : Math.max(0, xv - W * 0.035), b = slice ? X(slice[1]) : xv == null ? 0 : Math.min(W, xv + W * 0.035);
+    const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = xv == null ? 0 : Math.max(0, xv - W * 0.035), b = xv == null ? 0 : Math.min(W, xv + W * 0.035);
     const side = xv == null ? 'middle' : xv < 60 ? 'start' : xv > W - 60 ? 'end' : 'middle', xm = fin(mid) ? X(mid) : null;
-    const showMid = xm != null && foot;
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label || '')}"><defs>${grad(id + 'g', 'kg-g')}${grad(id + 'v', 'kg-t ' + tn)}<clipPath id="${id}c"><rect x="${f1(a)}" y="0" width="${f1(Math.max(0, b - a))}" height="${H}"/></clipPath></defs>
       <path d="${area}" fill="url(#${id}g)"/><path d="${line}" class="kn-l"/>
       ${xv == null ? '' : `<g clip-path="url(#${id}c)"><path d="${area}" fill="url(#${id}v)"/><path d="${line}" class="kn-l on ${tn}"/></g>`}
       <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="kx-g z"/>
-      ${showMid ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
-      ${xv == null || !mark ? '' : `<circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
+      ${xm != null ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
+      ${xv == null ? '' : `<circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
         <text x="${f1(side === 'start' ? 0 : side === 'end' ? W : xv)}" y="${f1(Math.max(12, yAt(xv) - 13))}" class="kn-t" style="text-anchor:${side}">${fmt ? fmt(v) : ''}</text>`}</svg>`;
   }
 

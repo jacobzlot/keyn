@@ -2491,14 +2491,13 @@ def api_stock_compare(sym):
     import fair_value
     import industry_compare
     def load(ver, at):
-        hill = cached("compare_hills:" + ver, 600, lambda: industry_compare.hills(t))
-        out = industry_compare.for_stock(t, sym, at, _plain_industry, hill)
+        out = industry_compare.for_stock(t, sym, at, _plain_industry)
         i = at.get(sym)
         if i is not None and t["cols"]["sector"][i]:
             peers = {m["key"]: m for g in (out or {}).get("groups", []) for m in g["rows"]}
             fair = fair_value.for_stock({k: v[i] for k, v in t["cols"].items()}, t.get("rates"), peers)
             if fair and fair["models"]:
-                out = dict(out or {"symbol": sym, "groups": [], "hills": {}}, fair=fair)
+                out = dict(out or {"symbol": sym, "groups": []}, fair=fair)
         return out
     try:
         t = _screen_table_now()

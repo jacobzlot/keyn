@@ -211,7 +211,7 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kn-d { fill: var(--k-v); stroke: #fff; stroke-width: 2.5; } .kn-d.good { fill: var(--k-good); } .kn-d.fair { fill: var(--k-fair); } .kn-d.ok { fill: var(--k-ok); } .kn-d.weak { fill: var(--k-weak); } .kn-d.bad { fill: var(--k-bad); }
 .kn-t { font-size: 14px; font-weight: 700; fill: var(--k-ink); font-variant-numeric: tabular-nums; }
 .kr-hill { overflow: hidden; }
-.kmo { fill: #eceef2; } .kmo.on { fill: var(--k-v); fill-opacity: .22; } html.tx-dark .kmo { fill: rgba(255,255,255,.09); } html.tx-dark .kmo.on { fill: var(--k-v); fill-opacity: .4; }
+.kmo { fill: #eceef2; } .kmo.on { fill: var(--k-v); fill-opacity: .22; } .kmo.on.good { fill: var(--k-good); } .kmo.on.ok { fill: var(--k-ok); fill-opacity: .4; } .kmo.on.weak { fill: var(--k-weak); fill-opacity: .5; } .kmo.on.bad { fill: var(--k-bad); fill-opacity: .5; } html.tx-dark .kmo { fill: rgba(255,255,255,.09); } html.tx-dark .kmo.on { fill: var(--k-v); fill-opacity: .4; }
 .kr-steps { display: grid; margin-top: 14px; }
 .kr-steps > div { border-top: 2px solid #eceef1; padding: 12px 8px 0 0; font-size: 14px; font-weight: 500; line-height: 1.3; color: #7b8494; }
 .kr-steps span { display: block; margin-bottom: 3px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: #a4abb8; font-variant-numeric: tabular-nums; }

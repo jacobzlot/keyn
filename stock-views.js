@@ -327,17 +327,11 @@
   }
 
   // ── Financials: Risk ────────────────────────────────────────────────────
-  // A hill of every company with named stretches under it, like the life-cycle chart. steps: [name, from, to]
-  function ranked(box, { hill, steps, on, H = 270, tn = 'v', name }) {
-    const [v, lo0, hi, c] = hill, lo = Math.max(lo0, steps[0][1]), cut = Math.round((lo - lo0) / (hi - lo0) * c.length), span = hi - lo;
-    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:${steps.map(([, a, b]) => `${((b - a) / span * 100).toFixed(3)}fr`).join(' ')}">${steps.map(([l], i) => `<div class="${i === on ? 'on ' + tn : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${esc(l)}</em></div>`).join('')}</div>`;
-    K.hill(box.firstChild, { spread: [lo, hi, c.slice(cut)], v, H: innerWidth < 760 ? 190 : H, mark: false, tone: tn, slice: on >= 0 ? [steps[on][1], steps[on][2]] : null, foot: false, wide: true, label: `${name} among all companies` });
-  }
-  const RISKS = [['Low', 0, 20], ['Moderate', 20, 40], ['High', 40, 60], ['Very high', 60, 100]], RISK_TN = ['good', 'ok', 'weak', 'bad'];
+  const RISKS = ['Low', 'Moderate', 'High', 'Very high'], RISK_TN = ['good', 'ok', 'weak', 'bad'];
   function risk() {
-    const g = S.glance || {}, h = S.compare && S.compare.hills && S.compare.hills.risk, k = RISKS.findIndex(r => r[0] === g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
-    show('rk-card', !!(h && k >= 0));
-    if (h && k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k][0]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => ranked(b, { hill: h, steps: RISKS, on: k, tn: RISK_TN[k], name: cx.SYM })); }
+    const g = S.glance || {}, k = RISKS.indexOf(g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
+    show('rk-card', k >= 0);
+    if (k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => widening(b, RISKS, k, RISK_TN[k], `${cx.SYM}: ${RISKS[k]} risk`)); }
     const rows = [['vol_1y'], ['beta_1y'], ['mdd_1y'], ['mdd_5y'], ['short_float'], ...(isBank() ? [] : [['debt_ebitda'], ['int_cover'], ['altman_z']]), ['profit_years']].map(([x]) => M(x)).filter(m => m.key);
     const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : f.level === 'High' ? 'weak' : 'bad'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
     show('rk-why', rows.length > 1);
@@ -588,21 +582,21 @@
     const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(f(v))}</b></div>`;
     return bar(cx.SYM, p.me, 'v') + (p.them == null ? '' : bar(p.them_name || 'Industry', p.them, 'g'));
   };
-  // The moat drawn as wide as it is: a hairline at None, opening up to Wide. The company's own stretch is filled
-  function moatShape(box, score, on) {
-    const n = LEVELS.length, H = innerWidth < 760 ? 170 : 240;
-    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${LEVELS.map((l, i) => `<div class="${i === on ? 'on v' : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${l}</em></div>`).join('')}</div>`;
+  // A verdict on a scale from least to most: a hairline at the first step, opening up to the last. The company's own step is filled
+  function widening(box, steps, on, tn, label) {
+    const n = steps.length, H = innerWidth < 760 ? 170 : 240;
+    box.innerHTML = `<div class="kr-hill"></div><div class="kr-steps" style="grid-template-columns:repeat(${n},1fr)">${steps.map((l, i) => `<div class="${i === on ? 'on ' + tn : ''}"><span>${String(i + 1).padStart(2, '0')}</span><em>${esc(l)}</em></div>`).join('')}</div>`;
     const el = box.firstChild, W = Math.round(el.clientWidth); if (W < 80) return;
     const half = u => 1.5 + (H / 2 - 4) * Math.pow(u, 1.8), mid = H / 2, at = Array.from({ length: 61 }, (_, i) => i / 60);
     const band = (a, b) => { const u = [a, ...at.filter(x => x > a && x < b), b], p = (x, s) => `${(x * W).toFixed(1)},${(mid + s * half(x)).toFixed(1)}`; return `M${u.map(x => p(x, -1)).join('L')}L${[...u].reverse().map(x => p(x, 1)).join('L')}Z`; };
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cx.SYM)}: ${esc(LEVELS[on])}, ${score.toFixed(1)} out of 10"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on"/></svg>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><path d="${band(0, 1)}" class="kmo"/><path d="${band(on / n, (on + 1) / n)}" class="kmo on ${tn}"/></svg>`;
   }
   function moat() {
     const d = S.moat; show('sk-moat-card', !!d); if (!d) return;
     if (d.score == null) { put($('mt-top'), topline('Moat', 'Too early to tell', '', `FY${d.fy}`)); return; }
     const lv = LEVELS.indexOf(d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
-    if (lv >= 0) chart('moat', 'mt-hill', b => moatShape(b, d.score, lv));
+    if (lv >= 0) chart('moat', 'mt-hill', b => widening(b, LEVELS, lv, 'v', `${cx.SYM}: ${LEVELS[lv]}, ${d.score.toFixed(1)} out of 10`));
     // the four edges, each as one picture
     const src = (d.sources || []).filter(s => s.pair && s.pair.me != null);
     show('mt-src-card', src.length > 0);
