@@ -6,6 +6,7 @@ import datetime
 import unittest
 
 import ownership as O
+import screener_data
 
 D = datetime.date
 SPLIT = [(D(2026, 11, 23), 8.0)]
@@ -103,6 +104,31 @@ class Short(unittest.TestCase):
     def test_smaller_company_then(self):
         h = O.short_history([("2026-06-30", 10.0, 1.0)], [(D(2026, 9, 30), 1000.0), (D(2026, 6, 30), 800.0)], [], 500.0)
         self.assertEqual(h[0]["pct"], 2.5)
+
+
+class Screener(unittest.TestCase):
+    def test_one_quarter_funds(self):   # Norges Bank's near-empty report made whole markets look sold
+        now, was = D(2026, 9, 30), D(2026, 6, 30)
+        filings = {now: {"norges": 2, "a": 100, "new": 50}, was: {"norges": 1500, "a": 90, "late": 80}}
+        asked = {}
+
+        def q(sql, args):
+            if "FROM inst_filings\n" in sql:
+                return [{"period": p, "filer_cik": c, "n": n} for p in args for c, n in filings[p].items()]
+            asked[args[0]] = args[1]
+            return [{"symbol": "AAPL", "holders": len(args[1]), "shares": 10}]
+        out = screener_data._one_quarter_funds(q, now, was)
+        self.assertEqual(asked, {now: ["new"], was: ["late", "norges"]})
+        self.assertEqual(out["AAPL", was]["holders"], 2)
+
+    def test_change_is_like_for_like(self):
+        now, was = D(2026, 9, 30), D(2026, 6, 30)
+        x = {"ins_cov": set(), "periods": (now, was), "closes": {}, "tgt_then": {}, "moves": {}, "top": {},
+             "inst": {"AAPL": {now: {"holders": 9, "shares": 1010, "value": 1}, was: {"holders": 12, "shares": 1200, "value": 1}}},
+             "one_quarter": {("AAPL", now): {"holders": 1, "shares": 10}, ("AAPL", was): {"holders": 2, "shares": 200}}}
+        row = {}
+        screener_data._extra_cols(row, x, "AAPL", 1, None, None, False)
+        self.assertEqual((row["inst_chg"], row["inst_holders_chg"]), (0.0, 8 / 10 - 1))
 
 
 if __name__ == "__main__":
