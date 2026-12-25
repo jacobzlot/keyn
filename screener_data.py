@@ -390,6 +390,25 @@ def _split(p0, c0, p1, c1):
     return not 0.8 <= s <= 1.25
 
 
+def _one_quarter_funds(q, p1, p0):
+    """{(symbol, quarter): {holders, shares}} held by funds that listed their holdings in only one of the two quarters.
+    One that hasn't filed yet, or keeps its holdings confidential for now, has not sold; one that is new to the filings
+    has not bought (ownership.funds follows the same rule for one stock)."""
+    n = {p1: {}, p0: {}}
+    for r in q("""SELECT period, filer_cik, sum(positions)::int AS n FROM inst_filings
+                  WHERE effective AND period IN (%s, %s) GROUP BY 1, 2""", (p1, p0)):
+        n[r["period"]][r["filer_cik"]] = r["n"]
+    out = {}
+    for p, other in ((p1, p0), (p0, p1)):
+        only = sorted(set(n[p]) - ownership.reported(n[other], n[p]))
+        for r in q("""SELECT m.symbol, count(DISTINCT f.filer_cik) AS holders, sum(h.shares)::bigint AS shares
+                      FROM inst_filings f JOIN inst_holdings h USING (accession) JOIN cusip_map m USING (cusip)
+                      WHERE f.effective AND f.period = %s AND f.filer_cik = ANY(%s) AND m.symbol IS NOT NULL
+                      GROUP BY 1""", (p, only)) if only else ():
+            out[r["symbol"], p] = r
+    return out
+
+
 def _extras(q, inst_periods, target_days):
     """Inputs of the advanced screener's extra columns (EXTRA_KEYS), from the nightly tables:
     open-market insider purchases (Form 4 code P), 13F totals of the last two reported quarters,
@@ -410,6 +429,7 @@ def _extras(q, inst_periods, target_days):
         for r in q("SELECT symbol, period, holders, shares, value FROM inst_summary WHERE period IN (%s, %s)",
                    tuple(inst_periods)):
             x["inst"].setdefault(r["symbol"], {})[r["period"]] = r
+        x["one_quarter"] = _one_quarter_funds(q, *inst_periods)
     for r in q("""SELECT DISTINCT ON (symbol) symbol, day, target_mean, price FROM analyst_consensus
                   WHERE day BETWEEN CURRENT_DATE - 100 AND CURRENT_DATE - 90 AND target_mean > 0
                   ORDER BY symbol, day DESC"""):
@@ -450,12 +470,15 @@ def _extra_cols(row, x, sym, cik, cap, tgt_now, covered):
         p1, p0 = x["periods"]
         iq = x["inst"].get(sym) or {}
         a, z = iq.get(p0), iq.get(p1)
-        if a and z and a["shares"] > 0 and a["holders"] >= 5:
-            hc = z["holders"] / a["holders"] - 1
+        # the change is like for like: only funds that listed their holdings in both quarters
+        both = lambda r, p: [r[k] - x["one_quarter"].get((sym, p), {}).get(k, 0) for k in ("holders", "shares")]
+        (ah, ash), (zh, zsh) = both(a, p0) if a else (0, 0), both(z, p1) if z else (0, 0)
+        if ash > 0 and ah >= 5 and z:
+            hc = zh / ah - 1
             row["inst_holders_chg"] = hc if -0.9 <= hc <= 10 else None
             pa = a["value"] / a["shares"] if a["value"] else None
             pz = z["value"] / z["shares"] if z["value"] and z["shares"] else None
-            ch = z["shares"] / a["shares"] - 1
+            ch = zsh / ash - 1
             if not _split(pa, close(p0), pz, close(p1)) and -0.9 <= ch <= 10:
                 row["inst_chg"] = ch
     then = x["tgt_then"].get(sym)

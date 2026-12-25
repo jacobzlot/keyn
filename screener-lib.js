@@ -493,8 +493,8 @@
     // advanced screener (paid)
     ins_buyers_90: ['Insider Buyers (90D)', 'Ownership & Shorts', 'n', 'Different insiders who bought shares on the open market in the last 90 days. Several buying at once says more than one.', 'desc'],
     ins_buy_90:    ['Insider Buying (90D)', 'Ownership & Shorts', 'big', 'Dollars insiders spent buying shares on the open market in 90 days. Sales are left out: many are planned months ahead.', 'desc'],
-    inst_chg:      ['Fund Shares Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in shares held by funds filing 13F reports, from the quarter before to the latest reported quarter.', 'desc'],
-    inst_holders_chg: ['Fund Holders Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in the number of funds holding the stock in their 13F reports, quarter over quarter.', 'desc'],
+    inst_chg:      ['Fund Shares Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in shares held by funds filing 13F reports, from the quarter before to the latest reported quarter. Counts only funds that reported both quarters.', 'desc'],
+    inst_holders_chg: ['Fund Holders Change (QoQ)', 'Ownership & Shorts', 'chg', 'Change in the number of funds holding the stock in their 13F reports, quarter over quarter. Counts only funds that reported both quarters.', 'desc'],
   };
   const CATEGORIES = ['At a Glance', 'Ratings', 'Analysts & Earnings', 'Company', 'Price & Volume', 'Performance', 'Technicals',
                       'Valuation', 'Fair Value & Scores', 'Financials', 'Profitability', 'Growth', 'Balance Sheet',
