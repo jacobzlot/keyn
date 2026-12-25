@@ -84,6 +84,18 @@ def test_costs_are_taken_off():       # New Mountain
     assert owed(*lines)[0] == owed(*lines, ("LongTermDebt", "Total debt", 1185))[0] == 1185
 
 
+def test_a_sheet_without_a_liability_is_no_sheet():       # EVI Industries: not "no debt"
+    assert B.owed([{"concept": "us-gaap:" + t, "label": t, "values": {DAY: 360_000_000}, "split": {}}
+                   for t in ("Assets", "StockholdersEquity", "LiabilitiesAndStockholdersEquity")], DAY) is None
+
+
+def test_mortgage_lenders():       # Finance of America, AG Mortgage, Claros, loanDepot
+    assert owed(("SecuritiesLoanedOrSoldUnderAgreementsToRepurchaseFairValueDisclosure", "Nonrecourse debt, at fair value", 10866))[0] == 10866
+    assert owed(("CollateralizedFinancings", "Collateralized financings", 6142))[0] == 6142
+    assert owed(("cmtg:TermParticipationFacility", "Term participation facility", 212), ("ldi:LoansEligibleForRepurchaseLiability", "Liability for loans eligible for repurchase", 1505))[0] == 212
+    assert owed(("edap:TradeAccountsPayableAndNotesPayableCurrent", "Trade accounts and notes payable", 11), ("x:PromissoryNote", "Unsecured promissory note", 19))[0] == 19
+
+
 def test_the_same_line_twice():       # American Water, First Commonwealth
     assert owed(("LongTermDebtNoncurrent", "Long-term debt", 13987), ("awk:LongTermDebtIncludesPreferredStock", "Long-term debt", 13990))[0] == 13987
     assert owed(("SubordinatedDebt", "Subordinated debentures", 122), ("LongTermDebtAndCapitalLeaseObligations", "Total long-term debt", 122))[0] == 122

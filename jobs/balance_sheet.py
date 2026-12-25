@@ -41,22 +41,22 @@ NAMED = re.compile(
 LABEL = re.compile(
     r"\bdebts?\b|borrowing|notes? payable|\bloans?\b|commercial paper|credit (?:facilit|agreement|line)|lines? of credit|revolv"
     r"|convertible|mortgages?\b|debenture|\bnotes\b(?! \d)|senior (?:secured |unsecured )?note|\bbonds?\b|federal home loan|fhlb"
-    r"|advances from (?:the )?(?:federal|fhlb|affiliate|related|parent)|securitiz|warehouse|floor ?plan|indebtedness|financing obligation|(?:inventory|product|construction) financ|^financing agreements?\b|hmbs|asset.backed|term facility"
+    r"|advances from (?:the )?(?:federal|fhlb|affiliate|related|parent)|securitiz|warehouse|floor ?plan|indebtedness|promissory note|match funded|participation facilit|financing (?:obligation|liabilit)|(?:inventory|product|construction) financ|^financing agreements?\b|hmbs|asset.backed|term facility"
     r"|capital securities", re.I)
-REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase", re.I)
+REPO = re.compile(r"repurchase agreement|agreements? to repurchase|federal ?funds|AgreementsToRepurchase|AgreementToRepurchase|Collateralized ?Financings", re.I)
 NOT_CONCEPT = re.compile(
     r"Equity|AccumulatedOther|AvailableForSale|^Liabilities|Capitalization|OtherThanLongtermDebt|PreferredStock|ConvertiblePreferred|RepurchaseRight|RepurchaseObligation"
     r"|TransfersAccountedForAsSecured|DebtExcludingSecured|AffordableHousing|Royalt|DebtAndLiabilitiesOf|ObligationToReturn|InterestPayable|Derivative|Warrant|Receivable|Deposits|LiabilitiesHeldForSale|Discontinued"
-    r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|SecuritiesLoaned")
+    r"|DisposalGroup|DeferredT|SoldNotYetPurchased|AccountsNotesAnd|AccountsPayableAndNotes|TroubledDebt|LoansEligible|SecuritiesLoaned")
 NOT_LABEL = re.compile(
     r"receivable|deposit|interest (?:payable|on)|accrued interest|derivative|warrant|preferred|forward|swap|held for sale|discontinued"
-    r"|deferred|commitment|guarant|reserve|allowance|premium|loans? sold|escrow|participation|servic|tax|settlement of|customer|embedded"
+    r"|deferred|commitment|guarant|reserve|allowance|premium|loans? sold|escrow|participation(?! facilit)|servic|tax|settlement of|customer|embedded"
     r"|unfunded|funds withheld|insurance|not yet purchased|sold,? not|sold short|loan owners|debt securities|lending agree|securities loaned|trade notes"
-    r"|bank acceptance|royalt|notes and accounts|accounts and notes", re.I)
+    r"|bank acceptance|royalt|notes and accounts|loans eligible|contingent loan|revenue interest|accounts and notes", re.I)
 OTHER = re.compile(r"Other(?!Long|Short|Notes|Loans|Borrow)|Accrued|AccountsPay")
 # where the printed name plainly says one thing and the concept another, the name is right (W. R. Berkley swapped two)
 PLAIN_NOT = re.compile(r"(?:total )?(?:other (?:long.term |non.?current |current )?liabilities|liabilities from investment contracts|policyholder[\w ]*|accounts payable\W+floor plan|accounts payable|(?:structured|supplier|supply chain)[\w ]*(?:payable|financ)[\w ]*|accrued (?:expenses|liabilities))\W*$|.*royalt", re.I)
-PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes"
+PLAIN = re.compile(r"(?:subordinated (?:debentures|notes|debt)|(?:long|short).term (?:debt|borrowings)|(?:convertible )?senior notes|convertible notes|non-?recourse debt"
                    r"|notes payable|borrowings)\b(?!.*(?:receivable|interest|lease|warrant|equity|tax))", re.I)
 # breakdowns a sheet itself is split by; one by loan or lender comes from the notes and may be incomplete
 SPLITS = re.compile(r"Segment|ProductOrService|BusinessGroup|ConsolidatedEntities|ConsolidationItems|RelatedParty|LegalEntity|CounterpartyName")
@@ -196,7 +196,7 @@ def _figure(line, day, entities=False, vie_apart=False):
 
 def _is_debt(line, bank):
     tag, label = line["concept"].split(":")[-1], line["label"]
-    if PLAIN.match(label) and not REPO.search(tag):
+    if PLAIN.match(label) and (not REPO.search(tag) or "recourse" in label.lower()):
         return True
     if NOT_CONCEPT.search(tag) or PLAIN_NOT.match(label):
         return False
@@ -219,9 +219,11 @@ def owed(lines, day):
 def _owed(lines, day, entities=False):
     ends = (":Assets", ":" + (END if any(x["concept"].endswith(":" + END) for x in lines) else FUND_END))
     filled = lambda d: sum(d in x["values"] or d in x["split"] for x in lines)
+    filled_line = lambda x: day in x["values"] or day in x["split"]
     if max((x["values"].get(day) or 0 for x in lines if x["concept"].endswith(ends)), default=0) < SHELL \
+            or not any(filled_line(x) and not re.search("Assets|Equity|CommonStock|RetainedEarnings", x["concept"]) for x in lines) \
             or filled(day) < 0.6 * max(filled(d) for x in lines for d in x["values"]):
-        return None      # a few figures of another day come from the notes: that's no balance sheet
+        return None      # a few figures of another day come from the notes: that's no balance sheet; nor is one without a liability
     found, on, seen, aside, last = [], False, set(), 0, ""
     alone = lambda x: [m for a, m, _ in x["split"].get(day) or () if a == "ConsolidatedEntitiesAxis"]
     # Corebridge gives those funds' debt on a line of its own, and again as a part of the main one
@@ -305,7 +307,7 @@ def adds_up(lines, day):
             v = _figure(x, day, True)
             if tag in ("Liabilities", "LiabilitiesCurrent"):
                 if v and min(v - sum(parts), abs(v - plain)) > SHORT * v:
-                    return bool(blank) and not any(_is_debt(b, False) for b in blank)
+                    return sure and bool(blank) and not any(_is_debt(b, False) for b in blank)
                 if tag == "Liabilities":
                     return True
                 parts, plain = [v or 0], v or 0
