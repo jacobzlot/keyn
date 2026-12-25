@@ -286,7 +286,7 @@
     const W = Math.round(box.clientWidth), n = pts.length, l = pts[n - 1], key = [W, n, l.d, l.p, l.s].join('|'); if (W < 80 || box._key === key) return; box._key = key;
     const sm = W < 620, H = sm ? 250 : 330, T = 14, B = H - 32, f1 = v => v.toFixed(1), a = pts[0].d, vs = pts.map(q => q.p), lo = Math.min(...vs), hi = Math.max(...vs), low = lo - (hi - lo) * 0.12;
     const X = d => 2 + (d - a) / (l.d - a) * (W - 6), Y = v => T + (hi - v) / ((hi - low) || 1) * (B - T), line = K.curve(pts.map(q => [X(q.d), Y(q.p)])), tone = q => q.s ? T5[label(q.s)] : 'none';
-    // one colour runs into the next: within a few pixels on the line, softly in the shade below it
+    // the colour changes within a few pixels, on the line and in the shade below it, so every change of rating can be seen
     const runs = pts.filter((q, i) => !i || tone(q) !== tone(pts[i - 1])).map(q => ({ x: X(q.d), t: tone(q) }));
     const grad = (id, soft) => `<linearGradient id="${id}" class="ky-c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${runs.flatMap((q, i) => {
       if (!i) return [[0, q.t]]; const p = runs[i - 1], z = runs[i + 1] ? runs[i + 1].x : W;
@@ -295,8 +295,8 @@
     const yrs = []; for (let y = new Date(a * DAY).getUTCFullYear() + 1; Date.UTC(y, 0, 1) / DAY < l.d; y++) yrs.push([y, X(Date.UTC(y, 0, 1) / DAY)]);
     const day = q => new Date(q.d * DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     box.innerHTML = `<svg class="ky-s" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Share price since ${day(pts[0])}, coloured by the Keyn rating at the time: ${pts[0].s || 'not rated'} then, ${l.s} of 10 now">
-      <defs>${grad('ky-c', 4)}${grad('ky-w', 60)}<linearGradient id="ky-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="ky-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${B}"><rect y="${T}" width="${W}" height="${B - T}" fill="url(#ky-f)"/></mask></defs>
-      <path d="${line}L${f1(X(l.d))},${B}L${f1(X(a))},${B}Z" fill="url(#ky-w)" mask="url(#ky-m)"/><path d="${line}" class="ky-l"/>${yrs.filter(([, x]) => x < W - 34).map(([y, x]) => `<text x="${f1(x)}" y="${H - 8}" class="pt-l">${y}</text>`).join('')}
+      <defs>${grad('ky-c', 3)}<linearGradient id="ky-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient><mask id="ky-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${B}"><rect y="${T}" width="${W}" height="${B - T}" fill="url(#ky-f)"/></mask></defs>
+      <path d="${line}L${f1(X(l.d))},${B}L${f1(X(a))},${B}Z" fill="url(#ky-c)" mask="url(#ky-m)"/><path d="${line}" class="ky-l"/>${yrs.filter(([, x]) => x < W - 34).map(([y, x]) => `<text x="${f1(x)}" y="${H - 8}" class="pt-l">${y}</text>`).join('')}
       <line class="kx-cross" y1="${T}" y2="${B}"/><circle r="5" class="kx-hd"/></svg>`;
     const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), clear = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = ev => {
