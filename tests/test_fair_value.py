@@ -100,12 +100,21 @@ def test_a_company_never_priced_like_its_industry():
     assert abs(one["value"] - far["value"]) < 0.01
 
 
-def test_far_answers_are_pulled_back_but_keep_their_order():
-    vals = [f._answer([row("pe_ttm", v), row("ps_own", v)], 100) for v in (20, 90, 100, 120, 300, 500)]
-    got = [a["value"] for a in vals]
-    assert got == sorted(got) and got[2] == 100 and 116 < got[3] < 120 and 170 < got[4] < 200
-    wide = [a["high"] / a["low"] for a in vals]
-    assert wide[4] > wide[3] > wide[2]                      # and are less certain
+def test_an_answer_is_never_moved_towards_the_price():
+    for v in (20, 90, 100, 300, 500):
+        a = f._answer([row("pe_ttm", v), row("ps_own", v)], 100)
+        assert abs(a["value"] - v) < 0.01 and a["sure"]
+    # its past and its figures five times apart: hard to say
+    assert not f._answer([row("pe_ttm", 100), row("ps_own", 20)], 100)["sure"]
+
+
+def test_past_sales_that_cannot_be_right_are_not_used():
+    base = run()[1]
+    broken = run(revenue=25e9, nm_5y=1.2, ps_rel=2.0)[1]    # "usually keeps 120% of its sales"
+    assert "ps_own" not in broken and broken["pe_ttm"]["value"] == base["pe_ttm"]["value"]
+    assert run(ps_rel=2.0)[1]["ps_own"]["value"] == 200
+    bank = run(sector="Financial", industry="State Commercial Banks", revenue=25e9, nm_5y=0.02, ps_rel=2.0)[1]
+    assert "ps_own" not in bank and bank["pe_ttm"]["value"] == run(sector="Financial", industry="State Commercial Banks")[1]["pe_ttm"]["value"]
 
 
 def test_a_boom_is_not_priced_as_if_it_lasts():

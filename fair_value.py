@@ -26,15 +26,13 @@ Tested on 92,000 past cases (2011-2025, only what was known then; survivors only
   the vote   each kind of method has one say however many methods it has (its industry two). What investors
              usually pay for the company itself gets half of the total, and up to 80% the further that has always
              been from what the figures say: a company never priced like its industry (Tesla) isn't about to be
-  far off    over 3 years only 1-8% of the distance between an answer and the price closed: one that says "worth
-             three times the price" was nearly always the model's mistake. So the further out it is, the more it
-             is pulled back towards the price (PULL). The order of the stocks doesn't change
+  past sales a bank's aren't comparable over the years, and a usual margin over 100% means they weren't read
+             right: neither is used
   analysts   not counted: Wall Street has its own panel, and this answer stays independent of it
 
-Against the plain middle of all methods, the typical distance between the answer and the price a year later (after
-the market's own move) went from 43% to 31% with the vote, growth and boom rules, and to 27% with the pull; answers
-of over twice or under half the price from 21% of stocks to 2%. This makes them saner, not predictive: neither the
-old nor the new answer says which stock does better next year, and nor did any other model tried.
+This is what a company looks worth today, not where its price is heading. So an answer far from the price stays far
+from it: that is the point of it. The past cases only served to find where the methods go wrong (answers of under
+half the price: 11% of stocks with the plain middle of all methods, 5% now; over twice the price: 10% and 5%).
 
 Lynch's value and Graham's two are listed even where they don't count, with the reason. They and WACC are the
 screener's own columns (screener_more.py), so both pages always agree.
@@ -53,7 +51,6 @@ PREMIUM = 0.05            # what shares have returned a year over government bon
 YEARS = 10                # how long a cash flow is followed before it grows like the economy
 STEP = 0.01               # the range shown: a required return one point higher and lower
 GROWTH = (("rev_fwd", 0.6, -0.2, 0.5), ("rev_3y", 0.25, -0.2, 0.5), ("rev_growth", 0.15, -0.3, 0.6))   # column, weight, limits
-PULL = 1.5                # how hard an answer far from the price is pulled back: +20% becomes +18%, +100% becomes +61%
 MAX_PS = 25               # a company without a profit that costs more than this many times its sales: nothing to be sure of
 OWN = ("pe_own", "ps_own")                       # what investors usually pay for the company itself
 CASH = ("dcf", "dividend", "roe")
@@ -162,12 +159,13 @@ def _answer(models, p, firm=True):
         at = own * share + figures * (1 - share)
     all_ = ([(share, own)] if own is not None else []) + [((1 - share) * w / sum(k for k, _ in kinds), v) for w, v in kinds]
     spread = math.sqrt(sum(w * (v - at) ** 2 for w, v in all_))
-    to = at / (1 + abs(at) / PULL)
-    half = max(0.08, 0.67 * spread) + abs(at - to) / 2      # pulled a long way: less certain too
+    half = max(0.08, 0.67 * spread)
     out = lambda v: _r(p * math.exp(v))
-    # sure: the kinds are within reach of each other, or, with no past to go by, the answer is near the price
-    sure = firm and len(x) > 1 and spread < 0.8 and (own is not None or abs(at) < 0.7)
-    return {"value": out(to), "low": out(to - half), "high": out(to + half), "n": len(x), "sure": sure}
+    # sure: the kinds are within reach of each other (its past and its figures within 3.5 times), or, with no past
+    # to go by, the answer is near the price
+    near = abs(at) < 0.7 if own is None or figures is None else abs(own - figures) < 1.25
+    sure = firm and len(x) > 1 and spread < 0.8 and near
+    return {"value": out(at), "low": out(at - half), "high": out(at + half), "n": len(x), "sure": sure}
 
 
 def for_stock(r, rates, peers=None):
@@ -195,11 +193,16 @@ def for_stock(r, rates, peers=None):
     rev = r.get("revenue")
     margin = ni / rev if ni is not None and rev and rev > 0 else None
     # its usual margin: its own over 5 years, or its industry's when it hasn't reported that long
-    usual = r["nm_5y"] if r.get("nm_5y") is not None else (peers.get("net_margin") or {}).get("median")
+    # A bank's sales aren't comparable over the years, and a usual margin over 100% means past sales weren't read right
+    usual, broken = r.get("nm_5y"), (r.get("nm_5y") or 0) > 1
+    if usual is None or broken:
+        usual = (peers.get("net_margin") or {}).get("median")
+    if k == "bank":
+        usual = None
     normal = _normal(margin, usual)
     ahead = cap / r["pe_fwd"] / (rev * (1 + (r.get("rev_fwd") or 0))) if r.get("pe_fwd") and margin is not None and home else margin
     normal_fwd = _normal(ahead, usual)
-    extra, driver = _premium(r, peers)
+    extra, driver = _premium({**r, "rev_3y": None, "rev_growth": None} if k == "bank" or broken else r, peers)
     if normal < 0.8:
         extra = min(0.0, extra)      # a boom's growth is the same boom, not a reason to pay more
     more = math.exp(extra)
@@ -245,7 +248,7 @@ def for_stock(r, rates, peers=None):
         add("industry", "pe_own", "Its usual P/E", f"The price at {own:.3g} times its profit, its average over 5 years."
             + note(normal, False) + f" It costs {pe:.3g} times now.", p * own / pe * normal)
     rel, ps = r.get("ps_rel"), r.get("ps")
-    if rel:
+    if rel and k != "bank" and not broken:
         add("industry", "ps_own", "Its usual price / sales", (f"The price at {ps * rel:.3g} times its sales, the middle of the past 5 years. "
             f"It costs {ps:.3g} times now." if ps else "The price if its sales cost what they usually have over the past 5 years."), p * rel)
 
