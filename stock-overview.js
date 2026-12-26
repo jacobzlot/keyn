@@ -30,7 +30,7 @@
     // the hand: one shape, a round foot running straight into a fine tip
     const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = at(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}, ${r.toFixed(1)} on a scale from 1 to 5">
-      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${k < 2 ? 'bad' : k > 2 ? 'good' : 'ok'}` : ''}"/>`).join('')}
+      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${['worst', 'bad', 'ok', 'good', 'best'][k]}` : ''}"/>`).join('')}
       <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
   }
   function face(id, r, label) {

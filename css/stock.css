@@ -342,14 +342,14 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   transition: background .15s, color .15s, box-shadow .15s, opacity .15s;
 }
 .sk-cb svg { width: 14px; height: 14px; flex-shrink: 0; }
-.sk-cb.buy  { color: #067647; } .sk-cb.buy:hover  { background: #ecfdf3; }
+.sk-cb.buy  { color: var(--green); } .sk-cb.buy:hover  { background: #ecfdf3; }
 .sk-cb.hold { color: #344054; } .sk-cb.hold:hover { background: #f2f4f7; }
-.sk-cb.sell { color: #b42318; } .sk-cb.sell:hover { background: #fef3f2; }
+.sk-cb.sell { color: var(--red); } .sk-cb.sell:hover { background: #fef3f2; }
 .sk-cb:focus-visible { outline: 2px solid rgba(16,24,40,.35); outline-offset: 1px; }
 .sk-cb.on { color: #fff; box-shadow: inset 0 -1px 0 rgba(0,0,0,.12), 0 1px 2px rgba(16,24,40,.12); }
-.sk-cb.buy.on  { background: #079455; }
+.sk-cb.buy.on  { background: var(--green); color: #fff; }
 .sk-cb.hold.on { background: #475467; }
-.sk-cb.sell.on { background: #d92d20; }
+.sk-cb.sell.on { background: var(--red); color: #fff; }
 .sk-call.locked .sk-cb:not(.on) { opacity: .4; cursor: not-allowed; }
 .sk-call.locked .sk-cb:not(.on):hover { background: transparent; }
 .sk-call-sub {
@@ -515,11 +515,11 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-tab > .sk-sec:first-child { margin-top: 28px; }
 
 /* Overview: scorecard. Keyn Rating on the left, six plain-English verdicts on the right */
-.sk-kr.sb { --kr: #067647; --kr-ink: #05603a; --kr-tint: #ecfdf3; --kr-ring: rgba(6,118,71,.22); }
-.sk-kr.b { --kr: #17b26a; --kr-ink: #067647; --kr-tint: #ecfdf3; --kr-ring: rgba(23,178,106,.28); }
+.sk-kr.sb { --kr: var(--dark-green); --kr-ink: var(--dark-green); --kr-tint: #ecfdf3; --kr-ring: color-mix(in srgb, var(--dark-green) 26%, transparent); }
+.sk-kr.b { --kr: var(--green); --kr-ink: var(--green); --kr-tint: #ecfdf3; --kr-ring: color-mix(in srgb, var(--green) 26%, transparent); }
 .sk-kr.h { --kr: #667085; --kr-ink: #344054; --kr-tint: #f2f4f7; --kr-ring: rgba(102,112,133,.22); }
-.sk-kr.s { --kr: #f04438; --kr-ink: #b42318; --kr-tint: #fef3f2; --kr-ring: rgba(240,68,56,.24); }
-.sk-kr.ss { --kr: #b42318; --kr-ink: #912018; --kr-tint: #fef3f2; --kr-ring: rgba(180,35,24,.24); }
+.sk-kr.s { --kr: var(--red); --kr-ink: var(--red); --kr-tint: #fef3f2; --kr-ring: color-mix(in srgb, var(--red) 26%, transparent); }
+.sk-kr.ss { --kr: var(--dark-red); --kr-ink: var(--dark-red); --kr-tint: #fef3f2; --kr-ring: color-mix(in srgb, var(--dark-red) 26%, transparent); }
 .sk-kr-ic {
   display: grid; place-items: center; flex-shrink: 0; background: var(--kr);
   box-shadow: 0 1px 2px rgba(16,24,40,.14), inset 0 1px 0 rgba(255,255,255,.2);
@@ -573,11 +573,11 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-rx-s i { display: block; height: 14px; border-radius: 4px; background: #eef0f3; }
 .sk-rx-s span { display: block; margin-top: 10px; font-size: 11px; color: #b0b5bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .sk-rx-s.on span { color: var(--text); font-weight: 700; overflow: visible; }
-.sk-rx-s.on.sb i { background: #0a9f3c; }
-.sk-rx-s.on.b i { background: #3dbb6a; }
+.sk-rx-s.on.sb i { background: var(--dark-green); }
+.sk-rx-s.on.b i { background: var(--green); }
 .sk-rx-s.on.h i { background: #98a2b3; }
-.sk-rx-s.on.s i { background: #f0705f; }
-.sk-rx-s.on.ss i { background: #d92d20; }
+.sk-rx-s.on.s i { background: var(--red); }
+.sk-rx-s.on.ss i { background: var(--dark-red); }
 .sk-rx-dot { position: absolute; top: -4px; z-index: 1; width: 22px; height: 22px; margin-left: -11px; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.25); border-radius: 50%; background: #fff; border: 3px solid #101828; box-sizing: border-box; }
 .sk-rx-go { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 7px 14px; border-radius: 999px; background: rgba(var(--accent-rgb), 0.08); font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; transition: background 0.15s, color 0.15s; }
 .sk-rx-go svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }

@@ -80,11 +80,11 @@
 .ar-rate button { height: 44px; border: 0; border-radius: 10px; cursor: pointer; background: #fff; font: 600 14.5px/1 var(--font); color: #475467;
   box-shadow: 0 0 0 1px #e4e7ec, 0 1px 2px rgba(16,24,40,.04); transition: box-shadow .15s, background .15s, color .15s; }
 .ar-rate button:hover { box-shadow: 0 0 0 1px #c9ced6, 0 1px 2px rgba(16,24,40,.06); color: var(--cm-ink); }
-.ar-rate [data-v="buy"][aria-checked="true"]  { background: #ecfdf3; color: #067647; box-shadow: 0 0 0 1.5px #17b26a, 0 1px 2px rgba(16,24,40,.05); }
+.ar-rate [data-v="buy"][aria-checked="true"]  { background: #ecfdf3; color: var(--green); box-shadow: 0 0 0 1.5px var(--green), 0 1px 2px rgba(16,24,40,.05); }
 .ar-rate [data-v="hold"][aria-checked="true"] { background: #f2f4f7; color: #1d2939; box-shadow: 0 0 0 1.5px #667085, 0 1px 2px rgba(16,24,40,.05); }
-.ar-rate [data-v="sell"][aria-checked="true"] { background: #fef3f2; color: #b42318; box-shadow: 0 0 0 1.5px #f04438, 0 1px 2px rgba(16,24,40,.05); }
+.ar-rate [data-v="sell"][aria-checked="true"] { background: #fef3f2; color: var(--red); box-shadow: 0 0 0 1.5px var(--red), 0 1px 2px rgba(16,24,40,.05); }
 .ar-prev { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: var(--cm-sub); }
-.ar-pv.buy { color: #067647; } .ar-pv.sell { color: #b42318; }
+.ar-pv.buy { color: var(--green); } .ar-pv.sell { color: var(--red); }
 .ar-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .ar-row2 .cm-field > label { font-size: 12.5px; }
 .ar-row2 .cm-input, .ar-row2 .cm-select { height: 38px; padding: 0 10px; font-size: 14px; }
@@ -119,9 +119,9 @@
 .ar-sym span { font-weight: 500; color: var(--cm-sub); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ar-sym:hover { background: #e9ecf0; }
 .ar-rating { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; font: 700 13px/1 var(--font); letter-spacing: .01em; }
-.ar-rating.buy { background: #ecfdf3; color: #067647; box-shadow: inset 0 0 0 1px #abefc6; }
+.ar-rating.buy { background: #ecfdf3; color: var(--green); box-shadow: inset 0 0 0 1px #abefc6; }
 .ar-rating.hold { background: #f2f4f7; color: #344054; box-shadow: inset 0 0 0 1px #d0d5dd; }
-.ar-rating.sell { background: #fef3f2; color: #b42318; box-shadow: inset 0 0 0 1px #fecdca; }
+.ar-rating.sell { background: #fef3f2; color: var(--red); box-shadow: inset 0 0 0 1px #fecdca; }
 .ar-tag { font-size: 13px; color: var(--cm-sub); padding: 0 4px; }
 .ar-tag b { color: var(--cm-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ar-h1 { margin-top: 18px; font: 700 clamp(30px, 3vw, 40px)/1.15 var(--font); letter-spacing: -0.03em; color: var(--cm-ink); overflow-wrap: anywhere; }

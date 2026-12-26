@@ -50,11 +50,11 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sc-rt { display: inline-flex; align-items: center; gap: 8px; }
 .sc-rt b { font-weight: 700; min-width: 30px; }
 .sc-pill { display: inline-block; min-width: 74px; text-align: center; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; box-sizing: border-box; }
-.sc-pill.sb { background: var(--green); color: #fff; }
-.sc-pill.b { background: rgba(10, 159, 60, 0.12); color: #087a32; }
+.sc-pill.sb { background: var(--dark-green); color: #fff; }
+.sc-pill.b { background: rgba(10, 159, 60, 0.12); color: var(--green); }
 .sc-pill.h { background: #f2f4f7; color: #475467; }
-.sc-pill.s { background: rgba(217, 45, 32, 0.10); color: #b42318; }
-.sc-pill.ss { background: var(--red); color: #fff; }
+.sc-pill.s { background: rgba(217, 45, 32, 0.10); color: var(--red); }
+.sc-pill.ss { background: var(--dark-red); color: #fff; }
 .sc-chip { display: inline-block; width: 34px; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 0; border-radius: 6px; }
 .sc-chip.gA { background: var(--green); color: #fff; }
 .sc-chip.gB { background: rgba(10, 159, 60, 0.12); color: #087a32; }
@@ -452,7 +452,7 @@ body.ss-lock { overflow: hidden; }
 /* plain-language tags */
 .sc-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: #344054; white-space: nowrap; }
 .sc-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c4c8cf; flex: none; }
-.sc-tag.t-g::before { background: var(--green); } .sc-tag.t-f::before { background: #7cc142; } .sc-tag.t-m::before { background: #8d97a8; } .sc-tag.t-l::before { background: #ee8a80; }
+.sc-tag.t-g::before { background: var(--green); } .sc-tag.t-g2::before { background: var(--dark-green); } .sc-tag.t-m::before { background: #8d97a8; } .sc-tag.t-b2::before { background: var(--dark-red); }
 .sc-tag.t-b::before { background: var(--red); } .sc-tag.t-n { color: #667085; }
 .sc-tag.t-p1::before { background: #98a2b3; } .sc-tag.t-p2::before { background: #7c3aed; } .sc-tag.t-p3::before { background: #2f6bdc; }
 .sc-tag.t-p4::before { background: var(--green); } .sc-tag.t-p5::before { background: #0e9384; } .sc-tag.t-p6::before { background: var(--red); }
