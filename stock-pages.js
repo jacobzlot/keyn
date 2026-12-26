@@ -41,7 +41,7 @@
   // stock.analysts has the averages; /api/stock/<sym>/forecast adds each firm's call and a year of targets
   let fc = null, fcReq = null, fcFail = false, fcPick = '', fcSort = 0, fcAll = false;
   const SAY = [[1.5, 'Strong Buy', 5], [2.5, 'Buy', 4], [3.5, 'Hold', 3], [4.5, 'Sell', 2], [9, 'Strong Sell', 1]];
-  const RATE = { buy: ['Buy', 'gd'], hold: ['Hold', 'g'], sell: ['Sell', 'neg'] }, T5 = ['bad', 'weak', 'ok', 'fair', 'good'];
+  const RATE = { buy: ['Buy', 'gd'], hold: ['Hold', 'g'], sell: ['Sell', 'neg'] }, T5 = ['worst', 'bad', 'ok', 'good', 'best'];
   const tint = v => cls(Math.abs(v) < 0.005 ? 0 : v);   // what reads as 0% gets no colour
   const px = v => cx.money(v).replace(/\.00$/, ''), step = (v, t) => t.findIndex(x => v < x);
   // what an average target says about the next 12 months, by how far it is from today's price
@@ -86,7 +86,7 @@
   }
   // How far a typical target is from the average of all. The levels are from 91 large stocks (December 2026): a third
   // are within 8%, a third are more than 13% off. Fewer than five firms are too few to tell
-  const AGREE = [['Low', 'weak-ink', 'weak'], ['Medium', 'ok-ink', 'ok'], ['High', 'good', 'good']];
+  const AGREE = [['Low', 'bad', 'bad'], ['Medium', 'ok-ink', 'ok'], ['High', 'good', 'good']];
   function spread(ts) {
     if (ts.length < 5) return null;
     const s = [...ts].sort((a, b) => a - b), avg = s.reduce((a, b) => a + b, 0) / s.length, off = s.reduce((a, t) => a + Math.abs(t - avg), 0) / s.length / avg;
@@ -120,7 +120,7 @@
     const y = hist[0], ago = y && (Date.now() - Date.parse(y.d)) / 864e5;
     if (y && y.t && y.p && p && ago > 350 && ago < 380) {
       const v = y.t / p - 1, i = step(v, [-0.25, -0.1, 0.1, 0.25, Infinity]), top = Math.max(y.t, y.p, p);
-      add('Were they right last year?', `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['weak', 'ok', 'good', 'ok', 'weak'][i], ['Far too low', 'Too low', 'About right', 'Too high', 'Far too high'], 'Too low', 'Too high');
+      add('Were they right last year?', `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['bad', 'ok', 'good', 'ok', 'bad'][i], ['Far too low', 'Too low', 'About right', 'Too high', 'Far too high'], 'Too low', 'Too high');
     }
     put($('pg-fc-grid'), out.join('')); $('pg-fc-grid').className = 'kv-grid n' + (out.length || 1); show('pg-fc-why', out.length > 0);
   }
@@ -138,7 +138,7 @@
     const us = firms.map(f => up(f.target)).filter(fin).sort((a, b) => a - b), q9 = us[Math.floor((us.length - 1) * 0.9)] || 0;
     const hi = Math.max(0.1, Math.min(us[us.length - 1] || 0, Math.max(0.5, q9 * 1.5))), lo = Math.min(0, us[0] || 0), X = v => (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 100, z = X(0);
     const span = (a, b) => `left:${Math.min(a, b).toFixed(2)}%;width:${Math.abs(b - a).toFixed(2)}%`;
-    const bar = f => { const v = up(f.target); if (!fin(v)) return '<span class="fr-no">No target given</span>'; const was = cut(f) ? up(f.prior) : null, t = T5[step(v, MOVE_AT)];
+    const bar = f => { const v = up(f.target); if (!fin(v)) return '<span class="fr-no">No target given</span>'; const was = cut(f) ? up(f.prior) : null, t = v < -0.1 ? 'bad' : v < 0.1 ? 'ok' : 'good';   // how far is the bar's length
       return `${was != null && was > 0 ? `<i class="fr-was" style="${span(z, X(was))}"></i>` : ''}<i class="fr-b ${t}${v > hi ? ' far' : ''}" style="${span(z, X(v))}"></i>`; };
     put($('pg-fc-firms'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Each firm’s latest call from the past 12 months. Not every call is made public, so there can be fewer here than analysts above.')}>What each firm says</span></h2><span class="sk-card-note"><a class="sk-ranklink" href="community.html#firms">Firm rankings</a></span></div>
       <div class="fr-top"><div class="pg-chips" role="group" aria-label="Which firms">${kinds.map(([k, l, m]) => `<button type="button" class="pg-chip${k === fcPick ? ' on' : ''}" data-k="${k}" aria-pressed="${k === fcPick}">${l} ${m}</button>`).join('')}</div>
@@ -195,7 +195,7 @@
   // ── Keyn rating ─────────────────────────────────────────────────────────
   // /api/score/<sym>: seven factors scored 0–100 (50 = typical), weighed into one number; its rank among all stocks is
   // the rating. /api/stock/<sym>/ratings adds the sector rank and the technical and Wall Street ratings beside it
-  const WORDS = ['Strong Sell', 'Sell', 'Hold', 'Buy', 'Strong Buy'], INK = ['bad', 'weak-ink', 'ok-ink', 'fair-ink', 'good'];
+  const WORDS = ['Strong Sell', 'Sell', 'Hold', 'Buy', 'Strong Buy'], INK = ['worst', 'bad', 'ok-ink', 'good', 'best'];
   // In the order they stand around the score: its name here, the key in the sector data, a word per level, and the facts that
   // can explain it (row, what it says, the sector's figure), the plainest first. way: 1 where the factor is strong, −1 where
   // it is weak, 0 where it is average, so good news is never given as the reason for a poor score
@@ -296,8 +296,8 @@
     });
     const ok = pts.length >= 26; show('kr-time', ok); if (!ok) return;
     const l = pts[pts.length - 1]; l.s = d.s;
-    const was = pts.find(q => q.s && q.d >= l.d - 366) || l, ago = was.d <= l.d - 330 ? 'a year ago' : `in ${MONTHS[new Date(was.d * DAY).getUTCMonth()]} ${new Date(was.d * DAY).getUTCFullYear()}`;
-    put($('kr-time-top'), topline('How has the rating changed?', !was.s ? '' : was.s === d.s ? `Same as ${ago}` : `${d.s > was.s ? 'Up' : 'Down'} from ${was.s} ${ago}`, !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
+    const was = pts.find(q => q.s && q.d >= l.d - 366) || l;   // a year ago, or the first rating of a newer listing
+    put($('kr-time-top'), topline('How has the rating changed?', !was.s ? '' : was.s === d.s ? 'Stayed the same' : d.s > was.s ? 'Increased' : 'Decreased', !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
     put($('kr-key'), T5.map((t, i) => pts.some(q => q.s && label(q.s) === i) ? `<span class="${t}"><i></i>${WORDS[i]}</span>` : '').join('') + (pts.some(q => !q.s) ? '<span class="none"><i></i>Not rated</span>' : ''));
     chart('score', 'kr-course', box => tinted(box, pts));
   }
@@ -337,7 +337,7 @@
 
   // What else to weigh: other ratings, the latest signs, how past ratings like it did, and how badly it can go
   function behind(d, k, on, b) {
-    const out = [], lbl = t => `<span class="kf-n">${t}</span>`, T3 = ['weak', 'ok', 'good'];
+    const out = [], lbl = t => `<span class="kf-n">${t}</span>`, T3 = ['bad', 'ok', 'good'];
     const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
     const add = (title, tip, body, n, at, tn, word, x, y) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(n, at, tn, word, x, y)}</div>`);
     const R = S.ratings || {}, others = [['Keyn', on], ['Wall Street', R.wall_street && WORDS.indexOf(R.wall_street.label)], ['Price trend', R.technical && WORDS.indexOf(R.technical.label)]].filter(x => fin(x[1]) && x[1] >= 0);
@@ -369,7 +369,7 @@
       // more likely to fail than most is never low risk
       const bad = me && me.n >= 100 ? -me.p10 : null, at = Math.min({ 'Very high': 0, High: 1, Elevated: 2 }[d.f] ?? 3, 3 - (bad != null ? step(bad, [0.3, 0.4, 0.6, Infinity]) : step(h, [0.035, 0.12, 0.18, Infinity]))), w = Math.max(h, all) * 1.15, fail = k && k.failure && k.failure.level;
       add('How badly can it go?', 'How often stocks with this rating lost half their value within 12 months, in the same test on past data. The verdict also counts the company’s size and how likely it is to fail.',
-        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (fail && fail !== 'Low' ? `<p class="fm-n">The risk of the company failing is ${fail.toLowerCase()}.</p>` : ''), 4, at, ['bad', 'weak', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
+        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (fail && fail !== 'Low' ? `<p class="fm-n">The risk of the company failing is ${fail.toLowerCase()}.</p>` : ''), 4, at, ['worst', 'bad', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
     }
     const hold = (pf && pf.hold) || {};
     put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `

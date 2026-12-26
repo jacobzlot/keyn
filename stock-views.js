@@ -306,7 +306,7 @@
   function dividends() {
     const g = S.glance || {}, st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ser = (S.phase && S.phase.series) || [];
     const y = fin(q.dividend_yield) ? q.dividend_yield / 100 : g.div_status === 'None' ? 0 : null, bb = M('buyback_yield').value, last = ser[ser.length - 1] || {};
-    const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'good'], Established: ['Steady dividend', 'fair'], Starter: ['Pays a dividend', 'fair'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
+    const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['Raises its dividend', 'best'], Established: ['Steady dividend', 'good'], Starter: ['Pays a dividend', 'good'], Cut: ['Cut its dividend', 'bad'], None: last.buybacks > 0 ? ['Buybacks only', ''] : ['Pays nothing out', ''] }[g.div_status];
     const on = !isEtf() && (has.length > 0 || y > 0);
     show('dv-card', on); show('dv-year', has.length > 1); if (!on) return show('dv-shares', false);
     put($('dv-top'), topline('Dividends and buybacks', word && word[0], word && word[1]));
@@ -348,13 +348,13 @@
   }
 
   // ── Financials: Risk ────────────────────────────────────────────────────
-  const RISKS = ['Low', 'Moderate', 'High', 'Very high'], RISK_TN = ['good', 'ok', 'weak', 'bad'];
+  const RISKS = ['Low', 'Moderate', 'High', 'Very high'], RISK_TN = ['good', 'ok', 'bad', 'worst'];
   function risk() {
     const g = S.glance || {}, k = RISKS.indexOf(g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
     show('rk-card', k >= 0);
     if (k >= 0) { put($('rk-top'), topline('How risky is it?', `${RISKS[k]} risk`, RISK_TN[k])); chart('risk', 'rk-hill', b => widening(b, RISKS, k, RISK_TN[k], `${cx.SYM}: ${RISKS[k]} risk`)); }
     const rows = [['vol_1y'], ['beta_1y'], ['mdd_1y'], ['mdd_5y'], ['short_float'], ...(isBank() ? [] : [['debt_ebitda'], ['int_cover'], ['altman_z']]), ['profit_years']].map(([x]) => M(x)).filter(m => m.key);
-    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : f.level === 'High' ? 'weak' : 'bad'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
+    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : f.level === 'High' ? 'bad' : 'worst'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
     show('rk-why', rows.length > 1);
     if (rows.length > 1) { const half = Math.ceil((rows.length + (fail ? 1 : 0)) / 2), H = `<div class="kt-h"><span class="kt-n"></span><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl txt"><i>Riskier</i><i>Safer</i></span></div>`;
       put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
@@ -397,7 +397,7 @@
     return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
       draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
   }
-  const GROW = { Hypergrowth: ['Hypergrowth', 'good'], Fast: ['Growing fast', 'good'], Steady: ['Growing steadily', 'fair'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
+  const GROW = { Hypergrowth: ['Hypergrowth', 'best'], Fast: ['Growing fast', 'best'], Steady: ['Growing steadily', 'good'], Slow: ['Growing slowly', 'ok'], Shrinking: ['Shrinking', 'bad'] };
   function growth() {
     expect();
     const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || [];
@@ -424,18 +424,18 @@
     const add = (title, tip, body, n, on, tn, words) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(n, on, tn, words[on], words[0], words[n - 1])}</div>`);
     // growth: a year, over both years; from sales, as earnings can start from next to nothing
     const sg = of(e => e.rev_growth), eg = of(e => e.eps_year_ago > 0 ? e.eps_growth : null), per = l => { const h = l.filter(x => fin(x) && x > -1); return h.length ? Math.pow(h.reduce((a, x) => a * (1 + x), 1), 1 / h.length) - 1 : null; };
-    const g = fin(per(sg)) ? per(sg) : per(eg), step = (v, t) => t.findIndex(x => v < x), k = fin(g) ? step(g, [0, 0.07, 0.15, Infinity]) : -1, T4 = ['bad', 'ok', 'fair', 'good'];
+    const g = fin(per(sg)) ? per(sg) : per(eg), step = (v, t) => t.findIndex(x => v < x), k = fin(g) ? step(g, [0, 0.07, 0.15, Infinity]) : -1, T4 = ['bad', 'ok', 'good', 'best'];
     if (k >= 0) { const top = Math.max(0.1001, Math.min(1, Math.max(...sg.concat(eg).filter(fin).map(Math.abs))));
       add('Will it keep growing?', 'Growth against the year before, on average across analysts. The verdict is from sales over both years.', [['Sales', sg], ['Earnings per share', eg]].map(([n, l]) => l.some(fin) ? `<div class="ex-g">${lbl(n)}${l.map((v, i) => bar(Y[i], v, top, v < 0 ? 'neg' : 'v')).join('')}</div>` : '').join(''), 4, k, T4[k], ['Shrinking', 'Slow', 'Steady', 'Fast']); }
     // which way the estimates themselves are moving
     const mv = of(e => e.eps_90d_ago ? (e.eps_avg - e.eps_90d_ago) / Math.abs(e.eps_90d_ago) : null), m = avg(mv), up = yr.reduce((a, e) => a + ((e && e.up_30d) || 0), 0), dn = yr.reduce((a, e) => a + ((e && e.down_30d) || 0), 0);
     if (fin(m)) { const i = step(m, [-0.04, -0.01, 0.01, 0.04, Infinity]);
       add('Are they raising their numbers?', 'How the average earnings estimate has changed. Rising estimates mean analysts have become more hopeful.', `<div class="ex-g">${lbl('Earnings estimate against 90 days ago')}${mv.map((v, j) => bar(Y[j], v, 0.1, Math.abs(v) < 5e-4 ? '' : v < 0 ? 'neg' : 'gd')).join('')}</div>`
-        + (up + dn ? `<div class="ex-g">${lbl('Changes in the past 30 days')}<div class="ex-ud" aria-hidden="true">${up ? `<i class="good" style="flex:${up}"></i>` : ''}${dn ? `<i class="bad" style="flex:${dn}"></i>` : ''}</div><div class="ex-e"><span><b>${up}</b> raised</span><span><b>${dn}</b> cut</span></div></div>` : ''), 5, i, ['bad', 'weak', 'ok', 'fair', 'good'][i], ['Falling', 'Edging down', 'Holding steady', 'Edging up', 'Rising']); }
+        + (up + dn ? `<div class="ex-g">${lbl('Changes in the past 30 days')}<div class="ex-ud" aria-hidden="true">${up ? `<i class="good" style="flex:${up}"></i>` : ''}${dn ? `<i class="bad" style="flex:${dn}"></i>` : ''}</div><div class="ex-e"><span><b>${up}</b> raised</span><span><b>${dn}</b> cut</span></div></div>` : ''), 5, i, ['worst', 'bad', 'ok', 'good', 'best'][i], ['Falling', 'Edging down', 'Holding steady', 'Edging up', 'Rising']); }
     // how far apart the lowest and the highest are; the average sits in the middle, the track is 50% either side
     const rg = yr.map((e, i) => e && fin(e.eps_low) && fin(e.eps_high) && e.eps_avg ? { l: Y[i], e, a: (e.eps_low - e.eps_avg) / Math.abs(e.eps_avg), b: (e.eps_high - e.eps_avg) / Math.abs(e.eps_avg) } : null).filter(r => r && r.e.eps_analysts > 1);
     if (rg.length) { const w = avg(rg.map(r => r.b - r.a)), i = w > 0.6 ? 0 : w > 0.25 ? 1 : 2, at = v => Math.max(0, Math.min(100, 50 + v * 100)), n = Math.max(...rg.map(r => r.e.eps_analysts));
-      add('How much do they agree?', 'The lowest and the highest earnings estimate, with the average marked. The further apart, the less certain the average.', lbl(`Earnings per share, ${n} analysts`) + rg.map(r => `<div class="ex-r"><span>${r.l}</span><b>${eps(r.e.eps_avg)}</b><span class="ex-t"><i style="left:${at(r.a).toFixed(1)}%;right:${(100 - at(r.b)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>Lowest <b>${eps(r.e.eps_low)}</b></span><span>Highest <b>${eps(r.e.eps_high)}</b></span></span></div>`).join(''), 3, i, ['weak', 'ok', 'good'][i], ['Far apart', 'Some spread', 'Close']); }
+      add('How much do they agree?', 'The lowest and the highest earnings estimate, with the average marked. The further apart, the less certain the average.', lbl(`Earnings per share, ${n} analysts`) + rg.map(r => `<div class="ex-r"><span>${r.l}</span><b>${eps(r.e.eps_avg)}</b><span class="ex-t"><i style="left:${at(r.a).toFixed(1)}%;right:${(100 - at(r.b)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>Lowest <b>${eps(r.e.eps_low)}</b></span><span>Highest <b>${eps(r.e.eps_high)}</b></span></span></div>`).join(''), 3, i, ['bad', 'ok', 'good'][i], ['Far apart', 'Some spread', 'Close']); }
     if (es.length) put($('ex-top'), topline('What analysts expect', k < 0 ? '' : ['Sales to shrink', 'Slow growth', 'Steady growth', 'Fast growth'][k], T4[k]));
     put($('ex-grid'), out.join('')); $('ex-grid').className = 'kv-grid n' + (out.length || 1); show('ex-grid', out.length > 0);
     const b = $('ex-more'); b.hidden = !out.length; b.textContent = exAll ? 'Hide every estimate' : 'Show every estimate'; b.setAttribute('aria-expanded', String(exAll)); show('ex-all', !out.length || exAll);
@@ -443,7 +443,7 @@
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────
-  const VAL = { Cheap: 'good', 'Slightly cheap': 'fair', 'In line': 'ok', 'Slightly expensive': 'weak', Expensive: 'bad' };
+  const VAL = { Cheap: 'best', 'Slightly cheap': 'good', 'In line': 'ok', 'Slightly expensive': 'bad', Expensive: 'worst' };
   function valuation() {
     // every method, which of them fit this company and the middle of those come from the server (fair_value.py)
     const g = S.glance || {}, p = price(), f = (!isEtf() && S.compare && S.compare.fair) || {}, w = p ? f.models || [] : [], a = p ? f.answer : null, bank = isBank(), kind = f.kind;
@@ -499,7 +499,7 @@
   let wsAsk = false, wsFirms = null;
   function street(p) {
     const c = (!isEtf() && S.stock && S.stock.analysts && S.stock.analysts.consensus) || {}, avg = c.target_mean, on = !!(p && avg); show('vl-ws', on); $('vl-own').parentNode.classList.toggle('solo', !on); if (!on) return on;
-    const u = avg / p - 1, i = [-0.25, -0.1, 0.1, 0.25, Infinity].findIndex(x => u < x), tn = ['bad', 'weak', 'ok', 'fair', 'good'][i], many = c.target_high > c.target_low, n = c.analysts;
+    const u = avg / p - 1, i = [-0.25, -0.1, 0.1, 0.25, Infinity].findIndex(x => u < x), tn = ['worst', 'bad', 'ok', 'good', 'best'][i], many = c.target_high > c.target_low, n = c.analysts;
     put($('vl-ws-top'), topline('What does Wall Street expect?', ['A big drop', 'A drop', 'Little change', 'A rise', 'A big rise'][i], tn)
       + stats([stat('Average target', `${pm(avg)} <small class="${dir(u)}">${spct(u)}</small>`, 'Where analysts expect the price in 12 months.'), many ? stat('Range', `${pm(c.target_low)} to ${pm(c.target_high)}`, 'The lowest and the highest target.') : '', n ? stat('Analysts', String(n), 'How many of them give a target.') : '']));
     const ask = () => { if (wsAsk || !many) return; wsAsk = true; cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/forecast`).then(j => { wsFirms = j.firms || []; street(price()); }).catch(() => {}); };   // each firm's own target, once the page is seen
@@ -519,7 +519,7 @@
     return by.map(([k, l, tip, xs]) => {
       const on = xs.filter(x => x.fits), vs = on.map(x => x.value).sort((x, y) => x - y), h = vs.length >> 1, u = vs.length ? (vs.length % 2 ? vs[h] : (vs[h - 1] + vs[h]) / 2) / p - 1 : null, i = u == null ? -1 : u > 0.25 ? 0 : u > 0.1 ? 1 : u >= -0.1 ? 2 : u >= -0.25 ? 3 : 4;
       const rows = xs.map(x => bar(BRIEF[x.key] || x.name, x.value, (x.fits ? '' : 'Not counted. ' + x.why + ' ') + x.what, !x.fits)).join('');
-      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span></h3><div class="kb-m">${rows}${xs.some(x => !x.fits) ? '<p class="fm-n">Faded: not counted, made for other kinds of company.</p>' : ''}</div>${K.meter(5, i, i < 0 ? 'na' : ['good', 'fair', 'ok', 'weak', 'bad'][i], i < 0 ? 'None fits' : ['Cheap', 'Slightly cheap', 'Fairly priced', 'Slightly expensive', 'Expensive'][i], 'Cheap', 'Expensive')}</div>`; });
+      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span></h3><div class="kb-m">${rows}${xs.some(x => !x.fits) ? '<p class="fm-n">Faded: not counted, made for other kinds of company.</p>' : ''}</div>${K.meter(5, i, i < 0 ? 'na' : ['best', 'good', 'ok', 'bad', 'worst'][i], i < 0 ? 'None fits' : ['Cheap', 'Slightly cheap', 'Fairly priced', 'Slightly expensive', 'Expensive'][i], 'Cheap', 'Expensive')}</div>`; });
   }
   // What has to come true for today's price to be right, what its money earns, and how far the methods agree
   function behind(f, a, p) {
@@ -532,10 +532,10 @@
         lbl(roe ? 'Return on equity' : dv ? 'Dividend growth a year' : 'Growth a year') + bars([['Today’s price needs', need, 'v', fin(n.need) ? '' : n.over ? 'Over 60%' : 'Below −20%'], [roe ? 'Earned in the past year' : 'Analysts expect, sales', n.expect, 'g'], [roe ? 'Average, 5 years' : dv ? 'Past years' : 'Past 3 years, sales', n.past, 'g']]), d > e ? 0 : d < -e ? 2 : 1, ['bad', 'ok', 'good'], dv || roe ? ['More than it managed', 'About the same', 'Less than it managed'] : ['More than expected', 'As expected', 'Less than expected']); }
     if (c) { const d = c.ret - c.cost, bank = c.what === 'roe';
       add('Does it earn enough?', bank ? 'Return on equity against the return its owners ask for. Only a bank or insurer that earns more is worth more than its book value.' : 'Return on invested capital against WACC, the return its owners and lenders ask for. Growth only adds value when it earns more.',
-        lbl('A year, for every $100 in the business') + bars([['It earns', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'Its owners ask for' : 'Its money costs (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'bad' : 'weak', 'ok', 'fair', 'good'], ['Less', 'About even', 'More', 'Far more']); }
+        lbl('A year, for every $100 in the business') + bars([['It earns', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'Its owners ask for' : 'Its money costs (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'worst' : 'bad', 'ok', 'good', 'best'], ['Less', 'About even', 'More', 'Far more']); }
     if (a && a.n > 1 && out.length < 2) { const w = f.models.filter(x => x.fits && x.group !== 'street'), hi = w.filter(x => x.value >= p).length, lo = w.length - hi, ls = w.map(x => Math.log(x.value)), mid = ls.reduce((x, y) => x + y, 0) / ls.length, s = 1.34 * Math.sqrt(ls.reduce((x, y) => x + (y - mid) ** 2, 0) / ls.length), at = v => Math.max(0, Math.min(100, 50 + (v / a.value - 1) * 62.5));
       add('How much do the methods agree?', 'The further apart they are, the less any one answer means.', `<div class="ex-g">${lbl(`${w.length} methods against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div>
-        <div class="ex-g"><div class="ex-r"><span>Fair value</span><b>${pm(a.value)}</b><span class="ex-t"><i style="left:${at(a.low).toFixed(1)}%;right:${(100 - at(a.high)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>From <b>${pm(a.low)}</b></span><span>To <b>${pm(a.high)}</b></span></span></div></div>`, s > 0.6 ? 0 : s > 0.3 ? 1 : 2, ['weak', 'ok', 'good'], ['Far apart', 'Some spread', 'Close']); }
+        <div class="ex-g"><div class="ex-r"><span>Fair value</span><b>${pm(a.value)}</b><span class="ex-t"><i style="left:${at(a.low).toFixed(1)}%;right:${(100 - at(a.high)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>From <b>${pm(a.low)}</b></span><span>To <b>${pm(a.high)}</b></span></span></div></div>`, s > 0.6 ? 0 : s > 0.3 ? 1 : 2, ['bad', 'ok', 'good'], ['Far apart', 'Some spread', 'Close']); }
     return out;
   }
 
@@ -670,7 +670,7 @@
   // One row per question: the yearly figures as a small curve, then the answer on a four-step scale
   function phase() {
     const d = S.phase; if (!d) return;
-    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'fair', 'good'];
+    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'good', 'best'];
     const back = rows.length >= 4 ? rows[rows.length - 4] : null, ev = Object.fromEntries((d.evidence || []).map(([k, v, n]) => [k, [v, n]]));
     const add = (q, key, f, words, on, tn, tip, name) => out.push({ q, key, f, words, on, tn: tn || T4[on], tip, name });
     const m = v => money(v, cur), p = v => pct(v);
@@ -682,7 +682,7 @@
       const on = bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3;
       add('Is it buying back stock?', 'buybacks', m, ['No', 'Less than it issues', 'Holding steady', 'Shares falling'], on, on === 0 ? 'na' : T4[on], `Money spent on its own shares each year.${ch == null ? '' : ` The number of shares went ${ch < 0 ? 'down' : 'up'} ${pct(Math.abs(ch), 1)} in 3 years.`}`, 'Buybacks');
       const last = rows[rows.length - 1], dn = last.dividends || 0, dt = back ? back.dividends || 0 : 0, r = dn && dt ? dn / dt - 1 : null, o2 = !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2;
-      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, ['na', 'bad', 'fair', 'good'][o2], 'Dividends paid each year.', 'Dividends');
+      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, ['na', 'bad', 'good', 'best'][o2], 'Dividends paid each year.', 'Dividends');
     }
     show('sk-ph-proof', out.length > 0);
     put($('sk-ph-grid'), out.map((t, i) => `<div class="kq"><div class="kq-q">${esc(t.q)} ${info(t.tip, rows.slice(-6).reverse().filter(r => r[t.key] != null).map(r => ['Fiscal ' + r.fy, t.f(r[t.key])]))}</div><div class="kq-c" id="ph-c${i}"></div>${K.meter(4, t.on, t.tn, t.words[t.on], t.words[0], t.words[3])}</div>`).join(''));

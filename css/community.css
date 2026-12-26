@@ -5,7 +5,7 @@
    ─────────────────────────────────────────────────────────────────────────── */
 .cm [hidden], [hidden].cm-hide { display: none !important; }
 .cm { --cm-line: #e6e8ec; --cm-line-2: #eceef1; --cm-sub: #667085; --cm-faint: #98a2b3; --cm-label: #86868b;
-      --cm-buy: #087a32; --cm-hold: #344054; --cm-sell: #b42318; --cm-ink: #0b0f14; color: var(--text); }
+      --cm-buy: var(--green); --cm-hold: #344054; --cm-sell: var(--red); --cm-ink: #0b0f14; color: var(--text); }
 
 /* ── Page shell (community / profile / thesis / pricing / settings / admin) ── */
 .cm-page { width: 100%; max-width: var(--page-w, 1440px); margin: 0 auto; padding: 28px var(--page-pad, 24px) 80px; }
@@ -106,9 +106,9 @@
 .cm-av.firm { background: #f3f4f6; color: #344054; border: 1px solid var(--cm-line); }
 .cm-av.anon { background: #f3f4f6; color: var(--cm-faint); border: 1px dashed #d0d5dd; }
 .cm-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font: 700 12px/1 var(--font); letter-spacing: .01em; white-space: nowrap; }
-.cm-pill.buy { background: #e7f6ec; color: var(--cm-buy, #087a32); }
+.cm-pill.buy { background: #e7f6ec; color: var(--cm-buy, var(--green)); }
 .cm-pill.hold { background: #eaecf0; color: var(--cm-hold, #344054); }
-.cm-pill.sell { background: #fdecea; color: var(--cm-sell, #b42318); }
+.cm-pill.sell { background: #fdecea; color: var(--cm-sell, var(--red)); }
 .cm-pill.bullish { background: #e7f6ec; color: var(--cm-buy); font-weight: 600; }
 .cm-pill.bearish { background: #fdecea; color: var(--cm-sell); font-weight: 600; }
 .cm-pill.firm { background: #f2f4f7; color: #475467; font-weight: 600; }
@@ -153,8 +153,8 @@ a.ks:hover > b { color: var(--accent); }
 .ks-card.firm .ks-st { margin-top: 14px; padding-top: 0; border-top: 0; }
 .ks-card h4 { margin: 0 0 8px; font: 600 13px/1.3 var(--font); color: #0b0f14; } .ks-on, .ks-mx { margin-top: 14px; padding-top: 14px; border-top: 1px solid #eceef1; }
 .ks-on > div { display: grid; grid-template-columns: 82px 38px 1fr auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12.5px; font-variant-numeric: tabular-nums; } .ks-on b { font-weight: 600; color: #0b0f14; } .ks-on em { font-style: normal; color: #667085; }
-.ks-on .buy, .ks-on .up, .ks-mx .buy b { color: #0a8f45; } .ks-on .sell, .ks-on .dn, .ks-mx .sell b { color: #d92d20; } .ks-on b.hold { color: #667085; }
-.ks-mb { display: flex; gap: 3px; height: 9px; } .ks-mb i { border-radius: 3px; min-width: 4px; } .ks-mb i:first-child { border-radius: 5px 3px 3px 5px; } .ks-mb i:last-child { border-radius: 3px 5px 5px 3px; } .ks-mb .buy { background: #0a9f3c; } .ks-mb .hold { background: #98a2b3; } .ks-mb .sell { background: #d92d20; } .ks-mx.wait .ks-mb { border-radius: 5px; background: #f2f4f7; }
+.ks-on .buy, .ks-on .up, .ks-mx .buy b { color: var(--green); } .ks-on .sell, .ks-on .dn, .ks-mx .sell b { color: var(--red); } .ks-on b.hold { color: #667085; }
+.ks-mb { display: flex; gap: 3px; height: 9px; } .ks-mb i { border-radius: 3px; min-width: 4px; } .ks-mb i:first-child { border-radius: 5px 3px 3px 5px; } .ks-mb i:last-child { border-radius: 3px 5px 5px 3px; } .ks-mb .buy { background: var(--green); } .ks-mb .hold { background: #98a2b3; } .ks-mb .sell { background: var(--red); } .ks-mx.wait .ks-mb { border-radius: 5px; background: #f2f4f7; }
 .ks-card .ks-mx p { display: flex; justify-content: space-between; margin: 7px 0 0; font-size: 12.5px; color: #667085; }
 
 /* ── Posts ── */

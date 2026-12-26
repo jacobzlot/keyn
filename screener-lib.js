@@ -549,7 +549,10 @@
     earnings_time: [['Before open', 'n'], ['After close', 'n'], ['During market', 'n'], ['Not confirmed', 'm']],
   };
   const TONE = {};
-  for (const [k, list] of Object.entries(TAGS)) TONE[k] = Object.fromEntries(list);
+  for (const [k, list] of Object.entries(TAGS)) {   // on a five-step scale the two ends are the darker green and red
+    const has = t => list.some(x => x[1] === t), at = { g: has('f') ? 'g2' : 'g', f: 'g', l: 'b', b: has('l') ? 'b2' : 'b' };
+    TONE[k] = Object.fromEntries(list.map(([w, t]) => [w, at[t] || t]));
+  }
 
   // Short column headers for the table
   const SHORT = { keyn: 'Keyn', keyn_pts: 'Keyn Pts', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',

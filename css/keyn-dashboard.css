@@ -9,8 +9,8 @@
     --accent-soft: #cdb6f8;     /* muted bars next to an accent bar */
     --green: #0a9f3c;           /* gains and good ratings only, never the brand */
     --red: #d92d20;
-    --dark-green: #0a7a30;
-    --dark-red: #A80D0D;
+    --dark-green: #0a7a30;      /* the top of a scale: strong buy, best */
+    --dark-red: #a80d0d;        /* the bottom of it: strong sell, worst */
     --text: #111827;
     --muted: #4b5563;
     --sidebar-w: 250px;
