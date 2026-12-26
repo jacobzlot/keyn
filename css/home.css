@@ -15,17 +15,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   max-width: var(--page-w);
   margin: 0 auto;
 }
-/* links every visitor needs; out of the way while the page is being customized */
-.hm-foot {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 28px;
-  max-width: var(--page-w); margin: 0 auto; padding: 0 var(--page-pad) 32px;
-  font-size: 13px; line-height: 20px; color: rgba(16,24,40,0.62);
-}
-.hm-foot nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
-.hm-foot p { margin: 0; }
-.hm-foot a { color: inherit; text-decoration: none; }
-.hm-foot a:hover { color: var(--text); text-decoration: underline; }
-.hm-editing .hm-foot { display: none; }
 .hm-card { background: var(--panel); border-radius: 8px; }
 .hm-loading, .hm-empty { color: rgba(16,24,40,0.4); font-size: 15px; padding: 24px 4px; }
 .up { color: var(--green); }

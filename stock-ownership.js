@@ -40,7 +40,7 @@
     const paint = () => {
       const all = rows(kind).filter(r => !q || r.find.includes(q));
       put(e('[data-c]'), chips(kinds, kind, title)); put(e('thead'), `<tr>${head(kind)}</tr>`);
-      put(e('tbody'), all.slice(0, n).map(r => `<tr>${line(r, kind)}</tr>`).join('') || `<tr><td class="ow-0" colspan="6">Nothing matches.</td></tr>`);
+      put(e('tbody'), all.slice(0, n).map(r => `<tr${K.src(r.url)}>${line(r, kind)}</tr>`).join('') || `<tr><td class="ow-0" colspan="6">Nothing matches.</td></tr>`);
       more.hidden = all.length <= 10; more.textContent = all.length > n ? `Show ${num(Math.min(50, all.length - n))} more` : 'Show fewer';
     };
     box.onclick = ev => {
@@ -113,8 +113,8 @@
       kinds: [['', 'All', list.length], ['increased', 'Added', of('increased').length], ['new', 'New', of('new').length], ['decreased', 'Trimmed', of('decreased').length], ['gone', 'Sold out', gone.length]].filter(x => x[2]),
       rows: s => s === 'gone' ? gone : s ? of(s) : list,
       head: s => s === 'gone' ? '<th>Fund</th><th>Owned before</th><th class="pg-om">Shares before</th><th>Now</th>' : '<th>Fund</th><th>Owns</th><th class="pg-om"></th><th class="pg-om">Shares</th><th' + (paid ? ' class="pg-om"' : '') + '>Worth</th>' + (paid ? `<th><span class="sk-dotted"${cx.tipAttr('An estimate: funds never report what they paid. The shares a fund added in a quarter are counted at the stock’s average price that quarter, from its reports since 2013. Below it is how far today’s price is from that.')}>Avg. cost<span class="pg-om">, est.</span></span></th>` : '') + '<th>Change</th>',
-      line: (x, s) => s === 'gone' ? `<td><b>${esc(fund(x.name))}</b></td><td>${p100(x.prev_pct, 2)}</td><td class="pg-om">${count(x.prev_shares)}</td><td class="dn">Sold out</td>`
-        : `<td><b>${esc(fund(x.name))}</b></td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td${paid ? ' class="pg-om"' : ''}>${x.value ? cx.big(x.value) : NA}</td>${paid ? `<td>${cost(x)}</td>` : ''}<td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
+      line: (x, s) => s === 'gone' ? `<td>${K.from(x.url, `<b>${esc(fund(x.name))}</b>`)}</td><td>${p100(x.prev_pct, 2)}</td><td class="pg-om">${count(x.prev_shares)}</td><td class="dn">Sold out</td>`
+        : `<td>${K.from(x.url, `<b>${esc(fund(x.name))}</b>`)}</td><td><b>${p100(x.pct_out, 2)}</b></td><td class="ow pg-om"><i style="width:${((x.pct_out || 0) / max * 100).toFixed(1)}%"></i></td><td class="pg-om">${count(x.shares)}</td><td${paid ? ' class="pg-om"' : ''}>${x.value ? cx.big(x.value) : NA}</td>${paid ? `<td>${cost(x)}</td>` : ''}<td class="${{ new: 'up', increased: 'up', decreased: 'dn' }[x.status] || ''}">${moved(x)}</td>` });
   }
   // Circles packed as close to the middle as they fit, the largest first. Wide boxes get a wide group
   function pack(rs, flat) {
@@ -226,7 +226,7 @@
     table(box, { title: 'Every trade', cls: 'ow-i', find: 'Find a person or role', tip: 'Insiders have two days to report a trade to the SEC. Only buying and selling on the market says what they think of the price. The rest is pay, options, taxes and gifts.',
       kinds: [['', 'All', list.length], ['P', 'Bought', of('P').length], ['S', 'Sold', of('S').length], ['o', 'Other', rest.length]].filter(x => x[2]), rows: c => c === 'o' ? rest : c ? of(c) : list,
       head: () => '<th>Insider</th><th>What</th><th class="pg-om">Shares</th><th class="pg-om">Price</th><th>Value</th><th class="pg-om">Owns now</th><th>Date</th>',
-      line: t => `<td><b>${esc(filed(t.owner_name))}</b><small>${esc(t.relationship || '')}</small></td><td class="${t.code === 'P' ? 'up' : t.code === 'S' ? 'dn' : ''}">${CODE[t.code] || 'Other'}</td><td class="pg-om">${fin(t.shares) ? num(t.shares) : NA}</td><td class="pg-om">${t.price ? cx.money(t.price) : NA}</td><td>${t.value ? cx.big(t.value) : NA}</td><td class="pg-om">${fin(t.shares_after) ? num(t.shares_after) : NA}</td><td>${when(t.trade_date || t.filed_date)}</td>` });
+      line: t => `<td>${K.from(t.url, `<b>${esc(filed(t.owner_name))}</b>`)}<small>${esc(t.relationship || '')}</small></td><td class="${t.code === 'P' ? 'up' : t.code === 'S' ? 'dn' : ''}">${CODE[t.code] || 'Other'}</td><td class="pg-om">${fin(t.shares) ? num(t.shares) : NA}</td><td class="pg-om">${t.price ? cx.money(t.price) : NA}</td><td>${t.value ? cx.big(t.value) : NA}</td><td class="pg-om">${fin(t.shares_after) ? num(t.shares_after) : NA}</td><td>${when(t.trade_date || t.filed_date)}</td>` });
   }
   // Money coming in from the left and going out to the right, as streams through what is held. A stream is as thick as its share
   // of the money. With only one side the block stands at the other end. l, r: [{ n, l: name, s: shorter name, v, say }]; c: the block's three lines
@@ -298,11 +298,15 @@
   const LEVEL = [2, 5, 10, 20, Infinity], ANTI = ['good', 'fair', 'ok', 'weak', 'bad'];
   const pc2 = v => p100(v, v < 2 ? 2 : 1);   // small figures differ in the second decimal
   let shAll = false;
+  // the report itself: every stock on that day. The file comes out later than the figures, so the newest report has no link yet
+  const FINRA = d => Date.now() - Date.parse(d) > 21 * 864e5 ? `https://cdn.finra.org/equity/otcmarket/biweekly/shrt${d.replace(/-/g, '')}.csv` : null;
   function shorts() {
     const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
-    show('sh-top', on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
+    show('sh-top', on); shortCard(on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
     const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio);
-    put($('sh-head'), topline('How heavily is it bet against?', ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'][k], ANTI[k], si ? when(si.as_of) : ''));
+    const HEAVY = ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'];
+    put($('sh-head'), topline('How heavily is it bet against?', HEAVY[k], ANTI[k], si ? when(si.as_of) : ''));
+    put($('ov-short-h'), `<div class="kf-h"><h3 class="kf-t"><a href="#short" data-goto="short">Short interest</a></h3><b class="${ANTI[k]}">${HEAVY[k]} bet against</b></div>`);
     const ds = h.map(r => r.days).filter(fin), da = ds.length > 5 ? ds.reduce((a, v) => a + v, 0) / ds.length : null, peers = (si && si.peers) || {}, cap = (state.S.live && state.S.live.marketCap) ?? (state.S.stock && state.S.stock.quote && state.S.stock.quote.market_cap);
     const usd = si && p ? si.shares * p : null, part = usd && cap ? usd / cap * 100 : null, HOW = ['Very low', 'Low', 'Moderate', 'High', 'Very high'];
     const peaks = [
@@ -311,7 +315,7 @@
       kr >= 0 && { l: 'Against its average', v: spct(rel / 100), n: rel, at: [-25, -8, 8, 25, Infinity], a: -60, z: 60, w: ['Far below', 'Below', 'About average', 'Above', 'Far above'], tip: 'How far the share sold short is from its own average of the past year.', say: [`${pc2(now)} sold short now`, `${pc2(si.avg_pct)} on average this past year`] },
       fin(days) && { l: 'Days to buy back', v: days.toFixed(1), n: days, at: [2, 4, 7, 10, Infinity], z: 15, w: HOW, tip: 'How many days of normal trading it would take short sellers to buy back everything they sold.', say: [`${days.toFixed(1)} days of normal trading`, da && `${da.toFixed(1)} on average this past year`] },
       fin(oi) && { l: 'Put to call ratio', v: oi.toFixed(2), n: oi, at: [0.4, 0.6, 0.9, 1.3, Infinity], z: 2, w: ['Expects a rise', 'Leans to a rise', 'Balanced', 'Leans to a fall', 'Expects a fall'], tip: 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.', say: [`${Math.round(oi * 100)} bets on a fall for every 100 on a rise`, 'Around 70 is usual'] }].filter(Boolean);
-    chart('short', 'sh-chart', b => ridge(b, peaks));
+    chart('short', 'sh-chart', b => ridge(b, peaks)); chart('overview', 'ov-short-c', b => ridge(b, peaks, 250));
 
     const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
     const pm = Math.max(now, peers.group || 0, peers.all || 0), gap = peers.group ? now / peers.group : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1;
@@ -325,8 +329,14 @@
     show('sh-all', h.length > 1); if (h.length < 2) return;
     const rows = [...h].reverse(), list = shAll ? rows : rows.slice(0, 6);
     put($('sh-all'), `<div class="sk-card-hdr"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Brokers report short positions to FINRA twice a month. Each report comes out about two weeks later. Earlier share counts are adjusted for splits.')}>Every report</span></h2></div>
-      <table class="sk-table ow-t ow-s"><thead><tr><th>Date</th><th>Sold short</th><th>Change</th><th class="pg-om">Shares</th><th>Days to buy back</th></tr></thead><tbody>${list.map((r, i) => { const b = rows[i + 1], c = b && b.shares ? r.shares / b.shares - 1 : null; return `<tr><td><b>${when(r.date)}</b></td><td><b>${pc2(r.pct)}</b></td><td class="${!fin(c) || Math.abs(c) < 0.0005 ? '' : c > 0 ? 'dn' : 'up'}">${fin(c) ? spct(c, 1) : NA}</td><td class="pg-om">${count(r.shares)}</td><td>${fin(r.days) ? r.days.toFixed(1) : NA}</td></tr>`; }).join('')}</tbody></table>${rows.length > 6 ? `<button type="button" class="sk-read-more">${shAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
+      <table class="sk-table ow-t ow-s"><thead><tr><th>Date</th><th>Sold short</th><th>Change</th><th class="pg-om">Shares</th><th>Days to buy back</th></tr></thead><tbody>${list.map((r, i) => { const b = rows[i + 1], c = b && b.shares ? r.shares / b.shares - 1 : null; return `<tr${K.src(FINRA(r.date))}><td>${K.from(FINRA(r.date), `<b>${when(r.date)}</b>`, 'Open FINRA’s report for every stock (a large text file)')}</td><td><b>${pc2(r.pct)}</b></td><td class="${!fin(c) || Math.abs(c) < 0.0005 ? '' : c > 0 ? 'dn' : 'up'}">${fin(c) ? spct(c, 1) : NA}</td><td class="pg-om">${count(r.shares)}</td><td>${fin(r.days) ? r.days.toFixed(1) : NA}</td></tr>`; }).join('')}</tbody></table>${rows.length > 6 ? `<button type="button" class="sk-read-more">${shAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
     $('sh-all').onclick = e => { if (e.target.closest('button')) { shAll = !shAll; shorts(); } };
+  }
+  // The same picture on the Overview, beside sales and profit. Its place is kept while the figures load
+  function shortCard(on) {
+    const S = state.S, wait = !on && !S.extras && !!S.stock && !S.stock.is_etf;
+    show('ov-short', on || wait); if (wait) put($('ov-short-h'), '<div class="kf-h"><h3 class="kf-t">Short interest</h3></div>');
+    show('ov-two', !!((on || wait) || !$('ov-trend').hidden));
   }
   function squeeze(p, d) {   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
     const on = Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
@@ -334,11 +344,12 @@
   }
   // Every figure is a peak in one range: the higher and redder it stands, the more heavily the stock is bet against.
   // Heights follow the five levels the words and colours use, so peaks of different figures can be compared
-  function ridge(box, list) {
-    const W = Math.round(box.clientWidth), n = list.length, key = W + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
+  let ridges = 0;
+  function ridge(box, list, height) {
+    const id = box._rid || (box._rid = 'sh' + ++ridges), W = Math.round(box.clientWidth), n = list.length, key = W + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
     const sm = W < 620, T = sm ? 54 : 46, cw = W / n, X = i => cw * (i + 0.5), kn = list.map(q => step(q.n, q.at)), tone = i => ANTI[kn[i]];
     const high = list.map((q, i) => { const lo = kn[i] ? q.at[kn[i] - 1] : q.a || 0, hi = fin(q.at[kn[i]]) ? q.at[kn[i]] : q.z; return Math.max(0.09, (kn[i] + Math.max(0, Math.min(1, (q.n - lo) / (hi - lo)))) / 5); });
-    const tall = sm ? 175 : 258, B = Math.round(T + Math.max(0.45, ...high) * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
+    const tall = height || (sm ? 175 : 258), B = Math.round(T + Math.max(0.45, ...high) * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
     // soft peaks that run into each other and come down to the ground at both ends
     const s = cw * 0.36, end = x => { const u = Math.max(0, 1 - Math.min(x, W - x) / (cw * 0.5)); return (1 - u * u) ** 2 / Math.exp(-0.9 * (u * cw * 0.5 / s) ** 2); }, raw = x => high.reduce((a, v, i) => a + v * Math.exp(-0.9 * ((x - X(i)) / s) ** 2), 0) * end(x);
     const fit = high.map((v, i) => v / raw(X(i))), m = 1.5, up = x => { const at = Math.max(0, Math.min(n - 1, x / cw - 0.5)), i = Math.floor(at), q = at - i, e = q * q * (3 - 2 * q); return raw(x) * (fit[i] + ((fit[i + 1] ?? fit[i]) - fit[i]) * e); };
@@ -351,8 +362,8 @@
       if (turn) { leg(a, 'ok', 0, 0.5); leg('ok', b, 0.5, 1); } else leg(a, b, 0, 1);
     });
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="sh-r" role="img" aria-label="${list.map((q, i) => `${q.l} ${q.v}, ${q.w[kn[i]].toLowerCase()}`).join('. ')}">
-      <defs><linearGradient id="sh-c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${stops.map(([o, c]) => `<stop offset="${o.toFixed(4)}" style="stop-color:${c}"/>`).join('')}</linearGradient><linearGradient id="sh-f" gradientUnits="userSpaceOnUse" x1="0" y1="${B - tall}" x2="0" y2="${B}"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient><mask id="sh-m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#sh-f)"/></mask></defs>
-      <g class="r"><path d="${line}Z" fill="url(#sh-c)" mask="url(#sh-m)"/><path d="${line}Z" class="l"/></g>${list.map((q, i) => `<text x="${f1(X(i))}" y="${f1(Math.min(...pts.filter(p => Math.abs(p[0] - X(i)) < 26).map(p => p[1])) - (sm ? 10 : 14))}" text-anchor="middle">${q.v}</text>`).join('')}</svg>
+      <defs><linearGradient id="${id}c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${stops.map(([o, c]) => `<stop offset="${o.toFixed(4)}" style="stop-color:${c}"/>`).join('')}</linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${B - tall}" x2="0" y2="${B}"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient><mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${id}f)"/></mask></defs>
+      <g class="r"><path d="${line}Z" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${line}Z" class="l" style="stroke:url(#${id}c)"/></g>${list.map((q, i) => `<text x="${f1(X(i))}" y="${f1(Math.min(...pts.filter(p => Math.abs(p[0] - X(i)) < 26).map(p => p[1])) - (sm ? 10 : 14))}" text-anchor="middle">${q.v}</text>`).join('')}</svg>
       <div class="sh-k" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${list.map((q, i) => `<div><p><span class="sk-dotted"${cx.tipAttr(q.tip)}>${q.l}</span></p><b class="${tone(i)}">${q.w[kn[i]]}</b></div>`).join('')}</div>`;
     const svg = box.firstChild, text = svg.querySelectorAll('text'), cols = box.querySelectorAll('.sh-k > div'), tip = tipFor(box, W), off = () => { box.classList.remove('hot'); [...text, ...cols].forEach(t => t.classList.remove('on')); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = e => {

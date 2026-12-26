@@ -61,6 +61,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px;
   font-size: 14px; font-weight: 400; color: #86868b; min-height: 20px;
 }
+.sk-hov { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-sub-line b { color: rgba(16,24,40,0.9); font-weight: 600; }
 .sk-sub-line .sk-up, .sk-sub-line .sk-dn { margin-right: 4px; font-weight: 400; }
 .sk-sep { display: inline-block; width: 14px; }
@@ -291,7 +292,17 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-price-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .sk-price-row .sk-price { font-size: var(--fs-40); }
 #sk-tags { margin-top: 12px; }
-.sk-main > .sk-chart-wrap { margin-top: 4px; }
+.sk-top-l > .sk-chart-wrap { margin-top: 4px; }
+/* the chart, and the key statistics beside it (under it on a small screen) */
+.sk-top-l { min-width: 0; }
+@media (min-width: 1001px) {
+  .sk-top { display: flex; align-items: flex-start; gap: 48px; padding-bottom: 28px; }
+  .sk-top:has(#sk-chart-wrap[hidden]) { padding-bottom: 0; }
+  .sk-top-l { flex: 1; }
+  .sk-top > .ko-stats { flex: 0 0 292px; margin: 10px 0 0; padding: 0; border: 0; }
+  .sk-top .ko-g.ko-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 24px; margin: 0; }
+}
+.sk-top:has(#sk-chart-wrap[hidden]) .ko-stats { display: none; }
 
 /* Trading / Market Stats / Performance panels */
 

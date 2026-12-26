@@ -32,9 +32,13 @@ class Funds(unittest.TestCase):
     def test_split_since_the_quarter(self):   # SanDisk: 9% of the company until the shares were restated
         d = O.funds(held(a=100, b=50), held(a=80, b=50), {"a", "b"}, {"a", "b"}, 1600, 12.5, 8, 8)
         self.assertEqual((d["shares"], d["ownership_pct"], d["value"]), (1200, 75.0, 15000))
-        self.assertEqual(d["list"][0], {"name": "a", "shares": 800, "value": 10000.0, "pct_out": 50.0, "status": "increased", "cik": "a",
+        self.assertEqual(d["list"][0], {"name": "a", "shares": 800, "value": 10000.0, "pct_out": 50.0, "status": "increased", "cik": "a", "url": None,
                                         "prev_shares": 640, "change": 160})
         self.assertEqual(d["list"][1]["status"], "unchanged")
+
+    def test_each_fund_links_to_its_report(self):
+        d = O.funds({"102909": {"name": "V", "shares": 5, "value": 5, "accession": "0000102909-26-000031"}}, {}, {"102909"}, {"102909"})
+        self.assertEqual(d["list"][0]["url"], "https://www.sec.gov/Archives/edgar/data/102909/000010290926000031/0000102909-26-000031-index.htm")
 
     def test_split_between_the_quarters(self):
         d = O.funds(held(a=800), held(a=100), {"a"}, {"a"}, 1600, 1, 1, 8)

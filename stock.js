@@ -472,7 +472,7 @@
     if (hoverHdr) {
       $('sk-price').textContent = fp(hoverHdr.price);
       $('sk-delta').innerHTML = deltaPair(hoverHdr.chg, hoverHdr.pct, fd);
-      $('sk-sub-line').innerHTML = `<span>${esc(hoverHdr.label)}</span>`;
+      $('sk-sub-line').innerHTML = `<span class="sk-hov">${esc(hoverHdr.label)}</span>`;
       return;
     }
     $('sk-price').textContent = fp(price);
@@ -510,7 +510,7 @@
   let extras = null;      // /api/stock/<sym>/extras (short interest, put/call, size rank)
   async function loadExtras() {
     if (isOther || (stock && stock.is_etf)) return;
-    try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { return; }
+    try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { extras = {}; }
     renderTags();
     updateTabs();
   }
@@ -526,7 +526,7 @@
 
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
 
-  // Key statistics under the chart: a name with its figure right below it, twelve to a stock, nothing else
+  // Key statistics beside the chart (under it on a small screen): a name with its figure right below it, twelve to a stock, nothing else
   function renderQuick() {
     const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {};
     const isEtf = stock && stock.is_etf, items = [];
@@ -551,9 +551,9 @@
       const range = () => { add('52-week high', usd(L.high52 ?? q.high_52w)); add('52-week low', usd(L.low52 ?? q.low_52w)); };
       const close = () => add('Previous close', usd(L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close));   // the close the price above is measured from
       const today = () => { add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); add('Open price', usd(L.open ?? q.open)); };
-      // rows of four for a stock, a fund or an index, of three for a coin
+      // in pairs, as they stand beside the chart: high and low, open and close
       if (isIndex) { today(); close(); range(); V(); A(); }
-      else if (isOther) { V(); A(); today(); range(); close(); }
+      else if (isOther) { V(); A(); today(); close(); range(); }
       else { A(); today(); V(); range(); close(); }
       if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
       else if (!isIndex) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
@@ -574,18 +574,18 @@
     const hours = interval.endsWith('m') && r !== '1d' ? '&hours=regular' : '';
     return (await getJSON(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=${interval}&range=${r}${hours}`))?.chart?.result?.[0];
   }
-  // More prices than the screen can show: keep each short stretch's low and high, so no peak or dip is lost.
-  function thin(pts, width) {
-    const most = Math.max(200, Math.floor(width / 1.5)), n = pts.length; if (n <= most) return pts;
-    const per = (n - 2) / (most / 2 - 1), keep = [pts[0]]; let vol = 0, from = 1;
-    for (let k = 1; from < n - 1; k++) {
-      const to = Math.min(n - 1, Math.max(from + 1, Math.round(1 + k * per))); let a = from, b = from;
-      for (let i = from; i < to; i++) { if (pts[i].p < pts[a].p) a = i; if (pts[i].p > pts[b].p) b = i; }
-      const at = a === b ? [a] : [Math.min(a, b), Math.max(a, b)];
-      for (let i = from; i < to; i++) { vol += pts[i].v; if (at.includes(i)) { keep.push({ ...pts[i], v: vol }); vol = 0; } }
-      from = to;
-    }
-    keep.push({ ...pts[n - 1], v: pts[n - 1].v + vol }); return keep;
+  // One price about every four pixels: enough to show each real move, without minute-to-minute noise.
+  // Every price kept is a real one (the last of its stretch), and the range's high and low always stay.
+  const GAP = 4;
+  function thin(pts, x) {   // x(i): where point i falls, in pixels
+    const n = pts.length; if (n < 3) return pts;
+    let lo = 0, hi = 0; pts.forEach((p, i) => { if (p.p < pts[lo].p) lo = i; if (p.p > pts[hi].p) hi = i; });
+    const slot = i => Math.floor(x(i) / GAP), keep = []; let vol = 0;
+    pts.forEach((p, i) => {
+      vol += p.v;
+      if (i === 0 || i === n - 1 || i === lo || i === hi || slot(i) !== slot(i + 1)) { keep.push({ ...p, v: vol }); vol = 0; }
+    });
+    return keep;
   }
   let chartReq = 0;
   async function loadChart(silent) {
@@ -623,7 +623,7 @@
           prior = pts.length > 0 && etDay(pts[pts.length - 1].t) !== etDay(Date.now() / 1000);
         }
         if (pts.length >= 2) {
-          session = tradingDay(pts[pts.length - 1].t, meta);
+          session = tradingDay(pts, meta);
           // before the open Yahoo's chartPreviousClose is the close of two sessions back: use the last close
           if (base == null && !prior) base = meta.regularMarketTime < session.open && meta.regularMarketPrice != null
             ? meta.regularMarketPrice : (meta.chartPreviousClose ?? meta.previousClose);
@@ -633,7 +633,12 @@
       const day = range === '1D' && !prior;
       base = (day ? dayBase() : null) ?? base ?? (day ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
       const intraday = pts.length > 2 && etDay(pts[1].t) === etDay(pts[2].t);
-      pts = thin(pts, $('sk-chart-wrap').clientWidth || 1000);
+      if (session) {   // the chart runs from the first trade to the last; only a day still trading keeps room for what is to come
+        session.from = pts[0].t;
+        session.to = Date.now() / 1000 < session.end ? session.end : pts[pts.length - 1].t;
+      }
+      const wide = ($('sk-chart-wrap').clientWidth || 1000) - PADX * 2, all = pts;
+      pts = thin(all, session ? i => dayFrac(session, all[i].t) * wide : i => i / (all.length - 1) * wide);
       if (!silent && lastShape) morph = { from: lastShape, t0: performance.now() };
       const cmpBase = range === '1D' ? cmpR?.previousClose : pts[0].c;
       const cmp = cmpR && cmpBase && pts.every(x => x.c != null) ? { name: cmpR.name || cmpR.symbol, base: cmpBase, abs: isKeyn } : null;
@@ -667,15 +672,15 @@
   const canvas = $('sk-chart');
   const chartLabel = $('sk-chart-label');
   let geom = null, hoverI = null, sel = null, dragging = false;
-  const BG = '#ffffff';
+  const BG = '#ffffff', PADX = 5;   // side room: just enough for the dot at the end of the line
 
   // Straight from price to price, so every move shows
   function linePath(ctx, xs, ys) { ctx.moveTo(xs[0], ys[0]); for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]); }
 
-  // Chart height: about 30% of the window (like Robinhood), at least 180px
+  // Chart height: about 36% of the window, at least 220px
   function fitChart() {
     const wrap = $('sk-chart-wrap');
-    const h = Math.round(Math.max(180, window.innerHeight * 0.3));
+    const h = Math.round(Math.max(220, window.innerHeight * 0.36));
     if (wrap.style.height !== h + 'px') wrap.style.height = h + 'px';
   }
 
@@ -694,7 +699,7 @@
 
     const { pts, base, session, cmp } = chartData;
     const n = pts.length;
-    const PADX = 16, PADT = 40, PADB = 16;      // top room for the hover date label
+    const PADT = 40, PADB = 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
     let xs = session
       ? pts.map(p => PADX + dayFrac(session, p.t) * plotW)
@@ -791,15 +796,6 @@
       ctx.beginPath(); ctx.arc(xs[n - 1], ys[n - 1], 4, 0, Math.PI * 2); ctx.fill();
     }
 
-    // edge fades
-    const fade = Math.min(48, W * 0.06);
-    let g = ctx.createLinearGradient(0, 0, fade, 0);
-    g.addColorStop(0, BG); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, fade, H);
-    g = ctx.createLinearGradient(W - fade, 0, W, 0);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, BG);
-    ctx.fillStyle = g; ctx.fillRect(W - fade, 0, fade, H);
-
     geom = { xs, ys, W, H, pts };
 
     // legend for the comparison: each line's change over the range, or to the hovered point
@@ -853,7 +849,9 @@
   }
 
   function setHover(h) {
-    const was = hoverHdr;
+    const was = hoverHdr, line = $('sk-sub-line');
+    if (h && !was) line.style.minHeight = line.offsetHeight + 'px';   // the line can wrap at rest: it keeps its height while pointing, so the page under it stays put
+    else if (!h) line.style.minHeight = '';
     hoverHdr = h;
     if (h || was) renderHeader();
   }
@@ -870,23 +868,26 @@
 
   // The day's sessions (unix seconds): pre-market from 4:00 ET, regular 9:30–16:00, after hours to 20:00.
   // Yahoo's trading periods when they cover this day (so early closes are right), else those times.
-  function tradingDay(t, meta) {
-    const mid = t - (t % 60) - etMinutes(t) * 60;   // midnight ET
+  // After hours last four hours at most: on a half day they end at 17:00, though Yahoo says 20:00. An index has none.
+  function tradingDay(pts, meta) {
+    const t = pts[pts.length - 1].t, mid = t - (t % 60) - etMinutes(t) * 60;   // midnight ET
     const per = k => [...((meta.tradingPeriods || {})[k] || []).flat(), (meta.currentTradingPeriod || {})[k]]
       .find(p => p && p.start >= mid && p.start < mid + 86400);
     const pre = per('pre'), reg = per('regular'), post = per('post');
-    return { start: pre?.start ?? mid + 240 * 60, open: reg?.start ?? mid + 570 * 60,
-             close: reg?.end ?? mid + 960 * 60, end: post?.end ?? mid + 1200 * 60 };
+    const open = reg?.start ?? mid + 570 * 60, close = reg?.end ?? mid + 960 * 60, index = meta.instrumentType === 'INDEX';
+    const start = index ? open : pre?.start ?? mid + 240 * 60, end = index ? close : Math.min(post?.end ?? mid + 1200 * 60, close + 4 * 3600);
+    return { start: Math.min(start, pts[0].t), open, close, end: Math.max(end, t) };   // never short of a trade there is
   }
 
-  // Where t falls across the day (0–1). An extended-hours minute gets half the width of a regular one,
+  // Where t falls across the chart (0–1, from s.from to s.to). An extended-hours minute gets half the width of a regular one,
   // so the session keeps most of the chart.
   const EXT_W = 0.5;
   function dayFrac(s, t) {
     const width = u => EXT_W * Math.min(Math.max(u - s.start, 0), s.open - s.start)
       + Math.min(Math.max(u - s.open, 0), s.close - s.open)
       + EXT_W * Math.min(Math.max(u - s.close, 0), s.end - s.close);
-    return width(t) / width(s.end);
+    const a = width(s.from), b = width(s.to);
+    return b > a ? (width(t) - a) / (b - a) : 0;
   }
 
   // The latest day in a multi-day intraday reply, and the regular-hours close of the day before it

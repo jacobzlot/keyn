@@ -173,25 +173,6 @@ def _peers(cols, i, nice):
     return None, None, None
 
 
-# Scores the page draws as a hill of every company, with this one marked: (column, lowest, highest)
-HILLS = {"moat": ("moat", 0, 10), "risk": ("risk_score", 0, 100)}
-
-
-def hills(table):
-    """How many companies sit at each step of each score, over all companies worth $300M or more."""
-    cols, out = table["cols"], {}
-    cap, primary = cols["market_cap"], cols.get("primary")
-    for name, (col, lo, hi) in HILLS.items():
-        n = [0] * 20
-        for j, v in enumerate(cols.get(col) or []):
-            v = _num(v)
-            if v is not None and (cap[j] or 0) >= MIN_CAP and (not primary or primary[j] != "No"):
-                n[min(19, max(0, int((v - lo) / (hi - lo) * 20)))] += 1
-        if sum(n) >= 100:
-            out[name] = [lo, hi, n]
-    return out
-
-
 def _tidy(cols):
     """Columns put right. Operating cash flow of the last 12 months, and the price against it. The screener's own p_ocf uses the last
     full fiscal year, which next to price / free cash flow (12 months) can come out the wrong way round. And price / book only where our own
@@ -204,15 +185,14 @@ def _tidy(cols):
     return {**cols, "pb": pb, "ocf": ocf, "p_ocf": [m / o if o and o > 0 and m else None for m, o in zip(cap, ocf)]}
 
 
-def for_stock(table, sym, at=None, nice=None, hill=None):
+def for_stock(table, sym, at=None, nice=None):
     cols = table["cols"]
     i = at.get(sym) if at is not None else next((k for k, s in enumerate(cols["symbol"]) if s == sym), None)
     if i is None:
         return None
     peers, name, kind = _peers(cols, i, nice)
-    marks = {k: [_num(cols[c][i])] + v for k, v in (hill or {}).items() for c in [HILLS[k][0]] if _num(cols[c][i]) is not None}
     if not peers:
-        return {"symbol": sym, "groups": [], "hills": marks} if marks else None
+        return None
     others = [j for j in peers if j != i]
     cols = _tidy(cols)
     need = ("net_income", "ebitda", "ebit", "fcf", "ocf", "debt")
@@ -269,4 +249,4 @@ def for_stock(table, sym, at=None, nice=None, hill=None):
         if items:
             out.append({"key": gkey, "name": gname, "rows": items})
     return {"symbol": sym, "group": name, "kind": kind, "peers": len(others), "as_of": table.get("as_of"),
-            "groups": out, "hills": marks}
+            "groups": out}

@@ -222,6 +222,22 @@
       <rect x="0" y="${f1((H - trunk) / 2)}" width="4" height="${f1(trunk)}" rx="2" class="ks-trunk"/></svg>`;
     return trunk;
   }
+  // Money from one or two places on the left to up to three on the right, each stream as thick as its amount. ins, outs: [[name, amount, colour]]
+  function flow(box, { ins, outs, fmt, label, H = 250 }) {
+    const W = Math.round(box.clientWidth), has = l => l.filter(x => x[1] > 0), L = has(ins), R = has(outs), tot = L.reduce((a, x) => a + x[1], 0); if (W < 80 || !tot || !R.length) return;
+    const id = 'k' + (++uid), cap = 5, side = W < 420 ? 104 : 138, gap = 26, room = H - gap * (Math.max(L.length, R.length) - 1) - 8, x0 = side, x1 = W - side;
+    const lay = l => { const h = l.map(x => Math.max(3, x[1] / tot * room)), all = h.reduce((a, v) => a + v, 0) + gap * (l.length - 1); let y = (H - all) / 2; return l.map((x, i) => { const o = { n: x[0], v: x[1], c: x[2], y, h: h[i], at: y }; y += h[i] + gap; return o; }); };
+    // names stay clear of each other where a stream is thin
+    const words = (l, x, anchor) => { let low = -99; return l.map(o => { const y = Math.max(low + 40, Math.min(H - 22, o.y + o.h / 2 - 3)); low = y; return `<text x="${f1(x)}" y="${f1(y)}" class="ks-n" style="text-anchor:${anchor}"><tspan>${esc(o.n)}</tspan><tspan x="${f1(x)}" dy="19" class="v">${fmt(o.v)}</tspan></text>`; }).join(''); };
+    const l = lay(L), r = lay(R); let g = '', k = 0, left = l[0].v;
+    r.forEach(o => { let need = o.v; while (need > tot * 1e-6 && k < l.length) {   // each stream is filled from the top source down
+      const s = l[k], q = Math.min(need, left), hs = q / s.v * s.h, ho = q / o.v * o.h;
+      g += `<path d="${band(x0 + cap, s.at, s.at + hs, x1 - cap, o.at, o.at + ho)}" class="ks-f ${o.c}"/>`; s.at += hs; o.at += ho; need -= q; left -= q;
+      if (left <= tot * 1e-6) { k++; left = l[k] ? l[k].v : 0; } } });
+    const ends = (list, x) => list.map(o => `<rect x="${f1(x)}" y="${f1(o.y)}" width="${cap}" height="${f1(o.h)}" rx="2" class="ks-e ${o.c}"/>`).join('');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" id="${id}">${g}${ends(l, x0)}${ends(r, x1 - cap)}${words(l, 0, 'start')}${words(r, x1 + 14, 'start')}</svg>`;
+  }
+
   // Sales on the left, what is left of them after each cost on the right. A company losing money has
   // no profit to follow, so its costs are drawn against its sales plus the loss that covers the rest.
   function income(box, { rev, gp, oi, ni, fmt, label, H: h0 }) {
@@ -282,25 +298,24 @@
   }
 
   // ── Hill: how many companies sit where, this one marked ─────────────────
-  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle; mark: a dot and the figure on the curve
-  function hill(box, { spread, v, mid, fmt, H = 120, mark = true, midName = 'Industry', tone: tn = 'na', label, slice, foot = true, wide }) {
+  // spread: [lowest, highest, counts]; v: this company; mid: the industry's middle
+  function hill(box, { spread, v, mid, fmt, H = 120, midName = 'Industry', tone: tn = 'na', label }) {
     const W = Math.round(box.clientWidth); if (W < 80 || !spread) return;
-    const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - (foot ? 24 : 4);
-    const N = c.reduce((a, b) => a + b, 0), soft = wide ? 5 : N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
+    const [lo, hi, c] = spread, n = c.length, id = 'k' + (++uid), T = 26, B = H - 24;
+    const N = c.reduce((a, b) => a + b, 0), soft = N < 30 ? 16 : N < 80 ? 7 : 3;   // few companies: smoother, or every one is a bump
     const s = c.map((_, i) => { let a = 0, w = 0; for (let k = -7; k <= 7; k++) if (i + k >= 0 && i + k < n) { const q = Math.exp(-k * k / soft); a += c[i + k] * q; w += q; } return a / w; }), mx = Math.max(...s) || 1;
     const X = x => (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * W, Y = q => B - q / mx * (B - T);
-    const edge = (a, b) => wide ? Math.max(0, a + (a - b) / 2) : a * 0.92, p = [[0, Y(edge(s[0], s[1]))], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(edge(s[n - 1], s[n - 2]))]];
+    const p = [[0, Y(s[0] * 0.92)], ...s.map((q, i) => [(i + 0.5) / n * W, Y(q)]), [W, Y(s[n - 1] * 0.92)]];
     const yAt = x => { for (let i = 1; i < p.length; i++) if (p[i][0] >= x) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1); return p[p.length - 1][1]; };
     const line = curve(p), area = `${line}L${W},${B}L0,${B}Z`;
-    const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = slice ? X(slice[0]) : xv == null ? 0 : Math.max(0, xv - W * 0.035), b = slice ? X(slice[1]) : xv == null ? 0 : Math.min(W, xv + W * 0.035);
+    const xv = fin(v) ? Math.max(5, Math.min(W - 5, X(v))) : null, a = xv == null ? 0 : Math.max(0, xv - W * 0.035), b = xv == null ? 0 : Math.min(W, xv + W * 0.035);
     const side = xv == null ? 'middle' : xv < 60 ? 'start' : xv > W - 60 ? 'end' : 'middle', xm = fin(mid) ? X(mid) : null;
-    const showMid = xm != null && foot;
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label || '')}"><defs>${grad(id + 'g', 'kg-g')}${grad(id + 'v', 'kg-t ' + tn)}<clipPath id="${id}c"><rect x="${f1(a)}" y="0" width="${f1(Math.max(0, b - a))}" height="${H}"/></clipPath></defs>
       <path d="${area}" fill="url(#${id}g)"/><path d="${line}" class="kn-l"/>
       ${xv == null ? '' : `<g clip-path="url(#${id}c)"><path d="${area}" fill="url(#${id}v)"/><path d="${line}" class="kn-l on ${tn}"/></g>`}
       <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="kx-g z"/>
-      ${showMid ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
-      ${xv == null || !mark ? '' : `<circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
+      ${xm != null ? `<line x1="${f1(xm)}" x2="${f1(xm)}" y1="${f1(yAt(xm))}" y2="${B}" class="kn-m"/><text x="${f1(Math.max(2, Math.min(W - 2, xm)))}" y="${H - 7}" class="kx-x" style="text-anchor:${xm < 60 ? 'start' : xm > W - 60 ? 'end' : 'middle'}">${esc(midName)} ${fmt(mid)}</text>` : ''}
+      ${xv == null ? '' : `<circle cx="${f1(xv)}" cy="${f1(yAt(xv))}" r="5.5" class="kn-d ${tn}"/>
         <text x="${f1(side === 'start' ? 0 : side === 'end' ? W : xv)}" y="${f1(Math.max(12, yAt(xv) - 13))}" class="kn-t" style="text-anchor:${side}">${fmt ? fmt(v) : ''}</text>`}</svg>`;
   }
 
@@ -312,6 +327,7 @@
 
   // ── A titled chart with headline numbers that follow the pointer ────────
   // read(i): [{ k: name, sw: swatch class, v: value, d: small print, c: class }], when(i): period; i null = latest
+  // The period stands on the title's line: beside the numbers, a wide one (-111%) would push it down and move the chart.
   function figure(host, { title, right = '', read, when, draw, tip }) {
     if (!host._fig) {
       host.classList.add('kf');
@@ -319,13 +335,26 @@
       host._fig = true;
     }
     const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
-    put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
+    const above = when && title && !right, day = i => `<span class="kf-w">${esc(when(i))}</span>`;
+    if (!above) put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
     const paint = i => {
-      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when ? `<span class="kf-w">${esc(when(i))}</span>` : ''}` : '');
+      put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when && !above ? day(i) : ''}` : '');
+      if (above) put(q('.kf-o'), day(i));
     };
     paint(null);
     draw(q('.kf-c'), paint);
   }
+
+  // ── Links to the source ─────────────────────────────────────────────────
+  // A table row that opens the report it came from: put src(url) in its <tr>, and its first words in from(url, html),
+  // the link the keyboard reaches. Pages without a url show plain text
+  const OUT = '<svg class="k-out" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h6v6M12 4 4.5 11.5"/></svg>', web = u => /^https:\/\//.test(u || '');
+  const src = u => web(u) ? ` class="k-src" data-src="${esc(u)}"` : '';
+  const from = (u, html, what = 'Open the report') => web(u) ? `<a class="k-from" href="${esc(u)}" target="_blank" rel="noopener" title="${what}">${html}${OUT}</a>` : html;
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-src]'); if (!r || e.target.closest('a,button') || String(window.getSelection())) return;
+    window.open(r.dataset.src, '_blank', 'noopener');
+  });
 
   // ── Cards ───────────────────────────────────────────────────────────────
   // A row of companies or funds. list: [{ sym, name, v: the figure, c: its class, s: a word under it, pic }]
@@ -388,5 +417,5 @@
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
 
-  window.KeynKit = { fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();

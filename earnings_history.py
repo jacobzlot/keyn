@@ -121,3 +121,27 @@ def past(yahoo, kept, cal, filings):
     name = lambda k: f"{k[1]}Q{k[0]}"
     return [{"quarter": name(k), "fiscal_quarter": fiscal.get(k) or (name(_k(_n(k) + gap)) if gap is not None else None),
              "filed": None, "as_filed": False, **rows[k]} for k in sorted(rows)][-KEEP:]
+
+
+PERIODIC = ("10-Q", "10-K", "10-QT", "10-KT", "20-F", "40-F")
+
+
+def reports(lists, cik, since):
+    """Where to read each report. lists: EDGAR's column lists of a company's filings, from `since` (ISO date) on.
+    -> {"filings": [{period, quarter, form, filed, url}], "releases": [{filed, url}]} newest first. A release is the 8-K
+    with the results in it, out on the day itself; the 10-Q or 10-K comes with it or some days later."""
+    filings, releases = {}, {}
+    for r in lists:
+        col = lambda k: r.get(k) or []
+        for form, filed, period, acc, doc, items in zip(col("form"), col("filingDate"), col("reportDate"),
+                                                         col("accessionNumber"), col("primaryDocument"), col("items")):
+            if filed < since:
+                continue
+            url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/{doc or ''}"
+            if form in PERIODIC and period:
+                y, q = calendar_quarter(period)
+                filings.setdefault(acc, {"period": period, "quarter": f"{q}Q{y}", "form": form, "filed": filed, "url": url})
+            elif form == "8-K" and "2.02" in (items or "").split(","):
+                releases.setdefault(acc, {"filed": filed, "url": url})
+    newest = lambda d: sorted(d.values(), key=lambda x: x["filed"], reverse=True)
+    return {"filings": newest(filings), "releases": newest(releases)}

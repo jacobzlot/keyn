@@ -1036,7 +1036,7 @@ def _report_periods():
 
 def _holders(cusips, period):
     rows = _db_rows("""SELECT f.filer_cik, max(f.filer_name) AS name,
-                              sum(h.shares)::bigint AS shares, sum(h.value)::bigint AS value
+                              sum(h.shares)::bigint AS shares, sum(h.value)::bigint AS value, max(f.accession) AS accession
                        FROM inst_holdings h JOIN inst_filings f USING (accession)
                        WHERE h.cusip = ANY(%s) AND f.effective AND f.period = %s
                        GROUP BY f.filer_cik""", (cusips, period))
@@ -1243,16 +1243,17 @@ def _load_insider_trades(sym):
     t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
     if not t or not t[0]["cik"]:
         return []
-    return ownership.trades_today([_jsonable(r) for r in _db_rows(
-        """SELECT quarter, owner_name, relationship, code, trade_date, shares, value FROM (
+    rows = ownership.trades_today([_jsonable(r) for r in _db_rows(
+        """SELECT quarter, owner_name, relationship, code, trade_date, shares, value, accession FROM (
              SELECT date_trunc('quarter', trade_date)::date AS quarter, owner_name, max(relationship) AS relationship, code,
-                    trade_date, sum(shares) AS shares, sum(value) AS value,
+                    trade_date, sum(shares) AS shares, sum(value) AS value, max(accession) AS accession,
                     row_number() OVER (PARTITION BY date_trunc('quarter', trade_date)
                                        ORDER BY trade_date DESC, sum(value) DESC NULLS LAST, owner_name) AS n
              FROM insider_trades WHERE issuer_cik = %s AND code IN ('P', 'S')
                AND trade_date >= date_trunc('quarter', CURRENT_DATE) - interval '21 months' AND trade_date <= CURRENT_DATE
              GROUP BY owner_name, code, trade_date) x
            WHERE n <= %s ORDER BY quarter DESC, n""", (t[0]["cik"], TRADES_SHOWN))], _splits(sym))
+    return [{**{k: v for k, v in r.items() if k != "accession"}, "url": ownership.filing_url(t[0]["cik"], r["accession"])} for r in rows]
 
 
 @app.route("/api/stock/<sym>/insider-trades")
@@ -1379,7 +1380,8 @@ def _load_ownership(sym):
                FROM insider_trades WHERE issuer_cik = %s
                ORDER BY trade_date DESC NULLS LAST, accession DESC, seq LIMIT 1000""", (t[0]["cik"],))], _splits(sym))
         out["stakes"] = ownership.stakes(rows)
-        out["insiders"] = [{k: v for k, v in r.items() if k not in ("direct", "accession", "seq")} for r in rows]
+        out["insiders"] = [{**{k: v for k, v in r.items() if k not in ("direct", "accession", "seq")},
+                            "url": ownership.filing_url(t[0]["cik"], r["accession"])} for r in rows]
     d = _funds(sym)
     if d:
         out["holders"], out["closed"] = d["list"][:300], d["closed"][:100]
@@ -2491,14 +2493,13 @@ def api_stock_compare(sym):
     import fair_value
     import industry_compare
     def load(ver, at):
-        hill = cached("compare_hills:" + ver, 600, lambda: industry_compare.hills(t))
-        out = industry_compare.for_stock(t, sym, at, _plain_industry, hill)
+        out = industry_compare.for_stock(t, sym, at, _plain_industry)
         i = at.get(sym)
         if i is not None and t["cols"]["sector"][i]:
             peers = {m["key"]: m for g in (out or {}).get("groups", []) for m in g["rows"]}
             fair = fair_value.for_stock({k: v[i] for k, v in t["cols"].items()}, t.get("rates"), peers)
             if fair and fair["models"]:
-                out = dict(out or {"symbol": sym, "groups": [], "hills": {}}, fair=fair)
+                out = dict(out or {"symbol": sym, "groups": []}, fair=fair)
         return out
     try:
         t = _screen_table_now()
@@ -2566,19 +2567,26 @@ def _filing_rows(recent, cik):
     return out
 
 
-def _load_filings(sym):
-    t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
-    if not t or not t[0]["cik"]:
-        return None
+def _submissions(name):
+    """One of EDGAR's lists of a company's filings, or None when there is none."""
     from jobs.common import SEC_UA
-    cik = t[0]["cik"]
-    r = http.get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json",
-                 headers={"User-Agent": SEC_UA, "Accept-Encoding": "gzip"}, timeout=8)
+    r = http.get(f"https://data.sec.gov/submissions/{name}", headers={"User-Agent": SEC_UA, "Accept-Encoding": "gzip"}, timeout=8)
     if r.status_code == 404:
         return None
     if not r.ok:
         raise UpstreamError(f"SEC returned {r.status_code}", r.status_code)
-    return {"symbol": sym, "filings": _filing_rows((r.json().get("filings") or {}).get("recent") or {}, cik),
+    return r.json()
+
+
+def _load_filings(sym):
+    t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"]:
+        return None
+    cik = t[0]["cik"]
+    d = _submissions(f"CIK{int(cik):010d}.json")
+    if d is None:
+        return None
+    return {"symbol": sym, "filings": _filing_rows((d.get("filings") or {}).get("recent") or {}, cik),
             "all_url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={int(cik):010d}"}
 
 
@@ -2595,6 +2603,33 @@ def api_stock_filings(sym):
     if not out:
         return jsonify({"error": "not available"}), 404
     return json_response(out, 1800)
+
+
+def _load_reports(sym):
+    """The filing behind each quarter and year of the last ten years (earnings_history.reports), for the links in the tables."""
+    t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"]:
+        return None
+    cik = t[0]["cik"]
+    f = (_submissions(f"CIK{int(cik):010d}.json") or {}).get("filings") or {}
+    since = (datetime.date.today() - datetime.timedelta(days=366 * 10 + 120)).isoformat()
+    older = [x["name"] for x in f.get("files") or [] if (x.get("filingTo") or "") >= since][:3]   # a big company's list comes in parts
+    return earnings_history.reports([f.get("recent") or {}] + [_safe(_submissions, n) or {} for n in older], cik, since)
+
+
+@app.route("/api/stock/<sym>/reports")
+def api_stock_reports(sym):
+    sym = valid_symbol(sym).upper()
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        out = cached(f"reports:{sym}", 6 * 3600, lambda: _load_reports(sym))
+    except Exception as e:
+        log.warning("reports %s: %s: %s", sym, type(e).__name__, e)
+        return error_response(e)
+    if not out:
+        return jsonify({"error": "not available"}), 404
+    return json_response(out, 3600)
 
 
 @app.route("/api/stock/<sym>/forecast")
