@@ -142,9 +142,18 @@ def test_usual_price_to_sales():
     up = ps_rel(days, [50.0] * 363 + [100.0], sales)
     assert abs(up - flat / 2) < 1e-6                        # twice today's price: half the way back
     assert ps_rel(days[-30:], [50.0] * 30, sales) is None   # listed half a year ago
+    assert ps_rel(days[-97:], [50.0] * 97, sales) is None   # under two years, like SanDisk
+    assert ps_rel(days[-180:], [50.0] * 180, sales)
     Q = [{"period_end": date(2026, 3 * q, 28), "revenue": 90.0, "shares_diluted": 10, "filed": date(2026, 11, 1)} for q in (1, 2, 3)]
     Q.append({"period_end": date(2025, 12, 28), "revenue": 90.0, "shares_diluted": 10, "filed": date(2026, 2, 1)})
     assert statements.sales_history(A, Q, [])[-1] == (date(2026, 9, 28), 36.0)
+
+
+def test_borrowing_rate():
+    from screener_more import _borrowing_rate as rate
+    assert rate(5e9, 100e9, 4.0) == 0.05
+    assert rate(1.4e9, 163e9, 4.0) == rate(None, 163e9, 4.0) == rate(0, 0, 4.0) == 0.055       # Ford: without Ford Credit's
+    assert rate(9e9, 10e9, 4.0) == 0.15
 
 
 def test_foreign_company_and_missing_figures():

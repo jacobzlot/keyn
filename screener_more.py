@@ -88,6 +88,13 @@ def _pos(a, b):
     return a / b if a is not None and b is not None and b > 0 else None
 
 
+def _borrowing_rate(interest, debt, tnx):
+    """What borrowing costs a company: its interest over its debt. With none, or under 1% (a convertible's coupon, or
+    interest that leaves out a finance arm's, like Ford Credit's), what a sound company pays: the 10-year rate and 1.5%."""
+    rate = _pos(interest, debt)
+    return min(0.15, rate) if rate is not None and rate >= 0.01 else tnx / 100 + 0.015
+
+
 def _chg(a, b):
     return a / b - 1 if a is not None and b is not None and b > 0 else None
 
@@ -347,8 +354,7 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
     debt = r["debt"]
     if None not in (tnx, beta, debt) and cap:
         re_ = tnx / 100 + max(0.5, min(2.5, beta)) * 0.05
-        rd = _pos(fs.get("_int"), debt) if debt else None
-        rd = max(0.01, min(0.15, rd)) if rd is not None else tnx / 100 + 0.015
+        rd = _borrowing_rate(fs.get("_int"), debt, tnx)
         t = r.get("tax_rate")
         t = t if t is not None and 0 <= t <= 0.35 else 0.21
         r["wacc"] = (cap * re_ + debt * rd * (1 - t)) / (cap + debt)

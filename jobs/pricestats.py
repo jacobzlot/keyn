@@ -249,7 +249,7 @@ def pe_avgs(pdays, pvals, px, eps_hist):
 
 
 def ps_rel(pdays, pvals, sales):
-    """The usual price / sales over the last 5 years (the middle of its quarterly readings), as a multiple of
+    """The usual price / sales over the last 3 to 5 years (the middle of its quarterly readings), as a multiple of
     today's. Both come from the same series, so currencies and share classes cancel out. sales: oldest first."""
     if len(sales) < 2 or not pvals or (pdays[-1] - sales[-1][0]).days > 550:
         return None
@@ -267,7 +267,7 @@ def ps_rel(pdays, pvals, sales):
 
     now = pvals[-1] / sales[-1][1]
     v = sorted(x for x in (ratio(pdays[-1] - timedelta(days=91 * k)) for k in range(1, 21)) if x)
-    if len(v) < 4 or now <= 0:
+    if len(v) < 12 or now <= 0:      # under three years of trading there is no usual (SanDisk)
         return None
     return max(0.02, min(50.0, (v[(len(v) - 1) // 2] + v[len(v) // 2]) / 2 / now))
 
