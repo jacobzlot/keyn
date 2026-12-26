@@ -249,8 +249,8 @@ def for_stock(r, rates, peers=None):
             + note(normal, False) + f" It costs {pe:.3g} times now.", p * own / pe * normal)
     rel, ps = r.get("ps_rel"), r.get("ps")
     if rel and k != "bank" and not broken:
-        add("industry", "ps_own", "Its usual price / sales", (f"The price at {ps * rel:.3g} times its sales, the middle of the past 5 years. "
-            f"It costs {ps:.3g} times now." if ps else "The price if its sales cost what they usually have over the past 5 years."), p * rel)
+        add("industry", "ps_own", "Its usual price / sales", (f"The price at {ps * rel:.3g} times its sales, the middle of the past 3 to 5 years. "
+            f"It costs {ps:.3g} times now." if ps else "The price if its sales cost what they usually have over the past 3 to 5 years."), p * rel)
 
     # ── what its own cash, dividend or profit is worth
     pay = lambda x: f"{x * 100:.1f}%"

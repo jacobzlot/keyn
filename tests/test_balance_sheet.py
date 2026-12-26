@@ -228,8 +228,9 @@ def test_debt_due_soon_that_only_the_notes_give():       # Amazon: inside accrue
     assert not B.long_only(sheet(("LongTermDebt", "Debt", 173)), DAY)       # no such parts
 
 
-def test_a_sheet_with_a_line_missing_needs_a_second_source():
-    assert use({END: (101, 80, False, False)})(END) == (101, 80)
+def test_a_sheet_with_a_line_missing_shows_nothing():
+    assert use({END: (101, 80, False, False)})(END) == (None, None)       # NHP: the other source misses the same line
+    assert use({END: (101, 80, False, False)})(date(2026, 6, 30)) == (None, None)
     assert use({END: (163, 110, False, False)})(END) == (None, None)
 
 
