@@ -167,7 +167,7 @@ KEEP_ANNUAL, KEEP_QUARTERS, KEEP_HISTORY = 11, 12, 20   # 11 years: 10-year grow
 HISTORY_COLS = ["revenue", "gross_profit", "operating_income", "net_income", "op_cash_flow", "capex",
                 "buybacks", "dividends_paid", "shares_diluted", "income_tax", "rnd", "sga", "advertising",
                 *HIST_INSTANTS]
-VERSION = 9  # bump when extract() changes so every company is re-fetched once
+VERSION = 10  # bump when extract() changes so every company is re-fetched once
 
 
 def _d(s):
@@ -349,10 +349,44 @@ def _debt(gaap, bank=False):
             total = part or 0
         return total, min(total, later) if later else max(0, total - (current or 0))
 
+    def soon(end):
+        """Debt due within a year, where a filing states it as such."""
+        g = lambda *tags: next((v for t in tags if t in inst and (v := _near(inst[t], end))), 0)
+        return g("DebtCurrent") or (g("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent")
+                                    + g("ShortTermBorrowings", "CommercialPaper", "LinesOfCreditCurrent"))
+    at.soon = soon
     return at
 
 
-def extract(facts):
+def _verified(debt, sheets, assets):
+    """at(period end) -> (total debt, long-term debt). The company's own balance sheets come first (`sheets`, read by the
+    balance_sheet job: {date: (total, long-term, whether its lines add up, whether it leaves out what is due within a
+    year, a bank's overnight funding it leaves out)}); what is due within a year is then added from the notes. Sheets from
+    before a bank listed that funding on its own hold it (Wells Fargo until 2025): not comparable, so not shown. For a date without a sheet, companyfacts' figure counts only if it
+    matches the sheets on every date they share; so does a sheet with a line missing. Otherwise the debt is unknown,
+    never a guess. None: the job hasn't got to this company yet; empty: it has no sheet that can be read."""
+    if sheets is None:
+        return debt
+    soon = lambda day, total: v if (v := debt.soon(day)) < total / 2 else 0      # as large as the rest: the same debt under another name
+    newest = max(sheets, default=None)
+    apart = newest and sheets[newest][4] > 0.03 * sheets[newest][0]
+    mixed = {d for d, s in sheets.items() if apart and not s[4]}
+    sheets = {d: (total + (soon(d, total) if long_only else 0), later, sure) for d, (total, later, sure, long_only, _) in sheets.items()}
+
+    def matches(day):
+        v, total = debt(day)[0], sheets[day][0]
+        return v is not None and abs(v - total) <= max(0.03 * total, 0.002 * (_near(assets, day) or 0))
+    good = {day for day in sheets if matches(day)}
+
+    def at(end):
+        day = next((d for d in sheets if abs((d - end).days) <= 7), None)
+        if day:
+            return sheets[day][:2] if day not in mixed and sheets[day][2] or day in good else (None, None)
+        return debt(end) if sheets and not mixed and len(good) == len(sheets) else (None, None)
+    return at
+
+
+def extract(facts, sheets=None):
     """companyfacts JSON -> (periods, fundamentals, history) or ([], None, []) if no usable data."""
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
     if not gaap:
@@ -367,7 +401,7 @@ def extract(facts):
     shares = _instants(dei, ["EntityCommonStockSharesOutstanding"], "shares")
     bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
     filed = _filed(gaap, FLOWS["net_income"] + FLOWS["revenue"])
-    debt = _debt(gaap, bank)
+    debt = _verified(_debt(gaap, bank), sheets, inst["total_assets"])
 
     # Period list comes from revenue / net income (whichever the company reports)
     anchors = [flows["net_income"], flows["revenue"]]
@@ -405,7 +439,7 @@ def extract(facts):
     if other and (not history or score(other) > score(history)
                   or (history[0].get("revenue") is None and other[0].get("revenue") is not None)):
         history = other
-    return periods, _fundamentals(periods, shares), history
+    return periods, _fundamentals(periods, shares, sheets is not None), history
 
 
 def _main_unit(tax, flow_map):
@@ -505,7 +539,7 @@ def _ttm(quarters, field, offset=0):
     return sum(vals) if all(v is not None for v in vals) else None
 
 
-def _fundamentals(periods, shares):
+def _fundamentals(periods, shares, on_sheet=False):
     quarters = [p for p in periods if p["period_type"] == "Q" and p.get("period_start")]
     annual = [p for p in periods if p["period_type"] == "A"]
     if not quarters and not annual:
@@ -526,7 +560,7 @@ def _fundamentals(periods, shares):
 
     bs = latest_q if use_q else latest_a  # most recent balance sheet
     debt = bs.get("total_debt")
-    if debt is None and latest_a and 0 <= (bs["period_end"] - latest_a["period_end"]).days <= 380:
+    if debt is None and not on_sheet and latest_a and 0 <= (bs["period_end"] - latest_a["period_end"]).days <= 380:
         # some only list their debt in the annual report (Chevron); not used once the interest has halved: paid back since
         now, then = bs.get("interest_expense"), latest_a.get("interest_expense")
         if None in (now, then) or 4 * now >= 0.5 * then:
@@ -599,9 +633,10 @@ def save(conn, cik, periods, fund, history=()):
                 (cik, *[fund.get(c) for c in FUND_COLS]))
         else:
             cur.execute("DELETE FROM fundamentals WHERE cik = %s", (cik,))
-        cur.execute("INSERT INTO sec_facts_state (cik, fetched_at, periods, version) VALUES (%s, now(), %s, %s) "
+        cur.execute("INSERT INTO sec_facts_state (cik, fetched_at, periods, version, debt_gaps) VALUES (%s, now(), %s, %s, %s) "
                     "ON CONFLICT (cik) DO UPDATE SET fetched_at = now(), periods = EXCLUDED.periods, "
-                    "version = EXCLUDED.version", (cik, len(periods), VERSION))
+                    "version = EXCLUDED.version, debt_gaps = EXCLUDED.debt_gaps",
+                    (cik, len(periods), VERSION, any(p.get("total_debt") is None for p in periods)))
     conn.commit()
 
 
@@ -643,6 +678,9 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
         log(f"financials: {len(recent)} new filers, {len(backfill)} to backfill")
     if limit:
         ciks = ciks[:limit]
+    sheets = {r[0]: {} for r in conn.execute("SELECT DISTINCT cik FROM balance_sheets_read WHERE cik = ANY(%s)", (ciks,))}
+    for cik, day, *row in conn.execute("SELECT cik, period_end, total, long_term, adds_up, long_only, overnight FROM balance_debt WHERE cik = ANY(%s)", (ciks,)):
+        sheets.setdefault(cik, {})[day] = tuple(row)
     done = failed = 0
     with ThreadPoolExecutor(max_workers=4) as ex:
         for cik, facts, err in ex.map(fetch, ciks):
@@ -651,7 +689,7 @@ def run(conn, limit=None, ciks=None, lookback=10, backfill_limit=8000):
                 log(f"  CIK {cik}: {type(err).__name__}: {err}")
                 continue
             try:
-                periods, fund, history = extract(facts)
+                periods, fund, history = extract(facts, sheets.get(cik))
                 save(conn, cik, periods, fund, history)
                 done += 1
             except Exception as e:

@@ -90,7 +90,8 @@ def labels(xml_bytes):
     return out
 
 
-def _parse_instance(xml_bytes):
+def _parse_instance(xml_bytes, typed=False):
+    """typed: also count qualifiers the company wrote itself (like the year an amount falls in) as dimensions."""
     root = ET.fromstring(xml_bytes)
     contexts, units, facts = {}, {}, []
     for el in root:
@@ -108,6 +109,8 @@ def _parse_instance(xml_bytes):
                     inst = e.text
                 elif lt == "explicitMember":
                     dims.append((e.get("dimension").split(":")[-1], e.text.strip()))
+                elif typed and lt == "typedMember":
+                    dims.append((e.get("dimension").split(":")[-1], "typed:" + "".join(e.itertext()).strip()))
             try:
                 contexts[el.get("id")] = (date.fromisoformat(start) if start else None,
                                           date.fromisoformat(end or inst), tuple(dims))
