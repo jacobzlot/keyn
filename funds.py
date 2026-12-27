@@ -4,9 +4,11 @@ A fund's own page (/api/stock/<sym>/fund): what is in it, how it compares with f
 Report reads a fund's N-PORT report to the SEC (jobs/etf_holdings.py feeds it) into the facts kept in etf_reports.
 The functions below it turn those facts, prices and Yahoo's figures into what the page draws; app.py puts them together.
 """
+import bisect
+import calendar
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 TOP = 250          # positions kept per fund; the rest are only counted
 MONTHS = 36        # months of money in and out kept
@@ -21,7 +23,7 @@ BET_FUND = re.compile(r"\b([\d.]+x|ultra\w*|leveraged?|inverse|bulls?|bears?|sho
 _TIMES = re.compile(r"(?<![\w.])(-?\d(?:\.\d+)?)x\b", re.I)
 
 
-_CASH = re.compile(r"money ?mar?ket|money mkt|liquidity f|(treasury|government|govt?|treas\w*) (obligations|instruments|cash)|cash (management|reserves?)", re.I)
+_CASH = re.compile(r"\bmny mkt|money ?mar?ket|money mkt|liquidity f|(treasury|government|govt?|treas\w*) (obligations|instruments|cash)|cash (management|reserves?)", re.I)
 
 
 def _local(el):
@@ -36,16 +38,21 @@ def _num(v):
     return f if f == f and abs(f) != float("inf") else None
 
 
-_WORDS = {"The", "New", "Old", "San", "La", "Le", "El", "Air", "Big", "Red", "One", "Sun", "Dr", "St", "Mr", "Gap"}
+_WORDS = {"The", "New", "Old", "San", "La", "Le", "El", "Al", "Air", "Big", "Red", "One", "Sun", "Dr", "St", "Mr", "Gap", "Hub", "Oak", "Hon"}
+# names in capitals lose which letters were small
+_SPELL = {w.lower(): w for w in ("ASML HSBC UFJ BASF ICICI HDFC E.ON AstraZeneca SoftBank MediaTek TotalEnergies OpenAI EchoStar TransDigm BNP AXA ING ABB BBVA NTT KDDI SMC TDK HOYA "
+                                 "ENEOS KBC RELX CSL ANZ DBS OCBC AIA PepsiCo eBay MSCI CSX KLA CVS USA US AG SE LLC LP SA AB NV ITOCHU II III IV").split()}
+_SPELL.update({x: x for x in ("of", "and", "de", "du", "for", "the")})
 
 
 def _title(name):
     """NVIDIA CORP -> Nvidia Corp; names that already have small letters stay as they are."""
     name = re.sub(r"\s+", " ", name or "").strip().removesuffix("/The").removesuffix("/THE")
-    if not name.isupper() or len(name) < 6:
+    if not name.isupper() or len(name) < 5:
         return name
     first, _, rest = name.title().replace("'S", "'s").partition(" ")
-    return " ".join(filter(None, (first.upper() if len(first) < 4 and first not in _WORDS else first, rest)))   # SAP, BP, UBS
+    first = _SPELL.get(first.lower()) or (first.upper() if len(first) < 4 and first not in _WORDS else first)   # SAP, BP, UBS
+    return " ".join([first[0].upper() + first[1:] if first in ("the", "de", "of") else first] + [_SPELL.get(w.lower(), w) for w in rest.split()])
 
 
 class Report:
@@ -154,6 +161,74 @@ def times(name):
     return -t if down else t
 
 
+def newest(facts, daily):
+    """What a fund holds as of its company's own file, on top of its SEC report: that one tells better who owes the bonds."""
+    if not daily or ((facts or {}).get("kinds") or {}).get("bond", 0) >= 0.5 > daily["kinds"].get("bond", 0):
+        return facts   # Treasury bills, which the files count as cash
+    f = dict(facts or {"net": None, "flows": {}}, **{k: daily[k] for k in ("n", "kinds", "top", "swaps", "day")})
+    f["countries"] = daily.get("countries") or f.get("countries") or {}
+    f["issuers"] = f.get("issuers") or daily["issuers"]
+    f["due"] = daily["due"] if any(daily["due"]) else f.get("due") or daily["due"]
+    return f
+
+
+def moves_with(fund, stocks):
+    """How much it moved for each 1% the S&P 500 did, over the last year of days (its beta). None with too few days."""
+    days = sorted(set(fund) & set(stocks))[-253:]
+    a, b = ([m[y] / m[x] - 1 for x, y in zip(days, days[1:])] for m in (fund, stocks))
+    if len(a) < 120:
+        return None
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    spread = sum((y - mb) ** 2 for y in b)
+    return round(sum((x - ma) * (y - mb) for x, y in zip(a, b)) / spread, 2) if spread else None
+
+
+def growth(fund, index=None, today=None):
+    """How a fund did, dividends counted: {day: close with dividends in} for it and an index to hold it against.
+    path: [[day, fund, index]] as a multiple of the first day, thinned; since: [[period, fund, index]]; falls: worst drop by years back."""
+    days = sorted(fund)
+    if len(days) < 25:
+        return None
+    index, last = index or {}, date.fromisoformat(days[-1])
+
+    def before(d):   # the last close on or before a day, not one much older; the first one when the prices start just after it
+        i = bisect.bisect_right(days, d.isoformat()) - 1
+        if i < 0 and (date.fromisoformat(days[0]) - d).days <= 5:
+            return days[0]
+        return days[i] if i >= 0 and (d - date.fromisoformat(days[i])).days <= 10 else None
+
+    def back(years=0, months=0):
+        m = last.year * 12 + last.month - 1 - years * 12 - months
+        y, m = m // 12, m % 12 + 1
+        return date(y, m, min(last.day, calendar.monthrange(y, m)[1]))
+    marks = [("1M", back(months=1)), ("3M", back(months=3)), ("YTD", date(last.year - 1, 12, 31))] + [(f"{y}Y", back(years=y)) for y in (1, 3, 5, 10)]
+    since, falls, starts = [], {}, {}
+    for k, d in marks:
+        a = before(d)
+        if a:
+            since.append([k, round(fund[days[-1]] / fund[a] - 1, 4), round(index[days[-1]] / index[a] - 1, 4) if a in index and days[-1] in index else None])
+        if k.endswith("Y"):
+            if a:
+                starts[k] = a
+                high = low = 0
+                for x in days[days.index(a):]:
+                    high = max(high, fund[x])
+                    low = min(low, fund[x] / high - 1)
+                falls[k] = round(low, 4)
+    if days[0] not in starts.values() and (last - date.fromisoformat(days[0])).days > 40 and len(starts) < 4:   # younger than the next step
+        starts["ALL"] = days[0]
+        high = low = 0
+        for x in days:
+            high = max(high, fund[x])
+            low = min(low, fund[x] / high - 1)
+        falls["ALL"] = round(low, 4)
+    # each picture has about 250 points: every day of the last year, then fewer
+    year, keep = (last - timedelta(days=366)).isoformat(), set(starts.values()) | {days[-1]}
+    both = [d for d in days if not index or d in index or d in keep]
+    path = [[d, round(fund[d], 4), round(index[d], 4) if d in index else None] for i, d in enumerate(both) if d in keep or i % (2 if d >= year else 8) == 0]
+    return {"path": path, "since": since, "falls": falls, "starts": starts}
+
+
 def overlap(mine, theirs):
     """How much of two funds is the same: the share of money in the same stocks, each fund's stocks counted as 100%."""
     a, b = sum(mine.values()), sum(theirs.values())
@@ -190,6 +265,17 @@ SECTORS = {"realestate": "Real estate", "consumer_cyclical": "Consumer cyclical"
            "financial_services": "Financials", "utilities": "Utilities", "industrials": "Industrials", "energy": "Energy", "healthcare": "Healthcare"}
 
 
+SITES = {"direxion": "www.direxion.com", "proshares": "www.proshares.com", "ishares": "www.ishares.com", "state street": "www.ssga.com", "spdr": "www.ssga.com",
+         "vanguard": "investor.vanguard.com", "invesco": "www.invesco.com", "ark ": "www.ark-funds.com", "schwab": "www.schwabassetmanagement.com",
+         "jpmorgan": "am.jpmorgan.com", "vaneck": "www.vaneck.com", "global x": "www.globalxetfs.com", "first trust": "www.ftportfolios.com",
+         "fidelity": "www.fidelity.com", "wisdomtree": "www.wisdomtree.com", "dimensional": "www.dimensional.com", "graniteshares": "graniteshares.com",
+         "roundhill": "www.roundhillinvestments.com", "yieldmax": "yieldmaxetfs.com", "pimco": "www.pimco.com"}
+
+
+def site(family):
+    return next((v for k, v in SITES.items() if (family or "").lower().startswith(k)), None)
+
+
 def about(r, raw):
     """What Yahoo knows about a fund; r is its quoteSummary result, raw unwraps a figure. None for a company."""
     fp, th, ks, sd = (r.get(k) or {} for k in ("fundProfile", "topHoldings", "defaultKeyStatistics", "summaryDetail"))
@@ -201,7 +287,7 @@ def about(r, raw):
     return {"family": fp.get("family") or ks.get("fundFamily"), "category": fp.get("categoryName") or ks.get("category"),
             "fee": raw(fees.get("annualReportExpenseRatio")) or raw(sd.get("expenseRatio")) or raw(ks.get("annualReportExpenseRatio")),
             "nav": raw(sd.get("navPrice")), "yield": raw(ks.get("yield")) or raw(sd.get("yield")),
-            "started": born if isinstance(born, (int, float)) else None,
+            "started": born if isinstance(born, (int, float)) else None, "site": site(fp.get("family") or ks.get("fundFamily")),
             "sectors": sorted([s for s in sectors if s[1] >= 0.0005], key=lambda s: -s[1])}
 
 
