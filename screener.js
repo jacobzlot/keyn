@@ -1,5 +1,8 @@
-// Screener: every stock as one open table. Screens on the left set filters and columns; the filter
-// builder works on any of ~110 measures, with live counts; the URL always holds the full state.
+// Screener, two views in one page. The home (screener.html alone) lists every screen; opening one shows
+// the tool: its filters and columns over every stock as one open table. The filter builder works on any
+// of ~110 measures, with live counts; the URL always holds the full state.
+//   screener.html                        the home
+//   screener.html?new                    a blank screen of one's own
 //   screener.html?id=<screen>            a Keyn or saved screen
 //   &s=<state>                           edits on top of it (filters, columns, sort), so links share exactly
 //   &sort=<column>&sector=<name>&theme=<name>         older links from the stock page
@@ -89,8 +92,8 @@
   })();
 
   // ── State ──
-  const qs = new URLSearchParams(location.search);
-  let cur, base, isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
+  let mode = null;               // 'home' (the list of screens) or 'tool' (one screen's filters and results)
+  let cur, base = '', isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
   const strip = s => ({ name: s.name, cols: s.cols, filters: s.filters.filter(SCR.active), sort: s.sort, dir: s.dir });
   const dirty = () => JSON.stringify(strip(cur)) !== base;
   const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -107,45 +110,64 @@
       } catch (e) { /* storage blocked */ }
     }
     base = JSON.stringify(strip(cur));
+    applyState(state);
+    view = 'screen'; page = 0;
+  }
+  function applyState(state) {   // the edits a link carries
     if (state) {
       if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]).map(SCR.upgrade);
       if (Array.isArray(state.c)) cur.cols = state.c.filter(k => METRICS[k]);
       if (state.o && (METRICS[state.o] || state.o === 'symbol')) { cur.sort = state.o; cur.dir = state.d === 'asc' ? 'asc' : 'desc'; }
       if (state.n) cur.name = String(state.n).slice(0, 60);
     }
-    view = 'screen'; page = 0;
   }
   function startNew() {          // every stock, no filters yet, saved as a screen of one's own
     open('all');
     Object.assign(cur, { id: null, name: 'New screen', desc: 'Pick filters below, then save it to My screens.', icon: 'grid', group: 'Mine' });
     isMine = false; base = JSON.stringify(strip(cur));
   }
-  const wantId = qs.get('id') || 'all', wantState = (() => { try { return qs.get('s') ? dec(qs.get('s')) : null; } catch (e) { return null; } })();
-  let pendingMine = /^my-/.test(wantId) && !SCR.find(wantId);   // saved to the account: known once its list arrives
-  open(wantId, wantState);
-  if (qs.has('new')) startNew();    // “Create new” in the search dropdown
-  // older links: ?sort=valuation&sector=Technology, or ?by=… from the first screener
-  const legacy = qs.get('sort') || qs.get('by');
-  if (legacy && METRICS[legacy]) {
-    cur.sort = legacy; cur.dir = METRICS[legacy].dir;
-    if (!cur.cols.includes(legacy)) cur.cols.splice(Math.min(3, cur.cols.length), 0, legacy);
+  // The screen the address asks for; false when it asks for none (the home)
+  let asked = null, pendingMine = false;   // pendingMine: saved to the account, known once its list arrives
+  function readUrl() {
+    const qs = new URLSearchParams(location.search);
+    if (!['id', 's', 'new', 'sort', 'by', 'sector', 'theme'].some(k => qs.has(k))) return false;
+    const id = qs.get('id') || 'all', state = (() => { try { return qs.get('s') ? dec(qs.get('s')) : null; } catch (e) { return null; } })();
+    asked = { id, state };
+    pendingMine = /^my-/.test(id) && SCR.acct.mode === 'pending';
+    if (qs.has('new')) { startNew(); applyState(state); } else open(id, state);
+    // older links: ?sort=valuation&sector=Technology, or ?by=… from the first screener
+    const legacy = qs.get('sort') || qs.get('by');
+    if (legacy && METRICS[legacy]) {
+      cur.sort = legacy; cur.dir = METRICS[legacy].dir;
+      if (!cur.cols.includes(legacy)) cur.cols.splice(Math.min(3, cur.cols.length), 0, legacy);
+    }
+    if (qs.get('sector')) cur.filters.push({ k: 'sector', in: [qs.get('sector')] });
+    if (qs.get('theme')) cur.filters.push({ k: 'themes', in: [qs.get('theme')] });   // theme pills in the search dropdown
+    return true;
   }
-  if (qs.get('sector')) cur.filters.push({ k: 'sector', in: [qs.get('sector')] });
-  if (qs.get('theme')) cur.filters.push({ k: 'themes', in: [qs.get('theme')] });   // theme pills in the search dropdown
 
   function syncUrl() {
+    if (mode !== 'tool') return;
     const p = new URLSearchParams();
-    if (cur.id) p.set('id', cur.id);
+    if (cur.id) p.set('id', cur.id); else p.set('new', '');
     if (dirty()) p.set('s', enc({ f: cur.filters.filter(SCR.active), c: cur.cols, o: cur.sort, d: cur.dir, n: cur.id ? undefined : cur.name }));
-    history.replaceState(null, '', 'screener.html' + (p.toString() ? '?' + p : ''));
+    history.replaceState(null, '', 'screener.html?' + p.toString().replace(/^new=/, 'new'));
   }
   const shownCols = () => view === 'screen' ? cur.cols : (VIEWS.find(v => v[0] === view) || VIEWS[0])[2];
 
   // ── Data ──
+  let flights = [];   // requests on their way: {keys, done}
   async function need(keys) {
     const want = keys.filter(k => METRICS[k] && !SCR.ready(k));
     if (rows && !want.length) return;
-    rows = await SCR.load(keys);
+    const fresh = want.filter(k => !flights.some(f => f.keys.has(k)));   // columns already on their way aren't asked for twice
+    if (fresh.length || !flights.length) {
+      const f = { keys: new Set(fresh) };
+      f.done = SCR.load(fresh).finally(() => { flights = flights.filter(x => x !== f); });
+      flights.push(f);
+    }
+    await Promise.all(flights.filter(f => !rows || want.some(k => f.keys.has(k))).map(f => f.done));
+    rows = SCR.cache.rows;
   }
   const results = () => {
     let out = SCR.run(usable(cur), rows);
@@ -157,44 +179,100 @@
   const others = k => { const fs = cur.filters.filter(f => f.k !== k && applies(f)); return rows.filter(r => fs.every(f => SCR.test(f, r[f.k]))); };
   const passing = () => rows.filter(r => cur.filters.every(x => !applies(x) || SCR.test(x, r[x.k]))).length;
 
-  // ── Rail: Keyn index, my screens, Keyn screens ──
+  // ── Home: start a screen, my screens, Keyn screens ──
   let idx = null, idxPending = true;   // the Keyn Top Rated card: null until /api/index/keyn answers
   const signedIn = () => { try { return !!(window.KEYNAccount && KEYNAccount.hasSession()); } catch (e) { return false; } };
   // a Keyn screen built on paid filters: locked for visitors without them (its count would be wrong)
   const screenLocked = s => SCR.acct.extra === false && s.filters.some(f => METRICS[f.k] && METRICS[f.k].paid);
-  function railItem(s, locked, kind) {
-    const n = !locked && rows && SCR.needs(s).every(SCR.ready) ? SCR.run(usable(s), rows).length : null;
-    const end = locked ? LOCK : s.new ? `<b class="sx-ri-new" title="Stocks that started matching since you last looked">${s.new.toLocaleString()} new</b>`
-      : `<em>${n == null ? '' : n.toLocaleString()}</em>`;
-    return `<a class="sx-ri${cur.id === s.id ? ' on' : ''}${locked ? ' sx-ri-lock' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}"${locked ? ` data-lock="${kind || 'mine'}"` : ''} title="${esc(locked ? 'Part of Keyn Unlocked' : s.desc || '')}">
-      ${icon(s.icon, 'sx-ri-ic g-' + (s.group || 'mine').toLowerCase().replace(/\s+/g, '-'))}<span>${esc(s.name)}</span>${end}</a>`;
+  let countsPending = true;            // the columns behind the counts are still loading
+  function countOf(s) {
+    if (rows && SCR.needs(s).every(SCR.ready)) return `<em>${SCR.run(usable(s), rows).length.toLocaleString()}</em>`;
+    return countsPending ? bar(28) : '';
   }
-  function renderRail() {
-    let ix = '';
-    if (idx) {
-      const d = idx.dates, n = d.length, cut = new Date(d[n - 1] + 'T12:00:00');
-      cut.setFullYear(cut.getFullYear() - 1);
-      const i0 = Math.max(0, d.findIndex(x => new Date(x + 'T12:00:00') >= cut) - 1);
-      const k = idx.index.slice(i0).map(v => v / idx.index[i0] - 1), sp = idx.spy.slice(i0).map(v => v / idx.spy[i0] - 1);
-      const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 200, H = 34;
-      const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
-      const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%', last = k[k.length - 1];
-      ix = `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>Keyn Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
-        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
-        <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
-    }
-    if (!ix && idxPending) ix = `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>Keyn Top Rated</span>${bar(44)}</div>
+  // lock: which upgrade card a locked screen opens ('screen' or 'mine'), or nothing
+  function card(s, lock) {
+    const end = lock ? LOCK : s.new ? `<b class="sh-new" title="Stocks that started matching since you last looked">${s.new.toLocaleString()} new</b>` : countOf(s);
+    return `<a class="sh-c${lock ? ' lk' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}"${lock ? ` data-lock="${lock}" title="Part of Keyn Unlocked"` : ''}>
+      ${icon(s.icon, 'sh-ic g-' + (s.group || 'mine').toLowerCase().replace(/\s+/g, '-'))}
+      <span class="sh-c-t"><span class="sh-c-h"><b>${esc(s.name)}</b>${end}</span>${s.desc ? `<small>${esc(s.desc)}</small>` : ''}</span></a>`;
+  }
+  function indexCard() {
+    if (!idx) return !idxPending ? '' : `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>Keyn Top Rated</span>${bar(44)}</div>
       <i class="ksk ksk-b" style="height:34px;margin:8px 0 6px;width:100%"></i><div class="sx-ix-f">Past year${bar(84)}</div></div>`;
-    const locked = SCR.acct.mode === 'locked', mine = SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
-    const empty = SCR.acct.mode === 'pending' ? `<div class="sx-ri sx-skel" aria-hidden="true">${bar(130)}</div>`
-      : !signedIn() ? `<button type="button" class="sx-ri sx-ri-empty sx-ri-gate" data-lock="account">${LOCK}<span>Build and save your own<small>Free with an account</small></span></button>`
-      : locked ? `<button type="button" class="sx-ri sx-ri-empty sx-ri-gate" data-lock="save">${LOCK}<span>Build and save your own<small>Part of Keyn Unlocked</small></span></button>`
-      : '<button type="button" class="sx-ri sx-ri-empty" data-new>Build and save your own</button>';
-    $('sx-rail').innerHTML = `${ix}
-      <div class="sx-rg"><div class="sx-rg-h">My screens<button type="button" class="sx-new" data-new title="New screen" aria-label="New screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
-        ${mine.map(s => railItem(s, locked)).join('') || empty}</div>
-      ${GROUPS.map(g => `<div class="sx-rg"><div class="sx-rg-h">${esc(GROUP_NAMES[g])}</div>${SCREENS.filter(s => s.group === g).map(s => railItem(s, screenLocked(s), 'screen')).join('')}</div>`).join('')}`;
+    const d = idx.dates, n = d.length, cut = new Date(d[n - 1] + 'T12:00:00');
+    cut.setFullYear(cut.getFullYear() - 1);
+    const i0 = Math.max(0, d.findIndex(x => new Date(x + 'T12:00:00') >= cut) - 1);
+    const k = idx.index.slice(i0).map(v => v / idx.index[i0] - 1), sp = idx.spy.slice(i0).map(v => v / idx.spy[i0] - 1);
+    const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 200, H = 34;
+    const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
+    const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%', last = k[k.length - 1];
+    return `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>Keyn Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
+      <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
   }
+  function renderHome() {
+    if (mode !== 'home') return;
+    const locked = SCR.acct.mode === 'locked', mine = SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
+    const none = SCR.acct.mode === 'pending' ? `<div class="sh-c sx-skel" aria-hidden="true"><i class="ksk" style="width:36px;height:36px;border-radius:10px"></i><span class="sh-c-t">${bar(130)}</span></div>`
+      : !signedIn() ? `<button type="button" class="sh-none" data-lock="account">${LOCK}<span>Save the screens you build<small>Free with an account</small></span></button>`
+      : locked ? `<button type="button" class="sh-none" data-lock="save">${LOCK}<span>Save the screens you build<small>Part of Keyn Unlocked</small></span></button>`
+      : '<p class="sh-none">Screens you save show up here.</p>';
+    const section = (name, cards) => `<section class="sh-g"><h2>${esc(name)}</h2><div class="sh-grid">${cards}</div></section>`;
+    $('sh-body').innerHTML = `<div class="sh-top">
+        <a class="sh-c sh-create" href="screener.html?new" data-new><svg class="sh-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
+          <span class="sh-c-t"><span class="sh-c-h"><b>Create a screen</b></span><small>Start from scratch with your own filters and columns.</small></span></a>
+        ${SCREENS.filter(s => s.id === 'all').map(s => card(s)).join('')}
+        ${indexCard()}</div>
+      ${section('My screens', mine.map(s => card(s, locked && 'mine')).join('') || none)}
+      ${GROUPS.filter(g => g !== 'Start here').map(g => section(GROUP_NAMES[g], SCREENS.filter(s => s.group === g).map(s => card(s, screenLocked(s) && 'screen')).join(''))).join('')}`;
+  }
+  // Every screen's filter columns, so the cards can count their stocks
+  async function loadCounts() {
+    const keys = new Set(), mine = SCR.acct.mode === 'locked' ? [] : SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
+    for (const s of [...SCREENS, ...mine]) for (const k of SCR.needs(s)) keys.add(k);
+    try { await need([...keys]); } catch (e) { /* counts stay blank */ }
+    countsPending = false;
+    renderHome();
+  }
+
+  // ── Moving between the two ──
+  function show(m) {
+    mode = m;
+    $('sh').hidden = m !== 'home'; $('sx').hidden = m !== 'tool';
+    document.body.classList.toggle('sx-wide', m === 'tool');   // the tool and its header use the full window
+  }
+  let idxAsked = false;
+  function showHome() {
+    clearTimeout(typing); busy++; closePop();
+    show('home');
+    document.title = 'Keyn – Screener';
+    renderHome();
+    loadCounts();
+    if (idxAsked) return;
+    idxAsked = true;
+    fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { idx = d || null; }).catch(() => {}).then(() => { idxPending = false; renderHome(); });
+  }
+  function showTool() {
+    q = ''; $('sx-q').value = ''; fq = ''; $('sx-fq').value = ''; closePop();
+    show('tool');
+    return refresh();
+  }
+  // Filters or columns changed since the screen was opened (a different sort alone isn't worth a warning)
+  const edited = () => { const b = JSON.parse(base), n = strip(cur); return JSON.stringify([b.cols, b.filters]) !== JSON.stringify([n.cols, n.filters]); };
+  const mayLeave = () => mode !== 'tool' || !edited() || confirm('Leave this screen? Your edits aren’t saved.');
+  function goHome() {
+    if (!mayLeave()) return;
+    history.pushState(null, '', 'screener.html');
+    showHome(); scrollTo(0, 0);
+  }
+  function goTool(start) {   // start: sets the screen to show
+    if (!mayLeave()) return;
+    pendingMine = false;
+    start();
+    history.pushState(null, '', 'screener.html?' + (cur.id ? 'id=' + encodeURIComponent(cur.id) : 'new'));
+    showTool(); scrollTo(0, 0);
+  }
+  addEventListener('popstate', () => { if (readUrl()) showTool(); else showHome(); });
 
   // ── Header ──
   function renderHead() {
@@ -221,7 +299,7 @@
     if (isMine) items.push(['rename', 'Rename']);
     if (d && cur.id) items.push(['reset', 'Undo changes']);
     if (isMine) items.push(['dup', 'Duplicate'], ['del', 'Delete screen']);
-    items.push(['clear', 'Start from all stocks']);
+    items.push(['clear', 'Start from scratch']);
     $('sx-menu').innerHTML = items.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'del' ? ' class="danger"' : ''}>${l}</button>`).join('');
   }
 
@@ -326,7 +404,10 @@
     $('sx-pager').innerHTML = html;
   }
 
-  function render() { renderHead(); syncNew(); renderBuilder(); renderActive(); renderViews(); renderTable(); renderRail(); syncUrl(); }
+  function render() {
+    if (mode !== 'tool') return;
+    renderHead(); syncNew(); renderBuilder(); renderActive(); renderViews(); renderTable(); syncUrl();
+  }
   function failed() {   // the data did not arrive: say so in place of the placeholder rows
     $('sx-count').innerHTML = '';
     $('sx-tbody').innerHTML = '<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>';
@@ -449,7 +530,7 @@
   function changed() {   // a filter moved: results, counts and the open popover follow live
     page = 0;
     const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.b;
-    renderHead(); renderBuilder(); renderActive(); renderTable(); renderRail(); syncUrl();
+    renderHead(); renderBuilder(); renderActive(); renderTable(); syncUrl();
     if (popKey && SCR.isLocked(popKey)) return;
     if (popKey) {
       if (keep) { refreshPopCounts(); return; }   // typing a bound: don't redraw the input under the cursor
@@ -528,23 +609,16 @@
       if (b) openPop(k, b);
     } else if (e.target.closest('[data-clearall]')) { cur.filters = []; closePop(); changed(); }
   });
-  $('sx-rail').addEventListener('click', e => {
-    if (e.target.closest('[data-new]')) { e.preventDefault(); newScreen(); return; }
-    const lk = e.target.closest('[data-lock], [data-locked]');
-    if (lk) { e.preventDefault(); showLock(lk.dataset.lock || 'mine'); return; }
-    const a = e.target.closest('[data-open]');
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const plainClick = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);   // others open the link in a tab
+  $('sh').addEventListener('click', e => {
+    const lk = e.target.closest('[data-lock]');
+    if (lk) { e.preventDefault(); showLock(lk.dataset.lock); return; }
+    const a = e.target.closest('[data-open], [data-new]');
+    if (!a || !plainClick(e)) return;
     e.preventDefault();
-    if (dirty() && !confirm('Leave this screen? Your edits aren’t saved.')) return;
-    open(a.dataset.open); q = ''; $('sx-q').value = ''; closePop();
-    refresh();
-    if (innerWidth < 900) document.querySelector('.sx-main').scrollIntoView({ block: 'start' });
+    goTool(a.dataset.open ? () => open(a.dataset.open) : startNew);
   });
-  function newScreen() {
-    if (dirty() && !confirm('Leave this screen? Your edits aren’t saved.')) return;
-    startNew(); closePop();
-    refresh();
-  }
+  $('sx-back').addEventListener('click', e => { if (plainClick(e)) { e.preventDefault(); goHome(); } });
   $('sx-views').addEventListener('click', e => {
     const b = e.target.closest('[data-view]');
     if (!b) return;
@@ -652,8 +726,8 @@
     if (act === 'reset') { open(cur.id); refresh(); }
     if (act === 'dup') SCR.upsert(Object.assign(clone(cur), { id: SCR.newId(), name: cur.name + ' copy', alerts: false }))
       .then(c => { open(c.id); refresh(); toast('Duplicated'); }, saveFailed);
-    if (act === 'del' && confirm(`Delete “${cur.name}”?`)) SCR.remove(cur.id).then(() => { open('all'); refresh(); }, saveFailed);
-    if (act === 'clear') newScreen();
+    if (act === 'del' && confirm(`Delete “${cur.name}”?`)) SCR.remove(cur.id).then(() => { history.replaceState(null, '', 'screener.html'); showHome(); scrollTo(0, 0); toast('Deleted'); }, saveFailed);
+    if (act === 'clear') goTool(startNew);
   });
 
   async function save() {
@@ -714,7 +788,7 @@
     try {
       const c = await SCR.setAlerts(cur.id, on);
       cur.alerts = c.alerts;
-      renderHead(); renderRail();
+      renderHead();
       toast(on ? 'Alerts on. New matches show here after each nightly update.' : 'Alerts off');
     } catch (e) { saveFailed(e); }
     b.disabled = false;
@@ -751,7 +825,7 @@
     try { await SCR.markRead(cur.id); } catch (err) { return; }
     cur.new = 0;
     news = { id: null, items: [], syms: new Set() };
-    renderNew(); renderTable(); renderRail();
+    renderNew(); renderTable();
   });
   function toast(t) {
     const el = document.createElement('div');
@@ -828,27 +902,18 @@
   $('ss-modal').addEventListener('pointercancel', endDrag);
 
   // ── Start ──
-  render();
-  fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { idx = d || null; }).catch(() => {}).then(() => { idxPending = false; renderRail(); });
+  if (readUrl()) showTool(); else showHome();
   // which store this visitor's screens use (account, this browser, or locked), then the screen asked for
-  const started = SCR.initMine().catch(() => {}).then(() => {
+  SCR.initMine().catch(() => {}).then(() => {
+    if (mode === 'home') { renderHome(); loadCounts(); return; }
     if (pendingMine) {
       pendingMine = false;
-      if (SCR.find(wantId)) open(wantId, wantState);
+      if (SCR.find(asked.id)) open(asked.id, asked.state);
     }
     if (SCR.acct.mode === 'locked' && isMine) {   // saved in this browser: kept, but locked until upgrade
-      open('all', wantState);
-      if (!wantState) showLock('mine');
+      if (asked.state) open('all', asked.state);
+      else { history.replaceState(null, '', 'screener.html'); showHome(); showLock('mine'); return; }
     }
-    return refresh();
+    refresh();
   });
-  (async () => {
-    try { await need([...SCR.needs(cur), ...shownCols()]); } catch (e) { failed(); return; }
-    render();
-    await started;
-    // every screen's filters, so the rail can count them
-    const keys = new Set(), mine = SCR.acct.mode === 'locked' ? [] : SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
-    for (const s of [...SCREENS, ...mine]) for (const k of SCR.needs(s)) keys.add(k);
-    try { await need([...keys]); renderRail(); } catch (e) { /* counts stay blank */ }
-  })();
 })();
