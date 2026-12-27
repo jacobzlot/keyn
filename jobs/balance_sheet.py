@@ -68,6 +68,7 @@ COSTS = re.compile(r"(?:Unamortized|DebtInstrumentUnamortized|DeferredFinanceCos
 TOTAL = ("DebtAndCapitalLeaseObligations", "DebtLongtermAndShorttermCombinedAmount")
 FUNDED = re.compile(r"^Deposits|DepositLiabilities|PayablesToCustomers|SecuritiesLoaned|BrokeragePayables")   # a bank or broker
 SHELL = 10_000   # dollars of assets: a company set up for an offering, whose business isn't in it yet
+HEADING = re.compile(r"(?:Table|LineItems|Axis|Domain|Member)$")   # what a sheet is split by, named above its lines (NHP's share classes)
 SHORT = 0.03     # liabilities may exceed the lines read by this share
 
 
@@ -156,7 +157,7 @@ def read(inst_bytes, pre_bytes, lab_bytes, end):
         tag = c.split(":", 1)[-1]
         parts = {d: [(a, m, v) for (a, m), v in sorted(x.items())] for d, x in split.get(tag, {}).items()
                  if d not in whole.get(tag, {})}
-        if c:
+        if c and not HEADING.search(tag):
             out.append({"concept": c, "label": names.get(c) or tag, "values": whole.get(tag, {}), "split": parts})      # neither: no figure for the whole line
     return out
 
@@ -353,7 +354,7 @@ def adds_up(lines, day):
             on = True
         elif tag.endswith("Abstract"):
             continue
-        elif tag in (END, FUND_END) or re.search("StockholdersEquity|CommonStock", tag):
+        elif on and (tag in (END, FUND_END) or re.search("StockholdersEquity|CommonStock", tag)):
             return sure          # equity listed first, or no total to compare with
         elif on:
             v = _figure(x, day, both or not _is_debt(x, False))      # debt just as owed() counted it
@@ -379,6 +380,7 @@ def adds_up(lines, day):
 
 NONE, PAST = "none", "past"      # markers in balance_sheets_read: no report at all / older reports read
 GAPS_A_NIGHT = 400
+AGAIN_A_NIGHT = 5000      # sheets, about an hour
 
 
 def store(conn, cik, got):
@@ -406,10 +408,21 @@ def past(reports):
 
 
 def fetch(job):
-    """(cik, whether to read the older reports, accessions read before) -> (cik, older, [(accession, sheet or None)], error)"""
-    cik, older, seen = job
+    """(cik, whether to read the older reports, accessions read before) -> (cik, older, [(accession, sheet or None)], error)
+    With a fourth item, the accessions to read once more, only those are read."""
+    cik, older, seen, *again = job
     out = []
     try:
+        if again:
+            left = dict.fromkeys(again[0])         # one that can't be found any more counts as unreadable
+            for r in filings(cik, 60):
+                if r[0] in left:
+                    left.pop(r[0])
+                    try:
+                        out.append((r[0], sheet(cik, r)))
+                    except ET.ParseError:
+                        out.append((r[0], None))
+            return cik, older, out + list(left.items()), None
         reports = filings(cik, 60) if older else filings(cik)
         for r in past(reports) if older else reports:
             if r[0] not in seen:
@@ -420,6 +433,24 @@ def fetch(job):
         return cik, older, out or ([] if reports else [(NONE, None)]), None
     except Exception as e:
         return cik, older, out, e
+
+
+def recheck(conn, known):
+    """Jobs for the reports to read once more: every company's newest first, then the older ones, the largest first."""
+    rank = {c: i for i, c in enumerate(known)}
+    newest, older = {}, {}
+    for cik, acc, last in conn.execute(
+            """SELECT r.cik, r.accession, EXISTS (SELECT 1 FROM balance_debt b WHERE b.cik = r.cik AND b.accession = r.accession
+                 AND b.period_end = (SELECT max(period_end) FROM balance_debt WHERE cik = r.cik))
+               FROM balance_sheets_read r WHERE r.again ORDER BY 2 DESC"""):
+        (newest if last else older).setdefault(cik, []).append(acc)
+    jobs, n = [], 0
+    for group in (newest, older):
+        for cik in sorted(group, key=lambda c: rank.get(c, len(rank))):
+            if n < AGAIN_A_NIGHT:
+                jobs.append((cik, False, (), group[cik]))
+                n += len(group[cik])
+    return jobs
 
 
 def run(conn, ciks=None, lookback=10, limit=None):
@@ -442,19 +473,26 @@ def run(conn, ciks=None, lookback=10, limit=None):
         older = [c for c in known if c in gaps and c in seen and PAST not in seen[c] and NONE not in seen[c]][:GAPS_A_NIGHT]
     else:
         newest, older = list(ciks), []
-    jobs = [(c, False, seen.get(c, ())) for c in newest[:limit]] + [(c, True, seen.get(c, ())) for c in older[:limit]]
+    again = recheck(conn, known) if ciks is None else []
+    if again:            # figures that may be wrong go before blanks
+        older = []
+        log(f"balance_sheet: reading {sum(len(j[3]) for j in again)} reports once more")
+    jobs = [(c, False, seen.get(c, ())) for c in newest[:limit]] + [(c, True, seen.get(c, ())) for c in older[:limit]] + again[:limit]
     log(f"balance_sheet: {len(newest)} newest reports, older reports of {len(older)} companies")
     done = read_ = 0
     failed = set()
     with ThreadPoolExecutor(max_workers=6) as ex:
-        for cik, was_older, got, err in ex.map(fetch, jobs):
+        for job, (cik, was_older, got, err) in zip(jobs, ex.map(fetch, jobs)):
             changed = cik not in seen and bool(got)      # with no sheet to read, its debt goes blank
             for acc, s in got:
                 ok = bool(s) and store(conn, cik, s)
                 changed |= ok
                 read_ += ok
-                conn.execute("INSERT INTO balance_sheets_read (cik, accession, ok) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
-                             (cik, acc, ok))
+                conn.execute("INSERT INTO balance_sheets_read (cik, accession, ok) VALUES (%s, %s, %s) "
+                             "ON CONFLICT (cik, accession) DO UPDATE SET again = false", (cik, acc, ok))
+                if len(job) > 3 and not ok:      # what it gave can't be confirmed
+                    conn.execute("UPDATE balance_debt SET adds_up = false WHERE cik = %s AND accession = %s", (cik, acc))
+                    changed = True
             if err is not None:
                 failed.add(cik)
                 log(f"  CIK {cik}: {type(err).__name__}: {err}")

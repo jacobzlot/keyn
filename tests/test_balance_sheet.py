@@ -299,6 +299,26 @@ def test_older_reports_of_a_company_with_many_filings(monkeypatch):       # Gold
     assert [r[1] for r in B.filings(886982, 60)] == ["10-Q", "10-K"]
 
 
+def test_a_share_class_above_the_sheet_does_not_end_the_check():       # NHP, Ford's older reports
+    top = {"concept": "us-gaap:CommonStockMember", "label": "Common stock", "values": {}, "split": {}}
+    short = [("SecuredDebt", "Secured debt", 250), ("LineOfCredit", "Credit line", [("A+B", "X+Y", 305), ("A+B", "X+Z", 297)]), ("Liabilities", "", 990)]
+    whole = [("SecuredDebt", "Secured debt", 900), ("AccountsPayableCurrent", "Payables", 90), ("Liabilities", "", 990)]
+    assert not B.adds_up([top] + sheet(*short), DAY)
+    assert B.adds_up([top] + sheet(*whole), DAY)
+
+
+def test_headings_are_not_lines():
+    pre = PRE.replace('</presentationLink>', '<loc l:label="m" l:href="s.xsd#us-gaap_CommonStockMember"/><presentationArc l:from="r" l:to="m" order="0"/></presentationLink>')
+    got = lambda p: [x["concept"] for x in B.read(XBRL.encode(), p.encode(), None, END)]
+    assert "CommonStockMember" in pre and got(pre) == got(PRE)
+
+
+def test_reading_reports_once_more(monkeypatch):
+    monkeypatch.setattr(B, "filings", lambda cik, n=1: [(a, "10-Q", "2026-11-01", DAY) for a in "abc"])
+    monkeypatch.setattr(B, "sheet", lambda cik, r: {"accession": r[0]})
+    assert B.fetch((1, False, (), ["b", "gone"])) == (1, False, [("b", {"accession": "b"}), ("gone", None)], None)
+
+
 def test_a_damaged_file_counts_as_unreadable(monkeypatch):       # Brookfield Business
     def broken(cik, r): raise B.ET.ParseError("not well-formed")
     monkeypatch.setattr(B, "filings", lambda cik, n=1: [("a", "40-F", "2026-03-01", "2025-12-31")])
