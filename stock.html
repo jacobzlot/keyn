@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/stock.css" />
 <link rel="stylesheet" href="css/stock-pages.css" />
+<link rel="stylesheet" href="css/stock-options.css" />
 <link rel="stylesheet" href="css/stock-kit.css" />
 <link rel="stylesheet" href="css/community.css" />
 <link rel="stylesheet" href="css/stock-community.css" />
@@ -422,12 +423,17 @@
         <section class="sk-card" id="pg-seasonals"></section>
       </div>
 
-      <!-- ══ OPTIONS (stock-options.js) -->
-      <div class="sk-tab" data-tab="options" hidden>
-        <section class="sk-card" id="pg-options" hidden></section>
-        <section class="sk-card" id="op-calc" hidden></section>
-        <section class="sk-card" id="op-chain" hidden></section>
+      <!-- ══ OPTIONS (stock-options.js, stock-options-build.js, stock-options-pages.js) -->
+      <div class="op-top" id="op-bar" hidden>
+        <nav class="op-nav" id="op-nav" aria-label="Options pages"></nav>
+        <div class="op-days" id="op-days" role="group" aria-label="Expiry date" hidden></div>
       </div>
+      <div class="sk-tab" data-tab="options" hidden><section class="sk-card" id="pg-options" hidden></section></div>
+      <div class="sk-tab" data-tab="chain" hidden><section class="sk-card" id="op-chain" hidden></section></div>
+      <div class="sk-tab" data-tab="strategies" hidden><section class="sk-card" id="op-build" hidden></section></div>
+      <div class="sk-tab" data-tab="finder" hidden><section class="sk-card" id="op-find" hidden></section></div>
+      <div class="sk-tab" data-tab="volatility" hidden><section class="sk-card" id="op-vol" hidden></section></div>
+      <div class="sk-tab" data-tab="activity" hidden><section class="sk-card" id="op-act" hidden></section></div>
 
       <!-- ══ NEWS -->
       <div class="sk-tab" data-tab="news" hidden>
@@ -471,7 +477,10 @@
 <script src="stock-pages.js"></script>
 <script src="stock-ownership.js"></script>
 <script src="options-math.js"></script>
+<script src="options-strategies.js"></script>
 <script src="stock-options.js"></script>
+<script src="stock-options-build.js"></script>
+<script src="stock-options-pages.js"></script>
 <script src="stock-community.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock.js"></script>

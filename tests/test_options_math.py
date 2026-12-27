@@ -1,5 +1,5 @@
 """
-The profit calculator prices options in the browser (options-math.js). Checked against known prices and the rules every option keeps.
+The Options pages price options in the browser (options-math.js). Checked against known prices and the rules every option keeps.
   python -m unittest discover tests
 """
 import json
@@ -54,12 +54,21 @@ class OptionsMath(unittest.TestCase):
     def test_no_swing_for_a_stale_price(self):
         self.assertEqual(run([["swing", "call", 120, 100, 0.1, 19], ["swing", "call", 100, 100, 0.1, 0], ["swing", "put", 100, 100, 0, 2]]), [None, None, None])
 
-    def test_break_even(self):
-        a, b, none, early = run([["even", "call", 100, 0, 0.3, 4], ["even", "put", 100, 0, 0.3, 4], ["even", "put", 100, 0, 0.3, 101], ["even", "call", 100, 0.1, 0.3, 4]])
-        self.assertAlmostEqual(a, 104, places=6)
-        self.assertAlmostEqual(b, 96, places=6)
-        self.assertIsNone(none)
-        self.assertLess(early, 104)   # with time left it is worth more, so it takes a smaller move
+    def test_delta_is_the_slope_of_the_price(self):
+        c = [x for x in self.CASES if x[3] >= 0.1 and x[4] <= 0.5 and x[1] in (95, 100)]
+        for x, got in zip(c, run([["delta", *x] for x in c])):
+            kind, s, k, t, v = x
+            self.assertAlmostEqual(got, (book(kind, s + .01, k, t, v) - book(kind, s - .01, k, t, v)) / .02, places=3, msg=str(x))
+        self.assertEqual(run([["delta", "call", 110, 100, 0, .3], ["delta", "put", 90, 100, 0, .3], ["delta", "put", 110, 100, 0, .3]]), [1, -1, 0])
+
+    def test_chance_of_ending_below(self):
+        none, low, mid, high = run([["below", 0, 100, .5, .3], ["below", 80, 100, .5, .3], ["below", 100, 100, .5, .3], ["below", 140, 100, .5, .3]])
+        self.assertEqual(none, 0)
+        self.assertAlmostEqual(mid, N(-(.04 - .045) * .5 / (.3 * math.sqrt(.5))), places=6)
+        self.assertTrue(low < mid < high < 1)
+
+    def test_both_sides_of_a_strike_agree_on_the_share_price(self):
+        self.assertAlmostEqual(run([["parity", book("call", 97.5, 100, .4, .6), book("put", 97.5, 100, .4, .6), 100, .4]])[0], 97.5, places=6)
 
 
 if __name__ == "__main__":
