@@ -24,9 +24,12 @@
   const nearest = iv => FIT[iv].slice().sort((a, b) => Math.abs(RANGES.indexOf(a) - RANGES.indexOf(range)) - Math.abs(RANGES.indexOf(b) - RANGES.indexOf(range)))[0];
 
   // ── What the visitor chose ───────────────────────────────────────────────
-  const mine = (() => { const d = C.fresh(['ma2', 'ma3', 'levels', 'vol', 'rsi', 'macd']), s = store.get('set', {}); Object.keys(d).forEach(k => { const q = s && s[k]; if (!q) return; d[k].on = !!q.on; (C.BY[k].set || []).forEach(p => { if (p.pick ? p.pick.includes(q[p.k]) : q[p.k] >= p.lo && q[p.k] <= p.hi) d[k][p.k] = q[p.k]; }); }); return d; })();
+  // The chart starts simple: the candles, two averages and the volume. Everything else is one tap away under Studies
+  const USUAL = ['ma2', 'ma3', 'vol'], BEFORE = 'levels,ma2,ma3,macd,rsi,vol';   // BEFORE: the six it used to start with. A saved set that is still those six was never a choice
+  const mine = (() => { const d = C.fresh(USUAL); let s = store.get('set', {}); if (s && Object.keys(s).filter(k => s[k] && s[k].on).sort().join() === BEFORE) s = {}; Object.keys(d).forEach(k => { const q = s && s[k]; if (!q) return; d[k].on = !!q.on; (C.BY[k].set || []).forEach(p => { if (p.pick ? p.pick.includes(q[p.k]) : q[p.k] >= p.lo && q[p.k] <= p.hi) d[k][p.k] = q[p.k]; }); }); return d; })();
   const TYPES = [['candle', 'Candles', 'Open, high, low and close'], ['bar', 'Bars', 'The same, drawn thinner'], ['heikin', 'Heikin Ashi', 'Averaged candles: calmer, not real prices'], ['line', 'Line', 'Closing prices only'], ['area', 'Area', 'Closing prices, filled']];
-  let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = store.get('guide', true), lesson = store.get('lesson', 'candles'), full = false, lvl = 'levels';
+  let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = false, lesson = store.get('lesson', 'candles'), full = false, lvl = 'levels';
+  // The guide always starts closed, with its button glowing; it opens again on the lesson the visitor left
   if (!TYPES.some(t => t[0] === type)) type = 'candle';
 
   let root = null, opts = {}, data = null, req = 0, chart = null, src = null, hoverI = null, figs = [];
@@ -100,7 +103,7 @@
   function setIv(iv) { ivPref = iv; store.set('iv2', iv); menu(); if (!FIT[iv].includes(range)) { range = nearest(iv); store.set('range', range); } show(); }
 
   // ── The page ─────────────────────────────────────────────────────────────
-  function skeleton() { return `<div class="tx-bar"><i class="ksk" style="width:min(420px,80%);height:34px;border-radius:999px"></i></div><div class="tx-main guide"><div class="tx-cv tx-wait"><div class="sk-chart-skel"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div></div></div>`; }
+  function skeleton() { return `<div class="tx-bar"><i class="ksk" style="width:min(420px,80%);height:34px;border-radius:999px"></i></div><div class="tx-main"><div class="tx-cv tx-wait"><div class="sk-chart-skel"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div></div></div>`; }
   function render() {
     root.innerHTML = `<div class="tx-box${full ? ' full' : ''}">
         <div class="tx-bar"><div class="tx-rs" role="group" aria-label="Range">${RANGES.map(r => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
@@ -157,8 +160,8 @@
     if (d('type')) { type = d('type'); store.set('type', type); if (guide && lesson && lesson !== 'draw') own(); menu(); sync(); return apply(); }
     if (d('log') != null) { log = !log; store.set('log', log); sync(); return apply(); }
     if (d('study')) { const q = mine[d('study')], y = $('.tx-m-set').scrollTop; q.on = !q.on; store.set('set', mine); own(); studiesMenu(); $('.tx-m-set').scrollTop = y; const b = $(`[data-study="${d('study')}"]`); if (b) b.focus({ preventScroll: true }); sync(); return apply(); }
-    if (d('reset') != null) { const f = C.fresh(['ma2', 'ma3', 'levels', 'vol', 'rsi', 'macd']); Object.keys(f).forEach(k => { mine[k] = f[k]; }); store.set('set', mine); own(); studiesMenu(); sync(); return apply(); }
-    if (d('guide') != null) { guide = !guide; store.set('guide', guide); if (guide && !lesson) { lesson = 'candles'; store.set('lesson', lesson); } sync(); apply(); frame(); return teach(); }
+    if (d('reset') != null) { const f = C.fresh(USUAL); Object.keys(f).forEach(k => { mine[k] = f[k]; }); store.set('set', mine); own(); studiesMenu(); sync(); return apply(); }
+    if (d('guide') != null) { guide = !guide; if (guide && !lesson) { lesson = 'candles'; store.set('lesson', lesson); } sync(); apply(); frame(); return teach(); }
     if (d('full') != null) return fill(!full);
     if (d('pic') != null) return chart.picture().then(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${data.symbol}-chart.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
     if (d('lesson')) return learn(d('lesson') === lesson ? null : d('lesson')); if (d('next')) return learn(d('next'));
@@ -221,8 +224,8 @@
   const head = (t, w, c, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${t}</h2>${w ? `<b class="kv-word ${c || ''}">${esc(w)}</b>` : ''}${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
   function ratingSec() {
     const t = data.rating; if (!t) return ''; const T = { 'Strong Buy': 'best', Buy: 'good', Hold: 'ok', Sell: 'bad', 'Strong Sell': 'worst' }[t.label], b = t.backtest || {}, rr = b.rel_6m || {}, gap = fin(rr['Strong Buy']) && fin(rr['Strong Sell']) ? (rr['Strong Buy'] - rr['Strong Sell']) * 100 : null;
-    const row = Object.entries(opts.parts || {}).map(([k, [name, f, tip]]) => { const p = t.parts && t.parts[k]; let s = ''; try { s = t.raw ? f(t.raw) : ''; } catch (e) { s = ''; } if (!fin(p) || !s || /NaN|undefined/.test(s)) return ''; const risk = k === 'risk', c = p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''; return `<div class="tx-p"><span><b title="${esc(tip)}">${name}</b><em>${s}</em></span><i class="tx-pb"><i class="${c}" style="width:${Math.max(2, p * 100)}%"></i></i><strong>${risk ? p >= 0.999 ? 'No points off' : `${Math.round((1 - p) * 100)}% off` : `Beats ${Math.round(p * 100)}%`}</strong></div>`; }).join('');
-    return `<section class="tx-sec">${head('Technical rating', t.label, T, '<a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a>')}<div class="kv-grid"><div><h3 class="kf-t">What goes into it, against every US stock</h3><div class="tx-ps">${row}</div>${gap != null ? `<p class="fm-n">In tests over ${esc(b.period || 'past years')}, stocks rated Strong Buy returned ${gap.toFixed(1)} points more in the next 6 months than those rated Strong Sell, on average.</p>` : ''}</div><div id="tx-rate"></div></div></section>`;
+    const row = Object.entries(opts.parts || {}).map(([k, [name, f, tip]]) => { const p = t.parts && t.parts[k]; let s = ''; try { s = t.raw ? f(t.raw) : ''; } catch (e) { s = ''; } if (!fin(p) || !s || /NaN|undefined/.test(s)) return ''; const risk = k === 'risk', c = p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''; return `<div class="tx-p"><b data-tip="${esc(`${s}. ${tip}`)}" tabindex="0">${name}</b><i class="tx-pb"><i class="${c}" style="width:${Math.max(2, p * 100)}%"></i></i><strong>${risk ? p >= 0.999 ? 'No points off' : `${Math.round((1 - p) * 100)}% off` : `Beats ${Math.round(p * 100)}%`}</strong></div>`; }).join('');
+    return `<section class="tx-sec">${head('Technical rating', t.label, T, '<a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a>')}<div class="kv-grid"><div class="tx-pw"><h3 class="kf-t"><span class="sk-dotted" tabindex="0" data-tip="${esc(`Each part is ranked against every US stock.${gap != null ? ` In tests over ${b.period || 'past years'}, stocks rated Strong Buy returned ${gap.toFixed(1)} points more in the next 6 months than those rated Strong Sell, on average.` : ''}`)}">Against every US stock</span></h3><div class="tx-ps">${row}</div></div><div id="tx-rate"></div></div></section>`;
   }
   const RW = v => v >= 4.5 ? 'Strong Buy' : v >= 3.5 ? 'Buy' : v >= 2.5 ? 'Hold' : v >= 1.5 ? 'Sell' : 'Strong Sell', sm = () => innerWidth < 760, md = d => day(d, { month: 'short', day: 'numeric' });
   const fig = (id, f) => { const b = $('#' + id); if (b && b.offsetParent && window.KeynKit) f(b, KeynKit); };
