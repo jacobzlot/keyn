@@ -18,14 +18,14 @@ def report(*secs):
 
 class Report(unittest.TestCase):
     def test_owned_shares_only(self):
-        period, h = E.parse(report(sec(), sec("037833100", cat="DE"), sec("594918104", side="Short"), sec("000000000"),
+        period, h, _ = E.parse(report(sec(), sec("037833100", cat="DE"), sec("594918104", side="Short"), sec("000000000"),
                                    sec("N/A"), sec("023135106", pct="N/A"), sec("67066G104", pct="-0.1", val="-5")))
         self.assertEqual(period, date(2026, 9, 30))   # the day of the holdings, not the end of the fund's year
         self.assertEqual(list(h), ["80004C200"])
         self.assertAlmostEqual(h["80004C200"][0], 0.015)
 
     def test_a_stock_listed_twice_is_added_up(self):
-        _, h = E.parse(report(sec(pct="1", val="100"), sec(pct="2", val="200")))
+        _, h, _ = E.parse(report(sec(pct="1", val="100"), sec(pct="2", val="200")))
         self.assertAlmostEqual(h["80004C200"][0], 0.03)
         self.assertEqual(h["80004C200"][1], 300)
 
