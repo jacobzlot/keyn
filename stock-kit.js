@@ -85,7 +85,7 @@
   const grad = (id, cls, down = true) => `<linearGradient id="${id}" class="${cls}" x1="0" y1="${down ? 0 : 1}" x2="0" y2="${down ? 1 : 0}"><stop offset="0"/><stop offset="1"/></linearGradient>`;
   // looks: soft (faded body, firm edge), move (the same, green above the line), solid, est (faded, dashed edge)
   // Rounded at the far end, in proportion to its width; flat: only slightly (the lower parts of a stack)
-  function column(x, w, y0, y1, look, ids, neg, flat) {
+  function column(x, w, y0, y1, look, ids, neg, flat, fill) {
     const h = Math.abs(y1 - y0), soft = look === 'soft' || look === 'est' || look === 'move', c = `kx-${look}${neg ? ' neg' : ''}`;
     const edge = `kx-edge${neg ? ' neg' : look === 'move' ? ' pos' : ''}${look === 'est' ? ' est' : ''}`;
     if (h < 1) return soft ? `<path class="${edge}" d="M${f1(x)},${f1(y1)}H${f1(x + w)}"/>` : `<rect x="${f1(x)}" y="${f1(y0 - 1)}" width="${f1(w)}" height="1.5" class="${c}"/>`;
@@ -93,7 +93,7 @@
     // the far end, from side to side; k: how far inside the bar it runs
     const end = (k, o = y1 <= y0 ? k : -k) => `${f1(x + k)},${f1(y1 + d)}Q${f1(x + k)},${f1(y1 + o)} ${f1(x + r)},${f1(y1 + o)}H${f1(x + w - r)}Q${f1(x + w - k)},${f1(y1 + o)} ${f1(x + w - k)},${f1(y1 + d)}`;
     const body = `M${f1(x)},${f1(y0)}L${end(0)}V${f1(y0)}Z`;
-    return soft ? `<path class="kx-fill" d="${body}" fill="url(#${ids[neg ? 1 : look === 'move' ? 2 : 0]})"/><path class="${edge}" d="M${end(1.25)}"/>` : `<path class="${c}" d="${body}"/>`;
+    return soft ? `<path class="kx-fill" d="${body}" fill="url(#${ids[neg ? 1 : look === 'move' ? 2 : 0]})"/><path class="${edge}" d="M${end(1.25)}"/>` : `<path class="${c}" d="${body}"${fill ? ` style="fill:${fill}"` : ''}/>`;
   }
 
   // Which column the pointer is on; fingers can drag across. Leaving goes back to the latest.
@@ -107,12 +107,13 @@
   // ── Bars over periods ───────────────────────────────────────────────────
   // items: [{ l: axis label, est }]; series: [{ v: [...], look }]
   // mode: nest (drawn inside one another), stack, side (next to each other), split (one series up from the line, one down)
-  function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor }) {
+  // mark: a value for each column, drawn as a line across it
+  function cols(box, { items, series, mode = 'nest', axis, top, H = 260, label, pick, floor, mark }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || !n) return;
     const small = W < 460, T = top ? 26 : 12, id = 'k' + (++uid);
     const sum = i => mode === 'stack' ? series.reduce((a, s) => a + (s.v[i] || 0), 0) : Math.max(0, ...series.map(s => s.v[i] || 0));
-    const vals = items.flatMap((_, i) => mode === 'stack' ? [sum(i)] : series.map(s => s.v[i])).filter(fin);
+    const vals = items.flatMap((_, i) => mode === 'stack' ? [sum(i)] : series.map(s => s.v[i])).concat(mark || []).filter(fin);
     let hi = Math.max(0, ...vals), lo = Math.min(0, floor || 0, ...vals);
     if (hi === lo) hi = 1;
     const tk = axis ? ticks(lo, hi, 3) : [0], low = lo < 0;
@@ -127,10 +128,11 @@
       series.forEach((r, j) => {
         const v = r.v[i]; if (!fin(v) || (mode === 'split' && !v)) return;
         const look = it.est && r.look === 'soft' ? 'est' : r.look;
-        if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0, series.slice(j + 1).some(q => q.v[i])); }
+        if (mode === 'stack') { if (!v) return; const y0 = Y(a) - (a ? 2 : 0); a += v; s += column(cx - bw / 2, bw, y0, Math.min(Y(a), y0 - 0.5), look, [id + 'a', id + 'b'], v < 0, series.slice(j + 1).some(q => q.v[i]), r.fill); }
         else if (mode === 'side') s += column(cx - (bw * k + 3 * (k - 1)) / 2 + j * (bw + 3), bw, Y(0), Y(v), look, [id + 'a', id + 'b'], v < 0 && r.look !== 'grey' && !r.plain);
         else { const w = r.look === 'soft' || mode === 'split' ? bw : bw * (series.length > 1 ? 0.56 : 1); s += column(cx - w / 2, w, Y(0), Y(v), look, [id + 'a', id + 'b', id + 'c'], v < 0); }
       });
+      if (mark && fin(mark[i])) s += `<path class="kx-mark" d="M${f1(cx - bw / 2 - 5)},${f1(Y(mark[i]))}H${f1(cx + bw / 2 + 5)}"/>`;
       const t = top && step >= (small ? 34 : 40) ? top(i) : '';
       if (t) {   // side by side, the label belongs to the first bar: this company
         const own = mode === 'side', m = own ? series[0].v[i] || 0 : sum(i), least = own ? m : Math.min(...series.map(r => r.v[i] || 0)), dn = m <= 0 && least < 0;
@@ -416,6 +418,31 @@
     else { x = Math.max(8, Math.min(V - w - 8, r.left)); y = r.bottom + g + h <= U ? r.bottom + g : r.top - g - h; }
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
+
+  // ── Explanations for dotted labels ──────────────────────────────────────
+  // One box for every [data-tip], placed by the window's edges: under the label and level with its start, moved left when it
+  // would run off the right side, above when there is no room below. It hangs on <body>, so no card or table can cut it off
+  (() => {
+    let box = null, on = null;
+    const hide = () => { if (on) on.removeAttribute('aria-describedby'); on = null; if (box) box.hidden = true; };
+    const open = el => {
+      if (el === on || !el.dataset.tip || (el.matches('.sk-tag') && innerWidth <= 1100)) return;
+      hide(); on = el;
+      if (!box) { box = document.createElement('div'); box.className = 'k-tip'; box.id = 'k-tip'; box.setAttribute('role', 'tooltip'); document.body.appendChild(box); }
+      box.textContent = el.dataset.tip; box.hidden = false; box.style.left = box.style.top = '0px'; el.setAttribute('aria-describedby', 'k-tip');
+      const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, V = document.documentElement.clientWidth, U = innerHeight;
+      box.style.left = Math.round(Math.max(8, Math.min(V - w - 8, r.left))) + 'px';
+      box.style.top = Math.round(r.bottom + 10 + h <= U - 8 || r.top - 10 - h < 8 ? r.bottom + 10 : r.top - 10 - h) + 'px';
+    };
+    const of = e => e.target.closest && e.target.closest('[data-tip]');
+    addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const el = of(e); if (el) open(el); else if (on && on !== document.activeElement) hide(); });
+    addEventListener('focusin', e => { const el = of(e); if (el) open(el); });
+    addEventListener('focusout', hide);
+    addEventListener('pointerdown', e => { const el = of(e); if (el) open(el); else hide(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    addEventListener('scroll', hide, { capture: true, passive: true }); addEventListener('resize', hide);
+    document.documentElement.addEventListener('pointerleave', hide);
+  })();
 
   window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();

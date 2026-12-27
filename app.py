@@ -3422,6 +3422,10 @@ def _load_phase(sym):
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
     cur = _db_rows("SELECT currency FROM business_facts WHERE cik = %s", (cik,))
     currency = (cur[0]["currency"] if cur else None) or "USD"
+    if currency == "USD":   # the financials table is in dollars. By the day the year ended: some years are labelled twice
+        debt = {r["period_end"]: r["total_debt"] for r in _db_rows(
+            "SELECT period_end, total_debt FROM financials WHERE cik = %s AND period_type = 'A'", (cik,))}
+        hist = [dict(r, total_debt=debt.get(r["period_end"])) for r in hist]
     sp = _splits(sym)
     if sp:   # yearly reports from before a split count the old shares
         q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
@@ -3445,7 +3449,7 @@ def api_stock_phase(sym):
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
     try:
-        out = cached(f"phase:{sym}", 3600, lambda: _load_phase(sym))
+        out = cached(f"phase2:{sym}", 3600, lambda: _load_phase(sym))
     except Exception as e:
         return error_response(e)
     if out is None:
