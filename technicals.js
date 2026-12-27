@@ -1,6 +1,8 @@
 /* The Technicals page: a chart to read, study and draw on (tech-chart.js), a guide beside it that teaches one idea at a
    time on this stock's own candles, then one section per question and every signal in a table.
-   Data: /api/stock/<sym>/technicals (daily candles and readings), /technicals/bars (every other candle size).
+   "Open chart" gives the chart the whole screen (?chart=1), with tech-desk.js around it: there the stock can be switched in place.
+   Data: /api/stock/<sym>/technicals (daily candles and readings), /technicals/bars (every other candle size), /live (the newest
+   candle, kept up to date) and /profile (earnings dates).
    stock.js drives it: KeynTech.mount / redraw / unmount. The page is dark while it is open. */
 (() => {
   'use strict';
@@ -25,7 +27,7 @@
 
   // ── What the visitor chose ───────────────────────────────────────────────
   // The chart starts simple: the candles, two averages and the volume. Everything else is one tap away under Studies
-  const USUAL = ['ma2', 'ma3', 'vol'], BEFORE = 'levels,ma2,ma3,macd,rsi,vol';   // BEFORE: the six it used to start with. A saved set that is still those six was never a choice
+  const USUAL = ['ma2', 'ma3', 'vol', 'earn'], BEFORE = 'levels,ma2,ma3,macd,rsi,vol';   // BEFORE: the six it used to start with. A saved set that is still those six was never a choice
   const mine = (() => { const d = C.fresh(USUAL); let s = store.get('set', {}); if (s && Object.keys(s).filter(k => s[k] && s[k].on).sort().join() === BEFORE) s = {}; Object.keys(d).forEach(k => { const q = s && s[k]; if (!q) return; d[k].on = !!q.on; (C.BY[k].set || []).forEach(p => { if (p.pick ? p.pick.includes(q[p.k]) : q[p.k] >= p.lo && q[p.k] <= p.hi) d[k][p.k] = q[p.k]; }); }); return d; })();
   const TYPES = [['candle', 'Candles', 'Open, high, low and close'], ['bar', 'Bars', 'The same, drawn thinner'], ['heikin', 'Heikin Ashi', 'Averaged candles: calmer, not real prices'], ['line', 'Line', 'Closing prices only'], ['area', 'Area', 'Closing prices, filled']];
   let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = false, lesson = store.get('lesson', 'candles'), full = false, lvl = 'levels';
@@ -33,26 +35,49 @@
   if (!TYPES.some(t => t[0] === type)) type = 'candle';
 
   let root = null, opts = {}, data = null, req = 0, chart = null, src = null, hoverI = null, figs = [];
-  const cache = {}, ext = {}, $ = q => root && root.querySelector(q), money = v => opts.money ? opts.money(v) : fin(v) ? '$' + v.toFixed(2) : NA;
+  const cache = {}, ext = {}, $ = q => root && root.querySelector(q);
+  let page = '', desk = null, side = store.get('side', true) !== false;   // page: the stock this page is about. The full view can be on another one
+  // An amount in what the stock on show trades in. The page's own stock has the page's own way of writing it
+  function money(v) {
+    if (opts.symbol === page && opts.money) return opts.money(v); if (!fin(v)) return NA;
+    const c = window.KEYN && KEYN.currency ? KEYN.currency(live && live.currency) : null, t = v.toLocaleString('en-US', { minimumFractionDigits: c && c.whole ? 0 : 2, maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }); return /^\^/.test(opts.symbol) ? t : c ? c.price(t) : '$' + t;
+  }
 
   // ── Opening and closing ──────────────────────────────────────────────────
   function mount(el, o) {
-    root = el; opts = o || {}; codeRain(); root.innerHTML = skeleton();
+    root = el; opts = { ...o }; page = opts.symbol; codeRain(); root.innerHTML = skeleton(); addEventListener('popstate', onPop); document.addEventListener('visibilitychange', onSee);
+    if (wanted()) fill(true);   // a link straight to the full view
     root.addEventListener('click', onClick); root.addEventListener('change', onChange); document.addEventListener('click', away); document.addEventListener('keydown', onKey); addEventListener('resize', size);
-    load(); const id = ++req, sym = opts.symbol;
+    begin();
+  }
+  // Everything for the stock on show: its candles first, then what is drawn on and beside them
+  function begin() {
+    const id = ++req, sym = opts.symbol; live = null; fails = 0; load(); if (desk) desk.symbol(sym); pulse(); earnings(sym);
     (cache[sym] ? Promise.resolve(cache[sym]) : fetch(`/api/stock/${encodeURIComponent(sym)}/technicals`).then(r => { if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; } return r.json(); }))
       .then(d => { if (id !== req) return; cache[sym] = d; data = d; render(); })
       .catch(e => {
         if (id !== req) return;
         if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
-          stopRain(); root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`; if (opts.onLocked) opts.onLocked(); return;
+          stopRain(); leave(); root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`; if (opts.onLocked) opts.onLocked(); return;
         }
         if (!e.status && data) throw e;
+        if (full) return trouble(sym, e.status === 404);
         root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(sym)}.</div>`;
       });
   }
+  // In the full view the bar and the lists stay, so there is always a way on: another stock, or another try
+  function trouble(sym, none) {
+    build(); const b = $('.tx-msg'); b.hidden = false;
+    b.innerHTML = none ? `<p>There’s no chart for ${esc(sym)}. It may be too new, or not a stock we follow.</p>` : `<p>${esc(sym)} didn’t load. The connection may have dropped.</p><button type="button" class="tx-db" data-again>Try again</button>`;
+  }
+  // Another stock in the full view, without leaving it. The address follows, so a reload or a shared link opens the same chart
+  function change(sym) {
+    if (!root || !full || !sym || sym === opts.symbol) return;
+    opts.symbol = sym; data = null; src = null; hoverI = null; figs = []; if (chart) chart.source(null); const m = $('.tx-msg'); if (m) m.hidden = true;
+    history.replaceState(history.state, '', address(true)); document.title = `Keyn | ${sym}`; begin();
+  }
   function unmount() {
-    req++; stopRain(); fill(false); if (chart) chart.destroy(); chart = null;
+    req++; clearTimeout(beat); stopRain(); leave(); if (chart) chart.destroy(); chart = null; removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onSee);
     document.removeEventListener('click', away); document.removeEventListener('keydown', onKey); removeEventListener('resize', size);
     if (root) { root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.innerHTML = ''; }
     root = null; data = null; src = null; figs = []; hoverI = null;
@@ -61,10 +86,11 @@
 
   // ── Candles ──────────────────────────────────────────────────────────────
   const extKey = r => `${opts.symbol}:${r}:${picked(r) ? ivPref : 'auto'}`;
+  const barsURL = (sym, r) => `/api/stock/${encodeURIComponent(sym)}/technicals/bars?range=${r}${picked(r) ? '&interval=' + ivFor(r) : ''}&warm=1`;
   function load() {
     const sym = opts.symbol, r = range, key = extKey(r), iv = ivFor(r); if (iv === '1d' || ext[key]) return;
     ext[key] = { loading: true };
-    fetch(`/api/stock/${encodeURIComponent(sym)}/technicals/bars?range=${r}${picked(r) ? '&interval=' + iv : ''}&warm=1`).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); })
+    fetch(barsURL(sym, r)).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); })
       .then(j => { ext[key] = fromBars(j, key); }).catch(() => { ext[key] = { error: true }; })
       .then(() => { if (root && data && opts.symbol === sym && extKey(range) === key) show(); });
   }
@@ -72,16 +98,16 @@
   // the nearest two prices each way where it turned before
   function swings() { const L = data.levels, two = (a, side) => a.filter(x => x.kind === 'swing').slice(0, 2).map(x => ({ ...x, side })); return [...two(L.resistances, 'res'), ...two(L.supports, 'sup')]; }
   function daily() {
-    const key = opts.symbol + ':1d'; if (cache[key]) return cache[key]; const s = data.series, D = s.d, tol = Math.max((data.volatility.atr_pct || 1) * 0.6, 0.8) / 100;
+    const key = opts.symbol + ':1d'; if (cache[key]) return cache[key]; const now = () => cache[key].s.d, s = data.series, D = s.d, tol = Math.max((data.volatility.atr_pct || 1) * 0.6, 0.8) / 100;
     const turn = (() => { const out = [], n = s.c.length; for (let i = Math.max(5, n - 252); i < n - 4; i++) { const w = (a, f) => f(...a.slice(i - 5, i + 6)); if (s.h[i] === w(s.h, Math.max)) out.push([i, s.h[i]]); if (s.l[i] === w(s.l, Math.min)) out.push([i, s.l[i]]); } return out; })();
-    return cache[key] = { key, iv: '1d', unit: 'day', s, T: D.map(d => Date.parse(d + 'T00:00:00Z')), at: D.map(d => { const x = new Date(d + 'T12:00:00Z'); return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), wd: x.getUTCDay() }; }), when: i => D[i] ? day(D[i], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '', date: i => day(D[i]),
+    return cache[key] = { key, iv: '1d', unit: 'day', s, T: D.map(d => Date.parse(d + 'T00:00:00Z')), at: D.map(d => { const x = new Date(d + 'T12:00:00Z'); return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), wd: x.getUTCDay() }; }), when: i => now()[i] ? day(now()[i], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '', date: i => day(now()[i]),
       levels: swings(), pivots: data.levels.pivots, cross: data.crosses || [], spy: s.spy, turns: p => turn.filter(q => Math.abs(q[1] / p - 1) <= tol).map(q => q[0]) };
   }
   function fromBars(j, key) {
     const o = { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }; let f; try { f = new Intl.DateTimeFormat('en-US', { timeZone: j.tz, ...o }); } catch (e) { f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...o }); }
     const iv = j.interval, intra = !UNIT[iv], at = j.t.map(t => { const p = {}; f.formatToParts(new Date(t * 1000)).forEach(x => { p[x.type] = x.value; }); return { y: +p.year, m: MON.indexOf(p.month), d: +p.day, wd: WD.indexOf(p.weekday), hm: intra ? `${p.hour}:${p.minute} ${p.dayPeriod}` : null }; });
     const when = i => { const p = at[i]; return !p ? '' : iv === '1mo' ? `${MON[p.m]} ${p.y}` : iv === '1wk' ? `Week of ${MON[p.m]} ${p.d}, ${p.y}` : `${WD[p.wd]}, ${MON[p.m]} ${p.d}, ${p.hm}`; };
-    return { key, iv, unit: UNIT[iv] || 'candle', s: j, T: j.t.map(t => t * 1000), at, when, date: when, from: j.from || 0, bars: true };
+    return { key, iv, unit: UNIT[iv] || 'candle', s: j, T: j.t.map(t => t * 1000), at, when, date: when, from: j.from || 0, bars: true, got: Date.now(), state: live && live.state };
   }
   // The candles of the range on show: null while they load
   function source() {
@@ -94,37 +120,108 @@
     return e;
   }
   function show() {
-    load(); src = source(); hoverI = null; if (opts.onHover) opts.onHover(null); if (!chart) return;
-    chart.source(src); apply(); frame(); sync(); teach();
+    load(); if (!data) return; src = source(); hoverI = null; if (opts.onHover) opts.onHover(null); if (!chart) return;
+    freshen(src); dress(); chart.source(src); chart.tick(); apply(); frame(); sync(); teach();
   }
   // the part of the chart in view: the range, or a few candles from close up for the lesson about candles
-  function frame() { if (!src || src.error) return; const n = src.s.c.length; chart.window(guide && lesson === 'candles' ? Math.max(0, n - (innerWidth < 760 ? 18 : 32)) : src.from, n - 1); }
+  function frame(quick) { if (!src || src.error) return; const n = src.s.c.length; chart.window(guide && lesson === 'candles' ? Math.max(0, n - (innerWidth < 760 ? 18 : 32)) : src.from, n - 1, quick); }
+
+  // ── Kept up to date ──────────────────────────────────────────────────────
+  // One quote every 20 seconds while the market is open, seldom when it is closed, none while the page is out of view, and
+  // further and further apart while they fail. The quote moves the last candle; candles under a day are also fetched again
+  // now and then, since a quote knows nothing of the highs, lows and volume in between.
+  const PACE = { REGULAR: 20, PRE: 60, POST: 60 }, MINUTES = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240 };
+  let live = null, beat = 0, fails = 0, turn = 0;
+  const onSee = () => { if (!document.hidden) pulse(); };
+  async function pulse() {
+    clearTimeout(beat); if (!root || document.hidden) return; const id = req, me = ++turn, sym = opts.symbol; let next;
+    try {
+      const q = await KeynDesk.getJSON(`/api/stock/${encodeURIComponent(sym)}/live`); if (id !== req || me !== turn) return;
+      if (!q || !fin(q.price)) throw new Error('no price'); live = q; fails = 0; next = PACE[q.state] || 300; if (desk) desk.quote(live); follow();
+    } catch (e) {
+      if (id !== req || me !== turn) return; next = Math.min(300, 20 * 2 ** fails++); if (live && fails >= 3 && !live.late) { live = { ...live, late: true }; if (desk) desk.quote(live); }
+    }
+    beat = setTimeout(pulse, next * 1000 * (0.9 + Math.random() * 0.2));
+  }
+  const dayIn = (t, tz) => { const f = z => new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t * 1000)); try { return f(tz || 'America/New_York'); } catch (e) { return f('America/New_York'); } };
+  const iso = p => `${p.y}-${String(p.m + 1).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  // The last candle brought up to the latest quote. true when it changed. The studies sent along with the candles end at
+  // the old price, so they are let go and the chart works them out itself
+  function freshen(q) {
+    if (!live || !fin(live.time) || !q || q.error) return false; const n = q.s.c.length, long = UNIT[q.iv]; let next = 0, on = '';
+    if (long) { on = dayIn(live.time, live.tz); next = M.placeDay(q.s.d ? q.s.d[n - 1] : iso(q.at[n - 1]), on, q.iv); if (next == null) return false; }
+    else if (live.time * 1000 < q.T[n - 1] || live.time * 1000 >= q.T[n - 1] + MINUTES[q.iv] * 6e4) return false;
+    const s = q.mine ? q.s : { ...Object.fromEntries(['d', 'o', 'h', 'l', 'c', 'v', 'spy', 'vwap'].filter(k => q.s[k]).map(k => [k, q.s[k].slice()])), base: q.s.base };
+    if (!M.live(s, live, q.iv === '1d' ? 'day' : long ? 'long' : 'part', next)) return false;
+    if (next) { const x = new Date(on + 'T12:00:00Z'); q.T.push(Date.parse(on + 'T00:00:00Z')); q.at.push({ y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), wd: x.getUTCDay() }); if (s.d) s.d.push(on); if (s.spy) s.spy.push(null); if (s.vwap) s.vwap.push(null); }
+    q.s = s; q.mine = true; if (q.spy) q.spy = s.spy; return true;
+  }
+  // A quote came in: move the last candle, or swap in candles that were fetched again. The view stays where it was put
+  function follow() {
+    if (!data || !chart || chart.busy()) return; if (src && src.error) { delete ext[extKey(range)]; return show(); }
+    const q = source(); if (!q || q.error) return; const home = chart.atHome(), n = src ? src.s.c.length : 0, swap = q !== src; src = q; const moved = freshen(q);
+    if (!moved && !swap) { again(); return; }
+    dress(); if (swap) { hoverI = null; chart.source(q, true); } chart.tick(); if (home && q.s.c.length !== n) { source(); frame(true); } if (guide && !desk) teach(); again();
+  }
+  function again() {
+    const key = extKey(range), q = ext[key], r = range, sym = opts.symbol; if (!live || !q || !q.bars || UNIT[q.iv] || q.asking) return;
+    const every = MINUTES[q.iv] >= 60 ? 300000 : 60000, ended = q.state === 'REGULAR' && live.state !== 'REGULAR'; if (!ended && (live.state !== 'REGULAR' || Date.now() - q.got < every)) return;
+    q.asking = true; q.got = Date.now();
+    KeynDesk.getJSON(barsURL(sym, r)).then(j => { ext[key] = fromBars(j, key); if (root && opts.symbol === sym && extKey(range) === key) follow(); }, () => { q.asking = false; });   // on a failure the candles on show stay, and the next round asks again
+  }
+
+  // ── Earnings reports ─────────────────────────────────────────────────────
+  const reports = {};
+  function earnings(sym) {
+    if (reports[sym]) return note(sym); if (/^\^|[=]|-USD$/.test(sym)) return;
+    KeynDesk.getJSON(`/api/stock/${encodeURIComponent(sym)}/profile`, { ms: 20000 }).then(p => {
+      const e = p && p.earnings || {}; reports[sym] = { past: (e.past || e.history || []).filter(x => fin(x.reported) && fin(x.actual)), next: fin(e.next_date) && e.next_date * 1000 > Date.now() - 864e5 ? e.next_date : null, sure: e.next_is_estimate === false, cur: e.currency }; note(sym);
+    }, () => { /* the chart does without */ });
+  }
+  function note(sym) { if (!root || opts.symbol !== sym || !data) return; rate(); if (src && !src.error && chart) { dress(); chart.tick(); } }
+  function rate() { if (!desk || !data) return; const r = reports[opts.symbol]; desk.rating(data.rating, r && r.next ? `${r.sure ? '' : 'around '}${day(dayIn(r.next), { month: 'short', day: 'numeric' })}` : ''); }
+  // Each report on the candle it came out on: by the day for daily candles, by the clock for the rest
+  function dress() {
+    if (!src || src.error) return; const r = reports[opts.symbol], T = src.T, L = T.length - 1; if (!r) { src.events = null; return; }
+    const c = window.KEYN && KEYN.currency ? KEYN.currency(r.cur) : null, eps = v => { const t = Math.abs(v).toFixed(2); return (v < 0 ? '−' : '') + (c ? c.sign + t : '$' + t); };
+    src.events = r.past.map(x => {
+      let i; if (src.s.d) { const d = dayIn(x.reported); i = src.s.d.findIndex(q => q >= d); } else { const t = x.reported * 1000; if (t < T[0] || t > T[L] + 45 * 864e5) return null; let lo = 0, hi = L; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; } i = lo; }
+      if (i < 0 || (i === 0 && src.s.d && dayIn(x.reported) < src.s.d[0])) return null; const has = fin(x.estimate), gap = has ? x.actual - x.estimate : 0;
+      return { i, tone: !has || Math.abs(gap) < 0.005 ? '' : gap > 0 ? 'up' : 'dn', say: `${String(x.quarter || '').replace(/^(\d)Q/, 'Q$1 ')} earnings ${eps(x.actual)} a share${has ? `, ${eps(x.estimate)} expected` : ''}` };
+    }).filter(Boolean);
+  }
   function setRange(r) { range = r; store.set('range', r); show(); }
   function setIv(iv) { ivPref = iv; store.set('iv2', iv); menu(); if (!FIT[iv].includes(range)) { range = nearest(iv); store.set('range', range); } show(); }
 
   // ── The page ─────────────────────────────────────────────────────────────
-  function skeleton() { return `<div class="tx-bar"><i class="ksk" style="width:min(420px,80%);height:34px;border-radius:999px"></i></div><div class="tx-main"><div class="tx-cv tx-wait"><div class="sk-chart-skel"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div></div></div>`; }
-  function render() {
+  function skeleton() { return `<div class="tx-boot"><div class="tx-bar"><i class="ksk" style="width:min(420px,80%);height:34px;border-radius:999px"></i></div><div class="tx-main"><div class="tx-cv tx-wait"><div class="sk-chart-skel"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div></div></div></div>`; }
+  // The bar and the chart's place are made once and stay while stocks are switched; the sections belong to the page's own stock
+  function build() {
+    if ($('.tx-box')) return;
     root.innerHTML = `<div class="tx-box${full ? ' full' : ''}">
         <div class="tx-bar"><div class="tx-rs" role="group" aria-label="Range">${RANGES.map(r => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
           <div class="tx-ms">${drop('iv', `${ico('M6 3v2.500M6 13v4M14 3v4M14 14.500V17M4 5.500h4V13H4ZM12 7h4v7.500h-4Z')}<span></span>`, `<div class="tx-ivs">${IVS.map(([k, l]) => `<button type="button" data-iv="${k}">${l}</button>`).join('')}</div>`)}
             ${drop('type', '<span></span>', TYPES.map(([k, l, s]) => `<button type="button" class="tx-mi" data-type="${k}"><span><b>${l}</b><em>${s}</em></span></button>`).join('') + '<button type="button" class="tx-mi tx-rule" data-log><span><b>Log scale</b><em>Equal percent moves look equal</em></span><i class="tx-ck"></i></button>')}
             ${drop('set', `${ico('M3 14.5 7.5 9l3.5 3 6-7.5')}<span>Studies</span><b class="tx-n"></b>`, '<div class="tx-sts" id="tx-sts"></div>')}</div>
-          <div class="tx-ends"><button type="button" class="tx-gb" data-guide>${ico('M10 5.500C8.5 4.3 6 4 3 4v11c3 0 5.5.3 7 1.5 1.5-1.2 4-1.5 7-1.500V4c-3 0-5.5.3-7 1.500ZM10 5.500v11')}Guide</button><button type="button" class="tx-ib" data-pic aria-label="Save a picture" title="Save a picture">${ico('M10 3.500v9M6.5 9.5 10 13l3.5-3.500M4 16.500h12')}</button><button type="button" class="tx-ib" data-full aria-label="Full screen" title="Full screen">${ico('M7.5 3.500h-4v4M12.5 3.500h4v4M7.5 16.500h-4v-4M12.5 16.500h4v-4')}</button></div></div>
-        <div class="tx-main"><div class="tx-cv"></div><aside class="tx-guide" aria-label="How to read this chart"></aside></div></div>
-      ${ratingSec()}${levelSec()}
+          <div class="tx-ends"><button type="button" class="tx-gb" data-guide>${ico('M10 5.500C8.5 4.3 6 4 3 4v11c3 0 5.5.3 7 1.5 1.5-1.2 4-1.5 7-1.500V4c-3 0-5.5.3-7 1.500ZM10 5.500v11')}Guide</button><button type="button" class="tx-ib" data-pic aria-label="Save a picture" title="Save a picture">${ico('M10 3.500v9M6.5 9.5 10 13l3.5-3.500M4 16.500h12')}</button><button type="button" class="tx-open" data-full>${ico('M7.5 3.500h-4v4M12.5 3.500h4v4M7.5 16.500h-4v-4M12.5 16.500h4v-4')}Open chart</button></div></div>
+        <div class="tx-main"><div class="tx-cv"></div><div class="tx-msg" role="status" hidden></div><aside class="tx-guide" aria-label="How to read this chart"></aside></div></div><div class="tx-rest"></div>`;
+    if (desk) place();
+  }
+  function render() {
+    build(); $('.tx-msg').hidden = true; const mineToo = opts.symbol === page; if (mineToo) $('.tx-rest').innerHTML = `${ratingSec()}${levelSec()}
       <section class="tx-sec"><div class="kv-grid"><div id="tx-race"></div><div id="tx-ret"></div></div></section>
       <section class="tx-sec"><div class="kv-grid"><div id="tx-cone"></div><div id="tx-dd"></div></div></section>
       ${signalSec()}`;
-    if (chart) chart.destroy();
+    rate(); if (chart) chart.destroy();
     chart = C.create($('.tx-cv'), { sym: data.symbol, money, ivName: k => IV_NAME[k], onHover, onDraw: () => { const b = $('[data-lesson="draw"] b'); if (b) b.textContent = LESSONS.draw.now().w; } });
+    if (!mineToo) { KeynDesk.remember(opts.symbol); if (desk && live) desk.quote(live); figs = []; size(); return show(); }
     if (!data.relative || !fin((data.relative['3M'] || {}).excess)) $('#tx-race').closest('.tx-sec').hidden = true;
     figs = [ratingFig, planFig, raceFig, retFig, coneFig, ddFig]; size(); show(); figs.forEach(f => f());
   }
   const drop = (id, face, body) => `<div class="tx-dd" data-dd="${id}"><button type="button" class="tx-db" aria-expanded="false" aria-haspopup="true">${face}${CHEV}</button><div class="tx-menu tx-m-${id}" hidden>${body}</div></div>`;
   function menu(id) { if (root) root.querySelectorAll('.tx-dd').forEach(w => { const o = w.dataset.dd === id && w.lastElementChild.hidden; w.lastElementChild.hidden = !o; w.firstElementChild.setAttribute('aria-expanded', String(o)); }); }
   const away = e => { if (root && !e.target.closest('.tx-dd') && document.contains(e.target)) menu(); };
-  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !e.defaultPrevented) fill(false); };
+  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !e.defaultPrevented && !document.querySelector('.kl-pop') && !(chart && chart.holding())) { if (desk && desk.isOpen() && narrow()) desk.open(false, true); else close(); } };
   function studiesMenu() {
     const g = [...new Set(C.STUDIES.map(s => s.g))];
     $('#tx-sts').innerHTML = g.map(k => `<h4>${k}</h4>${C.STUDIES.filter(s => s.g === k).map(s => { const q = mine[s.id]; return `<div class="tx-st${q.on ? ' on' : ''}"><button type="button" class="tx-mi" data-study="${s.id}" aria-pressed="${q.on}"><i class="tx-sw" style="background:${s.c}"></i><span><b>${s.name}</b><em>${s.say}</em></span><i class="tx-ck"></i></button>${q.on && s.set ? `<div class="tx-set">${s.set.map(p => p.pick ? `<select data-p="${s.id}.${p.k}" aria-label="Type of average">${p.pick.map(x => `<option${x === q[p.k] ? ' selected' : ''}>${x}</option>`).join('')}</select>` : `<label>${p.label}<input type="number" inputmode="numeric" min="${p.lo}" max="${p.hi}" value="${q[p.k]}" data-p="${s.id}.${p.k}"></label>`).join('')}</div>` : ''}</div>`; }).join('')}`).join('') + '<button type="button" class="tx-reset" data-reset>Back to the usual set</button>';
@@ -135,7 +232,7 @@
     root.querySelectorAll('[data-iv]').forEach(b => { const k = b.dataset.iv, fits = FIT[k].includes(range); b.setAttribute('aria-pressed', String(k === iv)); b.classList.toggle('far', !fits); b.title = fits ? '' : `Switches to ${nearest(k)}`; });
     $('[data-dd="iv"] .tx-db span').textContent = IV_NAME[iv]; $('[data-dd="type"] .tx-db span').textContent = TYPES.find(t => t[0] === type)[1];
     root.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === type))); $('[data-log]').setAttribute('aria-pressed', String(log));
-    $('.tx-n').textContent = Object.values(mine).filter(q => q.on).length; $('[data-guide]').setAttribute('aria-pressed', String(guide)); $('.tx-main').classList.toggle('guide', guide); $('.tx-guide').hidden = !guide;
+    $('.tx-n').textContent = Object.values(mine).filter(q => q.on).length; $('[data-guide]').setAttribute('aria-pressed', String(guide)); $('.tx-main').classList.toggle('guide', guide); $('.tx-guide').hidden = !guide; panel();
   }
   // The chart shows the lesson that is open, or the visitor's own studies
   function apply() {
@@ -143,14 +240,40 @@
     chart.studies(on ? { ...C.fresh(LESSONS[lesson].on) } : mine); chart.lesson(on ? lesson : null); size();
   }
   function size() {
-    if (!root || !chart) return; const small = innerWidth < 760, p = chart.panes(), box = $('.tx-cv');
+    if (desk) { desk.small(narrow()); panel(); } if (!root || !chart) return; const small = innerWidth < 760, p = chart.panes(), box = $('.tx-cv');
     if (full) { box.style.height = ''; } else box.style.height = Math.round(Math.max(small ? clamp(innerHeight * 0.6, 400, 520) : clamp(innerHeight - 230, 520, 760), (small ? 300 : 350) + p * (small ? 84 : 96))) + 'px';
     chart.draw(); more();
   }
-  function fill(on) { if (full === on) return; full = on; document.documentElement.classList.toggle('tx-full', on); if (!root || !chart) return; $('.tx-box').classList.toggle('full', on); const b = $('[data-full]'); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(on)); chart.look({ full: on }); size(); }
+  // ── The full view ──
+  // Opening it adds a step to the history, so Back closes it. ?chart=1 in the address opens it straight away
+  const narrow = () => innerWidth < 1000, wanted = () => new URLSearchParams(location.search).get('chart') === '1';
+  function address(on) { const u = new URL(location.href); u.searchParams.set('s', opts.symbol); u.searchParams.delete('symbol'); if (on) u.searchParams.set('chart', '1'); else u.searchParams.delete('chart'); return u.pathname + u.search + '#technicals'; }
+  function fill(on) {
+    if (full === on || on && !window.KeynDesk) return; full = on; document.documentElement.classList.toggle('tx-full', on);
+    if (on) {
+      desk = KeynDesk.create({ price: money, onPick: change, onClose: close, onSide: v => { if (!narrow()) { side = v; store.set('side', v); if (v && guide) { guide = false; sync(); apply(); frame(true); } } } });
+      desk.symbol(opts.symbol); desk.small(narrow()); if (live) desk.quote(live); rate();
+    } else if (desk) { desk.destroy(); desk = null; }
+    const box = $('.tx-box, .tx-boot'); if (box) box.classList.toggle('full', on); if (desk) { place(); panel(); } if (!root || !chart) return;
+    chart.look({ full: on }); size(); if (src && !src.error && chart.atHome()) frame(true);
+  }
+  function place() { const box = $('.tx-box, .tx-boot'); if (!box) return; box.prepend(desk.top); box.querySelector('.tx-main').append(desk.side); box.append(desk.veil); }
+  // On a wide screen the panel is open as it was left, and gives way to the guide; on a small one it slides up when asked for
+  function panel() { if (!desk) return; if (!narrow()) desk.open(side && !guide); const m = $('.tx-main'); if (m) m.classList.toggle('side', !narrow() && desk.isOpen()); }
+  function open() { if (full) return; history.pushState({ tx: 1 }, '', address(true)); fill(true); if (desk) desk.focus(); }
+  function close() {
+    if (!full) return; if (opts.symbol !== page) return location.replace(address(false));   // the page behind is about another stock
+    if (history.state && history.state.tx) return history.back(); leave();
+  }
+  function leave() { if (!full) return; fill(false); if (wanted()) history.replaceState(null, '', address(false).replace('#technicals', location.hash)); }
+  function onPop() {
+    const on = wanted(), sym = (new URLSearchParams(location.search).get('s') || page).toUpperCase(); if (!root) return;
+    if (on) { fill(true); change(sym); return; } if (!full) return; if (opts.symbol !== page) { opts.symbol = page; data = null; src = null; document.title = `Keyn | ${page}`; begin(); }
+    fill(false); const b = $('[data-full]'); if (b) b.focus({ preventScroll: true });
+  }
   function onHover(i) {
     if (i === hoverI) return; hoverI = i; if (guide && lesson === 'candles') oneCandle();
-    if (!opts.onHover) return; if (i == null || !src || src.error) return opts.onHover(null);
+    if (!opts.onHover || opts.symbol !== page) return; if (i == null || !src || src.error) return opts.onHover(null);
     const s = src.s, b = fin(s.c[src.from - 1]) ? s.c[src.from - 1] : fin(s.base) ? s.base : s.c[src.from]; opts.onHover({ price: s.c[i], chg: s.c[i] - b, pct: (s.c[i] / b - 1) * 100, label: `${src.when(i)}, Vol ${C.big(s.v[i])}` });
   }
   function onClick(e) {
@@ -162,8 +285,8 @@
     if (d('study')) { const q = mine[d('study')], y = $('.tx-m-set').scrollTop; q.on = !q.on; store.set('set', mine); own(); studiesMenu(); $('.tx-m-set').scrollTop = y; const b = $(`[data-study="${d('study')}"]`); if (b) b.focus({ preventScroll: true }); sync(); return apply(); }
     if (d('reset') != null) { const f = C.fresh(USUAL); Object.keys(f).forEach(k => { mine[k] = f[k]; }); store.set('set', mine); own(); studiesMenu(); sync(); return apply(); }
     if (d('guide') != null) { guide = !guide; if (guide && !lesson) { lesson = 'candles'; store.set('lesson', lesson); } sync(); apply(); frame(); return teach(); }
-    if (d('full') != null) return fill(!full);
-    if (d('pic') != null) return chart.picture().then(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${data.symbol}-chart.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+    if (d('full') != null) return open(); if (d('again') != null) { $('.tx-msg').hidden = true; if (chart) chart.source(null); return begin(); }
+    if (d('pic') != null && src && !src.error) return chart.picture().then(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${data.symbol}-chart.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
     if (d('lesson')) return learn(d('lesson') === lesson ? null : d('lesson')); if (d('next')) return learn(d('next'));
     if (d('draw')) { chart.tool(d('draw')); if (innerWidth < 1000) $('.tx-cv').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (d('lv')) { lvl = d('lv'); root.querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lv === lvl))); $('#tx-ladder').innerHTML = ladder(); }

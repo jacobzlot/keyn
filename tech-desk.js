@@ -1,0 +1,132 @@
+/* What surrounds the Technicals chart in its full view: a bar with the stock, its price and a box to switch stocks, and a
+   panel with the technical rating and the visitor's own lists. technicals.js owns the chart and the data; this draws and reports:
+     const d = KeynDesk.create({ price(v), onPick(sym, type), onClose(), onSide(open) });
+     d.top, d.side, d.veil             the elements, for the page to place (veil: the shade behind the panel on small screens)
+     d.symbol(sym), d.quote(q), d.rating(t | null, next report), d.small(on), d.open(on), d.destroy()
+   Lists come from partials/keyn-lists.js, prices for their rows from /api/cards (40 at a time), results from /api/search. */
+(() => {
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fin = v => typeof v === 'number' && isFinite(v), dir = v => !fin(v) || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn';
+  const pct = v => fin(v) ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%` : '';
+  const ico = d => `<svg class="tx-i" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+  const SYM_OK = /^[A-Z0-9^][A-Z0-9.^=-]{0,11}$/, PAGE = 40, EVERY = 120000;   // /api/cards takes 40 symbols and keeps them two minutes
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode or full */ } };
+  const recents = () => { const a = read('keyn_recent', []); return (Array.isArray(a) ? a : []).map(r => r && r.s).filter(s => typeof s === 'string' && SYM_OK.test(s)); };
+
+  // A stock that opened goes on top of the recent ones; one already there keeps its place, so the rows don't jump about while clicking through them
+  function remember(s) { const a = read('keyn_recent', []), l = Array.isArray(a) ? a : []; if (!l.some(r => r && r.s === s)) keep('keyn_recent', [{ s, t: Date.now() }, ...l].slice(0, 12)); }
+
+  // JSON from one of our own addresses, given up on after `ms`. The error carries the status, so callers can tell "no such stock" from "try later"
+  async function getJSON(url, { ms = 12000, signal } = {}) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms), stop = () => ac.abort(); if (signal) { if (signal.aborted) ac.abort(); signal.addEventListener('abort', stop); }
+    try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) { const e = new Error(`${url}: ${r.status}`); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); if (signal) signal.removeEventListener('abort', stop); }
+  }
+
+  function create(o) {
+    const top = document.createElement('div'), side = document.createElement('aside'), find = document.createElement('div'), veil = document.createElement('div');
+    top.className = 'td-top'; side.className = 'td-side'; find.className = 'td-find'; veil.className = 'td-veil'; side.setAttribute('aria-label', 'Your lists and the technical rating'); side.id = 'td-side';
+    top.innerHTML = `<button type="button" class="td-id" data-td="lists"><b></b><span></span></button><div class="td-px"><strong></strong><em></em><small></small></div><div class="td-slot"></div>
+      <div class="td-ends"><button type="button" class="tx-db" data-td="side" aria-controls="td-side">${ico('M3.5 5h13M3.5 10h13M3.5 15h8')}<span>Lists</span></button><button type="button" class="tx-ib" data-td="close" aria-label="Close the full view" title="Close (Esc)">${ico('M5 5l10 10M15 5 5 15')}</button></div>`;
+    find.innerHTML = `${ico('M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12ZM13.500 13.500 17 17')}<input type="text" role="combobox" aria-expanded="false" aria-controls="td-res" aria-autocomplete="list" aria-label="Switch to another stock" placeholder="Switch stock" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="60"><div class="td-res" id="td-res" role="listbox" aria-label="Stocks" hidden></div>`;
+    side.innerHTML = '<div class="td-grip"></div><div class="td-find-s"></div><div class="td-rate" hidden></div><div class="td-lists"><div class="td-lh"></div><div class="td-rows"></div></div><div class="td-foot"><button type="button" class="td-save" data-td="save" aria-haspopup="dialog" aria-expanded="false"></button></div>';
+    const $ = (q, el = top) => el.querySelector(q), input = $('input', find), res = $('.td-res', find), rows = $('.td-rows', side);
+    let sym = '', q = null, isOpen = false, small = null, dead = false, cards = {}, shown = PAGE, list = read('keyn.tx.list', null), timer = 0, asked = 0;
+
+    // ── The stock and its price ──
+    function drawPrice() {
+      $('.td-id b').textContent = sym.replace(/^\^/, ''); $('.td-id span').textContent = q && q.name && q.name !== sym ? q.name : '';
+      $('.td-id').setAttribute('aria-label', `${sym}. Switch stock`);
+      const px = $('.td-px'), has = q && fin(q.price); px.classList.toggle('wait', !has);
+      $('strong', px).textContent = has ? o.price(q.price) : ''; const em = $('em', px); em.className = has ? dir(q.changePct) : ''; em.textContent = has && fin(q.changePct) ? `${fin(q.change) ? `${q.change > 0 ? '+' : q.change < 0 ? '−' : ''}${Math.abs(q.change).toFixed(2)} ` : ''}(${pct(q.changePct)})` : '';
+      const pre = has && /^PRE/.test(q.state || '') && fin(q.prePrice), post = has && !pre && q.state !== 'REGULAR' && fin(q.postPrice);
+      const s = $('small', px); s.className = q && q.late ? 'late' : has && q.state === 'REGULAR' ? 'on' : '';
+      s.textContent = !has ? '' : q.late ? 'Price may be behind' : q.state === 'REGULAR' ? 'Market open' : pre ? `Pre-market ${o.price(q.prePrice)} ${pct(q.prePct)}` : post ? `After hours ${o.price(q.postPrice)} ${pct(q.postPct)}` : 'At close';
+    }
+
+    // ── Switching stocks ──
+    let hits = [], at = -1, seq = 0, wait = 0, ac = null, due = false, go = false;   // due: what is typed has no answer yet. go: Enter was pressed before it came
+    function options(a, note) {
+      hits = a; at = a.length ? 0 : -1; input.setAttribute('aria-expanded', 'true'); res.hidden = false;
+      res.innerHTML = (note ? `<p>${esc(note)}</p>` : '') + a.map((r, i) => `<div role="option" id="td-o${i}" data-i="${i}"><b>${esc(r.symbol)}</b><span>${esc(r.name || '')}</span>${fin(r.change_pct) ? `<em class="${dir(r.change_pct)}">${pct(r.change_pct)}</em>` : ''}</div>`).join(''); mark();
+    }
+    function mark() { res.querySelectorAll('[role="option"]').forEach((e, i) => { e.setAttribute('aria-selected', String(i === at)); if (i === at) e.scrollIntoView({ block: 'nearest' }); }); if (at >= 0) input.setAttribute('aria-activedescendant', 'td-o' + at); else input.removeAttribute('aria-activedescendant'); }
+    function shut(clear) { seq++; due = go = false; clearTimeout(wait); if (ac) ac.abort(); hits = []; at = -1; res.hidden = true; res.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); if (clear) input.value = ''; }
+    const recent = () => { const a = recents().filter(s => s !== sym).slice(0, 8); if (a.length) options(a.map(s => ({ symbol: s, name: (cards[s] || {}).name })), 'Recently viewed'); else shut(); };
+    const typed = () => input.value.trim().toUpperCase();
+    async function search() {
+      const t = input.value.trim(), id = ++seq; clearTimeout(wait); if (ac) ac.abort(); if (!t) { due = go = false; return recent(); } ac = new AbortController();
+      let a = null; try { a = (await getJSON('/api/search?q=' + encodeURIComponent(t), { ms: 8000, signal: ac.signal })).results || []; } catch (e) { a = null; }
+      if (id !== seq || dead) return; due = false; if (go) { go = false; hits = a || []; at = 0; return enter(); }
+      const raw = SYM_OK.test(typed()) ? ` Press Enter to open ${typed()}.` : '';
+      if (a && a.length) options(a.slice(0, 8)); else options([], (a ? `Nothing found for “${t}”.` : 'Search isn’t answering right now.') + raw);
+    }
+    // The ticker typed out in full comes first, then the row that is lit, then whatever was typed
+    function enter() { const t = typed(), h = hits.find(x => x.symbol === t) || hits[at]; if (h) pick(h.symbol, h.is_etf ? 'etf' : 'stock'); else if (t) pick(t); }
+    function pick(s, type) { if (!SYM_OK.test(s)) return; shut(true); input.blur(); o.onPick(s, type); if (small) open(false, true); }
+    input.addEventListener('focus', () => { if (input.value.trim()) search(); else recent(); });
+    input.addEventListener('input', () => { clearTimeout(wait); seq++; due = true; go = false; wait = setTimeout(search, 160); });
+    input.addEventListener('blur', () => shut());
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!hits.length) return; at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; mark(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (due) { go = true; search(); } else enter(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); shut(true); input.blur(); }
+    });
+    res.addEventListener('pointerdown', e => e.preventDefault());   // keeps the focus in the box, so the list is still there for the click
+    res.addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) { const h = hits[+r.dataset.i]; pick(h.symbol, h.is_etf ? 'etf' : 'stock'); } });
+
+    // ── The panel: the visitor's lists ──
+    const RECENT = ':recent';
+    const lists = () => (window.KL ? KL.all() : []).filter(l => l.items.length);
+    function current() { const a = lists(); if (list !== RECENT && a.length) { const l = a.find(x => x.id === list) || a[0]; return { id: l.id, name: l.name, syms: l.items.map(i => i.ticker), all: a }; } return { id: RECENT, name: 'Recently viewed', syms: recents(), all: a }; }
+    function drawLists() {
+      const c = current(), head = $('.td-lh', side), n = c.syms.length;
+      const want = c.all.length ? `<select aria-label="List">${c.all.map(l => `<option value="${esc(l.id)}"${l.id === c.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}<option value="${RECENT}"${c.id === RECENT ? ' selected' : ''}>Recently viewed</option></select>` : '<h2>Recently viewed</h2>';
+      if (head._h !== want) { head.innerHTML = want; head._h = want; }
+      const html = c.syms.slice(0, shown).map(s => { const k = cards[s] || {}, me = s === sym && q && fin(q.price), p = me ? q.price : k.price, d = me ? q.changePct : k.changePct; return `<button type="button" class="td-row" data-pick="${esc(s)}"${s === sym ? ' aria-current="true"' : ''}><span><b>${esc(s)}</b><i>${esc(k.name && k.name !== s ? k.name : '')}</i></span><span><b>${fin(p) ? p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(p) < 1 ? 4 : 2 }) : ''}</b><i class="${dir(d)}">${pct(d)}</i></span></button>`; }).join('')
+        + (n > shown ? `<button type="button" class="td-more" data-td="more">Show ${Math.min(PAGE, n - shown)} more</button>` : '') + (c.all.length ? '' : '<p class="td-none">Save stocks to a list and they’ll be here, one click from the chart.</p>');
+      if (rows._h === html) return; const f = document.activeElement && rows.contains(document.activeElement) ? document.activeElement.dataset.pick : null, y = side.scrollTop;
+      rows.innerHTML = html; rows._h = html; side.scrollTop = y; if (f) { const b = [...rows.querySelectorAll('[data-pick]')].find(x => x.dataset.pick === f); if (b) b.focus({ preventScroll: true }); }
+    }
+    // Prices for the rows on show, every two minutes while the panel is open and the page is in view. A batch that fails keeps its last prices
+    async function prices(force) {
+      clearTimeout(timer); if (dead || !isOpen || document.hidden) return; const id = ++asked, syms = current().syms.slice(0, shown).filter(s => force || !cards[s] || Date.now() - cards[s].got >= EVERY - 5000), jobs = [];
+      for (let i = 0; i < syms.length; i += PAGE) jobs.push(getJSON('/api/cards?symbols=' + encodeURIComponent(syms.slice(i, i + PAGE).join(','))).then(d => { Object.entries(d || {}).forEach(([s, c]) => { cards[s] = { ...c, got: Date.now() }; }); }, () => { /* the next round asks again */ }));
+      await Promise.all(jobs); if (dead || id !== asked) return; drawLists(); timer = setTimeout(prices, EVERY * (0.95 + Math.random() * 0.15));
+    }
+    function refresh() { drawLists(); prices(); }
+    const unhear = window.KL ? KL.onChange(() => { if (!dead) { drawLists(); if (isOpen) prices(); } }) : () => {};
+    const awake = () => { if (!document.hidden) prices(); };
+    document.addEventListener('visibilitychange', awake);
+
+    // ── Opening and closing the panel ──
+    function open(on, tell) {
+      on = !!on; const was = isOpen; isOpen = on; side.classList.toggle('open', on); veil.classList.toggle('open', on && !!small); side.inert = !on; const b = $('[data-td="side"]'); b.setAttribute('aria-expanded', String(on)); b.classList.toggle('on', on);
+      if (on && !was) refresh(); if (!on) { clearTimeout(timer); if (window.KL) KL.close(); } if (tell && was !== on) o.onSide(on);
+    }
+    const click = e => {
+      const p = e.target.closest('[data-pick]'); if (p) return pick(p.dataset.pick); const b = e.target.closest('[data-td]'); if (!b) return;
+      const k = b.dataset.td; if (k === 'close') o.onClose(); else if (k === 'side') open(!isOpen, true);
+      else if (k === 'lists') { if (small) open(true, true); else input.focus(); }
+      else if (k === 'more') { shown += PAGE; refresh(); }
+      else if (k === 'save' && window.KL) KL.picker(b, { ticker: sym, type: q && q.type === 'ETF' ? 'etf' : 'stock' });
+    };
+    top.addEventListener('click', click); side.addEventListener('click', click); veil.addEventListener('click', () => open(false, true));
+    side.addEventListener('change', e => { if (e.target.tagName !== 'SELECT') return; list = e.target.value; keep('keyn.tx.list', list); shown = PAGE; side.scrollTop = 0; refresh(); });
+
+    return {
+      top, side, veil, getJSON,
+      symbol(s) { sym = s; q = null; drawPrice(); $('.td-rate', side).hidden = true; $('.td-save', side).textContent = `Save ${s} to a list`; $('.td-foot', side).hidden = true; drawLists(); },
+      quote(x) { q = x; drawPrice(); $('.td-foot', side).hidden = !window.KL; if (isOpen) drawLists(); },
+      rating(t, next) {
+        const b = $('.td-rate', side), has = t && fin(t.rating); b.hidden = !has && !next; if (b.hidden) return; const c = has ? t.rating >= 3.5 ? 'up' : t.rating < 2.5 ? 'dn' : '' : '';
+        b.innerHTML = (has ? `<h2>Technical rating</h2><div class="td-rv"><b class="${c}">${esc(t.label)}</b><span>${t.rating.toFixed(1)} out of 5</span></div><i class="td-bar"><i class="${c}" style="width:${Math.max(4, Math.min(100, (t.rating - 1) / 4 * 100))}%"></i></i>` : '') + (next ? `<p>Next earnings <b>${esc(next)}</b></p>` : '');
+      },
+      small(on) { if (small === on) return; small = on; $(on ? '.td-find-s' : '.td-slot', on ? side : top).appendChild(find); $('[data-td="lists"]').setAttribute('aria-haspopup', on ? 'dialog' : 'listbox'); veil.classList.toggle('open', on && isOpen); },
+      open, isOpen: () => isOpen, focus() { $('[data-td="close"]').focus({ preventScroll: true }); },
+      destroy() { dead = true; clearTimeout(timer); shut(); unhear(); document.removeEventListener('visibilitychange', awake); if (window.KL) KL.close(); top.remove(); side.remove(); veil.remove(); },
+    };
+  }
+  window.KeynDesk = { create, getJSON, remember };
+})();

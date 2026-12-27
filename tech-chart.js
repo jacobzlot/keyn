@@ -2,7 +2,8 @@
    technicals.js builds the page around it (menus, the guide, the sections) and hands it candles:
      const c = KeynChart.create(host, { sym, money, onHover, onPick, onZoom, onDraw });
      c.source(src); c.window(from, to); c.studies(state); c.lesson(id | null); c.look({ type, log, big })
-   src: { key, iv, s: { o h l c v, vwap?, and tech_analysis.py's own studies }, T: [ms], at: [{ y m d wd hm }], from, unit, when(i), levels, pivots, cross: [{ i, kind }], spy }
+     c.source(src, true) swaps in fresher candles and c.tick() repaints after the last one changed, both without moving the view
+   src: { key, iv, s: { o h l c v, vwap?, and tech_analysis.py's own studies }, T: [ms], at: [{ y m d wd hm }], from, unit, when(i), levels, pivots, cross: [{ i, kind }], spy, events: [{ i, tone, say }] }
    Drawings are kept by time and price, so they stay in place on every candle size, and saved in this browser per stock. */
 (() => {
   'use strict';
@@ -42,6 +43,7 @@
     { id: 'kc', g: 'Swings', name: 'Keltner Channels', say: 'Bands built from the usual daily range', c: COL.cyan, def: { n: 20, k: 2 }, set: [N('n', 'Candles'), N('k', 'Width', 1, 10)] },
     { id: 'dc', g: 'Swings', name: 'Donchian Channels', say: 'The highest high and lowest low lately', c: COL.blue, def: { n: 20 }, set: [N('n', 'Candles')] },
     { id: 'atr', g: 'Swings', pane: 1, name: 'ATR', say: 'How much it moves in one candle', c: COL.amber, def: { n: 14 }, set: [N('n', 'Candles')] },
+    { id: 'earn', g: 'Events', name: 'Earnings reports', say: 'Green beat what was expected, red missed', c: COL.up, def: {} },
     { id: 'spy', g: 'Compare', name: 'S&P 500', say: 'The market, starting from the same point. Daily candles', c: COL.muted, def: {} },
   ];
   const BY = Object.fromEntries(STUDIES.map(s => [s.id, s]));
@@ -306,6 +308,13 @@
       if (state.st.on) { const q = calc('st', p => M.supertrend(s, p.n, p.k)); curve(q.v.map((v, i) => q.up[i] ? v : null), COL.up, 2); curve(q.v.map((v, i) => q.up[i] === false ? v : null), COL.dn, 2); }
       if (state.sar.on) { const q = calc('sar', () => M.psar(s)); each(i => { if (!fin(q.v[i])) return; ctx.fillStyle = q.up[i] ? COL.up : COL.dn; ctx.beginPath(); ctx.arc(X(i), Y(q.v[i]), clamp(step * 0.18, 1.1, 2.6), 0, 7); ctx.fill(); }); }
 
+      // earnings: a mark under the candle each report came out on, and what it said when that candle is pointed at
+      if (state.earn.on && src.events) {
+        let last = -1e9; const my = mainH - 11, said = hov ? src.events.find(q => q.i === j) : null;
+        src.events.forEach(q => { if (q.i < i0 || q.i > i1) return; const x = X(q.i), c = q.tone === 'up' ? COL.up : q.tone === 'dn' ? COL.dn : COL.muted, wide = x - last >= 18; last = x; ctx.beginPath(); ctx.arc(x, my, wide ? 8 : 3, 0, 7); ctx.fillStyle = wide ? COL.bg : c; ctx.fill(); if (!wide) return; ctx.strokeStyle = c; ctx.lineWidth = q === said ? 2.4 : 1.5; ctx.stroke(); ctx.lineWidth = 1; font(700, 10.5); ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.fillText('E', x, my + 0.5); });
+        if (said) pill(X(said.i), my - 24, said.say, COL.text, DARK, { align: 'center', size: small ? 11 : 12.5 });
+      }
+
       // what the lesson points at
       if (one >= i0 && one <= i1) { const x = X(one), side = x + bw / 2 + (small ? 108 : 128) > pw ? -1 : 1, at = (y, t, c) => pill(x + side * (bw / 2 + 12), y, t, c, 'rgba(11,13,17,.92)', { align: side < 0 ? 'right' : 'left' }), up = s.c[one] >= s.o[one], P4 = [['High', s.h[one], COL.mid], [up ? 'Close' : 'Open', Math.max(s.o[one], s.c[one]), up ? COL.up : COL.mid], [up ? 'Open' : 'Close', Math.min(s.o[one], s.c[one]), up ? COL.mid : COL.dn], ['Low', s.l[one], COL.mid]]; let y = -1e9; const ysv = P4.map(q => (y = Math.max(Y(q[1]), y + 22))), shift = Math.max(0, ysv[3] - (y1 + 4)); P4.forEach((q, k) => { const yy = ysv[k] - shift; ctx.strokeStyle = COL.faint; seg(x + side * bw / 2, Y(q[1]), x + side * (bw / 2 + 12), yy); at(yy, `${q[0]} ${px(q[1])}`, q[2]); }); }
       if (lesson === 'macd') { const h = macdOf().hist, m = []; for (let i = Math.max(1, i0); i <= i1; i++) if (fin(h[i]) && fin(h[i - 1]) && h[i] >= 0 !== h[i - 1] >= 0) m.push(i); m.forEach(i => { const up = h[i] >= 0, x = X(i), y = up ? Y(s.l[i]) + 14 : Y(s.h[i]) - 14, d = up ? 1 : -1; ctx.fillStyle = up ? COL.up : COL.dn; ctx.beginPath(); ctx.moveTo(x, y - 6 * d); ctx.lineTo(x + 6, y + 5 * d); ctx.lineTo(x - 6, y + 5 * d); ctx.fill(); }); }
@@ -439,10 +448,17 @@
     const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { if (stage.clientWidth !== sig) sig = stage.clientWidth; ask(); }) : null; if (ro) ro.observe(stage);
     sync();
 
+    const seen = () => !ys && Math.abs(view.a - home.a) < 0.01 && Math.abs(view.b - home.b) < 0.01;
     return {
-      source(q) { const same = src && q && src.key === q.key; src = q; if (!same) { cache = {}; ys = null; hov = null; act = null; draft = null; } if (q && !q.error && !same) { view = { a: 0, b: q.s.c.length }; geo = null; } ask(); },
+      source(q, fresher) {
+        const same = src && q && src.key === q.key;
+        if (same && fresher && !q.error) {   // the same candles, fetched again: some may have dropped off the front, so the view moves with them
+          const L = n() - 1, t = src.T[L]; src = q; cache = {}; hov = null; const d = Math.round(indexOf(t)) - L; view = { a: view.a + d, b: view.b + d }; home = { a: home.a + d, b: home.b + d }; ask(); return;
+        }
+        src = q; if (!same) { cache = {}; ys = null; hov = null; act = null; draft = null; } if (q && !q.error && !same) { view = { a: 0, b: q.s.c.length }; geo = null; } ask(); },
       window(from, to, quick) { if (!src || src.error) return; const w = to - from + 1; home = { a: from, b: to + 1 + Math.max(1.5, w * (lesson === 'candles' ? stage.clientWidth < 560 ? 0.7 : 0.25 : stage.clientWidth < 560 ? 0.05 : 0.08)) }; ys = null; go(home, quick); },
       studies(s) { state = s; ask(); }, lesson(id) { lesson = id; ask(); }, look(o) { if (o.type) type = o.type; if (o.log != null && o.log !== log) { log = o.log; ys = null; } if (o.full != null) full = o.full; ask(); },
+      tick() { cache = {}; ask(); }, atHome: seen, busy: () => !!(act || draft || fingers.size), holding: () => tool !== 'move' || !!draft || !!sel,
       tool: setTool, draw: ask, panes: () => paneIds().length, count: () => shapes.length,
       picture() { const c = document.createElement('canvas'), x = c.getContext('2d'), k = cv.width / stage.clientWidth, pad = Math.round(34 * k); hov = null; paint(); c.width = cv.width + pad; c.height = cv.height + pad * 1.6; x.fillStyle = COL.bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = COL.text; x.font = `700 ${16 * k}px Inter, sans-serif`; x.textBaseline = 'middle'; x.fillText(`${opts.sym}  ·  ${opts.ivName ? opts.ivName(src.iv) : src.iv}`, pad / 2, pad * 0.7); x.textAlign = 'right'; x.fillStyle = COL.accent; x.fillText('keyninvest.com', c.width - pad / 2, pad * 0.7); x.drawImage(cv, pad / 2, pad * 1.2); return new Promise(r => c.toBlob(r, 'image/png')); },
       destroy() { document.removeEventListener('keydown', onKey); if (ro) ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(anim); host.innerHTML = ''; host.classList.remove('txc'); },

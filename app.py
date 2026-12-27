@@ -1462,7 +1462,8 @@ def api_stock_live(sym):
                 "prePct": "preMarketChangePercent", "preTime": "preMarketTime",
                 "postPrice": "postMarketPrice", "postChange": "postMarketChange",
                 "postPct": "postMarketChangePercent", "postTime": "postMarketTime",
-                "currency": "currency", "exchange": "fullExchangeName", "type": "quoteType"}
+                "currency": "currency", "exchange": "fullExchangeName", "type": "quoteType",
+                "tz": "exchangeTimezoneName"}
         out = {k: q.get(v) for k, v in keys.items()}
         out["name"] = q.get("longName") or q.get("shortName") or sym
         return out

@@ -110,6 +110,25 @@
     c.forEach((_, i) => o.push(i ? (o[i - 1] + c[i - 1]) / 2 : (s.o[0] + s.c[0]) / 2));
     return { ...s, o, c, h: s.h.map((v, i) => Math.max(v, o[i], c[i])), l: s.l.map((v, i) => Math.min(v, o[i], c[i])) };
   }
-  const M = { fin, zip, ema, wilder, sma, ma, dev, rsi, atr, macd, bands, keltner, donchian, stochastic, adx, cci, willr, mfi, cmf, obv, ichimoku, supertrend, psar, vwapFrom, profile, heikin };
+  // ── The newest candle and a live quote { price, open, dayHigh, dayLow, volume } ──
+  // span: what a candle covers: 'day', 'long' (a week or a month) or 'part' (minutes or hours). next: the quote belongs to a
+  // candle after the last one. Changes s in place and says whether anything moved. A day's own high, low and volume only
+  // say something about candles of a day or longer; for shorter ones the price itself is all there is to go on.
+  function live(s, q, span, next) {
+    const p = q.price, L = s.c.length - 1; if (!fin(p) || p <= 0 || L < 0) return false;
+    const day = span !== 'part', hi = Math.max(p, day && fin(q.dayHigh) ? q.dayHigh : p), lo = Math.min(p, day && q.dayLow > 0 ? q.dayLow : p), vol = fin(q.volume) && q.volume > 0 ? q.volume : 0;
+    if (next) { const o = q.open > 0 ? q.open : p; s.o.push(o); s.h.push(Math.max(hi, o)); s.l.push(Math.min(lo, o)); s.c.push(p); s.v.push(vol); return true; }
+    const was = [s.h[L], s.l[L], s.c[L], s.v[L]];
+    s.c[L] = p; s.h[L] = fin(s.h[L]) ? Math.max(s.h[L], hi) : hi; s.l[L] = fin(s.l[L]) ? Math.min(s.l[L], lo) : lo; if (span === 'day') s.v[L] = Math.max(s.v[L] || 0, vol);
+    return was.some((v, k) => v !== [s.h[L], s.l[L], s.c[L], s.v[L]][k]);
+  }
+  // Where a quote made on day `on` (YYYY-MM-DD, the exchange's own) falls next to a candle dated `last`:
+  // 0 inside it, 1 in the one after, null when it is older or so much newer that candles are missing in between
+  function placeDay(last, on, iv) {
+    const t = d => Date.parse(d + 'T00:00:00Z') / 864e5, a = t(last), b = t(on); if (!fin(a) || !fin(b)) return null;
+    const key = iv === '1mo' ? x => { const d = new Date(x * 864e5); return d.getUTCFullYear() * 12 + d.getUTCMonth(); } : iv === '1wk' ? x => Math.floor((x + 3) / 7) : x => x, d = key(b) - key(a);
+    return d === 0 ? 0 : d > 0 && (iv === '1d' ? d <= 5 : d === 1) ? 1 : null;
+  }
+  const M = { live, placeDay, fin, zip, ema, wilder, sma, ma, dev, rsi, atr, macd, bands, keltner, donchian, stochastic, adx, cci, willr, mfi, cmf, obv, ichimoku, supertrend, psar, vwapFrom, profile, heikin };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else window.KeynMath = M;
 })();
