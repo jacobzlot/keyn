@@ -44,6 +44,31 @@ class MoneyFlow(unittest.TestCase):
         self.assertEqual(money_flow.by_day([], [], [], []), [])
         self.assertEqual(money_flow.by_day(*bars(1, [100.0] * 5, vol=0)), [])
 
+    def test_weeks_and_months_are_their_days_added_up(self):
+        first = datetime.date(2025, 1, 2)
+        days = [first + datetime.timedelta(days=i) for i in range(728)]
+        days = [d.isoformat() for d in days if d.weekday() < 5]
+        coarse = [{"d": d, "in": 700, "out": 300} for d in days]
+        fine = [{"d": d, "in": 550, "out": 450} for d in days[-42:]]
+        p = money_flow.periods(fine, coarse)
+        self.assertEqual([len(p[k]) for k in ("days", "weeks", "months")], [21, 26, 12])
+        self.assertEqual(p["days"][-1]["d"], days[-1])
+        # the hourly lean is brought to the size of the 5-minute one, and what traded stays the same
+        self.assertEqual({(w["in"], w["out"]) for w in p["weeks"][:-1]}, {(2750, 2250)})
+        self.assertTrue(all(datetime.date.fromisoformat(w["d"]).weekday() == 0 for w in p["weeks"]))
+        self.assertTrue(all(m["d"].endswith("-01") for m in p["months"]))
+        full = p["months"][-2]
+        n = sum(d.startswith(full["d"][:7]) for d in days)
+        self.assertEqual((full["in"], full["out"]), (550 * n, 450 * n))
+
+    def test_only_recent_bars(self):
+        days = [(datetime.date(2026, 10, 14) + datetime.timedelta(days=i)) for i in range(60)]
+        fine = [{"d": d.isoformat(), "in": 6, "out": 4} for d in days if d.weekday() < 5]
+        p = money_flow.periods(fine, [])
+        self.assertEqual(p["weeks"][0]["d"], "2026-10-19")   # the half week and half month at the start are left out
+        self.assertEqual([m["d"] for m in p["months"]], ["2026-11-01", "2026-12-01"])
+        self.assertEqual(money_flow.periods([], []), {"days": [], "weeks": [], "months": []})
+
 
 if __name__ == "__main__":
     unittest.main()

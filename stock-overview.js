@@ -3,7 +3,7 @@
  *
  *   Technicals, Analysts   a dial each
  *   Seasonals              this year's price path over earlier years', each one switched on and off
- *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the period, a bar per day
+ *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the latest day, week or month, a bar for each
  *   ETFs that hold it      the biggest holders, each with its place among the fund's holdings
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, draw() after a resize. The last two
@@ -103,16 +103,18 @@
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}: ${money(x.in)} in, ${money(x.out)} out">${part(0, w, 'out')}${part(w, 1, 'in')}${note(even ? 0.25 : w / 2, 1, 'Out', x.out, 'out')}${note(even ? 0.75 : (1 + w) / 2, -1, 'In', x.in, 'in')}
       <text x="${c}" y="${cy - 9}" class="kd-nt">Net ${net < 0 ? 'out' : 'in'}</text><text x="${c}" y="${cy + 17}" class="kd-nv">${money(Math.abs(net))}</text><text x="${c}" y="${H - 7}" class="kd-pd">${esc(name)}</text></svg>`;
   }
+  // Day, week or month: a bar for each on the right, the latest of them in the ring
   function moneyFlow() {
-    const d = flow || []; show('ov-flow-sec', d.length > 4); if (d.length < 5) return;
-    const last = d.length - 1, sum = n => d.slice(-n).reduce((a, x) => ({ in: a.in + x.in, out: a.out + x.out }), { in: 0, out: 0 });
-    const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), name = x => x.d === ny ? 'Today' : cx.date(x.d, { weekday: 'short', month: 'short', day: 'numeric' });
-    put($('ov-flow-sw'), `<span class="kv-sw" role="group">${[['D', 'Day'], ['W', 'Week'], ['M', 'Month']].map(([k, l]) => `<button type="button" data-span="${k}" aria-pressed="${k === span}" class="${k === span ? 'on' : ''}">${l}</button>`).join('')}</span>`);
-    const rest = { D: [sum(1), name(d[last])], W: [sum(5), 'Past week'], M: [sum(d.length), 'Past month'] }[span];
-    chart('ov-flow-now', b => ring(b, ...rest));
-    // pointing at a day puts it in the ring
-    chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, { month: 'short', day: 'numeric' }) })), series: [{ v: d.map(x => x.in - x.out), look: 'move' }], axis: v => money(v), H: 262, label: 'Money in minus money out by day, over the past month',
-      pick: i => ring($('ov-flow-now'), ...(i == null ? rest : [d[i], name(d[i])])) }));
+    const all = flow || {}, SP = [['D', 'Day', all.days], ['W', 'Week', all.weeks], ['M', 'Month', all.months]].filter(s => s[2] && s[2].length > 1);
+    show('ov-flow-sec', (all.days || []).length > 4); if ((all.days || []).length < 5) return; if (!SP.some(s => s[0] === span)) span = 'D';
+    const d = SP.find(s => s[0] === span)[2], last = d.length - 1, ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), at = new Date(ny + 'T12:00:00Z'), md = { month: 'short', day: 'numeric' };
+    at.setUTCDate(at.getUTCDate() - (at.getUTCDay() + 6) % 7); const monday = at.toISOString().slice(0, 10);
+    const name = { D: x => x.d === ny ? 'Today' : cx.date(x.d, { weekday: 'short', ...md }), W: x => x.d === monday ? 'This week' : `Week of ${cx.date(x.d, md)}`, M: x => x.d.slice(0, 7) === ny.slice(0, 7) ? 'This month' : cx.date(x.d, { month: 'long', year: 'numeric' }) }[span];
+    put($('ov-flow-sw'), `<span class="kv-sw" role="group">${SP.map(([k, l]) => `<button type="button" data-span="${k}" aria-pressed="${k === span}" class="${k === span ? 'on' : ''}">${l}</button>`).join('')}</span>`);
+    chart('ov-flow-now', b => ring(b, d[last], name(d[last])));
+    // pointing at a bar puts it in the ring
+    chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, span === 'M' ? { month: 'short' } : md) })), series: [{ v: d.map(x => x.in - x.out), look: 'move' }], axis: v => money(v), top: span === 'M' ? i => money(d[i].in - d[i].out) : null, H: 262, label: `Money in minus money out by ${{ D: 'day', W: 'week', M: 'month' }[span]}`,
+      pick: i => { const x = d[i == null ? last : i]; ring($('ov-flow-now'), x, name(x)); } }));
   }
 
   // ── ETFs that hold it ───────────────────────────────────────────────────
@@ -128,7 +130,7 @@
   const get = (what, then) => cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/${what}`).then(then).catch(() => {});
   function ask() {   // coins and indexes have neither
     if (asked || !S.stock || cx.isOther) return; asked = true;
-    get('flow', j => { flow = j.days; moneyFlow(); });
+    get('flow', j => { flow = j; moneyFlow(); });
     if (!S.stock.is_etf) get('etfs', j => { etfs = j; holders(); });
   }
   let near = false;
