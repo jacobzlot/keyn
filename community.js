@@ -151,6 +151,10 @@
   document.querySelectorAll('#lb-tabs [data-kind]').forEach(b => b.addEventListener('click', () => { if (b.dataset.kind !== kind) setKind(b.dataset.kind); }));
   $('lb-more').addEventListener('click', () => load(true));
 
+  addEventListener('hashchange', () => {      // the header's links to a board, while on this page
+    const k = location.hash.slice(1);
+    if (['all', 'following', 'members', 'firms'].includes(k) && k !== kind) setKind(k);
+  });
   const start = location.hash.slice(1);
   if (['following', 'members', 'firms'].includes(start) && !(start === 'following' && !KC.signedIn())) {
     kind = start;

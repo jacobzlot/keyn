@@ -1,0 +1,58 @@
+/* ── Market sentiment (sentiment.html, sentiment.js) ─────────────────────────
+   Requires keyn-dashboard.css and keyn-header.css. The dial's markup is in sentiment-kit.js.
+   ─────────────────────────────────────────────────────────────────────────── */
+html { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
+body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
+[hidden] { display: none !important; }
+
+.ms { max-width: calc(1120px + 2 * var(--page-pad)); margin: 0 auto; padding: 44px var(--page-pad) 0; }
+.ms :is(button, .ms-chart):focus-visible, .ms-chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.ms-head h1 { font-size: 38px; font-weight: 600; line-height: 1.15; letter-spacing: -.035em; color: #101828; }
+.ms-head p { margin-top: 10px; min-height: 26px; font-size: 17px; line-height: 1.5; color: #475467; text-wrap: pretty; }
+.ms-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+#ms-dials { margin-top: 30px; }
+.ms-card { border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #e4e7ec; padding: 24px; }
+
+.ms-dial { scroll-margin-top: calc(var(--kh-h, 76px) + 20px); }
+.ms-dial-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ms-dial-hd h2 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; } .ms-dial-hd span { font-size: 14px; color: #667085; }
+.ms-dial-bd { display: grid; grid-template-columns: minmax(0, 236px) minmax(0, 1fr); align-items: center; gap: 36px; margin-top: 22px; }
+.ms-dial-v { text-align: center; } .ms-dial-v b { display: block; margin-top: 12px; font-size: 23px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.hm-dial-svg { display: block; width: 100%; overflow: visible; }
+.hm-dial-seg { opacity: .3; } .hm-dial-seg.on { opacity: 1; }
+.hm-dial-needle { fill: #131722; stroke: #131722; stroke-width: 1.2; stroke-linejoin: round; transform-box: view-box; transform-origin: 120px 112px; transition: transform .8s cubic-bezier(.2,.8,.2,1); }
+.ms-dial dl { display: grid; gap: 14px; } .ms-dial dt { font-size: 13px; line-height: 18px; color: #667085; } .ms-dial dd { margin: 0; font-size: 14px; line-height: 22px; color: #475467; font-variant-numeric: tabular-nums; }
+.ms-dial dd b { font-size: 16px; font-weight: 600; color: var(--text); } .ms-dial .now b { font-size: 30px; line-height: 34px; letter-spacing: -.03em; }
+
+.ms-sec { margin-top: 60px; }
+.ms-sec > h2, .ms-sec-hd h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; }
+.ms-sec > .ms-two { margin-top: 18px; } .ms-sub { margin-top: 8px; font-size: 15px; line-height: 1.5; color: #667085; }
+
+.ms-push h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; } .ms-push svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ms-push.up svg { color: var(--green); } .ms-push.dn svg { color: var(--red); }
+.ms-push ul { list-style: none; margin-top: 8px; } .ms-push li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 14px 0; border-top: 1px solid #eef0f3; } .ms-push li:first-child { border: 0; } .ms-push li:last-child { padding-bottom: 0; }
+.ms-push li b, .ms-i-t b { font-size: 15px; font-weight: 600; } .ms-push li span { margin-left: 8px; font-size: 13px; color: #667085; } .ms-push strong, .ms-i strong { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ms-push li p, .ms-i p { grid-column: 1 / -1; font-size: 14px; line-height: 1.5; color: #667085; text-wrap: pretty; } .ms-none { margin-top: 12px; font-size: 14.5px; color: #667085; }
+
+.ms-sec-hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; }
+.ms-key { display: flex; gap: 18px; font-size: 14px; color: #475467; } .ms-key span { display: flex; align-items: center; gap: 7px; } .ms-key i, .ms-tip i { width: 14px; height: 3px; border-radius: 2px; }
+.ms-chart { position: relative; margin-top: 20px; min-height: 260px; touch-action: pan-y; } .ms-chart svg { display: block; }
+.ms-chart text { font: 400 12.5px var(--font); fill: #667085; } .ms-chart text.e { font-weight: 600; font-size: 13.5px; fill: var(--text); }
+.ms-chart .g { stroke: #fff; stroke-width: 2; } .ms-chart .l { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .ms-chart circle { stroke: #fff; stroke-width: 2; } .ms-chart .h path { stroke: #98a2b3; }
+.ms-tip { position: absolute; top: 14px; padding: 10px 13px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px rgba(16,24,40,.07), 0 10px 24px -6px rgba(16,24,40,.2); font-size: 13px; line-height: 21px; color: #475467; white-space: nowrap; pointer-events: none; }
+.ms-tip span { color: #667085; } .ms-tip div { display: flex; align-items: center; gap: 7px; } .ms-tip b { min-width: 19px; font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.ms-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.ms-lists { gap: 20px 64px; margin-top: 26px !important; }
+.ms-list h3 { padding-bottom: 12px; border-bottom: 1px solid #101828; font-size: 17px; font-weight: 600; letter-spacing: -.01em; } .ms-list h3 span { margin-left: 8px; font-size: 13.5px; font-weight: 400; color: #667085; letter-spacing: 0; }
+.ms-g { padding: 20px 0 6px; } .ms-g + .ms-g { border-top: 1px solid #e4e7ec; } .ms-g h4 { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; color: #667085; } .ms-g h4 span { font-weight: 600; }
+.ms-i { display: grid; grid-template-columns: minmax(0, 1fr) 26px; align-items: center; gap: 7px 10px; padding: 14px 0; } .ms-i-t { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 16px; }
+.ms-bar { position: relative; height: 6px; border-radius: 3px; background: #eef0f3; } .ms-bar i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.ms-i-r { text-align: right; font-size: 13px; color: #667085; font-variant-numeric: tabular-nums; }
+
+.ms-how { padding: 26px 28px; border-radius: 16px; background: #f8f8fa; } .ms-how > h2 { font-size: 18px; } .ms-how p { max-width: 78ch; margin-top: 10px; font-size: 15px; line-height: 1.6; color: #475467; }
+.ms-off { grid-column: 1 / -1; font-size: 15px; color: #475467; } .ms-off button { margin-top: 14px; height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: 600 14px/1 var(--font); cursor: pointer; }
+
+@media (max-width: 1000px) { .ms-dial-bd { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ms-dial-v { max-width: 236px; width: 100%; margin: 0 auto; } .ms-dial dl { grid-template-columns: repeat(3, auto); justify-content: space-between; align-items: end; } .ms-dial .now b { font-size: 22px; line-height: 24px; } .ms-lists { gap: 20px 36px; } }
+@media (max-width: 760px) { .ms { padding-top: 28px; } .ms-head h1 { font-size: 31px; } .ms-two { grid-template-columns: minmax(0, 1fr); } .ms-sec { margin-top: 48px; } .ms-card { padding: 20px; } .ms-lists { row-gap: 40px; } }
+@media (prefers-reduced-motion: reduce) { .hm-dial-needle { transition: none; } }

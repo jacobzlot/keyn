@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn – Market sentiment</title>
+<meta name="description" content="How bullish or bearish the US stock market is right now, short and long term, and the 15 indicators behind the reading." />
+<link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png?v=2" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/sentiment.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+
+<main class="ms" id="ms" aria-busy="true">
+  <header class="ms-head">
+    <h1>Market sentiment</h1>
+    <p id="ms-lede"><i class="ksk" style="width:min(460px,80%)"></i></p>
+  </header>
+
+  <div class="ms-two" id="ms-dials">
+    <section class="ms-card ms-dial" id="short"><i class="ksk ksk-b" style="height:236px"></i></section>
+    <section class="ms-card ms-dial" id="long"><i class="ksk ksk-b" style="height:236px"></i></section>
+  </div>
+
+  <div id="ms-rest" hidden>
+    <section class="ms-sec" aria-labelledby="ms-push-h">
+      <h2 id="ms-push-h">What is moving it</h2>
+      <div class="ms-two" id="ms-push"></div>
+    </section>
+
+    <section class="ms-sec" aria-labelledby="ms-hist-h">
+      <div class="ms-sec-hd"><h2 id="ms-hist-h">The past year</h2><div class="ms-key" id="ms-key"></div></div>
+      <div class="ms-chart" id="ms-chart" tabindex="0" role="group" aria-label="Both scores over the past year. Arrow keys move through the days."></div>
+      <p class="ms-say" id="ms-say" aria-live="polite"></p>
+    </section>
+
+    <section class="ms-sec" aria-labelledby="ms-all-h">
+      <h2 id="ms-all-h">Every indicator</h2>
+      <p class="ms-sub">Each one is ranked against its own past: 0 is the most bearish it has been, 100 the most bullish.</p>
+      <div class="ms-two ms-lists" id="ms-all"></div>
+    </section>
+
+    <section class="ms-sec ms-how" aria-labelledby="ms-how-h">
+      <h2 id="ms-how-h">How the score works</h2>
+      <p>Indicators are averaged inside their group, and the groups count equally. The short-term score compares today with the past 5 years, the long-term score with the past 10. Both update after each trading day and describe the mood, not where prices go next.</p>
+      <p>Sources: Yahoo Finance, Federal Reserve Economic Data (FRED).</p>
+    </section>
+  </div>
+</main>
+
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-nav.js"></script>
+<script src="partials/keyn-search.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('sentiment');</script>
+<script src="sentiment-kit.js"></script>
+<script src="sentiment.js"></script>
+</body>
+</html>
