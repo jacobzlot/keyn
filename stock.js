@@ -1390,13 +1390,13 @@
   const vsSpy = (v, spy, f, what) => Number.isFinite(v) ? `${f(v)} ${what}${Number.isFinite(spy) ? ` (S&P 500 ${f(spy)})` : ''}` : '';
   const TECH_PARTS = {
     trend: ['Trend', r => vsSpy(r.trend200, r.spy_trend200, sgnPct, 'vs its 200-day average'),
-      'Price vs its 200-day average, the 50-day vs the 200-day average, and whether the 200-day average is rising, each compared with the S&P 500’s.'],
+      'Is the price above its long-term average, and is that average rising? Judged next to the S&P 500.'],
     momentum: ['Momentum', r => vsSpy(r.r6, r.spy_r6, sgnPct, 'over 6 months'),
-      '3-, 6- and 12-month returns, each compared with the S&P 500’s.'],
+      'What it gained over 3, 6 and 12 months. Judged next to the S&P 500.'],
     high: ['Near its high', r => vsSpy(r.high, r.spy_high, v => `${Math.round(v * 100)}%`, 'of its 52-week high'),
-      'Price compared with its highest close of the past year, against the S&P 500’s.'],
+      'How close the price is to its highest close of the past year. Judged next to the S&P 500.'],
     risk: ['Risk', r => Number.isFinite(r.vol) ? `Moves ${Math.round(r.vol * 100)}% a year` : '',
-      'Only the most volatile fifth of stocks (swinging more than about 66% a year) lose points here; calmer stocks are not rewarded for it.'],
+      'Only the wildest fifth of stocks lose points here. Calm ones gain nothing extra.'],
   };
 
   async function loadRatings() {
@@ -1434,14 +1434,13 @@
   function renderTech(t) {
     if (!t) return;
     $('sk-tr-asof').textContent = `Updated ${date(t.as_of)}`;
-    $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
+    $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, , tip]]) => {
       const p = t.parts && t.parts[k];
       if (p == null || !t.raw) return '';
-      const txt = fmt(t.raw);   // shown when pointed at: the card itself is a name, a bar and a rank
       // risk only ever takes points away (technical.py), so it isn't a rank against other stocks
       const rank = k === 'risk' ? (p >= 0.999 ? 'No deduction' : `Docked <b>${Math.round((1 - p) * 100)}%</b>`)
         : `Beats <b>${Math.round(p * 100)}%</b>`;
-      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(txt ? `${txt}. ${tip}` : tip)}>${name}</b>
+      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
         <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">${rank}</span></div>`;
     }).join('');
     const b = t.backtest || {}, br = b.beat_6m || {};

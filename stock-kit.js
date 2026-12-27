@@ -421,7 +421,8 @@
 
   // ── Explanations for dotted labels ──────────────────────────────────────
   // One box for every [data-tip], placed by the window's edges: under the label and level with its start, moved left when it
-  // would run off the right side, above when there is no room below. It hangs on <body>, so no card or table can cut it off
+  // would run off the right side, above when there is no room below. It hangs on <body>, so no card or table can cut it off.
+  // data-good and data-bad: what to hope for and what to worry about, each on a line of its own
   (() => {
     let box = null, on = null;
     const hide = () => { if (on) on.removeAttribute('aria-describedby'); on = null; if (box) box.hidden = true; };
@@ -429,7 +430,8 @@
       if (el === on || !el.dataset.tip || (el.matches('.sk-tag') && innerWidth <= 1100)) return;
       hide(); on = el;
       if (!box) { box = document.createElement('div'); box.className = 'k-tip'; box.id = 'k-tip'; box.setAttribute('role', 'tooltip'); document.body.appendChild(box); }
-      box.textContent = el.dataset.tip; box.hidden = false; box.style.left = box.style.top = '0px'; el.setAttribute('aria-describedby', 'k-tip');
+      box.textContent = el.dataset.tip; for (const k of ['good', 'bad']) if (el.dataset[k]) { const p = document.createElement('span'); p.className = k; p.textContent = el.dataset[k]; box.append(p); }
+      box.hidden = false; box.style.left = box.style.top = '0px'; el.setAttribute('aria-describedby', 'k-tip');
       const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, V = document.documentElement.clientWidth, U = innerHeight;
       box.style.left = Math.round(Math.max(8, Math.min(V - w - 8, r.left))) + 'px';
       box.style.top = Math.round(r.bottom + 10 + h <= U - 8 || r.top - 10 - h < 8 ? r.bottom + 10 : r.top - 10 - h) + 'px';
