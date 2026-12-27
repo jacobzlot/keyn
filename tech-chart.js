@@ -1,9 +1,10 @@
 /* The Technicals chart: candles that can be dragged and zoomed, studies over and under them, and drawing tools.
    technicals.js builds the page around it (menus, the guide, the sections) and hands it candles:
-     const c = KeynChart.create(host, { sym, money, onHover, onPick, onZoom, onDraw });
-     c.source(src); c.window(from, to); c.studies(state); c.lesson(id | null); c.look({ type, log, big })
+     const c = KeynChart.create(host, { sym, money, onHover(i, price), onDraw(shapes) });
+     c.source(src); c.window(from, to); c.studies(state); c.lesson(id | null); c.look({ type, log, full, lead })   lead: the chart the keys work on
+     c.cross({ t, day, step, v } | null) shows where the pointer is on another chart; c.rest() puts the tool away
      c.source(src, true) swaps in fresher candles and c.tick() repaints after the last one changed, both without moving the view
-   src: { key, iv, s: { o h l c v, vwap?, and tech_analysis.py's own studies }, T: [ms], at: [{ y m d wd hm }], from, unit, when(i), levels, pivots, cross: [{ i, kind }], spy, events: [{ i, tone, say }] }
+   src: { key, iv, step (days in a candle, 0 under a day), s: { o h l c v, vwap?, and tech_analysis.py's own studies }, T: [ms], at: [{ y m d wd hm }], from, unit, when(i), levels, pivots, cross: [{ i, kind }], events: [{ i, tone, say }], vs: [{ s, n, c, v: [closes on these candles] }] }
    Drawings are kept by time and price, so they stay in place on every candle size, and saved in this browser per stock. */
 (() => {
   'use strict';
@@ -44,7 +45,6 @@
     { id: 'dc', g: 'Swings', name: 'Donchian Channels', say: 'The highest high and lowest low lately', c: COL.blue, def: { n: 20 }, set: [N('n', 'Candles')] },
     { id: 'atr', g: 'Swings', pane: 1, name: 'ATR', say: 'How much it moves in one candle', c: COL.amber, def: { n: 14 }, set: [N('n', 'Candles')] },
     { id: 'earn', g: 'Events', name: 'Earnings reports', say: 'Green beat what was expected, red missed', c: COL.up, def: {} },
-    { id: 'spy', g: 'Compare', name: 'S&P 500', say: 'The market, starting from the same point. Daily candles', c: COL.muted, def: {} },
   ];
   const BY = Object.fromEntries(STUDIES.map(s => [s.id, s]));
   const fresh = on => Object.fromEntries(STUDIES.map(s => [s.id, { on: on.includes(s.id), ...s.def }]));
@@ -95,10 +95,10 @@
         <div class="txc-hint" hidden></div><div class="txc-sel" hidden></div><input class="txc-note" maxlength="120" aria-label="Note" hidden></div><div class="txc-tip" role="tooltip" hidden></div>`;
     const $ = q => host.querySelector(q), stage = $('.txc-v'), cv = $('canvas'), ctx = cv.getContext('2d'), hint = $('.txc-hint'), bar = $('.txc-sel'), note = $('.txc-note'), tip = $('.txc-tip');
 
-    let src = null, state = fresh([]), lesson = null, type = 'candle', log = false, full = false, view = { a: 0, b: 1 }, home = { a: 0, b: 1 }, ys = null, geo = null, hov = null, raf = 0, anim = 0, cache = {};
+    let src = null, state = fresh([]), lesson = null, type = 'candle', log = false, full = false, lead = true, ghost = null, view = { a: 0, b: 1 }, home = { a: 0, b: 1 }, ys = null, geo = null, hov = null, raf = 0, anim = 0, cache = {};
     let tool = 'move', draft = null, sel = null, act = null, magnet = true, hidden = false, H = 560, sig = 0;
     let shapes = [], past = [], next = [];
-    try { shapes = (JSON.parse(localStorage.getItem(KEY) || '[]') || []).filter(o => o && (NEED[o.k] || o.k === 'brush') && Array.isArray(o.p) && o.p.length && o.p.every(q => fin(q.t) && fin(q.v))); } catch (e) { shapes = []; }
+    const saved = () => { try { return (JSON.parse(localStorage.getItem(KEY) || '[]') || []).filter(o => o && (NEED[o.k] || o.k === 'brush') && Array.isArray(o.p) && o.p.length && o.p.every(q => fin(q.t) && fin(q.v))); } catch (e) { return []; } }; shapes = saved();
     try { magnet = localStorage.getItem('keyn.tx.magnet') !== '0'; } catch (e) { /* private mode */ }
 
     const ask = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
@@ -249,10 +249,14 @@
       const room = (hi - lo) * 0.45, l0 = lo - room, h0 = hi + room, take = v => { if (fin(v) && v >= l0 && v <= h0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }; if (sel && sel.k === 'pos') (act && act.o === sel ? act.p : sel.p).forEach(q => { if (q.v > lo * 0.5 && q.v < hi * 2) { lo = Math.min(lo, q.v); hi = Math.max(hi, q.v); } });   // a selected plan is seen whole
       for (let i = i0; i <= i1; i++) { over.forEach(q => take(q.v[i])); bandsOn.forEach(q => { take(q.b.up[i]); take(q.b.lo[i]); }); if (vwap) take(vwap[i]); }
       if (lesson === 'levels') (src.levels || []).forEach(l => take(l.price));
+      // the compared stocks: all start from this one's price at the first candle in view that every one of them has, and are seen whole
+      const vs = lesson ? [] : (src.vs || []).filter(q => q.v && q.v.slice(i0, i1 + 1).some(fin)), vb = vs.length ? (() => { for (let i = i0; i < i1; i++) if (vs.every(q => fin(q.v[i]))) return i; return -1; })() : -1, rival = vb < 0 ? [] : vs.map(q => ({ ...q, y: q.v.map((v, i) => i >= vb && fin(v) ? v / q.v[vb] * s.c[vb] : null), since: i => i >= vb && fin(q.v[i]) ? (q.v[i] / q.v[vb] - 1) * 100 : null }));
+      rival.forEach(q => { for (let i = vb; i <= i1; i++) if (fin(q.y[i])) { lo = Math.min(lo, q.y[i]); hi = Math.max(hi, q.y[i]); } });
       const isLog = log && lo > 0, f = isLog ? Math.log : v => v, inv = isLog ? Math.exp : v => v; let F0 = f(lo), F1 = f(hi); { const p = (F1 - F0) * 0.05 || 0.5; F0 -= p; F1 += p; } if (ys) { F0 = ys.lo; F1 = ys.hi; }
       const Y = v => y0 + (1 - (f(isLog ? Math.max(v, 1e-9) : v) - F0) / (F1 - F0)) * (y1 - y0), V = y => inv(F0 + (1 - (y - y0) / (y1 - y0)) * (F1 - F0)); lo = inv(F0); hi = inv(F1);
       geo = { pw, W, AX, step, y0, y1, Y, V, F0, F1, mainH, bottom, i0, i1 };
-      const j = hov && hov.i != null ? clamp(hov.i, 0, N0 - 1) : N0 - 1, tf = v => px(v).length <= (small ? 7 : 8) ? px(v) : axisFmt(v);
+      const twin = !hov && ghost ? M.twin(src.T, src.days || (src.days = src.at.map(p => Date.UTC(p.y, p.m, p.d))), src.step || 0, ghost) : null, aim = hov || twin != null;   // twin: the candle pointed at on another chart
+      const j = hov && hov.i != null ? clamp(hov.i, 0, N0 - 1) : twin != null ? twin : N0 - 1, tf = v => px(v).length <= (small ? 7 : 8) ? px(v) : axisFmt(v);
       const each = fn => { for (let i = i0; i <= i1; i++) fn(i); };
       const curve = (v, c, w = 1.8, YY = Y, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round'; if (dash) ctx.setLineDash(dash); ctx.beginPath(); let pen = false; for (let i = Math.max(0, i0 - 1); i <= Math.min(v.length - 1, Math.ceil(view.b)); i++) { if (!fin(v[i])) { pen = false; continue; } if (pen) ctx.lineTo(X(i), YY(v[i])); else ctx.moveTo(X(i), YY(v[i])); pen = true; } ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1; };
       const between = (a, b, fill) => { ctx.beginPath(); let pen = false; const to = Math.min(a.length - 1, Math.ceil(view.b)); for (let i = Math.max(0, i0 - 1); i <= to; i++) if (fin(a[i]) && fin(b[i])) { if (pen) ctx.lineTo(X(i), Y(a[i])); else ctx.moveTo(X(i), Y(a[i])); pen = true; } for (let i = to; i >= Math.max(0, i0 - 1); i--) if (fin(a[i]) && fin(b[i])) ctx.lineTo(X(i), Y(b[i])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
@@ -289,7 +293,6 @@
         if (lesson === 'levels') src.turns(l.price).filter(i => i >= i0 && i <= i1).forEach(i => { ctx.beginPath(); ctx.arc(X(i), y, 7, 0, 7); ctx.strokeStyle = COL.text; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; });
       });
       if (state.piv.on && src.pivots) Object.entries(src.pivots).forEach(([k, v]) => { if (!(v > lo && v < hi)) return; const y = Math.round(Y(v)) + 0.5; ctx.strokeStyle = COL.amber; ctx.globalAlpha = 0.5; seg(0, y, pw, y); ctx.globalAlpha = 1; pill(6, y, k === 'P' ? 'Pivot' : k, COL.amber, DARK, { size: 11 }); });
-      if (state.spy.on && src.spy) { const b = src.spy.findIndex((v, i) => i >= i0 && fin(v)), k = b >= 0 ? s.c[b] / src.spy[b] : null; if (k) { const v = src.spy.map(x => fin(x) ? x * k : null); curve(v, COL.muted, 1.8, Y, [6, 4]); if (fin(v[i1])) pill(X(i1) + 6, Y(v[i1]), `S&P 500 ${pct((src.spy[i1] / src.spy[b] - 1) * 100)}`, COL.mid, DARK, { size: 11.5 }); } }
       if (lesson === 'trend') split(maOf('ma2'), maOf('ma3'), 0.12);
 
       // the candles
@@ -308,9 +311,13 @@
       if (state.st.on) { const q = calc('st', p => M.supertrend(s, p.n, p.k)); curve(q.v.map((v, i) => q.up[i] ? v : null), COL.up, 2); curve(q.v.map((v, i) => q.up[i] === false ? v : null), COL.dn, 2); }
       if (state.sar.on) { const q = calc('sar', () => M.psar(s)); each(i => { if (!fin(q.v[i])) return; ctx.fillStyle = q.up[i] ? COL.up : COL.dn; ctx.beginPath(); ctx.arc(X(i), Y(q.v[i]), clamp(step * 0.18, 1.1, 2.6), 0, 7); ctx.fill(); }); }
 
+      if (rival.length) {
+        rival.forEach(q => { curve(q.y, q.c, 2); if (fin(q.y[i1])) tags.push({ y: Y(q.y[i1]), t: pct(q.since(i1), Math.abs(q.since(i1)) >= 100 ? 0 : 1), fg: COL.bg, bg: q.c }); });
+      }
+
       // earnings: a mark under the candle each report came out on, and what it said when that candle is pointed at
       if (state.earn.on && src.events) {
-        let last = -1e9; const my = mainH - 11, said = hov ? src.events.find(q => q.i === j) : null;
+        let last = -1e9; const my = mainH - 11, said = aim ? src.events.find(q => q.i === j) : null;
         src.events.forEach(q => { if (q.i < i0 || q.i > i1) return; const x = X(q.i), c = q.tone === 'up' ? COL.up : q.tone === 'dn' ? COL.dn : COL.muted, wide = x - last >= 18; last = x; ctx.beginPath(); ctx.arc(x, my, wide ? 8 : 3, 0, 7); ctx.fillStyle = wide ? COL.bg : c; ctx.fill(); if (!wide) return; ctx.strokeStyle = c; ctx.lineWidth = q === said ? 2.4 : 1.5; ctx.stroke(); ctx.lineWidth = 1; font(700, 10.5); ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.fillText('E', x, my + 0.5); });
         if (said) pill(X(said.i), my - 24, said.say, COL.text, DARK, { align: 'center', size: small ? 11 : 12.5 });
       }
@@ -354,8 +361,12 @@
       const say = (t, c, w = 500, g = 12) => { font(w, small ? 11 : 12.5); const m = ctx.measureText(t).width; if (x + m > pw - 4) { x = 2; y += 19; } ctx.fillStyle = DARK; ctx.fillRect(x - 2, y - 9, m + 6, 18); ctx.fillStyle = c; ctx.textAlign = 'left'; ctx.fillText(t, x, y); x += m + g; };
       const words = small ? ['O', 'H', 'L', 'C'] : ['Open', 'High', 'Low', 'Close']; say(src.when(j), COL.text, 600, 16); [s.o, s.h, s.l, s.c].forEach((v, k) => { say(words[k], COL.faint, 500, 5); say(px(v[j]), COL.mid, 600); }); if (chg != null) say(pct(chg, 2), up ? COL.up : COL.dn, 600); if (!small) { say('Volume', COL.faint, 500, 5); say(big(s.v[j]), COL.mid, 600); }
       x = 2; y += 20; over.forEach(q => { say(`${small ? state[q.id].n : maName(q.id)}`, q.c, 500, 5); say(px(q.v[j]), COL.mid, 600); }); if (vwap) { say('VWAP', COL.cyan, 500, 5); say(px(vwap[j]), COL.mid, 600); } bandsOn.forEach(q => { say(small ? BY[q.id].name.split(' ')[0] : BY[q.id].name, q.c, 500, 5); say(`${px(q.b.lo[j])} to ${px(q.b.up[j])}`, COL.mid, 600); });
+      if (rival.length) { const k = Math.max(vb, Math.min(j, i1)); if (x > 2) { x = 2; y += 20; } say(opts.sym.replace(/^\^/, ''), COL.text, 500, 5); say(pct((s.c[k] / s.c[vb] - 1) * 100), COL.mid, 600); rival.forEach(q => { say(q.n, q.c, 500, 5); say(pct(q.since(k)), COL.mid, 600); }); }
 
       // crosshair
+      if (twin != null && twin >= view.a - 1 && twin < view.b) {
+        const cx = Math.round(X(j)) + 0.5, gy = fin(ghost.v) ? Y(ghost.v) : -1; ctx.strokeStyle = 'rgba(208,213,221,.38)'; ctx.setLineDash([3, 3]); if (cx > 0 && cx < pw) seg(cx, 0, cx, bottom); if (gy > 0 && gy < y1 + 10) seg(0, Math.round(gy) + 0.5, pw, Math.round(gy) + 0.5); ctx.setLineDash([]);
+      }
       if (hov && hov.x != null && !(act && act.pan)) {
         const cx = Math.round(X(j)) + 0.5; ctx.strokeStyle = 'rgba(208,213,221,.5)'; ctx.setLineDash([3, 3]); if (tool === 'move' || draft) seg(cx, 0, cx, bottom); if (hov.y < bottom && hov.x <= pw) seg(0, Math.round(hov.y) + 0.5, pw, Math.round(hov.y) + 0.5); ctx.setLineDash([]);
         const p = panes.find(q => hov.y >= q.a && hov.y <= q.b), v = hov.y < y1 + 10 ? px(V(hov.y)) : p ? p.fmt(p.V(hov.y)) : null; if (v != null) tag({ y: hov.y, t: v, fg: COL.bg, bg: COL.mid });
@@ -371,7 +382,7 @@
       const from = { ...view }, t0 = performance.now(), tick = t => { const k = Math.min(1, (t - t0) / 280), e = 1 - (1 - k) ** 3; view = { a: from.a + (to.a - from.a) * e, b: from.b + (to.b - from.b) * e }; paint(); if (k < 1) anim = requestAnimationFrame(tick); }; anim = requestAnimationFrame(tick);
     }
     function zoom(k, x = geo ? geo.pw * 0.7 : 0, quick) { if (!geo) return; const w = view.b - view.a, at = view.a + x / geo.pw * w; go({ a: at - (at - view.a) * k, b: at + (view.b - at) * k }, quick); }
-    const tell = () => { if (opts.onHover) opts.onHover(hov ? clamp(hov.i, 0, n() - 1) : null); };
+    const tell = () => { if (opts.onHover) opts.onHover(hov ? clamp(hov.i, 0, n() - 1) : null, hov && geo && hov.y > 0 && hov.y < geo.y1 + 10 ? geo.V(hov.y) : null); };
     const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     function point(x, y) { if (!geo) return; hov = { x, y, i: clamp(iAt(clamp(x, 0, geo.pw - 1)), 0, n() - 1) }; tell(); }
 
@@ -424,8 +435,8 @@
     function fit() { ys = null; go(home); }
     const KEYS = { KeyT: 'trend', KeyR: 'ray', KeyH: 'hline', KeyV: 'vline', KeyC: 'chan', KeyZ: 'rect', KeyF: 'fib', KeyP: 'pos', KeyM: 'meas', KeyW: 'avwap', KeyB: 'brush', KeyN: 'text' };
     const onKey = e => {
-      if (!host.offsetParent && !full || e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; const cmd = e.metaKey || e.ctrlKey, near = host.contains(document.activeElement) || full || !!hov;
-      if (e.key === 'Escape') { if (tool !== 'move' || draft) { e.stopPropagation(); setTool('move'); } else if (sel) { sel = null; pickBar(); ask(); } return; }
+      if (!host.offsetParent && !full || e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; const cmd = e.metaKey || e.ctrlKey, near = lead && (host.contains(document.activeElement) || full || !!hov);
+      if (e.key === 'Escape') { if (!lead) return; if (tool !== 'move' || draft) { e.stopPropagation(); setTool('move'); } else if (sel) { sel = null; pickBar(); ask(); } return; }
       if (!near) return;
       if (cmd && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) step(next, past); else step(past, next); return; }
       if (cmd && e.code === 'KeyY') { e.preventDefault(); step(next, past); return; }
@@ -443,7 +454,7 @@
       else if (b.dataset.act) { const a = b.dataset.act; if (a === 'magnet') { magnet = !magnet; try { localStorage.setItem('keyn.tx.magnet', magnet ? '1' : '0'); } catch (er) { /* private mode */ } } if (a === 'hide') { hidden = !hidden; sel = null; pickBar(); } if (a === 'undo') step(past, next); if (a === 'redo') step(next, past); if (a === 'clear' && shapes.length) { before(); shapes = []; sel = null; keep(); pickBar(); } sync(); ask(); }
     });
     // a tool's name and what it is for, beside it
-    const rail = $('.txc-rail'), show = e => { const b = e.target.closest('button'); if (!b || e.pointerType === 'touch') { tip.hidden = true; return; } const t = TOOL[b.dataset.tool], name = t ? t.name : b.dataset.name, say = t ? t.say : b.dataset.say; tip.innerHTML = `<b>${esc(name)}</b>${t ? `<kbd>${t.key}</kbd>` : ''}${say ? `<p>${esc(say)}</p>` : ''}`; tip.hidden = false; const r = b.getBoundingClientRect(), h = host.getBoundingClientRect(), flat = rail.offsetWidth > rail.offsetHeight; tip.style.left = (flat ? clamp(r.left - h.left - 60, 0, h.width - tip.offsetWidth) : r.right - h.left + 10) + 'px'; tip.style.top = (flat ? r.top - h.top - tip.offsetHeight - 8 : clamp(r.top - h.top + r.height / 2 - tip.offsetHeight / 2, 0, h.height - tip.offsetHeight)) + 'px'; };
+    const rail = $('.txc-rail'), show = e => { const b = e.target.closest('button'); if (!b || e.pointerType === 'touch') { tip.hidden = true; return; } const t = TOOL[b.dataset.tool], name = t ? t.name : b.dataset.name, say = t ? t.say : b.dataset.say; tip.innerHTML = `<b>${esc(name)}</b>${t ? `<kbd>${t.key}</kbd>` : ''}${say ? `<p>${esc(say)}</p>` : ''}`; tip.hidden = false; const r = b.getBoundingClientRect(), h = (tip.offsetParent || host).getBoundingClientRect(), flat = rail.offsetWidth > rail.offsetHeight; tip.style.left = (flat ? clamp(r.left - h.left - 60, 0, h.width - tip.offsetWidth) : r.right - h.left + 10) + 'px'; tip.style.top = (flat ? r.top - h.top - tip.offsetHeight - 8 : clamp(r.top - h.top + r.height / 2 - tip.offsetHeight / 2, 0, h.height - tip.offsetHeight)) + 'px'; };
     rail.addEventListener('pointerover', show); rail.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) show(e); }); rail.addEventListener('pointerleave', () => { tip.hidden = true; }); rail.addEventListener('focusout', () => { tip.hidden = true; });
     const ro = 'ResizeObserver' in window ? new ResizeObserver(() => { if (stage.clientWidth !== sig) sig = stage.clientWidth; ask(); }) : null; if (ro) ro.observe(stage);
     sync();
@@ -457,12 +468,15 @@
         }
         src = q; if (!same) { cache = {}; ys = null; hov = null; act = null; draft = null; } if (q && !q.error && !same) { view = { a: 0, b: q.s.c.length }; geo = null; } ask(); },
       window(from, to, quick) { if (!src || src.error) return; const w = to - from + 1; home = { a: from, b: to + 1 + Math.max(1.5, w * (lesson === 'candles' ? stage.clientWidth < 560 ? 0.7 : 0.25 : stage.clientWidth < 560 ? 0.05 : 0.08)) }; ys = null; go(home, quick); },
-      studies(s) { state = s; ask(); }, lesson(id) { lesson = id; ask(); }, look(o) { if (o.type) type = o.type; if (o.log != null && o.log !== log) { log = o.log; ys = null; } if (o.full != null) full = o.full; ask(); },
+      studies(s) { state = s; ask(); }, lesson(id) { lesson = id; ask(); }, look(o) { if (o.type) type = o.type; if (o.log != null && o.log !== log) { log = o.log; ys = null; } if (o.full != null) full = o.full; if (o.lead != null) lead = o.lead; ask(); },
+      cross(q) { if (!q && !ghost) return; ghost = q; ask(); }, rest() { act = null; draft = null; sel = null; if (tool !== 'move') setTool('move'); pickBar(); ask(); },
       tick() { cache = {}; ask(); }, atHome: seen, busy: () => !!(act || draft || fingers.size), holding: () => tool !== 'move' || !!draft || !!sel,
+      // the drawings changed somewhere else: on another chart of the same stock, or on another device
+      reload() { const now = JSON.stringify(saved()); if (now === JSON.stringify(shapes)) return; before(); shapes = JSON.parse(now); sel = null; draft = null; act = null; sync(); pickBar(); ask(); },
       tool: setTool, draw: ask, panes: () => paneIds().length, count: () => shapes.length,
       picture() { const c = document.createElement('canvas'), x = c.getContext('2d'), k = cv.width / stage.clientWidth, pad = Math.round(34 * k); hov = null; paint(); c.width = cv.width + pad; c.height = cv.height + pad * 1.6; x.fillStyle = COL.bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = COL.text; x.font = `700 ${16 * k}px Inter, sans-serif`; x.textBaseline = 'middle'; x.fillText(`${opts.sym}  ·  ${opts.ivName ? opts.ivName(src.iv) : src.iv}`, pad / 2, pad * 0.7); x.textAlign = 'right'; x.fillStyle = COL.accent; x.fillText('keyninvest.com', c.width - pad / 2, pad * 0.7); x.drawImage(cv, pad / 2, pad * 1.2); return new Promise(r => c.toBlob(r, 'image/png')); },
       destroy() { document.removeEventListener('keydown', onKey); if (ro) ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(anim); host.innerHTML = ''; host.classList.remove('txc'); },
     };
   }
-  window.KeynChart = { create, STUDIES, BY, fresh, COL, px, big, pct, axisFmt };
+  window.KeynChart = { create, STUDIES, BY, fresh, esc, COL, px, big, pct, axisFmt };
 })();

@@ -129,6 +129,19 @@
     const key = iv === '1mo' ? x => { const d = new Date(x * 864e5); return d.getUTCFullYear() * 12 + d.getUTCMonth(); } : iv === '1wk' ? x => Math.floor((x + 3) / 7) : x => x, d = key(b) - key(a);
     return d === 0 ? 0 : d > 0 && (iv === '1d' ? d <= 5 : d === 1) ? 1 : null;
   }
-  const M = { live, placeDay, fin, zip, ema, wilder, sma, ma, dev, rsi, atr, macd, bands, keltner, donchian, stochastic, adx, cci, willr, mfi, cmf, obv, ichimoku, supertrend, psar, vwapFrom, profile, heikin };
+  // ── Two charts side by side ──
+  // Where the last value at or under v stands in a rising list, -1 when all are over it
+  function upTo(a, v) { let lo = -1, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= v) lo = m; else hi = m - 1; } return lo; }
+  // The candle that belongs to a spot on another chart. T, D: each candle's time and day in ms. step: days in a candle, 0 under
+  // a day. q: { t, day, step } of the other chart. A longer candle there starts at the first one here that falls in it; otherwise
+  // it is the candle the moment falls in. null when it lies outside these candles
+  function twin(T, D, step, q) {
+    const n = T.length; if (!n) return null; const A = step || q.step ? D : T, v = step || q.step ? q.day : q.t, i = upTo(A, v);
+    if (q.step > step) { const k = i >= 0 && A[i] === v ? upTo(A, v - 1) + 1 : i + 1; return k < n && (i >= 0 || A[0] - v < q.step * 864e5) ? k : null; }
+    return i < 0 || i === n - 1 && v - A[i] > Math.max(step * 1.1 * 864e5, step ? 0 : 6 * 36e5) ? null : i;
+  }
+  // Another stock's closes on these candles: for each one the last close known by then
+  const align = (keys, theirs, c) => { let k = -1; return keys.map(v => { while (k + 1 < theirs.length && theirs[k + 1] <= v) k++; return k < 0 || !fin(c[k]) ? null : c[k]; }); };
+  const M = { live, placeDay, upTo, twin, align, fin, zip, ema, wilder, sma, ma, dev, rsi, atr, macd, bands, keltner, donchian, stochastic, adx, cci, willr, mfi, cmf, obv, ichimoku, supertrend, psar, vwapFrom, profile, heikin };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else window.KeynMath = M;
 })();
