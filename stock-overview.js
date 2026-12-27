@@ -51,7 +51,7 @@
   const HUES = ['#7a2fe6', '#36a3f5', '#98a2b3', '#ee46bc', '#0e9384', '#f79009', '#344054', '#84caff', '#a15c00', '#85c88a'];
   // Each year has its own colour; those further back than the colours go are grey
   const hue = y => HUES[lastYear - y] || '#c3c9d3', MANY = 10;
-  let years = [], lastYear = 0, span2 = null, off = new Set(), avgOn = false;   // years to choose from, newest first; the two ends of the slider; years switched off; the average line
+  let years = [], lastYear = 0, span2 = null, avgOn = false;   // years to choose from, newest first; the two ends of the slider; the average line
   let seasFrom = null;
   const inSpan = () => years.filter(y => y >= span2[0] && y <= span2[1]);
   function seasonals() {
@@ -75,10 +75,9 @@
     const day = i => { let m = 11; while (START[m] > i) m--; return `${MONTHS[m]} ${i - START[m] + 1}`; };
     slider();
     chart('ov-seas-fig', b => {
-      const l = inSpan(), lit = l.filter(y => !off.has(y)), rows = (lit.length ? lit : l).map(row), m = mean(rows), key = $('ov-seas-key'), chips = l.slice(0, MANY), can = l.filter(y => y !== years[0]).length > 1;
+      const l = inSpan(), rows = l.map(row), m = mean(rows), key = $('ov-seas-key'), chips = l.slice(0, MANY), can = l.filter(y => y !== years[0]).length > 1;
       const btn = $('ov-seas-avg'); btn.hidden = years.length < 3; btn.disabled = !can; btn.setAttribute('aria-pressed', avgOn && can);
-      put(key, chips.map(y => `<button type="button" class="kse" data-y="${y}" style="--c:${hue(y)}"><span><i></i>${y}</span><b></b></button>`).join('') + (l.length > MANY ? `<span class="kse-m">and ${l.length - MANY} earlier</span>` : '') + (avgOn && can ? '<span class="kse avg"><span><i></i>Average</span><b></b></span>' : '') + '<span class="kf-w"></span>');
-      key.querySelectorAll('button.kse').forEach(e => e.setAttribute('aria-pressed', !off.has(+e.dataset.y)));
+      put(key, chips.map(y => `<span class="kse" data-y="${y}" style="--c:${hue(y)}"><span><i></i>${y}</span><b></b></span>`).join('') + (l.length > MANY ? `<span class="kse-m">and ${l.length - MANY} earlier</span>` : '') + (avgOn && can ? '<span class="kse avg"><span><i></i>Average</span><b></b></span>' : '') + '<span class="kf-w"></span>');
       const when = key.querySelector('.kf-w'), tell = (e, v) => { e.textContent = fin(v) ? spct(v, 1) : NA; e.className = dir(v); }, avgB = key.querySelector('.avg b');
       const read = i => { chips.forEach(y => tell(key.querySelector(`[data-y="${y}"] b`), row(y).v[i == null ? (y === years[0] ? today : 365) : i])); if (avgB) tell(avgB, m ? m.v[i == null ? 365 : i] : null); };
       read(null);
@@ -100,7 +99,7 @@
       box.querySelectorAll('[data-l]').forEach(e => { const y = +e.dataset.l, end = span2.includes(y); e.className = end ? 'on' : ''; e.hidden = end ? y === span2[0] && y !== span2[1] && span2[1] - y < near : (y - lo) % every !== 0 || span2.some(s => Math.abs(s - y) < near); });
     };
     let raf = 0;
-    const set = (f, t) => { if (f === span2[0] && t === span2[1]) return; span2 = [f, t]; off.clear(); paint(); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawn['ov-seas-fig']($('ov-seas-fig'))); };
+    const set = (f, t) => { if (f === span2[0] && t === span2[1]) return; span2 = [f, t]; paint(); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawn['ov-seas-fig']($('ov-seas-fig'))); };
     a.oninput = () => { set(Math.min(+a.value, span2[1]), span2[1]); paint(); }; z.oninput = () => { set(span2[0], Math.max(+z.value, span2[0])); paint(); };
     let from = null;
     fill.onpointerdown = e => { from = { x: e.clientX, s: span2.slice() }; fill.setPointerCapture(e.pointerId); e.preventDefault(); };
@@ -110,14 +109,9 @@
   }
   function yearKeys() {
     const again = () => { const b = $('ov-seas-fig'); if (drawn['ov-seas-fig']) drawn['ov-seas-fig'](b); };
-    $('ov-seas').addEventListener('click', e => {
-      if (e.target.closest('#ov-seas-avg')) { avgOn = !avgOn; return again(); }
-      const y = e.target.closest('button[data-y]'); if (!y) return;
-      const k = +y.dataset.y, on = inSpan().filter(x => !off.has(x)); if (off.has(k)) off.delete(k); else if (on.length > 1) off.add(k);
-      again();
-    });
-    // pointing at a year that is on brings its line to the front
-    const on = e => { const k = e.target.closest('.kse[aria-pressed="true"], .kse.avg'), svg = $('ov-seas-fig').querySelector('svg'); if (!svg) return; const l = inSpan().filter(y => !off.has(y)), i = !k ? -1 : k.dataset.y ? l.indexOf(+k.dataset.y) : l.length; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
+    $('ov-seas-avg').addEventListener('click', () => { avgOn = !avgOn; again(); });
+    // pointing at a year brings its line to the front
+    const on = e => { const k = e.target.closest('.kse'), svg = $('ov-seas-fig').querySelector('svg'); if (!svg) return; const l = inSpan(), i = !k ? -1 : k.dataset.y ? l.indexOf(+k.dataset.y) : l.length; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
     $('ov-seas-key').addEventListener('pointerover', on); $('ov-seas-key').addEventListener('pointerleave', on);
   }
 
