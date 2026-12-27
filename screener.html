@@ -11,83 +11,85 @@
 <link rel="stylesheet" href="css/keyn-dashboard.css" />
 <link rel="stylesheet" href="css/keyn-header.css" />
 <link rel="stylesheet" href="css/screener.css" />
+<link rel="stylesheet" href="css/screener-home.css" />
 </head>
 <body>
 <div id="keyn-topbar-host"></div>
-<main class="sx">
-  <aside class="sx-rail" id="sx-rail" aria-label="Screens"></aside>
+<main class="sh" id="sh" hidden></main>
 
-  <section class="sx-main">
-    <header class="sx-head">
-      <div class="sx-id">
-        <span id="sx-icon"></span>
-        <div class="sx-id-t">
-          <div class="sx-kicker" id="sx-kicker"></div>
-          <h1 id="sx-name"></h1>
-          <p id="sx-desc"></p>
-        </div>
+<main class="sx" id="sx" hidden>
+  <header class="sx-head">
+    <div class="sx-id">
+      <span id="sx-icon"></span>
+      <div class="sx-id-t">
+        <div class="sx-kicker"><a class="sx-back" id="sx-back" href="screener.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>All screens</a><span id="sx-kicker"></span></div>
+        <h1 id="sx-name"></h1>
+        <p id="sx-desc"></p>
       </div>
-      <div class="sx-actions">
-        <span class="sx-dirty" id="sx-dirty" hidden>Edited</span>
-        <button class="sc-btn sx-alert" type="button" id="sx-alert" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5v-5a5.5 5.5 0 0111 0v5l1.5 2h-14z"/><path d="M10 20.5a2.1 2.1 0 004 0"/></svg>Alerts off</button>
-        <button class="sc-btn" type="button" id="sx-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>Share</button>
-        <button class="sc-btn primary" type="button" id="sx-save">Save</button>
-        <div class="sx-more"><button class="sc-btn icon" type="button" id="sx-more" aria-label="More" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
-          <div class="sx-menu" id="sx-menu" hidden></div></div>
-      </div>
-    </header>
+    </div>
+    <div class="sx-actions">
+      <span class="sx-dirty" id="sx-dirty" hidden>Edited</span>
+      <button class="sc-btn sx-alert" type="button" id="sx-alert" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5v-5a5.5 5.5 0 0111 0v5l1.5 2h-14z"/><path d="M10 20.5a2.1 2.1 0 004 0"/></svg>Alerts off</button>
+      <button class="sc-btn" type="button" id="sx-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>Share</button>
+      <button class="sc-btn primary" type="button" id="sx-save">Save</button>
+      <div class="sx-more"><button class="sc-btn icon" type="button" id="sx-more" aria-label="More" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+        <div class="sx-menu" id="sx-menu" hidden></div></div>
+    </div>
+  </header>
 
-    <div class="sx-newm" id="sx-newm" hidden aria-live="polite"></div>
+  <div class="sx-newm" id="sx-newm" hidden aria-live="polite"></div>
 
-    <section class="sx-build" aria-label="Filters">
-      <div class="sx-btop">
-        <div class="sx-ov" id="sx-tabsw">
-          <nav class="sx-btabs" id="sx-btabs" role="tablist"></nav>
-          <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll tabs left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll tabs right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        </div>
-        <label class="sx-fsearch"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
-          <input id="sx-fq" type="search" placeholder="Search filters" aria-label="Search filters" title="Search filters" autocomplete="off" spellcheck="false" /></label>
+  <section class="sx-build" aria-label="Filters">
+    <div class="sx-btop">
+      <div class="sx-ov" id="sx-tabsw">
+        <nav class="sx-btabs" id="sx-btabs" role="tablist"></nav>
+        <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll tabs left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll tabs right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-      <div class="sx-fields" id="sx-fields"></div>
-    </section>
+      <label class="sx-fsearch"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+        <input id="sx-fq" type="search" placeholder="Search filters" aria-label="Search filters" title="Search filters" autocomplete="off" spellcheck="false" /></label>
+    </div>
+    <div class="sx-fields" id="sx-fields"></div>
+  </section>
 
-    <div class="sx-active" id="sx-active"></div>
-    <div class="sx-locknote" id="sx-locknote" hidden></div>
+  <div class="sx-active" id="sx-active"></div>
+  <div class="sx-locknote" id="sx-locknote" hidden></div>
 
-    <section class="sx-results">
-      <div class="sx-tbar">
-        <div class="sx-count" id="sx-count"></div>
-        <div class="sx-ov" id="sx-viewsw">
-          <nav class="sx-views" id="sx-views" aria-label="Columns"></nav>
-          <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        </div>
-        <div class="sx-tools">
-          <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
-            <input id="sx-q" type="search" placeholder="Find in results" autocomplete="off" spellcheck="false" /></label>
-          <button class="sc-btn" type="button" id="sx-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
-        </div>
+  <section class="sx-results">
+    <div class="sx-tbar">
+      <div class="sx-count" id="sx-count"></div>
+      <div class="sx-ov" id="sx-viewsw">
+        <nav class="sx-views" id="sx-views" aria-label="Columns"></nav>
+        <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-      <div class="sx-tbox" id="sx-tbox">
-        <div class="sc-table-wrap" id="sx-wrap">
-          <table class="sc-table sx-table">
-            <thead id="sx-thead"></thead>
-            <tbody id="sx-tbody"></tbody>
-          </table>
-        </div>
-        <div class="sx-hbar" aria-hidden="true">
-          <button type="button" data-sdir="-1" tabindex="-1" title="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <div class="sx-htrack" id="sx-htrack"><i id="sx-hthumb"></i></div>
-          <button type="button" data-sdir="1" tabindex="-1" title="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        </div>
+      <div class="sx-tools">
+        <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+          <input id="sx-q" type="search" placeholder="Find in results" autocomplete="off" spellcheck="false" /></label>
+        <button class="sc-btn" type="button" id="sx-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
       </div>
-      <nav class="ss-pager" id="sx-pager" aria-label="Pages"></nav>
-    </section>
-    <div class="k-ad-slot" data-ad="screener" aria-label="Advertisement" style="margin-top:24px"></div>
-    <p class="sc-foot">Grades compare each stock with others in its sector. Company figures come from SEC filings. Nothing here is investment advice.</p>
+    </div>
+    <div class="sx-tbox" id="sx-tbox">
+      <div class="sc-table-wrap" id="sx-wrap">
+        <table class="sc-table sx-table">
+          <thead id="sx-thead"></thead>
+          <tbody id="sx-tbody"></tbody>
+        </table>
+      </div>
+      <div class="sx-hbar" aria-hidden="true">
+        <button type="button" data-sdir="-1" tabindex="-1" title="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="sx-htrack" id="sx-htrack"><i id="sx-hthumb"></i></div>
+        <button type="button" data-sdir="1" tabindex="-1" title="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <nav class="ss-pager" id="sx-pager" aria-label="Pages"></nav>
   </section>
 </main>
+
+<div class="sx-end">
+  <div class="k-ad-slot" data-ad="screener" aria-label="Advertisement"></div>
+  <p class="sc-foot">Grades compare each stock with others in its sector. Company figures come from SEC filings. Nothing here is investment advice.</p>
+</div>
 
 <div class="sx-pop" id="sx-pop" hidden role="dialog" aria-modal="false"></div>
 
@@ -116,6 +118,7 @@
 <script src="partials/keyn-ads.js"></script>
 <script>KEYN.initPage('screener');</script>
 <script src="screener-lib.js"></script>
+<script src="screener-home.js"></script>
 <script src="screener.js"></script>
 </body>
 </html>
