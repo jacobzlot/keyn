@@ -28,7 +28,6 @@
     pen: '<path d="M14.8 5.2l4 4M4.5 19.5l1-4.5L15.7 4.8a1.8 1.8 0 012.6 0l.9.9a1.8 1.8 0 010 2.6L9 18.5z"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
-    next: '<path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5"/>',
     tag: '<path d="M4 11.2V5.5A1.5 1.5 0 015.5 4h5.7a2 2 0 011.4.6l6.8 6.8a2 2 0 010 2.8l-5.2 5.2a2 2 0 01-2.8 0l-6.8-6.8A2 2 0 014 11.2z"/><path d="M8.5 8.5h.01"/>',
     settings: '<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
   };
@@ -119,7 +118,7 @@
       if (!says.length) return '';
       if (says[1]) says[1] = says[1].toLowerCase();
       const scale = (n, s, k) => `<a class="khn-scale" href="sentiment.html#${k}"><span><b>${n}</b>${Math.round(s)} of 100</span><span class="khn-bar" aria-hidden="true">${BANDS.map((_, i) => `<i class="z${i}${i === band(s) ? ' on' : ''}"></i>`).join('')}<u style="left:${Math.max(1, Math.min(99, s))}%"></u></span></a>`;
-      return `<p class="khn-say">${says.join(', ')}</p>${has('short') ? scale('Short term', d.short.score, 'short') : ''}${has('long') ? scale('Long term', d.long.score, 'long') : ''}<a class="khn-go" href="sentiment.html">Read the full review${icon('next')}</a>`;
+      return `<p class="khn-say">${says.join(', ')}</p>${has('short') ? scale('Short term', d.short.score, 'short') : ''}${has('long') ? scale('Long term', d.long.score, 'long') : ''}<a class="khn-go" href="sentiment.html">Read the full review</a>`;
     },
     async recent() {
       const syms = recent().slice(0, 5);

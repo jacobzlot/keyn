@@ -68,7 +68,7 @@ html.tx-dark {
 .khn-bar { position: relative; display: flex; gap: 3px; margin: 11px 0 6px; } .khn-bar i { flex: 1; height: 8px; border-radius: 2px; opacity: .3; } .khn-bar i.on { opacity: 1; }
 .khn-bar .z0 { background: #d92d20; } .khn-bar .z1 { background: #f0857a; } .khn-bar .z2 { background: #98a2b3; } .khn-bar .z3 { background: #5cc480; } .khn-bar .z4 { background: #0a9f3c; }
 .khn-bar u { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--h-ink); box-shadow: 0 0 0 2px var(--h-bg); }
-.khn-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--h-mark); text-decoration: none; } .khn-go .ki { width: 16px; height: 16px; stroke-width: 2; }
+.khn-go { display: inline-block; margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--h-mark); text-decoration: none; } .khn-go:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 @media (min-width: 1001px) and (prefers-reduced-motion: no-preference) {
   .khn-sheet { transition: height .24s cubic-bezier(.3,.8,.3,1); } .khn-dim { transition: opacity .18s; } .khn-p.open { transition: opacity .18s .05s; }
