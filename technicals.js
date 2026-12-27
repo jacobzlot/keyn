@@ -114,7 +114,7 @@
       <section class="tx-sec"><div class="kv-grid"><div id="tx-cone"></div><div id="tx-dd"></div></div></section>
       ${signalSec()}`;
     if (chart) chart.destroy();
-    chart = C.create($('.tx-cv'), { sym: data.symbol, money, ivName: k => IV_NAME[k], onHover, onDraw: () => { if (lesson === 'draw') teach(); } });
+    chart = C.create($('.tx-cv'), { sym: data.symbol, money, ivName: k => IV_NAME[k], onHover, onDraw: () => { const b = $('[data-lesson="draw"] b'); if (b) b.textContent = LESSONS.draw.now().w; } });
     if (!data.relative || !fin((data.relative['3M'] || {}).excess)) $('#tx-race').closest('.tx-sec').hidden = true;
     figs = [ratingFig, planFig, raceFig, retFig, coneFig, ddFig]; size(); show(); figs.forEach(f => f());
   }

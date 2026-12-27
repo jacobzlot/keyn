@@ -119,7 +119,7 @@
     }
 
     // ── Drawings: keep, undo ──
-    function keep() { try { if (shapes.length) localStorage.setItem(KEY, JSON.stringify(shapes)); else localStorage.removeItem(KEY); } catch (e) { /* private mode or full */ } sync(); }
+    function keep() { try { if (shapes.length) localStorage.setItem(KEY, JSON.stringify(shapes)); else localStorage.removeItem(KEY); } catch (e) { /* private mode or full */ } sync(); if (opts.onDraw) opts.onDraw(); }
     const before = () => { past.push(JSON.stringify(shapes)); if (past.length > 60) past.shift(); next = []; };
     function step(from, to) { if (!from.length) return; to.push(JSON.stringify(shapes)); shapes = JSON.parse(from.pop()); sel = null; keep(); pickBar(); ask(); }
     function remove(o) { before(); shapes = shapes.filter(q => q !== o); sel = null; keep(); pickBar(); ask(); }
@@ -367,7 +367,7 @@
     function point(x, y) { if (!geo) return; hov = { x, y, i: clamp(iAt(clamp(x, 0, geo.pw - 1)), 0, n() - 1) }; tell(); }
 
     const fingers = new Map(); let pinch = null;
-    function finish() { const o = draft.o; draft = null; tool = 'move'; if (o.k === 'text') { sync(); return write(o); } before(); shapes.push(o); sel = o; keep(); pickBar(); if (opts.onDraw) opts.onDraw(o.k); ask(); }
+    function finish() { const o = draft.o; draft = null; tool = 'move'; if (o.k === 'text') { sync(); return write(o); } before(); shapes.push(o); sel = o; keep(); pickBar(); ask(); }
     cv.addEventListener('mousedown', e => e.preventDefault());   // keeps the note's own focus
     cv.addEventListener('pointerdown', e => {
       if (!geo || e.button > 0) return; cv.focus({ preventScroll: true }); const [x, y] = spot(e); fingers.set(e.pointerId, [x, y]); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* already gone */ } cancelAnimationFrame(anim);
