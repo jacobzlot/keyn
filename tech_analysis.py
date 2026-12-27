@@ -669,3 +669,30 @@ def chart_series(t, o, h, l, c, v, keep_from=0, session=None):
         if key in S:
             out[key] = col(S[key], p)
     return out
+
+
+def candles(t, o, h, l, c, v, first, before, session=None):
+    """The candles alone, for a chart that works out its own studies: up to `before` of them ahead of the
+    range so it can be dragged back and its averages are warm. "from" is where the range starts, "base" the
+    close before it. session(t) as in chart_series: with it, the VWAP of each trading day is added."""
+    rows = [r for r in zip(t, o, h, l, c, v) if r[4] is not None and r[2] is not None and r[3] is not None]
+    if len(rows) < 2:
+        return None
+    t0 = t[first] if first < len(t) else t[-1]
+    start = next((i for i, r in enumerate(rows) if r[0] >= t0), len(rows) - 1)
+    k = max(0, start - before)
+    base = rows[start - 1][4] if start else None
+    nd = 2 if abs(rows[-1][4]) >= 10 else 4
+    t, o, h, l, c, v = (list(z) for z in zip(*rows[k:]))
+    out = {"t": t, "o": [_r(x if x is not None else c[i], nd) for i, x in enumerate(o)], "h": [_r(x, nd) for x in h], "l": [_r(x, nd) for x in l],
+           "c": [_r(x, nd) for x in c], "v": [int(x or 0) for x in v], "from": start - k, "base": _r(base, nd)}
+    if session:
+        vw, day, pv, vv = [], None, 0.0, 0.0
+        for i, x in enumerate(t):
+            if session(x) != day:
+                day, pv, vv = session(x), 0.0, 0.0
+            pv += (h[i] + l[i] + c[i]) / 3 * (v[i] or 0)
+            vv += v[i] or 0
+            vw.append(_r(pv / vv, nd) if vv else None)
+        out["vwap"] = vw
+    return out

@@ -20,7 +20,7 @@
   const PLAN = 'Keyn Unlocked';
   const COPY = {
     technicals: ['Technical analysis is part of Keyn Unlocked',
-      'Candles for every range, moving averages, momentum and volume studies, chart patterns and the backtested technical rating.'],
+      'A chart to draw on, a guide that teaches you to read it, 26 studies, price levels and the backtested technical rating.'],
     full_history: ['Full history is part of Keyn Unlocked',
       'Free shows the last 5 years. Unlock every year we have for financials, earnings and metrics.'],
     ownership_full: ['Full ownership data is part of Keyn Unlocked',

@@ -277,9 +277,9 @@
       if (b.dataset.tab === top) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
     document.querySelectorAll('.sk-tab').forEach(p => { p.hidden = !partsOf(name).includes(p.dataset.tab); });
-    // the price chart belongs to the Overview; the ranges also drive the Technicals chart
+    // the price chart and its ranges belong to the Overview; Technicals has its own
     $('sk-chart-wrap').hidden = name !== 'overview';
-    $('sk-tabs').hidden = name !== 'overview' && (name !== 'technicals' || txLocked);
+    $('sk-tabs').hidden = name !== 'overview';
     markMenus();
     const u = new URL(location.href);
     u.searchParams.delete('view');
@@ -321,8 +321,7 @@
     txOn = chart;
     hoverI = null; sel = null; setHover(null);
     if (chart) {
-      KeynTech.mount($('tx'), { symbol: SYM, range, money, intro: true, selectRange, onHover: setHover, zones: RT_ZONES, ratingCls: RT_CLS, parts: TECH_PARTS, meterLeft,
-        onLocked: () => { txLocked = true; $('sk-tabs').hidden = tab !== 'overview'; showTechRating(); } });
+      KeynTech.mount($('tx'), { symbol: SYM, money, onHover: setHover, parts: TECH_PARTS, onLocked: () => { txLocked = true; showTechRating(); } });
     } else KeynTech.unmount();
   }
   // The Technicals view shows the rating itself; where it's locked, the free rating card stands in
@@ -336,7 +335,6 @@
     document.querySelectorAll('#sk-tabs .sk-range').forEach(x => x.classList.toggle('active', x.dataset.range === r));
     hoverI = null; sel = null;
     loadChart();
-    if (txOn) KeynTech.setRange(r);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -1410,14 +1408,6 @@
   }
 
   const KEYN_CLS = s => s <= 2 ? 'ss' : s === 3 ? 's' : s <= 7 ? 'h' : s === 8 ? 'b' : 'sb';
-  // CSS left for a 1–5 rating's dot on the five-segment meter: its zone's segment, then how far into
-  // the zone. The zones differ in width (Strong Sell and Strong Buy span half a point) while the
-  // segments don't, so a straight 1→5 scale would put the dot in the wrong segment.
-  function meterLeft(r, zones = RT_ZONES, gap = 3) {
-    const k = Math.max(0, zones.findIndex(([, a, b]) => r >= a && (r < b || b === 5)));
-    const [, a, b] = zones[k], u = Math.min(1, Math.max(0, (r - a) / (b - a)));
-    return `calc((100% - ${gap * (zones.length - 1)}px) * ${((k + u) / zones.length).toFixed(4)} + ${gap * k}px)`;
-  }
   // ── The Keyn badge by the name, and the rating's own page ──
   // glance: plain verdicts on the business, the ones the screener filters on (/api/stock/<sym>/glance)
   let glance = null;
