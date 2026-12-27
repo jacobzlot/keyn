@@ -19,10 +19,14 @@ Scoring (nightly, plus right after a member rates)
   Ranked once an analyst has MIN_RANKED scored calls. The K score shown on the site is the percentile
   as 0-100 (k_score): 87 is ahead of 87% of the ranked analysts.
 - Wall Street firms (analyst_actions: upgrades, downgrades, reiterations) are scored the same way.
+  A firm needs a call in the last ACTIVE_DAYS to be ranked, so the board only lists firms that still publish.
 - A call from before the stored closes begin has no start price, so it is listed but not scored.
 """
 import datetime
+import json
+import math
 import re
+import threading
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 
@@ -43,6 +47,7 @@ MIN_AGE_DAYS = 30
 START_GAP = datetime.timedelta(days=5)   # a call can wait this long for its first close (long weekends)
 MIN_RANKED = 5
 SHRINK = 10
+ACTIVE_DAYS = 92              # a firm without a call for this long leaves the leaderboard
 RATINGS_PER_DAY = 20
 HORIZONS = (90, 180, 365)
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
@@ -231,8 +236,25 @@ def score_firms(conn, today=None):
     for it, o in zip(items, measure_firm_items(conn, items, nxt, today)):
         if o:
             o["dir"] = 1 if it["rating"] == "buy" else -1
-        per[it["firm"]].append(o)
-    return {f: aggregate(v) for f, v in per.items()}
+        per[it["firm"]].append((it, o))
+    return {f: {**aggregate([o for _, o in v]), "last_call": max(i["created_at"] for i, _ in v).date(), "detail": turned_out(v)}
+            for f, v in per.items()}
+
+
+def turned_out(pairs):
+    """How a firm's scored calls did against the S&P 500, from (item, outcome) pairs: how many landed in each
+    10-point step (below -50, -50 to -40, ... 40 to 50, 50 and up), and its best and worst call."""
+    sc = [(i, o) for i, o in pairs if o and o["scored"]]
+    if not sc:
+        return None
+    spread = [0] * 12
+    for _, o in sc:
+        spread[max(0, min(11, math.floor(o["excess"] * 10) + 6))] += 1
+    sc.sort(key=lambda x: x[1]["excess"])
+    call = lambda x: {"symbol": x[0]["symbol"], "rating": x[0]["rating"], "day": x[0]["created_at"].date().isoformat(),
+                      "excess": round(x[1]["excess"] * 100, 1)}
+    best, worst = call(sc[-1]), call(sc[0])
+    return {"spread": spread, "best": best if best["excess"] > 0 else None, "worst": worst if worst["excess"] < 0 else None}
 
 
 def firm_items(acts):
@@ -263,23 +285,31 @@ def measure_firm_items(conn, items, closers, today):
     return out
 
 
+def active(last_call, newest):
+    return bool(last_call and newest) and (newest - last_call).days <= ACTIVE_DAYS
+
+
 def save_scores(conn, users, firms):
     """Write analyst_scores and rank everyone with enough scored calls."""
     allrows = [("user", k, v) for k, v in users.items()] + [("firm", k, v) for k, v in firms.items()]
-    ranked = sorted([x for x in allrows if x[2]["scored"] >= MIN_RANKED], key=lambda x: -x[2]["score"])
+    scored = sorted([x for x in allrows if x[2]["scored"] >= MIN_RANKED], key=lambda x: -x[2]["score"])
+    place = {(k, e): i for i, (k, e, _) in enumerate(scored)}      # everyone's, for the K score
+    n = len(scored)
+    # counted from the newest call there is, so a feed that goes quiet doesn't empty the board
+    newest = max((a["last_call"] for _, _, a in allrows if a.get("last_call")), default=None)
+    ranked = [x for x in scored if x[0] == "user" or active(x[2]["last_call"], newest)]
     rank = {(k, e): i + 1 for i, (k, e, _) in enumerate(ranked)}
-    user_ranked = [x for x in ranked if x[0] == "user"]
-    urank = {e: i + 1 for i, (_, e, _) in enumerate(user_ranked)}
-    n = len(ranked)
+    urank = {e: i + 1 for i, (_, e, _) in enumerate([x for x in ranked if x[0] == "user"])}
     conn.execute("DELETE FROM analyst_scores")
     for kind, ent, a in allrows:
-        rk = rank.get((kind, ent))
-        pct = (1 - (rk - 1) / n) if rk and n > 1 else (1.0 if rk else None)
+        rk, at = rank.get((kind, ent)), place.get((kind, ent))
+        pct = None if at is None else 1 - at / n
         conn.execute("""INSERT INTO analyst_scores (kind, entity, ratings, scored, success_rate, avg_excess, avg_return,
-                            target_hits, targets, score, rank, user_rank, percentile)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            target_hits, targets, score, rank, user_rank, percentile, last_call, detail)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                      (kind, ent, a["ratings"], a["scored"], a["success_rate"], a["avg_excess"], a["avg_return"],
-                      a["target_hits"], a["targets"], a["score"], rk, urank.get(ent) if kind == "user" else None, pct))
+                      a["target_hits"], a["targets"], a["score"], rk, urank.get(ent) if kind == "user" else None, pct,
+                      a.get("last_call"), json.dumps(a["detail"]) if a.get("detail") else None))
 
 
 def score_all(conn, today=None):
@@ -568,7 +598,7 @@ def api_firm():
         offset = max(0, int(request.args.get("offset") or 0))
     except ValueError:
         raise ApiError("offset must be a number")
-    acts = rows("""SELECT a.firm, a.symbol, a.to_grade, a.pt_current, a.graded_at, a.action, t.name
+    acts = rows("""SELECT a.firm, a.symbol, a.to_grade, a.pt_current, a.graded_at, a.action, a.from_grade, t.name
                    FROM analyst_actions a JOIN tickers t ON t.symbol = a.symbol
                    WHERE btrim(a.firm) = %s AND a.graded_at > now() - interval '3 years'
                    ORDER BY a.graded_at DESC, a.symbol""", (name,)) if name else []
@@ -588,7 +618,8 @@ def api_firm():
         for i, o in zip(part, outcomes):
             a = more[(i["symbol"], i["created_at"])]
             out.append({"symbol": i["symbol"], "name": a["name"], "rating": i["rating"], "grade": i["grade"],
-                        "action": a["action"], "createdAt": i["created_at"].isoformat(), "priceTarget": i["price_target"],
+                        "action": a["action"], "was": was if (was := grade_to_rating(a["from_grade"])) != i["rating"] else None,
+                        "createdAt": i["created_at"].isoformat(), "priceTarget": i["price_target"],
                         "outcome": None if not o else {
                             "startPrice": o["start_price"], "endPrice": o["end_price"], "endDay": o["end_day"].isoformat(),
                             "return": pct(o["ret"]), "excess": pct(o["excess"]), "success": o["success"],
@@ -596,7 +627,48 @@ def api_firm():
     ranked = one("SELECT count(*) AS n FROM analyst_scores WHERE rank IS NOT NULL")["n"]
     return ok({"name": name, "analyst": scorecard(one("SELECT * FROM analyst_scores WHERE kind = 'firm' AND entity = %s", (name,))),
                "rankedTotal": ranked, "counts": counts, "stocks": len({i["symbol"] for i in items}),
+               "lastCall": items[0]["created_at"].date().isoformat(),
                "calls": out, "total": len(shown), "offset": offset + len(out)})
+
+
+_DETAIL, _DETAIL_LOCK = {}, threading.Lock()      # firm -> (day, turned_out), for a firm the nightly job hasn't saved one for
+
+
+def firm_detail(conn, name, today):
+    """turned_out for one firm, measured now, a few stocks at a time to stay small in memory."""
+    items = firm_items(conn.execute("""SELECT firm, symbol, to_grade, pt_current, graded_at FROM analyst_actions
+                                       WHERE btrim(firm) = %s AND graded_at > now() - interval '3 years'""", (name,)).fetchall())
+    closers, by, pairs = _closers(items, lambda i: i["firm"]), defaultdict(list), []
+    for i in items:
+        by[i["symbol"]].append(i)
+    syms = sorted(by)
+    for k in range(0, len(syms), 100):
+        part = [i for s in syms[k:k + 100] for i in by[s]]
+        pairs += zip(part, measure_firm_items(conn, part, closers, today))
+    return turned_out(pairs)
+
+
+@bp.route("/api/firm/record")
+def api_firm_record():
+    """?name=JP Morgan: how the firm's scored calls turned out (turned_out), with the companies' names."""
+    require_db()
+    name = (request.args.get("name") or "").strip()[:120]
+    row = one("SELECT detail FROM analyst_scores WHERE kind = 'firm' AND entity = %s", (name,))
+    if not row:
+        raise ApiError("No such firm", 404)
+    d = row["detail"]
+    if not d:
+        today = datetime.date.today()
+        with _DETAIL_LOCK:
+            if _DETAIL.get(name, (None,))[0] != today:
+                with db.pool().connection() as conn:
+                    _DETAIL[name] = (today, firm_detail(conn, name, today))
+            d = _DETAIL[name][1]
+    if not d:
+        return ok({"spread": None, "best": None, "worst": None})
+    names = {r["symbol"]: r["name"] for r in rows("SELECT symbol, name FROM tickers WHERE symbol = ANY(%s)",
+                                                  ([d[k]["symbol"] for k in ("best", "worst") if d[k]],))}
+    return ok({"spread": d["spread"], **{k: d[k] and {**d[k], "name": names.get(d[k]["symbol"])} for k in ("best", "worst")}})
 
 
 def analyst_card(user_id):

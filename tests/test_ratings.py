@@ -243,5 +243,39 @@ class FirmPage(unittest.TestCase):
         self.assertEqual(ratings.firm_items([action("Firm", "AAA", D(2025, 2, 3), "Not Rated"), action("", "AAA", D(2025, 2, 3))]), [])
 
 
+class ActiveFirms(unittest.TestCase):
+    """Only firms with a call in the last three months are ranked; the others keep their K score."""
+
+    def saved(self, firms, users=()):
+        out = {}
+
+        class Conn:
+            def execute(self, sql, params=()):
+                if "INSERT" in sql:
+                    out[params[1]] = dict(rank=params[10], user_rank=params[11], percentile=params[12], last_call=params[13])
+        agg = lambda score, last=None, scored=9: {**ratings.aggregate([]), "scored": scored, "score": score, **({"last_call": last, "detail": None} if last else {})}
+        ratings.save_scores(Conn(), {u: agg(s) for u, s in users}, {f: agg(*a) for f, a in firms.items()})
+        return out
+
+    def test_quiet_firms_leave_no_gap(self):
+        r = self.saved({"Quiet": (.9, D(2025, 3, 31)), "Busy": (.5, D(2026, 12, 9)), "Edge": (.1, D(2026, 9, 8)), "Gone": (.05, D(2026, 9, 7))},
+                       users=[("me", .3)])
+        self.assertEqual([r[k]["rank"] for k in ("Quiet", "Busy", "me", "Edge", "Gone")], [None, 1, 2, 3, None])
+        self.assertEqual((r["me"]["user_rank"], r["Quiet"]["percentile"], r["Busy"]["percentile"]), (1, 1, .8))
+
+    def test_too_few_calls_is_still_unranked(self):
+        r = self.saved({"New": (.9, D(2026, 12, 9), 4)})
+        self.assertEqual((r["New"]["rank"], r["New"]["percentile"]), (None, None))
+
+    def test_how_calls_turned_out(self):
+        item = lambda s: {"symbol": s, "rating": "buy", "created_at": call(D(2026, 1, 5))["created_at"]}
+        pair = lambda s, e, scored=True: (item(s), {"scored": scored, "excess": e})
+        d = ratings.turned_out([pair("A", 2.5), pair("B", .001), pair("C", -.001), pair("D", -.9), pair("E", .45), pair("F", 9, False), (item("G"), None)])
+        self.assertEqual(d["spread"], [1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1])
+        self.assertEqual((d["best"]["symbol"], d["best"]["excess"], d["worst"]["symbol"]), ("A", 250.0, "D"))
+        self.assertIsNone(ratings.turned_out([pair("F", 9, False)]))
+        self.assertIsNone(ratings.turned_out([pair("A", .2)])["worst"])
+
+
 if __name__ == "__main__":
     unittest.main()

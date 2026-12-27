@@ -26,26 +26,22 @@
 
   <div id="fm" hidden>
     <a class="cm-btn ghost sm" href="community.html#firms" style="margin-left:-10px">All Wall Street firms</a>
-    <header class="pf-hero">
-      <span id="fm-av"></span>
-      <div class="pf-id">
+    <header class="fm-hero">
+      <div>
         <h1 class="pf-nm" id="fm-name"></h1>
-        <div class="pf-sub">Wall Street firm</div>
+        <div class="pf-sub" id="fm-about"></div>
         <div class="pf-meta" id="fm-meta"></div>
       </div>
       <div class="fm-k" id="fm-k"></div>
     </header>
 
-    <section class="pf-card pf-rec" style="padding-bottom:24px">
-      <div class="pf-card-hd"><div><h2 class="pf-h2">Track record</h2><p class="pf-hint" id="fm-rec"></p></div></div>
-      <div class="pf-kpis" id="fm-kpis"></div>
-    </section>
+    <section class="fm-rec" id="fm-rec"></section>
 
     <section class="pf-sec">
-      <div class="pf-sec-hd"><h2 class="pf-h2">Calls</h2><div class="fm-pick" id="fm-pick" role="group" aria-label="Which calls"></div></div>
-      <div class="pf-tbl"><table class="cm-rt pf-rt">
-        <thead><tr><th>Stock</th><th>Call</th><th>Date</th><th class="pf-hide-sm">Price then</th><th class="pf-hide-sm">Target</th><th>Return</th><th>vs S&amp;P 500</th><th>Result</th></tr></thead>
-        <tbody id="fm-rows"></tbody></table></div>
+      <div class="pf-sec-hd fm-hd"><h2 class="fm-h2">Every call</h2><div class="fm-pick" id="fm-pick" role="group" aria-label="Which calls"></div><span class="fm-key" id="fm-key"></span></div>
+      <table class="fm-t">
+        <thead><tr><th>Stock</th><th>Call</th><th>Date</th><th>Target</th><th>Return</th><th><span title="A Sell scores when the stock lags the index">vs S&amp;P 500</span></th><th>Result</th></tr></thead>
+        <tbody id="fm-rows"></tbody></table>
       <div class="cm-more"><button class="cm-btn sm" type="button" id="fm-more" hidden>Show more calls</button></div>
       <p class="pf-fine">Each call is measured from the close on the day it came out until 12 months later, or until the firm’s next call on the same stock. A Buy counts as right when the stock beats the S&amp;P 500, a Sell when it lags. Holds aren’t scored.</p>
     </section>

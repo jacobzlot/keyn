@@ -19,7 +19,7 @@
 .rc-p { --c: var(--rc-hold); position: absolute; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); outline: 0; text-decoration: none; transition: transform .14s; }
 .rc-p.buy { --c: var(--rc-buy); } .rc-p.sell { --c: var(--rc-sell); } .rc-p:hover, .rc-p:focus-visible { z-index: 2; transform: translate(-50%, -50%) scale(1.12); }
 .rc-p > .cm-av { display: grid; } .rc-p > .cm-av.anon { border: 0; }
-.rc-p > svg { position: absolute; right: -6px; bottom: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #fff; } .rc-p > svg path, .an-pill path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rc-p > svg { position: absolute; right: -6px; bottom: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #fff; } .rc-p > svg path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rc-p.tiny { background: var(--c); box-shadow: 0 0 0 2px #fff; }
 .rc-add { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: var(--k-v); box-shadow: 0 1px 4px rgba(16,24,40,.3); cursor: pointer; }
 .rc-add::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--k-v); opacity: .35; z-index: -1; animation: rc-pulse 2.4s ease-out infinite; }
@@ -35,8 +35,6 @@
 .rc-x { grid-column: 2 / -1; margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--k-mid); } a.rc-x { justify-self: start; font-weight: 600; font-size: 14px; color: var(--accent); text-decoration: none; } a.rc-x:hover { text-decoration: underline; }
 
 /* analysis cards */
-.an-pill { display: inline-flex; align-items: center; justify-self: start; gap: 6px; height: 30px; padding: 0 13px 0 5px; border-radius: 99px; background: #f2f4f7; font: 700 13.5px/1 var(--font); color: #344054; }
-.an-pill svg { width: 20px; height: 20px; border-radius: 50%; background: #8d97a8; } .an-pill.buy { background: #e7f6ec; color: #067647; } .an-pill.buy svg { background: var(--rc-buy); } .an-pill.sell { background: #fdecea; color: #b42318; } .an-pill.sell svg { background: var(--rc-sell); }
 .an { display: grid; gap: 20px; }
 .an-c { position: relative; display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 212px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px var(--k-line), 0 1px 3px rgba(16,24,40,.05); overflow: hidden; transition: box-shadow .18s, transform .18s; }
 .an-c:not(.none):hover { transform: translateY(-2px); box-shadow: 0 0 0 1px #d9dde4, 0 14px 32px -12px rgba(16,24,40,.2); }
