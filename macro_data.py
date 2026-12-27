@@ -15,7 +15,9 @@ periods count from year 0 (a year, year * 4 + quarter, year * 12 + month, the la
 missing period is None. The browser reads the same format (macro.js).
 
 Country outlines, names and codes: data/world-macro.json, drawn from world-atlas 50m (ISC), Natural Earth data
-(public domain), in the Equal Earth projection so sizes compare. Crimea is drawn with Ukraine, as the statistics count it.
+(public domain), in the Robinson projection cut at 169° west. The outlines are simplified, islands too small to see are left out
+and corners are rounded, on lines neighbours share so they still meet. Crimea is drawn with Ukraine, as the statistics count it.
+Per country: d outline, b frame, l where its figure goes and the room there, or s a dot at x, y for the smallest.
 """
 import csv
 import datetime

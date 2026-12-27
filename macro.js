@@ -20,7 +20,7 @@
   const url = new URLSearchParams(location.search);
   const st = { id: url.get('i') || 'inflation', region: url.get('r') || 'g20', sel: [], desc: true, span: 25, month: null };
   let cat = null, byId = {}, map = null, C = {}, ind = null, data = null, ext = null, scale = null, colors = [], values = new Map();
-  let paths = {}, view = { k: 1, x: 0, y: 0 }, playing = 0, wanted = 0;
+  let paths = {}, view = { k: 1, x: 0, y: 0 }, playing = 0, wanted = 0, picked = false;
   const series = new Map();
   const col = {};   // country -> its line colour, kept while it is selected
 
@@ -78,9 +78,23 @@
     const big = map.c.filter(c => !c.s), small = map.c.filter(c => c.s);
     $('mc-map').innerHTML = `<svg viewBox="0 0 ${map.w} ${map.h}" role="img" aria-label="World map; the same numbers are in the ranking"><g class="mc-g">${
       big.map(c => `<path class="mc-c" data-c="${c.id}" d="${c.d}"/>`).join('')}${
-      small.map(c => `<circle class="mc-c" data-c="${c.id}" cx="${c.x}" cy="${c.y}" r="2.6"/>`).join('')}</g></svg>`;
+      small.map(c => `<circle class="mc-c" data-c="${c.id}" cx="${c.x}" cy="${c.y}" r="2.6"/>`).join('')}</g></svg><div class="mc-labs" id="mc-labs" aria-hidden="true"></div>`;
+    big.filter(c => c.l).sort((a, b) => b.l[2] - a.l[2]).forEach(c => { const s = document.createElement('span'); s.dataset.l = c.id; $('mc-labs').append(s); });
     $('mc-map').querySelectorAll('.mc-c').forEach(p => { paths[p.dataset.c] = p; });
     $('mc-map').removeAttribute('aria-busy');
+  }
+  // Every country's figure on the map, where there is room for it: the closer in, the more of them, with names
+  function placeLabels() {
+    const px = $('mc-map').clientWidth / map.w * view.k;
+    if (!px || !scale) return;
+    for (const s of $('mc-labs').children) {
+      const c = C[s.dataset.l], o = values.get(c.id), t = o ? M.fmt(o.v, ind.unit) : '', how = o ? M.fits(c.l[2], px, c.n, t) : '';
+      s.className = how ? 'on' : '';
+      s.style.left = (c.l[0] * view.k + view.x) / map.w * 100 + '%'; s.style.top = (c.l[1] * view.k + view.y) / map.h * 100 + '%';
+      if (!how) continue;
+      s.style.color = M.ink(fill(o.v));
+      s.innerHTML = (how === 'nv' ? `<em>${esc(c.n)}</em>` : '') + t;
+    }
   }
   function setView(v) {
     const k = Math.min(12, Math.max(1, v.k)), cl = (p, size) => Math.min(0, Math.max(size * (1 - k), p));
@@ -89,6 +103,7 @@
     $('mc-map').classList.toggle('zoomed', k > 1);
     $('mc-map').querySelectorAll('circle').forEach(c => c.setAttribute('r', (2.6 / Math.sqrt(k) * (k > 1 ? 0.8 : 1)).toFixed(2)));
     $('mc-out').disabled = k <= 1; $('mc-in').disabled = k >= 12;
+    placeLabels();
   }
   // zoom by f, keeping the map point (px, py) where it is
   const zoom = (f, px = map.w / 2, py = map.h / 2) => {
@@ -179,9 +194,10 @@
       const o = values.get(c), p = paths[c];
       p.style.fill = fill(o && o.v);
       p.classList.toggle('none', !data[c]);
-      p.classList.toggle('sel', st.sel.includes(c));
+      p.classList.toggle('sel', picked && st.sel.includes(c));   // no outlines until someone picks a country
     }
-    st.sel.forEach(c => { if (paths[c] && !C[c].s) lift(c); });
+    if (picked) st.sel.forEach(c => { if (paths[c] && !C[c].s) lift(c); });
+    placeLabels();
     const f = ext.step === 12 ? 'A' : ext.step === 3 ? 'Q' : 'M';
     $('mc-now').textContent = M.label(f, M.periodAt(f, now));
     const rg = $('mc-range'); rg.value = now; rg.setAttribute('aria-valuetext', $('mc-now').textContent);
@@ -243,6 +259,7 @@
 
   // ── Countries on the chart ────────────────────────────────────────────────
   function toggle(c) {
+    picked = true;
     if (st.sel.includes(c)) st.sel = st.sel.filter(x => x !== c);
     else { if (st.sel.length >= LINES.length) st.sel.shift(); st.sel.push(c); }
     dress(); paint(); drawChart(); remember();
@@ -371,12 +388,12 @@
     $('mc-legend').onmouseleave = () => $('mc-map').classList.remove('dim');
     $('mc-chart').addEventListener('pointermove', chartHover); $('mc-chart').addEventListener('pointerdown', chartHover);
     $('mc-chart').addEventListener('pointerleave', () => chartHover(null));
-    let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (data) { drawYears(); drawChart(); } }, 120); });
+    let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (data) { placeLabels(); drawYears(); drawChart(); } }, 120); });
     addEventListener('scroll', () => hover(null), { passive: true });
   }
   async function start() {
     load(st.id).catch(() => {});   // ahead of the rest: it is the slowest
-    try { [cat, map] = await Promise.all([getJSON('/api/macro'), getJSON('/data/world-macro.json?v=1')]); } catch (e) { return fail(start); }
+    try { [cat, map] = await Promise.all([getJSON('/api/macro'), getJSON('/data/world-macro.json?v=2')]); } catch (e) { return fail(start); }
     byId = Object.fromEntries(cat.indicators.map(x => [x.id, x]));
     C = Object.fromEntries(map.c.map(c => [c.id, c]));
     if (!byId[st.id]) st.id = cat.featured[0];

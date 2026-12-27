@@ -115,17 +115,31 @@
     return out;
   }
 
-  const UP = ['#dccbfb', '#c3a4f6', '#a679f0', '#874de6', '#6a25cf', '#43128f'];   // light to dark; class 6 is the most
-  const DOWN = ['#8f3a08', '#cf6a1d', '#f0a35e', '#fad9b8'];                        // furthest below zero first
-  const NONE = '#eceef2';
+  const UP = ['#cbdefa', '#a3c5f5', '#74a3ea', '#3f78d3', '#2354ab', '#12346e'];   // light to dark; class 6 is the most
+  const DOWN = ['#87370b', '#c8651d', '#eba061', '#f7d9bd'];                        // furthest below zero first
+  const NONE = '#ebecee';
   const G20 = 'AR AU BR CA CN FR DE IN ID IT JP KR MX RU SA ZA TR GB US'.split(' ');
   function colors({ cuts, neg }) {
     const up = cuts.length + 1 - neg, spread = (r, n) => (n === 1 ? [r[Math.floor(r.length / 2)]] : Array.from({ length: n }, (_, i) => r[Math.round(i * (r.length - 1) / (n - 1))]));
     return [...(neg === 1 ? [DOWN[2]] : neg ? spread(DOWN, neg) : []), ...spread(UP, up)];
   }
-  const legend = (cols, cuts, unit) => `<ol>${cols.map((c, i) => `<li data-k="${i}"><i style="background:${c}"></i>${i < cuts.length ? `<b>${fmtCut(cuts[i], unit)}</b>` : ''}</li>`).join('')}</ol><span><i style="background:${NONE}"></i>No data</span>`;
+  // The colour key, lowest first: every step has its range (a stacked key) and the number it ends at (a key in one bar)
+  function legend(cols, cuts, unit) {
+    const f = v => fmtCut(v, unit), range = i => (!cuts.length ? 'All' : !i ? 'Under ' + f(cuts[0]) : i < cuts.length ? `${f(cuts[i - 1])} to ${f(cuts[i])}` : f(cuts[i - 1]) + ' or more');
+    return `<ol>${cols.map((c, i) => `<li data-k="${i}"><i style="background:${c}"></i><span>${range(i)}</span>${i < cuts.length ? `<b>${f(cuts[i])}</b>` : ''}</li>`).join('')}</ol><p><i style="background:${NONE}"></i>No data</p>`;
+  }
+  // Text on a colour of the map: whichever of white and ink reads better
+  const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ink = hex => { const l = lum(hex); return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0578 ? '#fff' : '#101828'; };
+  /* What fits inside a country: '' nothing, 'v' its value, 'nv' its name above the value.
+     room: map units to each side of its label point (c.l, for a box 2.2 times as wide as high); px: screen pixels per map unit */
+  function fits(room, px, name, value) {
+    const needs = (chars, high) => Math.hypot(chars * 3.4, high * 1.1);   // characters 6.8 pixels wide; corners count too
+    if (room * px * 1.2 >= needs(Math.max(name.length * 0.9, value.length), 24)) return 'nv';
+    return room * px * 1.1 >= needs(value.length, 9) ? 'v' : '';
+  }
   // Naming the sources is what lets us show the data (macro_data.credit)
   const credit = src => `Source: ${src.map(([name, link]) => `<a href="${link}" target="_blank" rel="noopener">${name}</a>`).join('; ')}, rounded${src.length > 1 ? ' and combined' : ''} by KEYN.`;
 
-  return { NONE, G20, colors, legend, credit, PER, span, monthOf, periodAt, last, period, label, at, yearBefore, extent, median, scale, classOf, fmt, fmtCut, change, ticks };
+  return { NONE, G20, colors, legend, ink, fits, credit, PER, span, monthOf, periodAt, last, period, label, at, yearBefore, extent, median, scale, classOf, fmt, fmtCut, change, ticks };
 });
