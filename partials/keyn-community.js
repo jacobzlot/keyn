@@ -42,7 +42,7 @@
   function avatar(by, opts = {}) {
     const s = opts.size ? ` style="--s:${opts.size}px"` : '';
     if (!by || by.anonymous && !by.handle) return `<span class="cm-av anon"${s} aria-hidden="true">?</span>`;
-    if (opts.firm) return `<span class="cm-av firm"${s} aria-hidden="true">${esc(window.KScore ? window.KScore.initials(by.displayName) : initials(by.displayName))}</span>`;
+    if (opts.firm) return '';   // firms have no picture
     const inner = by.avatarUrl && /^https:\/\//.test(by.avatarUrl)
       ? `<img src="${esc(by.avatarUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(by.displayName || by.handle));
     const tag = opts.link !== false && by.handle ? 'a' : 'span';
@@ -54,6 +54,12 @@
     k: stats.kScore, right: stats.successRate, beat: stats.avgExcess, calls: stats.scored, rank: stats.rank });
   const kscore = (by, stats, opts = {}) => window.KScore.chip(analyst(by, stats, opts.firm), opts);
   const pill = r => `<span class="cm-pill ${esc(r)}">${esc(label(r))}</span>`;
+  // A call, as the Community tab shows it; was: the rating it replaced
+  const MARK = { buy: 'M3 7.6L6 4.4l3 3.2', hold: 'M3 6h6', sell: 'M3 4.4l3 3.2 3-3.2' };
+  const callPill = (r, was) => `${was ? `<span class="cm-was">${esc(label(was))}<svg viewBox="0 0 12 12" aria-label="to"><path d="M2 6h8M7 3l3 3-3 3"/></svg></span>` : ''}<span class="an-pill ${esc(r)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${MARK[r]}"/></svg>${esc(label(r))}</span>`;
+  // A price target, checked off once the price got there
+  const CHECK = '<svg class="cm-hit" viewBox="0 0 12 12" role="img" aria-label="Target reached"><title>Target reached</title><path d="M3.2 6.3l2 2 3.7-4.3"/></svg>';
+  const target = (v, hit) => v ? `<span class="cm-tg${hit ? ' hit' : ''}">${hit ? CHECK : ''}${money(v)}</span>` : '<span class="cm-muted">–</span>';
 
   /** Escaped post text with $TICKER, @handle and https links made clickable. */
   function linkify(text) {
@@ -672,7 +678,7 @@
   }
 
   window.KC = {
-    esc, money, pct, tone, date, ago, horizon, label, avatar, analyst, kscore, pill, linkify, md, toast, modal, X,
+    esc, money, pct, tone, date, ago, horizon, label, avatar, analyst, kscore, pill, callPill, target, CHECK, linkify, md, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
     feed, rate, leaderboard, people, follow, postHTML, quote, lineChart,
   };

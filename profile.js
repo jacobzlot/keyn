@@ -143,7 +143,7 @@
     const age = (Date.now() - new Date(r.createdAt)) / 864e5;
     if (!o.closed && age < 30) return '<span class="cm-muted">Too early</span>';
     const word = o.closed ? (o.success ? 'Beat' : 'Missed') : (o.success ? 'Ahead' : 'Behind');
-    return `<span class="${o.success ? 'ok' : 'bad'}">${word}</span>${o.targetHit ? ' <span class="cm-pill bullish" title="Price target reached">Target hit</span>' : ''}`;
+    return `<span class="${o.success ? 'ok' : 'bad'}">${word}</span>`;
   }
   function rowHTML(r) {
     const o = r.outcome || {};
@@ -151,9 +151,9 @@
     const note = r.note ? `<div class="cm-hint" style="margin-top:3px" title="${esc(r.note)}">${esc(r.note.length > 140 ? r.note.slice(0, 140) + '…' : r.note)}</div>` : '';
     const th = r.thesisId ? `<div style="margin-top:3px"><a class="cm-th-read" href="thesis.html?id=${encodeURIComponent(r.thesisId)}">Read analysis</a></div>` : '';
     return `<tr><td><a class="sym" href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>${anon}${note}${th}</td>
-      <td>${pill(r.rating)}<div class="cm-hint">${horizon(r.horizonDays)}</div></td>
+      <td>${KC.callPill(r.rating)}<div class="cm-hint">${horizon(r.horizonDays)}</div></td>
       <td title="${esc(new Date(r.createdAt).toLocaleString())}">${date(r.createdAt)}</td>
-      <td>${money(r.priceAt)}</td><td>${r.priceTarget ? money(r.priceTarget) : '<span class="cm-muted">–</span>'}</td>
+      <td>${money(r.priceAt)}</td><td>${KC.target(r.priceTarget, o.targetHit)}</td>
       <td class="${tone(o.return)}">${pct(o.return)}</td><td class="${tone(o.excess)}">${pct(o.excess)}</td><td>${result(r)}</td></tr>`;
   }
   async function loadRatings() {
