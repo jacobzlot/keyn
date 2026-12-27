@@ -302,7 +302,6 @@
     // the price chart and its ranges belong to the Overview; Technicals has its own
     $('sk-chart-wrap').hidden = name !== 'overview';
     $('sk-tabs').hidden = name !== 'overview';
-    $('op-bar').hidden = top !== 'options';
     markMenus();
     const u = new URL(location.href);
     u.searchParams.delete('view');
