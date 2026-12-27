@@ -3,16 +3,13 @@
 //   const p = ScreenerPicker(el);
 //   p.open({ anchor, host, label, first, mark, pick })
 //     host   positioned element the panel sits in (it is moved there, so it scrolls along with it)
-//     first  optional extra category put on top: [name, icon, keys]; the key 'symbol' stands for the company name
+//     first  optional extra category put on top: [name, keys]; the key 'symbol' stands for the company name
 //     mark   key -> html at the end of its row, or '' (what is picked already)
 //     pick   called with the key
 window.ScreenerPicker = function (el) {
   'use strict';
   const { METRICS, CATEGORIES, POPULAR, esc } = SCR;
   const LOCK = '<svg class="sx-lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
-  const ICON = { 'At a Glance': 'grid', Ratings: 'star', 'Analysts & Earnings': 'target', Company: 'flag', 'Price & Volume': 'tag', Performance: 'trend',
-                 Technicals: 'pulse', Valuation: 'percent', 'Fair Value & Scores': 'check', Financials: 'cash', Profitability: 'peak', Growth: 'sprout',
-                 'Balance Sheet': 'layers', 'Dividends & Buybacks': 'coin', 'Ownership & Shorts': 'users', 'Moat & Business': 'shield', 'Keyn Formulas': 'key' };
   const ALL = Object.keys(METRICS);
   const inCat = c => c === 'At a Glance' ? [...new Set([...POPULAR, ...ALL.filter(k => METRICS[k].cat === c)])] : ALL.filter(k => METRICS[k].cat === c);
   const info = k => k === 'symbol' ? { label: 'Company', desc: 'The ticker symbol, A to Z.', cat: '' } : METRICS[k];
@@ -24,11 +21,11 @@ window.ScreenerPicker = function (el) {
     return ALL.map(k => [rank(k), k]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   }
   function drawCats() {
-    el.querySelector('.sx-pk-c').innerHTML = cats.map(([name, ic, keys]) =>
-      `<button type="button" data-pcat="${esc(name)}" class="${name === cat && !find ? 'on' : ''}">${SCR.icon(ic)}<span>${esc(name)}</span><em>${keys.length}</em></button>`).join('');
+    el.querySelector('.sx-pk-c').innerHTML = cats.map(([name, keys]) =>
+      `<button type="button" data-pcat="${esc(name)}" class="${name === cat && !find ? 'on' : ''}"><span>${esc(name)}</span><em>${keys.length}</em></button>`).join('');
   }
   function drawList() {
-    const t = find.trim().toLowerCase(), all = t ? matches(t) : (cats.find(c => c[0] === cat) || cats[0])[2];
+    const t = find.trim().toLowerCase(), all = t ? matches(t) : (cats.find(c => c[0] === cat) || cats[0])[1];
     list = all.filter(k => !SCR.isLocked(k)).concat(all.filter(k => SCR.isLocked(k)));   // what this visitor can use, first
     at = t && list.length ? 0 : -1;
     const box = el.querySelector('.sx-pk-l');
@@ -64,7 +61,7 @@ window.ScreenerPicker = function (el) {
   function open(opts) {
     close();
     o = opts; find = '';
-    cats = [...(o.first ? [o.first] : []), ...CATEGORIES.map(c => [c, ICON[c], inCat(c)])];
+    cats = [...(o.first ? [o.first] : []), ...CATEGORIES.map(c => [c, inCat(c)])];
     cat = cats[0][0];
     el.setAttribute('aria-label', o.label);
     el.innerHTML = `<label class="sx-pk-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>

@@ -621,7 +621,7 @@
   });
   $('sx-sort').addEventListener('click', () => {
     if (picker.isOpen()) { picker.close(); return; }
-    picker.open({ anchor: () => $('sx-sort'), host: $('sx-tbar'), label: 'Sort by', first: ['In the table', 'layers', ['symbol', ...shownCols()]], pick: sortBy,
+    picker.open({ anchor: () => $('sx-sort'), host: $('sx-tbar'), label: 'Sort by', first: ['In the table', ['symbol', ...shownCols()]], pick: sortBy,
       mark: k => { const o = order(cur); return k === o.sort ? `<em class="sx-dir ${o.dir}">${dirWords(k, o.dir)}${ARROW}</em>` : ''; } });
   });
   $('sx-dir').addEventListener('click', () => sortBy(order(cur).sort));

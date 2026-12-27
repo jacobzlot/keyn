@@ -342,12 +342,11 @@ body.sx-wide .kh.scrolled { box-shadow: 0 1px 0 rgba(16, 24, 40, 0.06); }   /* t
 .sx-pk-q svg { position: absolute; left: 18px; top: 17px; width: 15px; height: 15px; fill: none; stroke: #98a2b3; stroke-width: 1.6; stroke-linecap: round; }
 .sx-pk-q input { width: 100%; height: 49px; box-sizing: border-box; padding: 0 16px 0 44px; border: 0; outline: 0; background: none; font: 500 15px var(--font); color: var(--text); }
 .sx-pk-q input::placeholder { color: #98a2b3; }
-.sx-pk-b { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+.sx-pk-b { flex: 1; min-height: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
 .sx-pk-c, .sx-pk-l { overflow-y: auto; min-height: 0; padding: 8px; overscroll-behavior: contain; }
 .sx-pk-c { background: #f9f9fb; }
-.sx-pk-c button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; font: 500 13.5px/1 var(--font); color: #475467; text-align: left; white-space: nowrap; cursor: pointer; }
+.sx-pk-c button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; font: 500 13.5px/1 var(--font); color: #475467; text-align: left; white-space: nowrap; cursor: pointer; }
 .sx-pk-c button:hover { background: #f0f1f4; } .sx-pk-c button.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px rgba(16,24,40,.07), 0 1px 2px rgba(16,24,40,.05); }
-.sx-pk-c svg { flex: none; width: 17px; height: 17px; fill: none; stroke: #98a2b3; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .sx-pk-c .on svg { stroke: var(--accent); }
 .sx-pk-c span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; } .sx-pk-c em { font-style: normal; font-size: 12px; font-weight: 500; color: #98a2b3; font-variant-numeric: tabular-nums; }
 .sx-pk-l button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 11px; border: 0; border-radius: 10px; background: none; font-family: var(--font); color: var(--text); text-align: left; cursor: pointer; }
 .sx-pk-l button > span { flex: 1; min-width: 0; }
