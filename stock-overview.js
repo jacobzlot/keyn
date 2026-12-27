@@ -60,7 +60,7 @@
       by[y][START[d.getMonth()] + d.getDate() - 1] = c; prev = c;
     });
     years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a).slice(0, 10);
-    show('ov-seas', years.length > 1); if (years.length < 2) return;
+    const on = years.length > 1 && window.KeynPages.seasonal(); show('ov-seas', on); if (!on) return;
     if (!shown) shown = new Set(years.slice(0, 3));
     const end = y => { let k = by[y].length - 1; while (k > 0 && !fin(by[y][k])) k--; return k; };
     // every day of the year; a day without trading keeps the close before it, days still to come stay empty

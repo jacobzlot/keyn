@@ -4,7 +4,7 @@
  *   Business > Management           who runs it, and how well they use the money
  *   Valuation > Forecast            Wall Street's targets and ratings, firm by firm
  *   Valuation > Keyn rating         Keyn's own rating: what it is made of, and how past ratings did
- *   Technicals > Seasonals, Options month-by-month returns; the option chain
+ *   Technicals > Seasonals          month-by-month returns
  *   News > Filings, Community > Ideas
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, open(page) when a page opens
@@ -516,7 +516,13 @@
   }
 
   // ── Seasonals ───────────────────────────────────────────────────────────
-  let seas = null, seasReq = null;
+  // Every month needs 3 finished years. A stock that hasn't traded that long has no Seasonals, here or on the Overview
+  let seas = null, seasReq = null, young = false;
+  function seasonal() {
+    if (young) return false;
+    const p = window.KeynViews.prices(), from = (S.stock && S.stock.quote && S.stock.quote.first_trade) || (p && p.length && p[0][0]); if (!from) return true;
+    const a = new Date(from), b = new Date(); return (b.getFullYear() - a.getUTCFullYear()) * 12 + b.getMonth() - a.getUTCMonth() >= 37;
+  }
   function loadSeasonals() {
     if (seasReq) return; const el = $('pg-seasonals');
     put(el, '<div class="pg-load">Loading…</div>');
@@ -534,13 +540,12 @@
     const done = seas.filter(x => !x.live);   // the running month isn't over: shown, never averaged
     const st = MONTHS.map((_, i) => { const v = done.filter(x => x.m === i).map(x => x.r); return { n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, up: v.filter(x => x > 0).length }; });
     const good = st.map((s, i) => ({ ...s, i })).filter(s => s.n >= 3);
-    if (good.length < 12) return put(el, '<div class="pg-load">It takes 3 years of trading to show how the months compare. This one hasn’t traded that long.</div>');
-    const best = good.reduce((a, b) => b.avg > a.avg ? b : a), worst = good.reduce((a, b) => b.avg < a.avg ? b : a), cur = st[new Date().getMonth()], ci = new Date().getMonth(), nx = st[(ci + 1) % 12];
+    if (good.length < 12) { young = true; cx.changed(); if (location.hash === '#seasonals') location.hash = 'technicals'; return; }   // no such page after all
+    const ci = new Date().getMonth();
     const mx = Math.max(...seas.map(x => Math.abs(x.r)), 0.01), cap = Math.min(mx, 0.2);
     const cell = (v, x) => fin(v) ? `<td class="${v >= 0 ? 'up' : 'dn'}${x && x.live ? ' live' : ''}" style="--a:${(Math.min(1, Math.abs(v) / cap) * 0.62 + 0.06).toFixed(2)}"${x && x.live ? ' title="Month so far"' : ''}>${spct(v, 1).replace('%', '')}</td>` : '<td class="na"></td>';
     const total = y => { const v = seas.filter(x => x.y === y); return v.length > 1 ? v.reduce((a, x) => a * (1 + x.r), 1) - 1 : null; };
-    const t = (l, s, i) => stat(l, `${FULL[i]} <small class="${cls(s.avg)}">${spct(s.avg, 1)}</small>`, `Up in ${s.up} of ${s.n} years.`);
-    put(el, `${topline('Seasonals')}${stats([t('Best month', best, best.i), t('Worst month', worst, worst.i), t('This month', cur, ci), t('Next month', nx, (ci + 1) % 12)])}
+    put(el, `${topline('Seasonals')}
       <div class="kv-panel" id="pg-seas-chart"></div>
       <div class="kv-panel"><h3 class="kf-t">Every month, in %</h3><div class="sk-table-wrap"><table class="pg-heat"><thead><tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>
       ${years.map(y => `<tr><th>${y}</th>${MONTHS.map((_, i) => { const x = seas.find(z => z.y === y && z.m === i); return cell(x && x.r, x); }).join('')}${(v => `<td class="pg-yr ${cls(v)}">${spct(v, 0).replace('%', '')}</td>`)(total(y))}</tr>`).join('')}
@@ -549,48 +554,6 @@
     chart('seasonals', 'pg-seas-chart', b => K.figure(b, { title: 'Average by month', tip: `The average price change in each month over the last ${back} years, without dividends. What happened before may not happen again.`,
       read: i => { const k = i == null ? ci : i; return [{ k: FULL[k], v: spct(st[k].avg, 1), c: cls(st[k].avg), d: `up in ${st[k].up} of ${st[k].n} years` }]; },
       draw: (box, pick) => K.cols(box, { items: MONTHS.map(m => ({ l: box.clientWidth < 460 ? m[0] : m })), series: [{ v: st.map(x => x.avg), look: 'soft' }], axis: v => spct(v), top: k => spct(st[k].avg, 1), H: 250, label: 'Average return by calendar month', pick }) }));
-  }
-
-  // ── Options ─────────────────────────────────────────────────────────────
-  let opt = null, optReq = null, optDate = '', optAll = false;
-  const optDay = (s, o = { month: 'short', day: 'numeric', year: 'numeric' }) => new Date(s * 1000).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' });
-  function loadOptions(date) {
-    const el = $('pg-options'); if (!date && optReq) return;
-    if (!opt) put(el, '<div class="pg-load">Loading…</div>'); else el.classList.add('busy');
-    const want = optDate = date || '';
-    optReq = cx.getJSON(`/api/options?symbol=${encodeURIComponent(cx.SYM)}${want ? '&date=' + want : ''}`).then(j => {
-      if (want !== optDate) return;   // a later pick is on its way
-      const r = j && j.optionChain && j.optionChain.result && j.optionChain.result[0];
-      if (!r || !r.options || !r.options.length) throw new Error('empty');
-      opt = r; el.classList.remove('busy'); drawOptions();
-    }).catch(() => { el.classList.remove('busy'); if (want !== optDate) return; if (!opt) { optReq = null; put(el, '<div class="pg-load">Options aren’t available right now.</div>'); } });
-  }
-  function drawOptions() {
-    const el = $('pg-options'), o = opt.options[0], p = priceNow() || (opt.quote && opt.quote.regularMarketPrice), exp = o.expirationDate, pc = S.extras && S.extras.put_call;
-    const by = {}; (o.calls || []).forEach(c => { (by[c.strike] = by[c.strike] || {}).c = c; }); (o.puts || []).forEach(c => { (by[c.strike] = by[c.strike] || {}).p = c; });
-    let ks = Object.keys(by).map(Number).sort((a, b) => a - b);
-    const atm = ks.filter(k => by[k].c && by[k].p).reduce((a, k) => a == null || Math.abs(k - p) < Math.abs(a - p) ? k : a, null);
-    const mid = x => x ? (x.bid > 0 && x.ask > 0 ? (x.bid + x.ask) / 2 : x.lastPrice) : null;
-    const move = atm != null && p ? (mid(by[atm].c) + mid(by[atm].p)) / p : null, days = Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 864e5));
-    const at = ks.findIndex(k => k >= p), total = ks.length;
-    if (!optAll && total > 20) { const i = at < 0 ? total : at; const a = Math.max(0, Math.min(total - 20, i - 10)); ks = ks.slice(a, a + 20); }
-    const n = v => fin(v) ? v.toLocaleString('en-US') : NA, px = v => fin(v) ? v.toFixed(2) : NA, iv = x => x && x.impliedVolatility > 0.005 ? pct(x.impliedVolatility) : NA;
-    const quoted = x => x && (x.bid > 0 || x.ask > 0);   // outside trading hours there are no quotes
-    const side = (x, itm) => [`<td class="${itm ? 'itm' : ''}"><b>${px(x && x.lastPrice)}</b></td>`, `<td class="${itm ? 'itm ' : ''}pg-om">${quoted(x) ? px(x.bid) : NA}</td>`, `<td class="${itm ? 'itm ' : ''}pg-om">${quoted(x) ? px(x.ask) : NA}</td>`, `<td class="${itm ? 'itm ' : ''}pg-om">${n(x && x.volume)}</td>`, `<td class="${itm ? 'itm' : ''}">${n(x && x.openInterest)}</td>`, `<td class="${itm ? 'itm ' : ''}">${iv(x)}</td>`];
-    const H = ['Last', 'Bid', 'Ask', 'Volume', 'Open', 'IV'], th = (l, i) => `<th class="${i > 0 && i < 4 ? 'pg-om' : ''}">${l}</th>`;
-    const lean = pc && pc.oi_ratio ? (pc.oi_ratio > 1.1 ? 'More bets on a fall' : pc.oi_ratio < 0.7 ? 'More bets on a rise' : 'Evenly split') : null;
-    let marked = false;
-    put(el, `${topline('Options')}${stats([
-        fin(move) ? stat(`Expected move by ${optDay(exp, { month: 'short', day: 'numeric' })}`, `±${pct(move, 1)}`, 'How far traders are paying for the price to move, up or down, before these options expire.') : '',
-        fin(move) ? stat('Expected range', `${cx.money(p * (1 - move))} to ${cx.money(p * (1 + move))}`) : '', days ? stat('Expires in', `${days} <small>day${days === 1 ? '' : 's'}</small>`) : stat('Expires', 'Today'),
-        atm != null && iv(by[atm].c) !== NA ? stat('Implied volatility', iv(by[atm].c), 'The yearly price swing these options are priced for, at the current price.') : '',
-        pc && pc.oi_ratio ? stat('Puts per call', `${pc.oi_ratio.toFixed(2)} <small>${lean}</small>`, 'Puts gain when the price falls, calls when it rises.') : ''])}
-      <div class="pg-obar"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr('Shaded contracts are already worth something if used today. Prices are up to 15 minutes old.')}>Option chain</span></h2><label>Expires <select id="pg-exp" aria-label="Expiry date">${(opt.expirationDates || [exp]).map(d => `<option value="${d}"${d === exp ? ' selected' : ''}>${optDay(d)}</option>`).join('')}</select></label></div>
-      <div class="sk-table-wrap"><table class="pg-chain"><thead>${[6, 3].map(n2 => `<tr class="g g${n2}"><th colspan="${n2}">Calls</th><th></th><th colspan="${n2}">Puts</th></tr>`).join('')}<tr>${H.map(th).reverse().join('')}<th class="k">Strike</th>${H.map(th).join('')}</tr></thead><tbody>
-      ${ks.map(k => { const line = !marked && k >= p; if (line) marked = true; const x = by[k]; return (line ? `<tr class="now"><td colspan="3" class="pg-om"></td><td colspan="3"></td><td class="k"><span>${cx.money(p)}</span></td><td colspan="3"></td><td colspan="3" class="pg-om"></td></tr>` : '') + `<tr>${side(x.c, k < p).reverse().join('')}<td class="k">${k % 1 ? k.toFixed(2) : k}</td>${side(x.p, k > p).join('')}</tr>`; }).join('')}</tbody></table></div>
-      ${total > 20 ? `<button type="button" class="sk-read-more" id="pg-oall">${optAll ? 'Show fewer strikes' : `Show all ${total} strikes`}</button>` : ''}`);
-    $('pg-exp').onchange = e => loadOptions(e.target.value);
-    const all = $('pg-oall'); if (all) all.onclick = () => { optAll = !optAll; drawOptions(); };
   }
 
   // ── Filings ─────────────────────────────────────────────────────────────
@@ -627,18 +590,18 @@
 
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, rating, management];
-  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, options: () => loadOptions(), filings: loadFilings, ideas: loadIdeas };
+  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, filings: loadFilings, ideas: loadIdeas };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();
     PAGES.forEach(f => { try { f(); } catch (e) { console.error('[stock-pages]', f.name, e); } });   // one page's bad data must not take down the rest
-    show('pg-options', !!(S.extras && S.extras.put_call));
+    show('pg-seasonals', seasonal());
     show('pg-filings', !!(S.stock && !S.stock.is_etf && S.stock.fundamentals));
   }
   function draw(page) { Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) fn(b); }); }
   window.KeynPages = {
     init(c) { cx = c; esc = c.esc; },
-    render, draw,
+    render, draw, seasonal,
     // for the pages kept in their own file (stock-ownership.js)
     kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },

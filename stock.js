@@ -13,7 +13,7 @@
  * The page is split into nine tabs, most with their own pages (see NAV), opened from a menu under the tab;
  * a tab or page only appears when it has data. stock-views.js draws the charts and comparisons (overview,
  * business, moat, financials, growth, fair value), stock-pages.js the forecast, management, short interest,
- * seasonals, options and filings.
+ * seasonals and filings (options: stock-options.js).
  * Symbols not in the database (indexes, futures, crypto) still get the
  * header and chart; the data sections are hidden.
  */
@@ -119,7 +119,8 @@
     growth: [['growth']],
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
     ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
-    technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals'], ['options', 'Options']],
+    technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
+    options: [['options']],
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'Discussion'], ['ideas', 'Ideas'], ['calls', 'Ratings']],
   };

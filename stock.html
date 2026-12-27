@@ -85,6 +85,7 @@
             <button type="button" class="sk-nav-tab" data-tab="valuation">Valuation</button>
             <button type="button" class="sk-nav-tab" data-tab="ownership">Ownership</button>
             <button type="button" class="sk-nav-tab" data-tab="technicals">Technicals</button>
+            <button type="button" class="sk-nav-tab" data-tab="options">Options</button>
             <button type="button" class="sk-nav-tab" data-tab="news">News</button>
             <button type="button" class="sk-nav-tab" data-tab="community">Community</button>
           </div>
@@ -420,9 +421,11 @@
         <section class="sk-card" id="pg-seasonals"></section>
       </div>
 
-      <!-- ══ TECHNICALS: options -->
+      <!-- ══ OPTIONS (stock-options.js) -->
       <div class="sk-tab" data-tab="options" hidden>
         <section class="sk-card" id="pg-options" hidden></section>
+        <section class="sk-card" id="op-calc" hidden></section>
+        <section class="sk-card" id="op-chain" hidden></section>
       </div>
 
       <!-- ══ NEWS -->
@@ -478,6 +481,8 @@
 <script src="stock-views.js"></script>
 <script src="stock-pages.js"></script>
 <script src="stock-ownership.js"></script>
+<script src="options-math.js"></script>
+<script src="stock-options.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock.js"></script>
 <script src="partials/keyn-community.js"></script>
