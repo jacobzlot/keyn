@@ -51,7 +51,14 @@
 
   let draft = null;              // Customize mode: { now: { page, order }, past: [the ones before] }
   let drag = null;               // a block, a line or a row of the list being dragged
-  const current = () => (draft ? draft.now : { page: saved.page ? T.read(saved.page, known) : standard(), order: saved.order });
+  let guest = null;              // a block the address asks for (/markets#news) that is not on this visitor's page: on top, for this visit
+  const own = () => ({ page: saved.page ? T.read(saved.page, known) : standard(), order: saved.order });
+  function current() {
+    if (draft) return draft.now;
+    const c = own();
+    if (!guest || T.leaves(c.page).some(b => b.t === guest)) return c;
+    return { page: T.read([{ id: 'guest', t: guest }, ...c.page.col], known), order: c.order && ['guest', ...c.order] };
+  }
   const same = (a, b) => JSON.stringify(T.plain(a)) === JSON.stringify(T.plain(b));
 
   // ── Blocks on the page ────────────────────────────────────────────────────
@@ -232,7 +239,7 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function start() {
-    draft = { now: { page: T.copy(current().page), order: saved.order }, past: [] };
+    draft = { now: { page: T.copy(own().page), order: saved.order }, past: [] };
     grow.clear();
     slide(() => show(true), desk.matches);
     (desk.matches ? tray.querySelector('h2') : panel.querySelector('[data-do="add"]')).focus({ preventScroll: true });
@@ -592,6 +599,31 @@
     live.forEach(n => n.api.mine && n.api.mine());
   });
 
+  // The header's links: /markets#earnings and the like bring that block into view
+  let aiming = null;
+  function goToBlock() {
+    const t = location.hash.slice(1);
+    if (draft || !known(t)) return;
+    if (!T.leaves(current().page).some(b => b.t === t)) { guest = t; draw(); }
+    const el = grid.querySelector(`:scope > .hb[data-type="${t}"]`);
+    if (!el) return;
+    const bar = document.querySelector('.kh');
+    const aim = behavior => window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - (bar ? bar.offsetHeight : 0) - 20), behavior });
+    aim(calm.matches ? 'auto' : 'smooth');
+    // Blocks above grow while they load: stay with this one for a few seconds, unless the reader moves on
+    if (aiming) aiming.abort();
+    const stop = aiming = new AbortController(), o = new ResizeObserver(() => aim('auto'));
+    const later = setTimeout(() => { o.observe(grid); [...grid.children].forEach(x => o.observe(x)); }, 500), end = setTimeout(() => stop.abort(), 5000);
+    ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(e => window.addEventListener(e, () => stop.abort(), { signal: stop.signal, passive: true }));
+    stop.signal.addEventListener('abort', () => { clearTimeout(later); clearTimeout(end); o.disconnect(); });
+  }
+  addEventListener('hashchange', goToBlock);
+  document.addEventListener('click', e => {      // the same link again: no hashchange, still go there
+    const a = e.target.closest('a[href*="#"]');
+    if (a && a.hash && a.hash === location.hash && a.pathname === location.pathname) goToBlock();
+  });
+
   measure();
   draw();
+  if (location.hash) requestAnimationFrame(goToBlock);
 })();

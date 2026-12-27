@@ -71,6 +71,7 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .hm-block { min-width: 0; }
 .hm-block-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; }
 .hm-h2 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.hm-more { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; } .hm-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hm-h3 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .hm-sub { font-size: 14px; color: rgba(16,24,40,0.45); }
 
