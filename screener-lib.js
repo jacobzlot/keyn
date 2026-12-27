@@ -643,28 +643,6 @@
                   top_rating: 'Top Analysts', top_count: 'Top #', top_target: 'Top Target', top_upside: 'Top Upside' };
   const head = k => SHORT[k] || METRICS[k].label;
 
-  // Table views: column sets for the result tabs
-  const VIEWS = [
-    ['overview', 'Overview', ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk']],
-    ['glance', 'At a Glance', ['market_cap', 'phase', 'val_view', 'growth_view', 'profitable', 'health', 'risk', 'mgmt', 'moat_dir', 'resilience', 'div_status']],
-    ['ratings', 'Ratings', ['price', 'market_cap', 'keyn', 'keyn_pts', 'technical', 'wall_street', 'upside', 'valuation', 'growth', 'profitability', 'momentum', 'revisions']],
-    ['quality', 'Quality', ['market_cap', 'moat_level', 'moat_dir', 'roic', 'gross_margin', 'fcf_margin', 'profit_years', 'fcf_conv', 'predictability', 'debt_ebitda']],
-    ['growth', 'Growth', ['market_cap', 'phase', 'rev_growth', 'rev_3y', 'rev_streak', 'rev_fwd', 'eps_growth', 'eps_3y', 'fcf_3y', 'rule40', 'gm_trend']],
-    ['valuation', 'Valuation', ['price', 'market_cap', 'pe_ttm', 'pe_fwd', 'peg', 'p_gp', 'ev_ebitda', 'p_fcf', 'fcf_yield', 'valuation', 'upside']],
-    ['income', 'Income', ['price', 'market_cap', 'div_yield', 'payout', 'div_5y', 'div_years', 'buyback_yield', 'sh_yield', 'shares_3y']],
-    ['momentum', 'Momentum', ['price', 'change_pct', 'market_cap', 'perf_1m', 'perf_ytd', 'perf_1y', 'off_high', 'vs_ma200', 'trend', 'rel_volume', 'technical']],
-    ['price', 'Price & Volume', ['price', 'change_pct', 'open', 'day_low', 'day_high', 'volume', 'avg_volume', 'dollar_vol', 'pre_chg', 'post_chg', 'low_52w', 'high_52w']],
-    ['returns', 'Returns', ['price', 'market_cap', 'tr_ytd', 'tr_1y', 'tr_3y', 'tr_5y', 'tr_10y', 'cagr_5y', 'cagr_10y', 'ath_chg', 'ret_first', 'ipo_ret']],
-    ['technicals', 'Technicals', ['price', 'change_pct', 'rsi', 'rs', 'atr_pct', 'vs_ma50', 'vs_ma200', 'ma50_200', 'beta_1y', 'vol_1y', 'mdd_1y']],
-    ['risk', 'Risk', ['market_cap', 'beta_5y', 'vol_3y', 'sharpe_3y', 'sortino_3y', 'mdd_5y', 'altman_z', 'piotroski', 'nd_ebitda', 'short_float']],
-    ['dividends', 'Dividends', ['price', 'div_yield', 'dps', 'payout', 'fcf_payout', 'div_5y', 'div_up_years', 'div_freq', 'ex_div', 'pay_date']],
-    ['financials', 'Financials', ['market_cap', 'revenue', 'gp', 'op_income', 'net_income', 'ebitda', 'eps_ttm', 'ocf', 'fcf', 'sbc']],
-    ['balance', 'Balance Sheet', ['market_cap', 'total_cash', 'debt', 'net_cash', 'assets', 'equity', 'bvps', 'current_ratio', 'quick_ratio', 'de']],
-    ['earnings', 'Earnings', ['price', 'earnings_at', 'earnings_time', 'est_eps_q', 'eps_g_q', 'rev_g_q', 'last_earnings', 'eps_surprise', 'beat_streak', 'eps_rev']],
-    ['fairvalue', 'Fair Value', ['price', 'target', 'upside', 'lynch_fv', 'lynch_up', 'graham_num', 'graham_up', 'graham_fv', 'pe_avg_5y', 'pe_ttm']],
-    ['shorts', 'Short Interest', ['price', 'market_cap', 'float_shares', 'short_float', 'short_pct', 'short_ratio', 'short_chg', 'insider_pct', 'inst_pct']],
-    ['company', 'Company', ['market_cap', 'sector', 'industry', 'themes', 'country', 'employees', 'founded', 'ipo_date', 'in_index', 'w_sp500', 'fy_end']],
-  ];
   // "Alphabet Inc. - Class C Capital Stock" -> "Alphabet Inc. Class C"; "Coca-Cola Company (The)" -> "Coca-Cola Company"
   const shortName = n => String(n || '').replace(/\s*\(The\)$/i, '').replace(/\s+-\s+(Class [A-Z]).*$/i, ' $1')
     .replace(/\s+-?\s*American Depositary.*$/i, '').replace(/\s+-\s+.*$/, '');
@@ -1263,7 +1241,7 @@
     return cache.rows;
   }
 
-  window.SCR = { upgrade, METRICS, CATEGORIES, POPULAR, TAGS, TONE, VIEWS, PRESETS, relative, keynLabel, fiveLabel,
+  window.SCR = { upgrade, METRICS, CATEGORIES, POPULAR, TAGS, TONE, PRESETS, relative, keynLabel, fiveLabel,
                  SCREENS, GROUPS, GROUP_NAMES, LABELS, CAPS, CAP_TIP, MOAT_LEVELS, TRENDS, PAID, FEATURE,
                  head, shortName, cell, plain, kindOf, test, active, unit, describe, run, needs, icon, esc, grade,
                  mine, localMine, find, initMine, upsert, remove, setAlerts, newMatches, markRead, newId,
