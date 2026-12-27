@@ -1437,11 +1437,11 @@
     $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, fmt, tip]]) => {
       const p = t.parts && t.parts[k];
       if (p == null || !t.raw) return '';
-      const txt = fmt(t.raw);
+      const txt = fmt(t.raw);   // shown when pointed at: the card itself is a name, a bar and a rank
       // risk only ever takes points away (technical.py), so it isn't a rank against other stocks
       const rank = k === 'risk' ? (p >= 0.999 ? 'No deduction' : `Docked <b>${Math.round((1 - p) * 100)}%</b>`)
-        : `Beats <b>${Math.round(p * 100)}%</b> of stocks`;
-      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>${txt ? `<span class="sk-tx-v">${txt}</span>` : ''}
+        : `Beats <b>${Math.round(p * 100)}%</b>`;
+      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(txt ? `${txt}. ${tip}` : tip)}>${name}</b>
         <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">${rank}</span></div>`;
     }).join('');
     const b = t.backtest || {}, br = b.beat_6m || {};

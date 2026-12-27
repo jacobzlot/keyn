@@ -594,7 +594,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-tx { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .sk-tx-c { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px; border: 1px solid #e6e8ec; border-radius: 14px; }
 .sk-tx-c > b { align-self: flex-start; font-size: 14px; font-weight: 600; text-decoration-color: rgba(134, 134, 139, 0.6); text-underline-offset: 3px; }
-.sk-tx-v { font-size: 13px; color: #667085; margin-bottom: 6px; }
 /* Sections: data points vs. sector */
 .sk-sx-bar { align-self: stretch; display: block; height: 4px; border-radius: 2px; background: #eef0f3; overflow: hidden; }
 .sk-sx-bar i { display: block; height: 100%; border-radius: 2px; background: #98a2b3; }
