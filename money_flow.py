@@ -1,5 +1,5 @@
 """
-Money going into and out of a stock, estimated from its 5-minute bars.
+Money going into and out of a stock, estimated from its 5-minute bars, and from hourly ones before those.
 
 Every trade has a buyer and a seller, and only paid data says who was in the hurry. The usual estimate
 ("bulk volume classification", Easley, López de Prado and O'Hara) splits each bar's trading by its price
@@ -47,4 +47,46 @@ def by_day(ts, opens, closes, volumes, tz="America/New_York", keep=21):
         x = days.setdefault(day, [0.0, 0.0])
         x[0] += bought
         x[1] += m - bought
-    return [{"d": d, "in": round(a), "out": round(b)} for d, (a, b) in sorted(days.items())][-keep:]
+    return [{"d": d, "in": round(a), "out": round(b)} for d, (a, b) in sorted(days.items())][-(keep or 0):]
+
+
+def join(fine, coarse):
+    """Days from 5-minute bars, with the days before them from hourly bars.
+
+    Yahoo keeps 5-minute bars for 60 days and hourly ones for two years. Both lean the same way on a day, but fewer
+    bars cancel out less, so the hourly lean is brought to the usual size of the 5-minute one on the days that have both.
+    """
+    if not fine or not coarse:
+        return fine or coarse
+    lean = lambda x: (x["in"] - x["out"]) / ((x["in"] + x["out"]) or 1)
+    old = {x["d"]: x for x in coarse}
+    both = [(lean(x), lean(old[x["d"]])) for x in fine if x["d"] in old]
+    a, b = (math.sqrt(sum(p[i] ** 2 for p in both)) for i in (0, 1))
+    k = min(1, a / b) if b else 1
+    out = []
+    for x in coarse:
+        if x["d"] < fine[0]["d"]:
+            total = x["in"] + x["out"]
+            bought = round(total * (1 + lean(x) * k) / 2)
+            out.append({"d": x["d"], "in": bought, "out": total - bought})
+    return out + fine
+
+
+def by_period(days, start, keep):
+    """The days added up by the period each falls in; start(date) is the first date of that period."""
+    out = {}
+    for x in days:
+        p = out.setdefault(start(datetime.date.fromisoformat(x["d"])).isoformat(), [0, 0])
+        p[0] += x["in"]
+        p[1] += x["out"]
+    return [{"d": d, "in": a, "out": b} for d, (a, b) in sorted(out.items())][-keep:]
+
+
+def periods(fine, coarse):
+    """{"days", "weeks", "months"}, oldest first: a month of days, half a year of weeks and a year of months."""
+    days = join(fine, coarse)
+    weeks = by_period(days, lambda d: d - datetime.timedelta(days=d.weekday()), 27)
+    months = by_period(days, lambda d: d.replace(day=1), 13)
+    if not coarse:   # 60 days start in the middle of a week and a month
+        weeks, months = weeks[1:], months[1:]
+    return {"days": days[-21:], "weeks": weeks[-26:], "months": months[-12:]}

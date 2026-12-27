@@ -2881,18 +2881,27 @@ def api_stock_etfs(sym):
 
 @app.route("/api/stock/<sym>/flow")
 def api_stock_flow(sym):
-    """Dollars going in and out per day over the last month, estimated from 5-minute bars (money_flow.py)."""
+    """Dollars going in and out by day, week and month, estimated from 5-minute and hourly bars (money_flow.py)."""
     sym = valid_symbol(sym).upper()
 
-    def load():
-        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "5m", "range": "1mo"}, timeout=10)
+    def days(interval, span):
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": interval, "range": span}, timeout=10)
         r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
         q = ((r.get("indicators") or {}).get("quote") or [{}])[0] or {}
         ts, col = r.get("timestamp") or [], lambda k: q.get(k) or [None] * len(r.get("timestamp") or [])
-        return {"days": money_flow.by_day(ts, col("open"), col("close"), col("volume"),
-                                          (r.get("meta") or {}).get("exchangeTimezoneName") or "America/New_York")}
+        return money_flow.by_day(ts, col("open"), col("close"), col("volume"),
+                                 (r.get("meta") or {}).get("exchangeTimezoneName") or "America/New_York", keep=None)
+
+    def load():
+        past = _pool.submit(cached, f"flow1h:{sym}", 6 * 3600, lambda: days("60m", "730d"))
+        fine = days("5m", "60d")
+        try:
+            coarse = past.result()
+        except Exception:   # the recent days still stand on their own
+            coarse = []
+        return money_flow.periods(fine, coarse)
     try:
-        return json_response(cached(f"flow:{sym}", 300, load), 300)
+        return json_response(cached(f"flow2:{sym}", 300, load), 300)
     except Exception as e:
         return error_response(e)
 
