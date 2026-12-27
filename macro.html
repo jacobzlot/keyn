@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn – Macro</title>
+<meta name="description" content="Compare countries on inflation, growth, unemployment, trade and more. A world map with decades of history for every indicator." />
+<link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png?v=2" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/macro.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+
+<main class="mc" id="mc">
+  <nav class="mc-pills" aria-label="Indicators">
+    <div class="mc-tabs" id="mc-tabs"></div>
+    <button type="button" class="mc-more" id="mc-more" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg><span>All indicators</span></button>
+  </nav>
+
+  <header class="mc-head">
+    <div>
+      <h1 id="mc-title"><i class="ksk" style="width:240px;height:34px"></i></h1>
+      <p id="mc-about"></p>
+    </div>
+    <dl class="mc-facts" id="mc-facts" aria-live="polite"></dl>
+  </header>
+
+  <div class="mc-main" id="mc-main">
+    <section class="mc-mapcol" aria-label="Map">
+      <div class="mc-map" id="mc-map" aria-busy="true"></div>
+      <div class="mc-zoom">
+        <button type="button" id="mc-in" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <button type="button" id="mc-out" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+      </div>
+      <div class="mc-legend" id="mc-legend"></div>
+      <div class="mc-time" id="mc-time" hidden>
+        <button type="button" class="mc-play" id="mc-play" aria-label="Play through time"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6l7.6-4.8z"/></svg></button>
+        <div class="mc-track">
+          <input type="range" id="mc-range" aria-label="Date" />
+          <div class="mc-years" id="mc-years" aria-hidden="true"></div>
+        </div>
+        <output class="mc-now" id="mc-now" for="mc-range"></output>
+      </div>
+    </section>
+
+    <section class="mc-rank" aria-label="Countries ranked">
+      <div class="mc-rank-hd">
+        <div class="mc-pick">
+          <button type="button" class="mc-region" id="mc-region" aria-haspopup="menu" aria-expanded="false" aria-controls="mc-regions"><span></span><svg class="kh-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="kh-menu mc-regions" id="mc-regions" role="menu" aria-label="Countries to rank" hidden></div>
+        </div>
+        <button type="button" class="mc-sort" id="mc-sort"></button>
+      </div>
+      <ol class="mc-list" id="mc-list"></ol>
+    </section>
+  </div>
+
+  <section class="mc-hist" aria-labelledby="mc-hist-t">
+    <div class="mc-hist-hd">
+      <h2 id="mc-hist-t">Over time</h2>
+      <div class="mc-tabs mc-spans" id="mc-spans" role="group" aria-label="Period"></div>
+    </div>
+    <div class="mc-chips" id="mc-chips"></div>
+    <div class="mc-chart" id="mc-chart"></div>
+  </section>
+
+  <p class="mc-src" id="mc-src"></p>
+</main>
+
+<dialog class="mc-dlg" id="mc-dlg" aria-labelledby="mc-dlg-t">
+  <div class="mc-dlg-hd"><h2 id="mc-dlg-t">Indicators</h2><button type="button" class="mc-x" id="mc-dlg-x" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>
+  <div class="mc-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg><input type="text" id="mc-q" placeholder="Search indicators" autocomplete="off" aria-label="Search indicators" /></div>
+  <div class="mc-dlg-b">
+    <div class="mc-cats" id="mc-cats"></div>
+    <div class="mc-inds" id="mc-inds"></div>
+  </div>
+</dialog>
+
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('macro');</script>
+<script src="macro-math.js"></script>
+<script src="macro.js"></script>
+</body>
+</html>

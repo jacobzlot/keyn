@@ -11,7 +11,7 @@
  *   <script src="partials/keyn-partials.js"></script>
  *   <script>KEYN.initPage('portfolio');</script>
  *
- * Page IDs: dashboard | screener | portfolio | community | settings | profile | thesis
+ * Page IDs: dashboard | macro | screener | portfolio | community | settings | profile | thesis
  *           | login | signup | stock
  *
  * Signed-in state: with accounts live (keyn-account.js, Supabase Auth) "signed in" means a
@@ -49,12 +49,14 @@
   // Profile, Settings and Sign out live in the avatar menu (signed in).
   const NAV_SIGNED_IN = [
     { id: 'dashboard', label: 'Markets',   href: '/'               },
+    { id: 'macro',     label: 'Macro',     href: 'macro.html'      },
     { id: 'screener',  label: 'Screener',  href: 'screener.html'   },
     { id: 'portfolio', label: 'Portfolio', href: 'portfolio.html'  },
     { id: 'community', label: 'Community', href: 'community.html'  },
   ];
   const NAV_SIGNED_OUT = [
     { id: 'dashboard', label: 'Markets',   href: '/markets'       },
+    { id: 'macro',     label: 'Macro',     href: 'macro.html'     },
     { id: 'screener',  label: 'Screener',  href: 'screener.html'  },
     { id: 'community', label: 'Community', href: 'community.html' },
     { id: 'login',  label: 'Log in',  href: 'login.html',  cls: 'kh-login' },
@@ -456,6 +458,7 @@
     // pages: name, what is there, link, other words
     const PAGES = () => [
       ['Markets', 'Indexes, the heat map, news and movers', auth.signedIn() ? '/' : '/markets', 'home dashboard heatmap'],
+      ['Macro', 'Inflation, growth, jobs and trade of every country, on a map', 'macro.html', 'economy economic world map gdp cpi unemployment'],
       ['Screener', 'Filter every US stock by ratings, growth, value and more', 'screener.html', 'filter screens'],
       ['Portfolio', 'Your holdings and how they are doing', 'portfolio.html', 'holdings positions'],
       ['Community', 'Ideas and ratings from other investors', 'community.html', 'posts people'],
@@ -845,7 +848,7 @@
 
   // ── Footer ────────────────────────────────────────────────────────────────
   const FOOT = [
-    ['Product', [['Markets', '/markets'], ['Screener', 'screener.html'], ['Portfolio', 'portfolio.html'], ['Community', 'community.html'], ['Pricing', 'pricing.html']]],
+    ['Product', [['Markets', '/markets'], ['Macro', 'macro.html'], ['Screener', 'screener.html'], ['Portfolio', 'portfolio.html'], ['Community', 'community.html'], ['Pricing', 'pricing.html']]],
     ['Company', [['Contact', 'mailto:support@keyninvest.com'], ['Terms', 'terms.html'], ['Privacy', 'privacy.html']]],
   ];
   function initFooter() {

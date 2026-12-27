@@ -215,7 +215,8 @@
 
 /* Medium widths: tighter spacing */
 @media (max-width: 1180px) {
-  .kh-inner { column-gap: 28px; }
+  .kh-inner { column-gap: 28px; grid-template-columns: auto minmax(0, 1fr) max-content; }   /* the search gives way to the links */
+  .kh .search-wrap.kh-search { max-width: 450px; }
   .kh-nav { gap: 18px; }
   .kh-right { gap: 18px; }
   .kh-link { font-size: 13px; }
@@ -231,7 +232,7 @@
   }
   .kh-logo { grid-area: logo; }
   .kh-logo-img { height: 42px; }
-  .kh .search-wrap.kh-search { grid-area: search; }
+  .kh .search-wrap.kh-search { grid-area: search; max-width: none; }
   .kh-right { grid-area: right; gap: 6px; }
   .kh-menu-btn { display: flex; order: 2; }
   .kh-nav {

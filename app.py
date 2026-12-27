@@ -40,6 +40,7 @@ import screener_data
 import technical
 import tech_analysis
 import sentiment_model
+import table_copy
 
 app = Flask(__name__, static_folder=None)
 
@@ -2461,18 +2462,67 @@ def _screen_table():
         except Exception:
             log.exception("screener: moat scores unavailable")
             moat = {}
-        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
-                                   inst_periods=_report_periods())
+        table = screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
+                                    inst_periods=_report_periods())
+        if moat and table["n"]:
+            _keep_table(table)
+        return table
     return cached_swr("screen_table", 600, load)
 
 
+# The last table, saved in Postgres (table_copy.py): what the pages show for the half minute a restarted
+# process needs to build its own. It never enters _cache, so _screen_table() is always a table built by
+# this process: the nightly alerts (jobs/screen_alerts.py) must not run on yesterday's.
+_last_table = {"table": None, "read_at": 0.0, "saved_at": 0.0}
+_last_table_lock = threading.Lock()
+
+
+def _keep_table(table):
+    """Save a freshly built table, at most once an hour, off the request path."""
+    with _last_table_lock:
+        _last_table.update(table=None, read_at=0.0)   # the process has its own now
+        if time.time() - _last_table["saved_at"] < 3600:
+            return
+        _last_table["saved_at"] = time.time()
+
+    def run():
+        try:
+            with db.pool().connection() as conn:
+                table_copy.save(conn, table)
+        except Exception:
+            log.exception("screener: saving the table failed")
+            _last_table["saved_at"] = 0.0   # the next build tries again
+    threading.Thread(target=run, name="save-screen-table", daemon=True).start()
+
+
+def _saved_table():
+    """The table saved before this process started, or None. A miss is not looked up again for a minute."""
+    with _last_table_lock:
+        if _last_table["table"] is None and time.time() - _last_table["read_at"] > 60:
+            _last_table["read_at"] = time.time()
+            try:
+                with db.pool().connection() as conn:
+                    _last_table["table"] = table_copy.load(conn)
+            except Exception:
+                log.exception("screener: reading the saved table failed")
+        return _last_table["table"]
+
+
 def _screen_table_now():
-    """The screener table, or None when it isn't built yet (just after a deploy): the build then starts
-    in the background, so no page load waits for it."""
-    if "screen_table" not in _cache:
-        warm_in_background("screen_table", _screen_table)
-        return None
-    return _screen_table()
+    """The screener table for a page: this process's own, or just after a deploy the saved copy while the
+    build runs in the background. None when there is neither yet."""
+    if "screen_table" in _cache:
+        return _screen_table()
+    table = _saved_table()
+    warm_in_background("screen_table", _screen_table)
+    return table
+
+
+def _table_index(t):
+    """{symbol: row} of this very table. Rows are ordered by market cap, so another build's don't fit."""
+    if "index" not in t:
+        t["index"] = {s: i for i, s in enumerate(t["cols"]["symbol"])}
+    return t["index"]
 
 
 def _screener_locked(want):
@@ -2499,11 +2549,15 @@ def api_screener_data():
     """Columns of the screener table: ?cols=symbol,price,... (symbol and name always included)."""
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    asked = [k for k in (request.args.get("cols") or "").split(",") if k]
     try:
-        t = _screen_table()
+        t = _screen_table_now()
+        if t is None or any(k not in t["cols"] for k in asked):   # no copy, or one from before a column was added
+            t = _screen_table()
     except Exception as e:
         return error_response(e)
-    want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
+    ttl = 30 if t.get("saved") else 600   # the saved copy is replaced within a minute
+    want = [k for k in asked if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
     # The advanced screener's columns (all but the free set) go only to users whose plan has them; the rest are named
     # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
@@ -2526,10 +2580,10 @@ def api_screener_data():
     else:
         resp = app.response_class(gzip.decompress(body), mimetype="application/json")
     if per_user:   # withheld columns: not kept at all, so they appear right after an upgrade
-        resp.headers["Cache-Control"] = "private, no-store" if locked else "private, max-age=600"
+        resp.headers["Cache-Control"] = "private, no-store" if locked else f"private, max-age={ttl}"
         resp.headers["Vary"] = ", ".join(filter(None, [resp.headers.get("Vary"), "Authorization"]))
     else:
-        resp.headers["Cache-Control"] = "public, max-age=600"
+        resp.headers["Cache-Control"] = f"public, max-age={ttl}"
     return resp
 
 
@@ -2552,8 +2606,7 @@ def api_stock_glance(sym):
             resp = jsonify({"error": "warming up"})
             resp.headers["Retry-After"] = "5"
             return resp, 503
-        at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
-                    600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+        at = _table_index(t)
     except Exception as e:
         return error_response(e)
     i = at.get(sym)
@@ -2588,7 +2641,7 @@ def api_stock_compare(sym):
             resp.headers["Retry-After"] = "5"
             return resp, 503
         ver = f"{t['as_of']}:{t['n']}"
-        at = cached("screen_index:" + ver, 600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+        at = _table_index(t)
         out = cached(f"compare:{ver}:{sym}", 600, lambda: load(ver, at))
     except Exception as e:
         log.warning("compare %s: %s: %s", sym, type(e).__name__, e)
@@ -3036,6 +3089,15 @@ def api_stock_similar(sym):
 _fund_reading = threading.Semaphore(2)   # reports read for a visitor at once; the biggest are 15 MB
 
 
+def _read_fund_today(sym, name):
+    """In the background: read what the fund holds today from its company's file, before the nightly job does."""
+    from jobs import fund_daily
+    _cache["nodaily:" + sym] = (time.time() + 6 * 3600, True)   # one try, unless it works
+    with _fund_reading, db.connect() as conn:
+        fund_daily.load_one(conn, sym, name, lambda: cached("isharespages", 86400, fund_daily.ishares_pages))
+    _cache.pop("fund:" + sym, None)
+
+
 def _read_fund_report(sym):
     """In the background: read the fund's SEC report for a page opened before the nightly job got to it."""
     from jobs import etf_holdings
@@ -3103,8 +3165,9 @@ def _funds_alike(sym, name, facts, related):
 VALID_ETF = re.compile(r"^[A-Z]{1,5}$")
 
 
-def _year_closes(sym):
-    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "range": "1y"}, timeout=8)
+def _total_closes(sym, span="1y"):
+    """{day: close with dividends in}"""
+    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "range": span}, timeout=8)
     r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
     adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") or []
     return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): c for t, c in zip(r.get("timestamp") or [], adj) if c}
@@ -3118,15 +3181,27 @@ def _fund_dividends(sym):
     return {"every": funds.often([r[0] for r in rows]), "rows": rows[:120]}
 
 
+def _fund_growth(sym, facts):
+    """How it did against the S&P 500, a bond fund against all US bonds; nothing beside a fund of the index itself."""
+    twin = ("AGG", "US bonds") if ((facts or {}).get("kinds") or {}).get("bond", 0) >= 0.7 else ("SPY", "S&P 500")
+    of = lambda s: _safe(lambda: cached_swr("closes10:" + s, 6 * 3600, lambda: _total_closes(s, "10y")))
+    alone = sym == twin[0] or sym in ("IVV", "VOO", "SPYM", "SPLG")
+    index, mine = None if alone else of(twin[0]), _total_closes(sym, "10y")
+    out = funds.growth(mine, index)
+    return dict(out, against=twin[1] if index else None, beta=funds.moves_with(mine, of("SPY") or {})) if out else None
+
+
 def _load_fund(sym, row, related):
-    f, name = row["facts"], row["name"] or ""
-    out = {"period": row["period"].isoformat() if row["period"] else None, "times": funds.times(name)}
+    f, name = funds.newest(row["facts"], row["daily"]), row["name"] or ""
+    today = bool(f and f.get("day"))
+    out = {"period": f["day"] if today else row["period"].isoformat() if row["period"] else None, "times": funds.times(name)}
+    f_grow = _pool.submit(_safe, _fund_growth, sym, f)
     f_div, f_like = _pool.submit(_safe, _fund_dividends, sym), _pool.submit(_safe, _funds_alike, sym, name, f, related)
     big_first = lambda d: [[k, v] for k, v in sorted(d.items(), key=lambda x: -x[1])]
     if f:
         top, bet, fresh = f["top"], bool(funds.BET_FUND.search(name)), False
         syms = sorted({h["s"] for h in top if h.get("s")})
-        if not bet:   # brought to today's prices, as on the stock pages
+        if not bet and not today:   # brought to today's prices, as on the stock pages
             moved = _moves(syms + [sym], row["period"])
             fresh = sum(h["w"] for h in top if moved.get(h.get("s"))) >= 0.5 * sum(h["w"] for h in top)
             if fresh:   # not for a fund whose stocks we mostly have no prices of
@@ -3135,13 +3210,14 @@ def _load_fund(sym, row, related):
                                                      LEFT JOIN company_text c USING (symbol) WHERE t.symbol = ANY(%s)""", (syms,))}
         out.update({"industries": funds.industries(top, {s: r["industry"] for s, r in known.items()}, sum(h["w"] for h in top if h["k"] == "stock")),
                     "n": f["n"], "net": f["net"], "mix": funds.mix(f["kinds"]), "countries": big_first(f["countries"]), "issuers": big_first(f["issuers"]), "due": f["due"],
-                    "today": fresh, "flows": [[k, *v] for k, v in sorted((f.get("flows") or {}).items())],
+                    "today": fresh, "live": today, "own": round(sum(f["kinds"].get(k, 0) for k in ("stock", "bond", "property", "commodity", "other")), 4), "swaps": f.get("swaps"),
+                    "flows": [[k, *v] for k, v in sorted((f.get("flows") or {}).items())],
                     "top": [{"s": h.get("s") if h.get("s") in known else None, "n": (known.get(h.get("s")) or {}).get("name") or h["n"], "w": h["w"], "k": h["k"],
                              "c": h.get("c"), "sec": (known.get(h.get("s")) or {}).get("sector"), "due": h.get("due"), "rate": h.get("rate")} for h in top]})
-    out["dividends"], out["alike"] = f_div.result(timeout=25), f_like.result(timeout=25)
+    out["growth"], out["dividends"], out["alike"] = f_grow.result(timeout=25), f_div.result(timeout=25), f_like.result(timeout=25)
     twin = next((r for r in (out["alike"] or {}).get("rows") or [] if out["alike"]["by"] == "stocks" and r["same"] >= 0.7), None)
     if out["times"] and out["times"] > 1 and twin:
-        a, b = _safe(_year_closes, sym), _safe(_year_closes, twin["symbol"])
+        a, b = _safe(_total_closes, sym), _safe(_total_closes, twin["symbol"])
         c = funds.compare(a, b, out["times"]) if a and b else None
         out["lever"] = dict(c, index_symbol=twin["symbol"], index_name=twin["name"]) if c else None
     return out
@@ -3153,13 +3229,19 @@ def api_stock_fund(sym):
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
     try:
-        row = (_db_rows("""SELECT t.name, t.is_etf, r.period, r.facts FROM tickers t LEFT JOIN etf_reports r USING (symbol)
+        row = (_db_rows("""SELECT t.name, t.is_etf, r.period, r.facts, r.daily, r.daily_at FROM tickers t LEFT JOIN etf_reports r USING (symbol)
                            WHERE t.symbol = %s""", (sym,)) or [None])[0]
         if not row or not row["is_etf"]:
             return jsonify({"error": "not a fund"}), 404
         reading = row["facts"] is None and not (_cache.get("nofund:" + sym, (0,))[0] > time.time())
         if reading:
             warm_in_background("readfund:" + sym, lambda: _read_fund_report(sym))
+        # its company's own list: the first time the page waits for it, a stale one is renewed for the next visitor
+        from jobs.fund_daily import source
+        if source(sym, row["name"]) and not _cache.get("nodaily:" + sym, (0,))[0] > time.time():
+            if not row["daily"] or time.time() - row["daily_at"].timestamp() > 3 * 86400:
+                warm_in_background("fundtoday:" + sym, lambda: _read_fund_today(sym, row["name"]))
+                reading = reading or not row["daily"]
         prof = _safe(lambda: cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))) or {}
         load = lambda: _load_fund(sym, row, prof.get("related") or [])
         out = cached(("fundpart:" if reading else "fund:") + sym, 3600, load)

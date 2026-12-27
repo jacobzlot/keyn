@@ -11,6 +11,7 @@ Account-backed features, each a Flask blueprint in its own module so they stay o
   portfolio portfolio analytics (sectors, return vs the S&P 500, dividends, risk)
   news      trending news with the member's own stocks first
   home      data for the home page's blocks: earnings calendar, stock ideas, analyst moves
+  macro     countries compared on growth, prices, rates, debt, trade (the Macro page)
   screens   saved screens and new-match alerts (advanced screener)
   charts    the Technicals chart's saved drawings and price alerts
   setup     admin check of every outside service (Supabase, Stripe, domain, jobs)
@@ -32,7 +33,7 @@ def register(app, quote=None, **helpers):
     its name in upper case (QUOTE = None, YAHOO_GET = None, TABLE = None: app._screen_table)."""
     from features import accounts
     modules = [accounts]
-    for name in ("billing", "ratings", "social", "images", "theses", "brokers", "ads", "portfolio", "news", "home", "screens", "charts", "setup"):
+    for name in ("billing", "ratings", "social", "images", "theses", "brokers", "ads", "portfolio", "news", "home", "macro", "screens", "charts", "setup"):
         try:
             modules.append(__import__(f"features.{name}", fromlist=["bp"]))
         except ModuleNotFoundError as e:

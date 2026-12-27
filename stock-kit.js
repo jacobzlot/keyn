@@ -183,7 +183,7 @@
     const tk = axis ? ticks(lo, hi, steps) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
     const pts = s => (s.d || s.v).map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
     const P = series.map(pts);
-    let g = !marks ? '' : marks.map(([i, l]) => `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${T}" y2="${B}" class="kx-g"/><text x="${f1(X(i) + 6)}" y="${H - 7}" class="kx-x" style="text-anchor:start">${esc(small ? l[0] : l)}</text>`).join('');
+    let g = !marks ? '' : marks.map(([i, l]) => `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${T}" y2="${B}" class="kx-g"/><text x="${f1(X(i) + 6)}" y="${H - 7}" class="kx-x" style="text-anchor:start">${esc(small && !/\d/.test(l) ? l[0] : l)}</text>`).join('');
     if (gap && P[0].length > 1 && P[1] && P[1].length > 1) {   // only where both are known
       const both = items.map((_, i) => i).filter(i => fin(series[0].v[i]) && fin(series[1].v[i]));
       const up = both.map(i => [X(i), Y(series[0].v[i])]), dn = both.map(i => [X(i), Y(series[1].v[i])]).reverse();
