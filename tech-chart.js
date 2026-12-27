@@ -55,6 +55,7 @@
     { id: 'trend', name: 'Trend line', key: 'Alt T', say: 'Join two lows in a rise, or two highs in a fall. A close through the line warns the trend is ending.', d: 'M5.2 14.8 14.8 5.2M4 16a1.6 1.6 0 1 0 0-.01M16 4a1.6 1.6 0 1 0 0-.01' },
     { id: 'ray', name: 'Extended line', key: 'Alt R', say: 'A trend line that carries on into the future.', d: 'M5.2 14.8 17 3M4 16a1.6 1.6 0 1 0 0-.01M10.4 9.6a1.6 1.6 0 1 0 0-.01M17 7V3h-4' },
     { id: 'hline', name: 'Price line', key: 'Alt H', say: 'Click a price where it turned more than once: a floor under it or a ceiling over it.', d: 'M2.5 10h15M10 10a1.6 1.6 0 1 0 0-.01' },
+    { id: 'alert', name: 'Price alert', key: 'Alt A', say: 'Click a price. We tell you when the stock gets there.', d: 'M5 14V9.5a5 5 0 0 1 10 0V14l1.5 1.500h-13ZM8.500 17.500h3M10 4.500V3' },
     { id: 'vline', name: 'Date line', key: 'Alt V', say: 'Mark a day, such as an earnings report.', d: 'M10 2.5v15M10 10a1.6 1.6 0 1 0 0-.01' },
     { id: 'chan', name: 'Channel', key: 'Alt C', say: 'Click along the lows, then once at a high. Prices often travel between the two lines.', d: 'M3 12.5 13 4M7 16 17 7.5' },
     { id: 'rect', name: 'Zone', key: 'Alt Z', say: 'Drag over an area where the price keeps turning.', d: 'M3.5 5.5h13v9h-13Z' },
@@ -97,7 +98,7 @@
 
     let src = null, state = fresh([]), lesson = null, type = 'candle', log = false, full = false, lead = true, ghost = null, view = { a: 0, b: 1 }, home = { a: 0, b: 1 }, ys = null, geo = null, hov = null, raf = 0, anim = 0, cache = {};
     let tool = 'move', draft = null, sel = null, act = null, magnet = true, hidden = false, H = 560, sig = 0;
-    let shapes = [], past = [], next = [];
+    let shapes = [], past = [], next = [], bells = [];
     const saved = () => { try { return (JSON.parse(localStorage.getItem(KEY) || '[]') || []).filter(o => o && (NEED[o.k] || o.k === 'brush') && Array.isArray(o.p) && o.p.length && o.p.every(q => fin(q.t) && fin(q.v))); } catch (e) { return []; } }; shapes = saved();
     try { magnet = localStorage.getItem('keyn.tx.magnet') !== '0'; } catch (e) { /* private mode */ }
 
@@ -124,7 +125,7 @@
     function keep() { try { if (shapes.length) localStorage.setItem(KEY, JSON.stringify(shapes)); else localStorage.removeItem(KEY); } catch (e) { /* private mode or full */ } sync(); if (opts.onDraw) opts.onDraw(); }
     const before = () => { past.push(JSON.stringify(shapes)); if (past.length > 60) past.shift(); next = []; };
     function step(from, to) { if (!from.length) return; to.push(JSON.stringify(shapes)); shapes = JSON.parse(from.pop()); sel = null; keep(); pickBar(); ask(); }
-    function remove(o) { before(); shapes = shapes.filter(q => q !== o); sel = null; keep(); pickBar(); ask(); }
+    function remove(o) { if (o.k === 'alert') { sel = null; pickBar(); ask(); return opts.onUnalert(o); } before(); shapes = shapes.filter(q => q !== o); sel = null; keep(); pickBar(); ask(); }
     function sync() {
       host.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
       const a = k => $(`[data-act="${k}"]`); a('magnet').setAttribute('aria-pressed', String(magnet)); a('hide').setAttribute('aria-pressed', String(hidden)); a('undo').disabled = !past.length; a('redo').disabled = !next.length; a('clear').disabled = !shapes.length; a('hide').disabled = !shapes.length && !hidden;
@@ -134,7 +135,7 @@
     // Colour, thickness, dashes and delete for the drawing that is picked
     function pickBar() {
       bar.hidden = !sel || !!draft; if (bar.hidden) return;
-      const plain = sel.k !== 'pos';
+      const plain = sel.k !== 'pos'; if (sel.k === 'alert') { bar.innerHTML = `<b>Alert at ${esc(money(sel.price))}</b><button type="button" data-del>Delete</button>`; return; }
       bar.innerHTML = `<b>${TOOL[sel.k].name}</b>${plain ? `<span class="txc-ink">${INK.map(c => `<button type="button" data-ink="${c}" aria-label="Color" aria-pressed="${sel.c === c}" style="--c:${c}"></button>`).join('')}</span>` : ''}${sel.k === 'text' ? '<button type="button" data-edit>Edit</button>' : plain && sel.k !== 'meas' ? `<button type="button" data-w aria-label="Thickness"><i style="height:${sel.w}px"></i></button><button type="button" data-dash aria-label="Dashes" aria-pressed="${!!sel.d}"><i class="dash"></i></button>` : ''}<button type="button" data-del>Delete</button>`;
     }
     bar.onclick = e => {
@@ -205,7 +206,7 @@
       if (hidden || !geo || x > geo.pw) return null;
       const list = shapes.slice().reverse(); if (sel) list.unshift(sel);
       for (const o of list) { const g = o._g; if (!g) continue; if (o === sel) { const h = g.P.findIndex(q => Math.hypot(q[0] - x, q[1] - y) < slack + 4); if (h >= 0) return { o, h }; } if (g.L.some(s => toSeg(x, y, s) < slack) || g.A.some(q => x >= q[0] && x <= q[0] + q[2] && y >= q[1] && y <= q[1] + q[3])) return { o }; }
-      return null;
+      const a = lesson ? null : bells.find(q => Math.abs(geo.Y(q.price) - y) < slack && y < geo.y1 + 10); return a ? { o: a } : null;
     }
 
     // ── Studies: series for the candles and for each pane ──
@@ -331,6 +332,8 @@
       if (lesson === 'levels') lv.forEach(l => pill(8, Y(l.price) - 13, `${l.side === 'res' ? 'Ceiling' : 'Floor'}: turned here ${l.touches} time${l.touches === 1 ? '' : 's'}`, l.side === 'res' ? COL.dn : COL.up, DARK));
       if (lesson && i1 === N0 - 1) { const e = [...over.map(q => ({ y: Y(q.v[i1]), t: maName(q.id), c: q.c })), ...(lesson === 'bands' ? [{ y: Y(bbOf().up[i1]), t: 'Upper band', c: COL.slate }, { y: Y(bbOf().lo[i1]), t: 'Lower band', c: COL.slate }] : [])].filter(q => fin(q.y)).sort((a, b) => a.y - b.y); let y = -1e9; e.forEach(q => { y = Math.max(q.y, y + 22); pill(X(i1) + 8, y, q.t, q.c, DARK); }); }
 
+      // price alerts that are waiting
+      if (!lesson) bells.forEach(o => { const y = Y(o.price); if (y < 4 || y > y1 + 10) return; ctx.strokeStyle = COL.amber; ctx.lineWidth = o === sel ? 2 : 1.2; ctx.setLineDash([7, 5]); seg(0, Math.round(y) + 0.5, pw, Math.round(y) + 0.5); ctx.setLineDash([]); ctx.lineWidth = 1; pill(8, y, 'Alert', COL.amber, DARK, { size: 11.5 }); tags.push({ y, t: tf(o.price), fg: COL.bg, bg: COL.amber }); });
       // drawings
       if (!hidden) { shapes.forEach(o => { const g = shape(o, o === sel); Object.defineProperty(o, '_g', { value: g, writable: true, configurable: true, enumerable: false }); if (g.tag) tags.push({ y: g.tag[0], t: px(g.tag[1]), fg: COL.bg, bg: g.tag[2] }); }); if (draft) shape(draft.o, true); }
       ctx.restore();
@@ -394,7 +397,7 @@
       if (fingers.size === 2) { const [p, q] = [...fingers.values()]; pinch = { d: Math.max(20, Math.abs(p[0] - q[0]) || Math.hypot(p[0] - q[0], p[1] - q[1])), x: (p[0] + q[0]) / 2, v: { ...view } }; act = null; draft = null; return; }
       point(x, y);
       if (tool !== 'move') {
-        if (x > geo.pw) return; const p = pointAt(x, y);
+        if (x > geo.pw) return; const p = pointAt(x, y); if (tool === 'alert') { act = { bell: p.v }; return ask(); }
         if (draft) { draft.o.p[draft.at] = p; if (++draft.at >= NEED[tool]) finish(); else draft.o.p.push({ ...p }); return ask(); }
         const o = { k: tool, p: [p], c: tool === 'text' ? INK[5] : tool === 'fib' || tool === 'avwap' ? INK[3] : INK[0], w: 2, d: 0 };
         if (tool === 'pos') { const i = clamp(Math.round(indexOf(p.t)), 0, n() - 1), a = (M.atr(src.s, 14)[i] || p.v * 0.02) * 2, w = Math.max(4, Math.round((view.b - view.a) * 0.18)); o.p = [p, { t: timeAt(i + w), v: p.v + a * 2 }, { t: p.t, v: Math.max(p.v * 0.01, p.v - a) }]; }
@@ -402,6 +405,7 @@
       }
       if (x > geo.pw && y < geo.mainH) { act = { axis: 1, y, lo: geo.F0, hi: geo.F1 }; return; }
       const h = hit(x, y, e.pointerType === 'touch' ? 12 : 6);
+      if (h && h.o.k === 'alert') { sel = h.o; act = null; pickBar(); return ask(); }
       if (h) { sel = h.o; act = { o: h.o, h: h.h, x, y, p: JSON.parse(JSON.stringify(h.o.p)), snap: JSON.stringify(shapes) }; pickBar(); return ask(); }
       act = { pan: 0, x, y, v: { ...view }, ys: ys && { ...ys }, drop: sel };
     });
@@ -409,6 +413,7 @@
       if (!geo) return; const [x, y] = spot(e); if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]);
       if (pinch && fingers.size === 2) { const [p, q] = [...fingers.values()], d = Math.max(20, Math.abs(p[0] - q[0]) || Math.hypot(p[0] - q[0], p[1] - q[1])), w = pinch.v.b - pinch.v.a, at = pinch.v.a + pinch.x / geo.pw * w, k = pinch.d / d; view = bound({ a: at - (at - pinch.v.a) * k, b: at + (pinch.v.b - at) * k }); return ask(); }
       if (draft) { point(x, y); const p = pointAt(x, y); if (draft.o.k === 'text') draft.o.p[0] = p; else if (draft.free) { const l = draft.o._xy || [draft.x, draft.y]; if (e.buttons && Math.hypot(x - l[0], y - l[1]) > 3) { const w = view.a + x / geo.pw * (view.b - view.a) - 0.5, i = Math.floor(w), t0 = timeAt(i); draft.o.p.push({ t: t0 + (w - i) * (timeAt(i + 1) - t0), v: geo.V(y) }); Object.defineProperty(draft.o, '_xy', { value: [x, y], writable: true, configurable: true, enumerable: false }); } } else draft.o.p[draft.at] = p; return ask(); }
+      if (act && act.bell != null) { act.bell = pointAt(x, y).v; point(x, y); return ask(); }
       if (act && act.axis) { const k = Math.exp((y - act.y) / 180), m = (act.lo + act.hi) / 2; ys = { lo: m - (m - act.lo) * k, hi: m + (act.hi - m) * k }; return ask(); }
       if (act && act.o) {
         if (!act.moved && Math.hypot(x - act.x, y - act.y) < 3) return; if (!act.moved) { act.moved = 1; past.push(act.snap); next = []; } point(x, y);
@@ -424,6 +429,7 @@
       if (draft && draft.o.k === 'text') { if (e.type === 'pointerup') finish(); else draft = null; return ask(); }   // typed once the finger is up, so the keyboard opens
       if (draft && draft.free) { if (e.type === 'pointerup' && draft.o.p.length > 2) finish(); else { draft = null; ask(); } return; }
       if (draft && draft.at === 1 && !draft.up) { draft.up = 1; if (e.type === 'pointerup' && Math.hypot(x - draft.x, y - draft.y) > 8) { if (++draft.at >= NEED[tool]) finish(); else draft.o.p.push(pointAt(x, y)); } ask(); return; }
+      if (act && act.bell != null) { const v = act.bell; act = null; setTool('move'); if (e.type === 'pointerup' && x <= geo.pw) setTimeout(() => opts.onAlert(v >= 1 ? +v.toFixed(2) : +v.toPrecision(4))); return; }   // once the click is over: it would close what opens
       if (act && act.moved) keep(); if (act && act.pan === 0 && act.drop) { sel = null; pickBar(); }
       act = null; stage.classList.remove('drag'); if (e.type === 'pointercancel' && hov) { hov = null; tell(); } ask();
     };
@@ -433,7 +439,7 @@
     // the wheel still scrolls the page: sideways moves the chart, and it zooms with a pinch, Ctrl or ⌘, or when the chart fills the screen
     cv.addEventListener('wheel', e => { if (!geo) return; const [x] = spot(e); if (e.ctrlKey || e.metaKey || full && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -60, 60) * (e.ctrlKey ? 0.012 : 0.004)), clamp(x, 0, geo.pw), true); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); const d = e.deltaX / geo.pw * (view.b - view.a); cancelAnimationFrame(anim); view = bound({ a: view.a + d, b: view.b + d }); ask(); } }, { passive: false });
     function fit() { ys = null; go(home); }
-    const KEYS = { KeyT: 'trend', KeyR: 'ray', KeyH: 'hline', KeyV: 'vline', KeyC: 'chan', KeyZ: 'rect', KeyF: 'fib', KeyP: 'pos', KeyM: 'meas', KeyW: 'avwap', KeyB: 'brush', KeyN: 'text' };
+    const KEYS = { KeyT: 'trend', KeyR: 'ray', KeyH: 'hline', KeyA: 'alert', KeyV: 'vline', KeyC: 'chan', KeyZ: 'rect', KeyF: 'fib', KeyP: 'pos', KeyM: 'meas', KeyW: 'avwap', KeyB: 'brush', KeyN: 'text' };
     const onKey = e => {
       if (!host.offsetParent && !full || e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; const cmd = e.metaKey || e.ctrlKey, near = lead && (host.contains(document.activeElement) || full || !!hov);
       if (e.key === 'Escape') { if (!lead) return; if (tool !== 'move' || draft) { e.stopPropagation(); setTool('move'); } else if (sel) { sel = null; pickBar(); ask(); } return; }
@@ -472,7 +478,14 @@
       cross(q) { if (!q && !ghost) return; ghost = q; ask(); }, rest() { act = null; draft = null; sel = null; if (tool !== 'move') setTool('move'); pickBar(); ask(); },
       tick() { cache = {}; ask(); }, atHome: seen, busy: () => !!(act || draft || fingers.size), holding: () => tool !== 'move' || !!draft || !!sel,
       // the drawings changed somewhere else: on another chart of the same stock, or on another device
-      reload() { const now = JSON.stringify(saved()); if (now === JSON.stringify(shapes)) return; before(); shapes = JSON.parse(now); sel = null; draft = null; act = null; sync(); pickBar(); ask(); },
+      // (away: true). One that is being moved here right now stays in hand
+      reload(away) {
+        const now = saved(), held = act && act.o; if (JSON.stringify(now) === JSON.stringify(shapes)) return; if (away) { past = []; next = []; } else before();
+        if (held) { const was = JSON.stringify({ ...held, p: act.p }), i = now.findIndex(o => JSON.stringify(o) === was); if (i < 0) now.push(held); else now[i] = held; } else if (sel && sel.k !== 'alert') sel = null;
+        shapes = now; sync(); pickBar(); ask();
+      },
+      // the price alerts waiting on this stock: [{ id, price }]
+      alerts(list) { bells = list.map(a => ({ ...a, k: 'alert' })); if (sel && sel.k === 'alert') { sel = bells.find(a => a.id === sel.id) || null; pickBar(); } ask(); },
       tool: setTool, draw: ask, panes: () => paneIds().length, count: () => shapes.length,
       picture() { const c = document.createElement('canvas'), x = c.getContext('2d'), k = cv.width / stage.clientWidth, pad = Math.round(34 * k); hov = null; paint(); c.width = cv.width + pad; c.height = cv.height + pad * 1.6; x.fillStyle = COL.bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = COL.text; x.font = `700 ${16 * k}px Inter, sans-serif`; x.textBaseline = 'middle'; x.fillText(`${opts.sym}  ·  ${opts.ivName ? opts.ivName(src.iv) : src.iv}`, pad / 2, pad * 0.7); x.textAlign = 'right'; x.fillStyle = COL.accent; x.fillText('keyninvest.com', c.width - pad / 2, pad * 0.7); x.drawImage(cv, pad / 2, pad * 1.2); return new Promise(r => c.toBlob(r, 'image/png')); },
       destroy() { document.removeEventListener('keydown', onKey); if (ro) ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(anim); host.innerHTML = ''; host.classList.remove('txc'); },

@@ -1914,6 +1914,22 @@ if db.enabled() and BACKGROUND:
     threading.Thread(target=_premarket_runner, name="premarket", daemon=True).start()
 
 
+def _price_alert_runner():
+    """Price alerts set on the Technicals chart (jobs/price_alerts.py), once a minute."""
+    from jobs import price_alerts
+    while True:
+        time.sleep(60 - time.time() % 60)
+        try:
+            with db.pool().connection() as conn:
+                price_alerts.run(conn, _live_quotes, yahoo_get, _splits)
+        except Exception as e:
+            print(f"[price_alerts] failed: {type(e).__name__}: {e}", flush=True)
+
+
+if db.enabled() and BACKGROUND:
+    threading.Thread(target=_price_alert_runner, name="price-alerts", daemon=True).start()
+
+
 @app.route("/api/index/keyn/intraday")
 def api_index_keyn_intraday():
     """The latest session's minute points: [epoch seconds, index % change, S&P 500 % change]."""
@@ -2957,15 +2973,15 @@ def _similar_stock(sym):
                        WHERE t.symbol = %s""", (sym,))
     known = {r["symbol"]: r for r in _db_rows("SELECT t.symbol, t.name, q.change_pct FROM tickers t LEFT JOIN quotes q USING (symbol) "
                                               "WHERE t.active AND t.symbol = ANY(%s)", (foryou.etf_symbols(),))}
-    funds = [(e["symbol"], e["name"]) for e in foryou.rank_etfs({sym: 1.0}, seed, known, n=3)]
+    etfs = [(e["symbol"], e["name"]) for e in foryou.rank_etfs({sym: 1.0}, seed, known, n=3)]
     for r in _db_rows("""SELECT h.etf, t.name FROM etf_holdings h JOIN tickers t ON t.symbol = h.etf JOIN quotes q ON q.symbol = h.etf
                          WHERE h.symbol = %s AND t.active AND h.weight >= 0.03 AND q.price * q.avg_volume_3m >= 2e6
                          ORDER BY h.weight DESC LIMIT 30""", (sym,)):
-        if len(funds) < 6 and not _BET_FUND.search(r["name"] or "") and r["etf"] not in {f for f, _ in funds}:
-            funds.append((r["etf"], r["name"]))
+        if len(etfs) < 6 and not funds.BET_FUND.search(r["name"] or "") and r["etf"] not in {f for f, _ in etfs}:
+            etfs.append((r["etf"], r["name"]))
     called = names(peers)
     return [("stocks", "Similar stocks", [(s, called[s]) for s in peers if s in called]),
-            ("etfs", "Related ETFs", [(s, _etf_name(n)) for s, n in funds])]
+            ("etfs", "Related ETFs", [(s, _etf_name(n)) for s, n in etfs])]
 
 
 def _similar_etf(sym):
@@ -2976,7 +2992,7 @@ def _similar_etf(sym):
                    WHERE h.etf <> %(s)s GROUP BY h.etf ORDER BY same DESC LIMIT 60)
         SELECT o.etf, o.same, t.name FROM o JOIN tickers t ON t.symbol = o.etf LEFT JOIN quotes q ON q.symbol = o.etf
         WHERE t.active AND o.same >= 0.2 ORDER BY round(o.same::numeric, 1) DESC, q.price * q.avg_volume_3m DESC NULLS LAST""", {"s": sym})
-             if not _BET_FUND.search(r["name"] or "")][:SIMILAR_N]
+             if not funds.BET_FUND.search(r["name"] or "")][:SIMILAR_N]
     top = _db_rows("""SELECT h.symbol, t.name FROM etf_holdings h JOIN tickers t USING (symbol)
                       WHERE h.etf = %s AND t.active ORDER BY h.weight DESC LIMIT %s""", (sym, SIMILAR_N))
     return [("etfs", "Similar ETFs", [(r["etf"], _etf_name(r["name"])) for r in alike]),
@@ -4027,7 +4043,7 @@ def _live_quotes(symbols, chunk=150):
             "symbols": ",".join(batch),
             "fields": "shortName,quoteType,regularMarketPrice,regularMarketChange,regularMarketChangePercent,marketCap,"
                       "netAssets,marketState,fiftyDayAverage,twoHundredDayAverage,regularMarketTime,currency,"
-                      "sharesOutstanding,impliedSharesOutstanding"},
+                      "sharesOutstanding,impliedSharesOutstanding,regularMarketDayHigh,regularMarketDayLow"},
             crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []
         return res
     batches = [symbols[i:i + chunk] for i in range(0, len(symbols), chunk)]
@@ -4448,7 +4464,7 @@ import features  # noqa: E402
 app.config["HSTS"] = os.environ.get("HSTS", "").lower() in ("1", "true")
 features.register(app, quote=_quote, yahoo_get=yahoo_get, cached=cached, table=_screen_table,
                   yahoo_news=_yahoo_news, trending_news=_trending_news, table_now=_screen_table_now,
-                  viewer_has=viewer_has, per_viewer=per_viewer)
+                  viewer_has=viewer_has, per_viewer=per_viewer, live_quotes=_live_quotes)
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

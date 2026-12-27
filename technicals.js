@@ -35,21 +35,22 @@
   // An amount in what the stock trades in. The page's own stock has the page's own way of writing it
   function cash(c, v) {
     if (c.sym === page && opts.money) return opts.money(v); if (!fin(v)) return NA;
-    const k = window.KEYN && KEYN.currency ? KEYN.currency(c.live && c.live.currency) : null, x = v.toLocaleString('en-US', { minimumFractionDigits: k && k.whole ? 0 : 2, maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }); return /^\^/.test(c.sym) ? x : k ? k.price(x) : '$' + x;
+    return amount(v, c.sym, window.KEYN && KEYN.currency ? KEYN.currency(c.live && c.live.currency) : null);
   }
+  function amount(v, sym, k) { const x = v.toLocaleString('en-US', { minimumFractionDigits: k && k.whole ? 0 : 2, maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }); return /^\^/.test(sym) ? x : k ? k.price(x) : '$' + x; }
   const money = v => cash(cur, v), own$ = v => opts.money ? opts.money(v) : '$' + px(v);
 
   // ── Opening and closing ──────────────────────────────────────────────────
   function mount(el, o) {
     root = el; opts = { ...o }; page = opts.symbol; pg = null; codeRain(); root.innerHTML = skeleton(); addEventListener('popstate', onPop); cells = [cur = cell(range, ivPref)]; cur.sym = page;
     if (wanted()) fill(true);   // a link straight to the full view
-    root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('pointerdown', touched, true); root.addEventListener('focusin', touched); document.addEventListener('click', away); document.addEventListener('keydown', onKey); addEventListener('resize', size);
-    cur.open(page);
+    root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit); root.addEventListener('pointerdown', touched, true); root.addEventListener('focusin', touched); document.addEventListener('click', away); document.addEventListener('keydown', onKey); addEventListener('resize', size);
+    cur.open(page); if (KEEP) KEEP.start({ alerts: alertsMoved, drawn: s => cells.forEach(c => { if (c.sym === s && c.chart) c.chart.reload(true); }) });
   }
   function unmount() {
-    stopRain(); leave(); cells.forEach(c => c.destroy()); cells = []; removeEventListener('popstate', onPop);
+    if (KEEP) KEEP.stop(); clearTimeout(noteT); noteFor = ''; stopRain(); leave(); cells.forEach(c => c.destroy()); cells = []; removeEventListener('popstate', onPop);
     document.removeEventListener('click', away); document.removeEventListener('keydown', onKey); removeEventListener('resize', size);
-    if (root) { root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('pointerdown', touched, true); root.removeEventListener('focusin', touched); root.innerHTML = ''; }
+    if (root) { root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('submit', onSubmit); root.removeEventListener('pointerdown', touched, true); root.removeEventListener('focusin', touched); root.innerHTML = ''; }
     root = cur = pg = data = src = chart = live = hoverI = null; figs = [];
   }
   function redraw() { if (!root || !pg) return; size(); figs.forEach(f => f()); }
@@ -58,11 +59,12 @@
   const cell = (r, iv) => Cell.create({
     range: r, iv, money: cash, vs: () => vs, few: c => c === cur && guide && lesson === 'candles' ? innerWidth < 760 ? 18 : 32 : 0,
     ready(c) { if (c === cur) take(); if (c.sym === page && !pg) pg = c.data; build(); },
-    made(c) { if (c === cur) { take(); rate(); if (desk && live) desk.quote(live); } if (c.sym !== page) KeynDesk.remember(c.sym); if (pg && !figs.length) sections(); size(); },
+    made(c) { ring(c); if (KEEP) KEEP.open(c.sym); if (c === cur) { take(); rate(); if (desk && live) desk.quote(live); } if (c.sym !== page) KeynDesk.remember(c.sym); if (pg && !figs.length) sections(); size(); },
     shown(c) { look(c); if (c !== cur) return; take(); size(); sync(); teach(); },
     fail, quote(c) { if (c !== cur) return; take(); if (desk) desk.quote(live); }, moved(c) { if (c !== cur) return; take(); if (guide && !desk) teach(); }, report(c) { if (c === cur) rate(); },
     hover, compared() { if (menuOpen('vs')) compareMenu(); },
-    drawn(c) { if (c === cur) { const b = $('[data-lesson="draw"] b'); if (b) b.textContent = LESSONS.draw.now().w; } cells.forEach(x => { if (x !== c && x.sym === c.sym && x.chart) x.chart.reload(); }); },
+    alert: setAlert, unalert: (c, a) => dropAlert(a.id),
+    drawn(c) { if (KEEP) KEEP.changed(c.sym); if (c === cur) { const b = $('[data-lesson="draw"] b'); if (b) b.textContent = LESSONS.draw.now().w; } cells.forEach(x => { if (x !== c && x.sym === c.sym && x.chart) x.chart.reload(); }); },
   });
   function fail(c, e) {
     if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
@@ -114,6 +116,36 @@
     box.querySelector('.tx-vn').textContent = vs.length < 3 ? 'Each line starts from this stock’s price at the left edge.' : 'Three is the most. Take one off to add another.'; vsFind.el.hidden = vs.length >= 3; if (!vsFind.el.parentNode || vsFind.el.parentNode !== box.querySelector('.tx-vf')) box.querySelector('.tx-vf').append(vsFind.el);
   }
 
+  // ── Price alerts ─────────────────────────────────────────────────────────
+  // Kept with the account and checked by the server (tech-keep.js), so they work with the page closed
+  const KEEP = window.KeynKeep || null, bells = () => KEEP ? KEEP.state.list : []; let told = '';
+  const cost = a => { const k = window.KEYN && KEYN.currency ? KEYN.currency(a.currency) : null; return amount(a.price, a.symbol, k); };
+  const ring = c => { if (c.chart) c.chart.alerts(bells().filter(a => !a.fired && a.symbol === c.sym)); };
+  function alertsMoved() { if (!root) return; cells.forEach(ring); alertsMenu(); notice(); }
+  function say(t) { told = t; const p = $('.tx-aw'); if (p) { p.textContent = t; p.hidden = !t; } }
+  async function setAlert(c, price) {
+    if (!KEEP || !KEEP.state.on) { if (!menuOpen('al')) menu('al'); return alertsMenu(); }
+    try { const a = await KEEP.add(c.sym, price); say(''); if (root) note(`<b>Alert set.</b> We’ll tell you when ${esc(a.symbol)} ${a.above ? 'rises' : 'falls'} to ${esc(cost(a))}.`, 5000); return true; }
+    catch (e) { if (!root) return; if (!menuOpen('al')) menu('al'); alertsMenu(); say(e.status ? e.message : 'The alert wasn’t set. Check your connection and try again.'); }
+  }
+  async function dropAlert(id) { try { await KEEP.remove(id); } catch (e) { if (!root) return; if (!menuOpen('al')) menu('al'); say('That alert wasn’t deleted. Try again.'); } }
+  function alertsMenu() {
+    const box = $('#tx-al'); if (!box || !KEEP) return; const S = KEEP.state, wait = S.list.filter(a => !a.fired), hit = S.list.filter(a => a.fired), n = $('[data-dd="al"] .tx-n'); n.textContent = wait.length; n.hidden = !wait.length;
+    const mine_ = wait.filter(a => a.symbol === cur.sym), rest = wait.filter(a => a.symbol !== cur.sym), when = t => new Date(t * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    box.classList.toggle('out', !S.on); box.querySelector('.tx-asym').textContent = cur.sym.replace(/^\^/, '');
+    const row = a => `<div><a href="stock.html?s=${encodeURIComponent(a.symbol)}&chart=1#technicals" data-go="${esc(a.symbol)}"><b>${esc(a.symbol.replace(/^\^/, ''))}</b><span>${a.fired ? (a.above ? 'Rose to' : 'Fell to') : a.above ? 'Rises to' : 'Falls to'} ${esc(cost(a))}</span></a>${a.fired ? `<em>${when(a.fired)}</em>` : ''}<button type="button" data-noal="${a.id}" aria-label="Delete the ${esc(a.symbol)} alert">${ico('M6 6l8 8M14 6l-8 8')}</button></div>`;
+    box.querySelector('.tx-al-l').innerHTML = !S.on ? '' : [...mine_, ...rest].map(row).join('') + (hit.length ? `<h4>Reached</h4>${hit.slice(0, 8).map(row).join('')}` : '');
+    box.querySelector('.tx-an').textContent = !S.on ? 'We watch the price and tell you when it gets there, even with this page closed.' : S.sad ? 'Your alerts didn’t load. We’ll try again in a minute.' : !S.ready ? '' : !S.checking ? 'Price checks are paused right now. Your alerts are kept and will be checked once they are back.' : `Checked every minute while the market is open. ${S.email ? 'We email you too.' : 'You see it here on Keyn; no email is sent.'}`;
+    box.querySelector('.tx-ain').href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
+  }
+  // A line over the page: an alert that was reached stays until it is closed, the rest go by themselves
+  let noteT = 0, noteFor = '';
+  function note(html, ms, on = '') { const p = $('.tx-say'); if (!p) return; clearTimeout(noteT); noteFor = on; p.innerHTML = html ? `<span>${html}</span><button type="button" data-nosay aria-label="Close">${ico('M6 6l8 8M14 6l-8 8')}</button>` : ''; p.hidden = !html; if (ms) noteT = setTimeout(() => { note(''); notice(); }, ms); }
+  function notice() {
+    const hit = bells().filter(a => a.fired && !a.seen), id = hit.map(a => a.id).join(); if (!hit.length) { if (noteFor) note(''); return; } if (id === noteFor) return;
+    note(hit.slice(0, 3).map(a => `<b>${esc(a.symbol)}</b> ${a.above ? 'rose' : 'fell'} to ${esc(cost(a))}`).join('<br>') + (hit.length > 3 ? `<br>and ${hit.length - 3} more` : ''), 0, id);
+  }
+
   // ── The page ─────────────────────────────────────────────────────────────
   function skeleton() { return `<div class="tx-boot"><div class="tx-bar"><i class="ksk" style="width:min(420px,80%);height:34px;border-radius:999px"></i></div><div class="tx-main"><div class="tx-cv tx-wait"><div class="sk-chart-skel"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div></div></div></div>`; }
   const LAY = Object.fromEntries([['one', 'M3 4h14v12H3Z'], ['cols', 'M3 4h14v12H3ZM10 4v12'], ['rows', 'M3 4h14v12H3ZM3 10h14'], ['four', 'M3 4h14v12H3ZM10 4v12M3 10h14']].map(([k, d]) => [k, ico(d)]));
@@ -127,10 +159,11 @@
             ${drop('set', `${ico('M3 14.5 7.5 9l3.5 3 6-7.5')}<span>Studies</span><b class="tx-n"></b>`, '<div class="tx-sts" id="tx-sts"></div>')}
             ${drop('vs', `${ico('M3 13.5c4 0 4-8 8-8h6M3 7.500c4 0 5 6 9 6h5')}<span>Compare</span><b class="tx-n" hidden></b>`, '<div id="tx-vs"><div class="tx-vl"></div><div class="tx-vf"></div><div class="tx-vq"></div><p class="tx-vn"></p></div>')}
             ${drop('lay', `${LAY.one}<span>Layout</span>`, `<div class="tx-ly" role="group" aria-label="Charts on the screen">${[['one', 'One chart'], ['cols', 'Two side by side'], ['rows', 'Two stacked'], ['four', 'Four charts']].map(([k, l]) => `<button type="button" data-split="${k}" aria-label="${l}" title="${l}">${LAY[k]}</button>`).join('')}</div>
-              ${[['same', 'Same stock everywhere', 'Switching one switches them all'], ['cross', 'Shared crosshair', 'Point at one, see that moment on all']].map(([k, l, s]) => `<button type="button" class="tx-mi${k === 'same' ? ' tx-rule' : ''}" data-link="${k}"><span><b>${l}</b><em>${s}</em></span><i class="tx-ck"></i></button>`).join('')}`)}</div>
+              ${[['same', 'Same stock everywhere', 'Switching one switches them all'], ['cross', 'Shared crosshair', 'Point at one, see that moment on all']].map(([k, l, s]) => `<button type="button" class="tx-mi${k === 'same' ? ' tx-rule' : ''}" data-link="${k}"><span><b>${l}</b><em>${s}</em></span><i class="tx-ck"></i></button>`).join('')}`)}
+            ${KEEP ? drop('al', `${ico('M5 14V9.5a5 5 0 0 1 10 0V14l1.5 1.500h-13ZM8.500 17.500h3M10 4.500V3')}<b class="tx-n" hidden></b>`, `<div id="tx-al"><h3>Price alerts</h3><form class="tx-af" novalidate><label><span class="tx-asym"></span> gets to<input type="text" inputmode="decimal" name="p" autocomplete="off" maxlength="14" aria-describedby="tx-aw"></label><button type="submit">Set alert</button></form><p class="tx-aw" id="tx-aw" role="alert" hidden></p><a class="tx-ain">Sign in to set alerts</a><div class="tx-al-l"></div><p class="tx-an"></p></div>`) : ''}</div>
           <div class="tx-ends"><button type="button" class="tx-gb" data-guide>${ico('M10 5.500C8.5 4.3 6 4 3 4v11c3 0 5.5.3 7 1.5 1.5-1.2 4-1.5 7-1.500V4c-3 0-5.5.3-7 1.500ZM10 5.500v11')}Guide</button><button type="button" class="tx-ib" data-pic aria-label="Save a picture" title="Save a picture">${ico('M10 3.500v9M6.5 9.5 10 13l3.5-3.500M4 16.500h12')}</button><button type="button" class="tx-open" data-full>${ico('M7.5 3.500h-4v4M12.5 3.500h4v4M7.5 16.500h-4v-4M12.5 16.500h4v-4')}Open chart</button></div></div>
-        <div class="tx-main"><div class="tx-cv"></div><aside class="tx-guide" aria-label="How to read this chart"></aside></div></div><div class="tx-rest"></div>`;
-    if (desk) place(); arrange();
+        <div class="tx-main"><div class="tx-cv"></div><aside class="tx-guide" aria-label="How to read this chart"></aside></div><div class="tx-say" role="status" hidden></div></div><div class="tx-rest"></div>`;
+    if (desk) place(); arrange(); { const b = $('[data-dd="al"] .tx-db'); if (b) { b.setAttribute('aria-label', 'Price alerts'); b.title = 'Price alerts'; } }
   }
   function sections() {
     $('.tx-rest').innerHTML = `${ratingSec()}${levelSec()}
@@ -157,7 +190,7 @@
     root.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === type))); $('[data-log]').setAttribute('aria-pressed', String(log));
     $('[data-dd="set"] .tx-n').textContent = Object.values(mine).filter(q => q.on).length; { const b = $('[data-dd="vs"] .tx-n'); b.textContent = vs.length; b.hidden = !vs.length; }
     const kind = cells.length > 1 ? split.kind : 'one'; $('[data-dd="lay"] .tx-db svg').innerHTML = LAY[kind].replace(/^<svg[^>]*>|<\/svg>$/g, ''); root.querySelectorAll('[data-split]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.split === kind))); root.querySelectorAll('[data-link]').forEach(b => { b.setAttribute('aria-pressed', String(split[b.dataset.link])); b.disabled = kind === 'one'; });
-    $('[data-guide]').setAttribute('aria-pressed', String(guide)); $('.tx-main').classList.toggle('guide', guide); $('.tx-guide').hidden = !guide; panel();
+    $('[data-guide]').setAttribute('aria-pressed', String(guide)); $('.tx-main').classList.toggle('guide', guide); $('.tx-guide').hidden = !guide; panel(); alertsMenu();
   }
   // A chart shows the visitor's own studies, or the lesson that is open
   function look(c) {
@@ -197,10 +230,15 @@
     if (on) { fill(true); change(sym); return; } if (!full) return;
     fill(false); document.title = `Keyn | ${page}`; if (cur.sym !== page) { cur.open(page); take(); } const b = $('[data-full]'); if (b) b.focus({ preventScroll: true });
   }
+  async function onSubmit(e) {
+    if (!e.target.matches('.tx-af')) return; e.preventDefault(); const i = e.target.p, v = Number(i.value.replace(/[^\d.]/g, '')); if (!i.value.trim() || !(v > 0)) { say('Enter a price, such as 150.'); return i.focus(); }
+    const b = e.target.querySelector('button'); b.disabled = true; const ok = await setAlert(cur, v); b.disabled = false; if (ok) i.value = '';
+  }
   function onClick(e) {
     const t = e.target, d = k => { const b = t.closest(`[data-${k}]`); return b ? b.dataset[k] : null; };
-    const db = t.closest('.tx-db'); if (db) { const id = db.parentNode.dataset.dd; if (id === 'set') studiesMenu(); if (id === 'vs') compareMenu(); menu(id); if (id === 'vs' && menuOpen('vs') && !vs.length && !narrow()) vsFind.input.focus(); return; }
+    const db = t.closest('.tx-db'); if (db) { const id = db.parentNode.dataset.dd; if (id === 'set') studiesMenu(); if (id === 'vs') compareMenu(); if (id === 'al') { say(''); alertsMenu(); if (!menuOpen('al') && KEEP) KEEP.seen(); } menu(id); if (id === 'al' && menuOpen('al') && !narrow() && KEEP.state.on) $('.tx-af input').focus(); if (id === 'vs' && menuOpen('vs') && !vs.length && !narrow()) vsFind.input.focus(); return; }
     if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
+    if (d('noal')) return dropAlert(+d('noal')); if (d('nosay') != null) { const was = noteFor; note(''); if (was) KEEP.seen(); return notice(); } if (d('go') && full && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); menu(); return change(d('go')); }
     if (d('vs')) return against(d('vs'), t.closest('[data-vs]').dataset.n); if (d('unvs')) return against(d('unvs'));
     if (d('range')) return setRange(d('range')); if (d('iv')) return setIv(d('iv'));
     if (d('type')) { type = d('type'); store.set('type', type); if (guide && lesson && lesson !== 'draw') own(); menu(); sync(); return apply(); }
