@@ -4,6 +4,7 @@ The Macro page's numbers (macro-math.js): which value counts at a date, where co
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -63,6 +64,25 @@ class MacroMath(unittest.TestCase):
     def test_change(self):
         self.assertEqual(run(["change", 3, 2.5, "pct"], ["change", 90, 100, "usd"], ["change", 3, 3.01, "pct"], ["change", 5, -5, "usd"], ["change", 5, None, "pct"]),
                          ["+0.5", "−10.0%", "0.0", "", ""])
+
+    def test_colour_key(self):
+        key = run(["legend", ["#a", "#b", "#c"], [-1, 2.5], "pct"], ["legend", ["#a"], [], "pct"])
+        self.assertEqual(re.findall(r"<span>(.*?)</span>", key[0]), ["Under −1%", "−1% to 2.5%", "2.5% or more"])
+        self.assertEqual(re.findall(r"<b>(.*?)</b>", key[0]), ["−1%", "2.5%"])
+        self.assertEqual(re.findall(r"<span>(.*?)</span>", key[1]), ["All"])
+
+    def test_figures_on_the_map(self):
+        self.assertEqual(run(["ink", "#cbdefa"], ["ink", "#12346e"], ["ink", "#3f78d3"]), ["#101828", "#fff", "#fff"])
+        self.assertEqual(run(["fits", 60, 1, "United States", "3.7%"], ["fits", 20, 1, "Turkey", "30.1%"], ["fits", 3, 1, "Portugal", "2.2%"],
+                             ["fits", 3, 9, "Laos", "2.2%"]), ["nv", "v", "", "nv"])
+
+    def test_map_has_every_country_once(self):
+        with open(os.path.join(ROOT, "data", "world-macro.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        self.assertEqual(len({c["id"] for c in m["c"]}), len(m["c"]))
+        for c in m["c"]:   # a shape with a place for its figure, or a dot
+            self.assertTrue((c.get("s") and 0 <= c["x"] <= m["w"] and 0 <= c["y"] <= m["h"]) or (c["d"] and len(c["l"]) == 3), c["id"])
+            self.assertEqual(len(c["b"]), 4)
 
     def test_extent_and_ticks(self):
         data = {str(i): ["A", 1990, [1] * 30] for i in range(20)} | {"x": ["M", 1950 * 12, [1] * 912]}

@@ -32,12 +32,14 @@
 
   <div class="mc-main" id="mc-main">
     <section class="mc-mapcol" aria-label="Map">
-      <div class="mc-map" id="mc-map" aria-busy="true"></div>
-      <div class="mc-zoom">
-        <button type="button" id="mc-in" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
-        <button type="button" id="mc-out" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+      <div class="mc-stage">
+        <div class="mc-map" id="mc-map" aria-busy="true"></div>
+        <div class="mc-legend" id="mc-legend"></div>
+        <div class="mc-zoom">
+          <button type="button" id="mc-in" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+          <button type="button" id="mc-out" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+        </div>
       </div>
-      <div class="mc-legend" id="mc-legend"></div>
       <div class="mc-time" id="mc-time" hidden>
         <button type="button" class="mc-play" id="mc-play" aria-label="Play through time"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6l7.6-4.8z"/></svg></button>
         <div class="mc-track">
