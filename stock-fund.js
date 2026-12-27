@@ -1,7 +1,7 @@
 /**
  * Stock page: what only a fund has (window.KeynFund). Data: /api/stock/<sym>/fund (funds.py), S.prof.fund.
  *
- *   What's in the fund     a ring of its sectors around what kind of assets they are, a map of its countries;
+ *   What's in the fund     a ring of its sectors, or of who owes its bonds, a map of its countries;
  *                          for bond funds who owes the money and when it is paid back
  *   Top 10 holdings        their part of the fund on one bar, then a row for each
  *   3x a day               a leveraged fund against the fund it multiplies, over the past year
@@ -31,19 +31,20 @@
   const TINT = { cash: '#cfd4dd', swap: '#475467', note: '#f0a6d8', commodity: '#e8b04a', property: '#7cc4b8', other: '#a9b1be' };
   const mixed = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t)), rgb = c => `rgb(${c.join(',')})`;
   const RAMP = [[59, 20, 120], [122, 47, 230], [173, 131, 246], [224, 211, 251]];
-  const ramp = t => { const p = Math.max(0, Math.min(1, t)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(p)); return rgb(mixed(RAMP[i], RAMP[i + 1], p - i)); };
+  const ramp = (t, R = RAMP) => { const p = Math.max(0, Math.min(1, t)) * (R.length - 1), i = Math.min(R.length - 2, Math.floor(p)); return rgb(mixed(R[i], R[i + 1], p - i)); };
+  const BLUE = [[23, 90, 153], [47, 143, 220], [95, 180, 245], [181, 220, 251]];   // bonds, in a fund that holds stocks as well
   const kindShare = k => (((F && F.mix) || []).find(m => m[0] === k) || [])[1] || 0;
   const isBonds = () => kindShare('bond') >= 0.7;
 
   const oneSector = () => { const s = (S.prof && S.prof.fund && S.prof.fund.sectors) || []; return (!s.length || s[0][1] >= 0.85) && ((F.industries || []).length > 1); };
-  // The outer ring: sectors of the stocks, borrowers of the bonds, then everything else as it is
+  // The ring: sectors of the stocks, borrowers of the bonds, then everything else as it is
   function parts() {
     const sec = ((S.prof && S.prof.fund && S.prof.fund.sectors) || []), out = [], one = oneSector();
     const spread = (kind, v, list) => {
       const tot = list.reduce((a, x) => a + x[1], 0), rows = list.map(([n, w]) => ({ n, v: w / tot * v, kind })).sort((a, b) => b.v - a.v), MAX = 9;
-      const small = rows.length > MAX ? rows.splice(MAX - 1) : [];
-      rows.forEach((r, i) => { r.c = ramp(rows.length < 2 ? 0.34 : i / Math.max(5, rows.length + (small.length ? 0 : -1))); });
-      if (small.length) rows.push({ n: `${small.length} others`, v: small.reduce((a, r) => a + r.v, 0), kind, c: ramp(1) });
+      const small = rows.length > MAX ? rows.splice(MAX - 1) : [], hue = kind === 'bond' && kindShare('stock') > 0.05 ? BLUE : RAMP;
+      rows.forEach((r, i) => { r.c = ramp(rows.length < 2 ? 0.34 : i / Math.max(5, rows.length + (small.length ? 0 : -1)), hue); });
+      if (small.length) rows.push({ n: `${small.length} others`, v: small.reduce((a, r) => a + r.v, 0), kind, c: ramp(1, hue) });
       out.push(...rows);
     };
     F.mix.forEach(([k, v]) => {
@@ -54,26 +55,31 @@
     });
     return out.filter(p => p.v >= 0.0005);
   }
+  // Lights a part of a picture and its line in the key. A tap stays until the next one, a scroll clears it
+  const lit = {};
+  function follow(svg, key, over, out) {
+    lit[key.id] = out;
+    [svg, key].forEach(e => { e.onpointerover = over; e.onpointerdown = over; e.onpointercancel = out; e.onpointerleave = v => { if (v.pointerType !== 'touch') out(); }; });
+  }
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') Object.keys(lit).forEach(id => { const k = $(id), b = k && k.closest('.fd-in, #fd-rt-w'); if (!b || !b.contains(e.target)) lit[id](); }); });
   function donut(box, ps, key) {
     const Z = Math.round(Math.min(box.clientWidth, 290)); if (Z < 120) return;
     const c = Z / 2, R = c - 2, at = (u, d) => [c + Math.sin(u * 2 * Math.PI) * d, c - Math.cos(u * 2 * Math.PI) * d], xy = q => `${f1(q[0])},${f1(q[1])}`;
     const band = (a, b, r1, r0) => { if (b - a > 0.9995) b = a + 0.9995; const g = b - a > 0.5 ? 1 : 0; return `M${xy(at(a, r1))}A${f1(r1)},${f1(r1)} 0 ${g} 1 ${xy(at(b, r1))}L${xy(at(b, r0))}A${f1(r0)},${f1(r0)} 0 ${g} 0 ${xy(at(a, r0))}Z`; };
-    const two = F.mix.length > 1 && F.mix[0][1] < 0.97, sum = ps.reduce((a, p) => a + p.v, 0), r0 = two ? R * 0.77 : R * 0.68;
+    const sum = ps.reduce((a, p) => a + p.v, 0), r0 = R * 0.68;
     let u = 0, g = '';
-    ps.forEach((p, i) => { const e = u + p.v / sum; g += `<path d="${band(u, e, R, r0)}" fill="${p.c}" data-p="${i}" data-k="${p.kind}"/>`; u = e; });
-    if (two) { u = 0; const by = []; ps.forEach(p => { const b = by.find(x => x.k === p.kind); if (b) b.v += p.v; else by.push({ k: p.kind, v: p.v }); });
-      by.forEach(b => { const e = u + b.v / sum; g += `<path d="${band(u, e, R * 0.73, R * 0.61)}" fill="${TINT[b.k] || (b.k === 'bond' && kindShare('stock') > 0.05 ? '#36a3f5' : '#7a2fe6')}" data-kind="${b.k}" data-v="${b.v}"/>`; u = e; }); }
+    ps.forEach((p, i) => { const e = u + p.v / sum; g += `<path d="${band(u, e, R, r0)}" fill="${p.c}" data-p="${i}"/>`; u = e; });
     box.innerHTML = `<svg width="${Z}" height="${Z}" viewBox="0 0 ${Z} ${Z}" role="img" aria-label="${esc(ps.map(p => `${p.n} ${share(p.v)}`).join(', '))}">${g}<text x="${c}" y="${c - 2}" class="fd-mv"></text><text x="${c}" y="${c + 22}" class="fd-mn"></text></svg>`;
     const svg = box.firstChild, mv = svg.querySelector('.fd-mv'), mn = svg.querySelector('.fd-mn'), real = ps.filter(p => p.kind === 'stock' || p.kind === 'bond'), top = (real.length ? real : ps).reduce((a, p) => p.v > a.v ? p : a);
     const say = (v, n) => { mv.textContent = share(v); mn.textContent = n; };
-    const hot = (i, kind) => {
-      svg.classList.toggle('on', i != null || kind != null);
-      svg.querySelectorAll('path').forEach(e => e.classList.toggle('cur', kind != null ? e.dataset.k === kind || e.dataset.kind === kind : e.dataset.p === String(i) || (i != null && e.dataset.kind === ps[i].kind)));
-      key.querySelectorAll('[data-p]').forEach(e => e.classList.toggle('off', (i != null && e.dataset.p !== String(i)) || (kind != null && ps[e.dataset.p].kind !== kind)));
-      if (kind != null) say(ps.filter(p => p.kind === kind).reduce((a, p) => a + p.v, 0), KINDS[kind]); else { const p = i == null ? top : ps[i]; say(p.v, p.n); }
+    const hot = i => {
+      svg.classList.toggle('on', i != null);
+      svg.querySelectorAll('path').forEach(e => e.classList.toggle('cur', e.dataset.p === String(i)));
+      key.querySelectorAll('[data-p]').forEach(e => e.classList.toggle('off', i != null && e.dataset.p !== String(i)));
+      const p = i == null ? top : ps[i]; say(p.v, p.n);
     };
-    const over = e => { const t = e.target.closest('[data-p],[data-kind]'); if (!t) return hot(null); if (t.dataset.kind) hot(null, t.dataset.kind); else hot(+t.dataset.p); };
-    svg.onpointerover = over; svg.onpointerdown = over; svg.onpointerleave = () => hot(null); key.onpointerover = over; key.onpointerdown = over; key.onpointerleave = () => hot(null);
+    const over = e => { const t = e.target.closest('[data-p]'); hot(t ? +t.dataset.p : null); };
+    follow(svg, key, over, () => hot(null));
     hot(null);
   }
 
@@ -99,7 +105,7 @@
     const hot = l => { svg.classList.toggle('on', !!l); svg.querySelectorAll('[data-c]').forEach(e => e.classList.toggle('cur', !!l && l.includes(e.dataset.c))); key.querySelectorAll('.fd-k').forEach(e => e.classList.toggle('off', !!l && !l.includes(e.dataset.c))); };
     const over = e => { const c = e.target.closest('[data-c]'), r = e.target.closest('[data-r]'); if (r) { hot(reg[r.dataset.r].l); cap.textContent = `${R_NAME[r.dataset.r]} ${share(reg[r.dataset.r].v)}`; } else if (c) { const q = rows.find(x => x.c === c.dataset.c); hot([q.c]); cap.textContent = `${q.n} ${share(q.v)}`; } else out(); };
     const out = () => { hot(null); cap.textContent = ''; };
-    svg.onpointerover = over; svg.onpointerdown = over; svg.onpointerleave = out; key.onpointerover = over; key.onpointerdown = over; key.onpointerleave = out;
+    follow(svg, key, over, out);
   }
   const DUE = ['Under 1 year', '1–3', '3–5', '5–10', '10–20', 'Over 20'];
   function dueFig(id, H) {
