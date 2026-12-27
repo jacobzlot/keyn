@@ -223,7 +223,7 @@
   const head = (t, w, c, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${t}</h2>${w ? `<b class="kv-word ${c || ''}">${esc(w)}</b>` : ''}${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
   function ratingSec() {
     const t = data.rating; if (!t) return ''; const T = { 'Strong Buy': 'best', Buy: 'good', Hold: 'ok', Sell: 'bad', 'Strong Sell': 'worst' }[t.label], b = t.backtest || {}, rr = b.rel_6m || {}, gap = fin(rr['Strong Buy']) && fin(rr['Strong Sell']) ? (rr['Strong Buy'] - rr['Strong Sell']) * 100 : null;
-    const row = Object.entries(opts.parts || {}).map(([k, [name, f, tip]]) => { const p = t.parts && t.parts[k]; let s = ''; try { s = t.raw ? f(t.raw) : ''; } catch (e) { s = ''; } if (!fin(p) || !s || /NaN|undefined/.test(s)) return ''; const risk = k === 'risk', c = p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''; return `<div class="tx-p" data-tip="${esc(`${s}. ${tip}`)}" tabindex="0"><b>${name}</b><i class="tx-pb"><i class="${c}" style="width:${Math.max(2, p * 100)}%"></i></i><strong>${risk ? p >= 0.999 ? 'No points off' : `${Math.round((1 - p) * 100)}% off` : `Beats ${Math.round(p * 100)}%`}</strong></div>`; }).join('');
+    const row = Object.entries(opts.parts || {}).map(([k, [name, f, tip]]) => { const p = t.parts && t.parts[k]; let s = ''; try { s = t.raw ? f(t.raw) : ''; } catch (e) { s = ''; } if (!fin(p) || !s || /NaN|undefined/.test(s)) return ''; const risk = k === 'risk', c = p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''; return `<div class="tx-p" data-tip="${esc(tip)}" tabindex="0"><b>${name}</b><i class="tx-pb"><i class="${c}" style="width:${Math.max(2, p * 100)}%"></i></i><strong>${risk ? p >= 0.999 ? 'No points off' : `${Math.round((1 - p) * 100)}% off` : `Beats ${Math.round(p * 100)}%`}</strong></div>`; }).join('');
     return `<section class="tx-sec">${head('Technical rating', t.label, T, '<a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a>')}<div class="kv-grid"><div class="tx-pw"><h3 class="kf-t"><span class="sk-dotted" tabindex="0" data-tip="${esc(`Each part is ranked against every US stock.${gap != null ? ` In tests over ${b.period || 'past years'}, stocks rated Strong Buy returned ${gap.toFixed(1)} points more in the next 6 months than those rated Strong Sell, on average.` : ''}`)}">Against every US stock</span></h3><div class="tx-ps">${row}</div></div><div id="tx-rate"></div></div></section>`;
   }
   const RW = v => v >= 4.5 ? 'Strong Buy' : v >= 3.5 ? 'Buy' : v >= 2.5 ? 'Hold' : v >= 1.5 ? 'Sell' : 'Strong Sell', sm = () => innerWidth < 760, md = d => day(d, { month: 'short', day: 'numeric' });
@@ -269,9 +269,38 @@
 
   // ── Every signal ─────────────────────────────────────────────────────────
   const NAMES = { vs_sma20: 'Against its 20-day average', vs_sma50: 'Against its 50-day average', vs_sma200: 'Against its 200-day average', ma_cross: '50-day against 200-day', slope200: 'Slope of the 200-day average', stack: 'Order of the averages', adx: 'Trend strength (ADX)', cloud: 'Ichimoku cloud', structure: 'Highs and lows', range52: 'Place in its 52-week range', rsi: 'RSI', macd: 'MACD', stoch: 'Stochastic', cci: 'CCI', willr: 'Williams %R', roc3m: '3-month return', bb: 'Bollinger %B', updown: 'Up-day against down-day volume', obv: 'On-balance volume', cmf: 'Chaikin money flow', mfi: 'Money flow index', lastvol: 'Volume today', rs: 'Against the S&P 500' };
+  // What each one is, and what counts for and against the stock: the same limits tech_analysis.py scores by
+  const EXPLAIN = {
+    vs_sma20: ['Today’s price against its average over the last month.', 'Above it', 'Below it'],
+    vs_sma50: ['Today’s price against its average over the last 10 weeks.', 'Above it', 'Below it'],
+    vs_sma200: ['Today’s price against its average over about 10 months: the line long-term investors watch most.', 'Above it', 'Below it'],
+    ma_cross: ['Has the price of late been higher than its long-term average?', 'Golden: the 50-day average is above the 200-day', 'Death: it is below'],
+    slope200: ['Which way the long-term average is heading.', 'Rising more than 0.5% in 20 days', 'Falling more than 0.5%'],
+    stack: ['Do the short, medium and long averages all point the same way?', 'All rising', 'All falling'],
+    adx: ['How strong the trend is, up or down. Under 20 means there is hardly any trend.', '20 or more with buyers ahead', '20 or more with sellers ahead'],
+    cloud: ['A zone drawn from past highs and lows that often acts as a floor or a ceiling. Inside it is undecided.', 'Price above the cloud', 'Price below the cloud'],
+    structure: ['Is each peak and each dip higher or lower than the one before?', 'Uptrend: both are higher', 'Downtrend: both are lower'],
+    range52: ['Where the price sits between its lowest (0%) and highest (100%) of the past year.', '80% or more', '20% or less'],
+    rsi: ['Has it moved too far, too fast? It scores the last 14 days from 0 to 100.', '55 to 70: buyers lead. Under 30: a bounce is more likely', '30 to 45: sellers lead. Over 70: a pullback is more likely'],
+    macd: ['Is the move gaining or losing speed? It compares a fast average with a slow one.', 'Above 0: turning up', 'Below 0: turning down'],
+    stoch: ['Where it closed in its range of the last 14 days: 0 is the bottom, 100 the top.', 'Rising, unless it is over 80 already', 'Falling, unless it is under 20 already'],
+    cci: ['How far the price is from its usual level. Between −100 and 100 is normal.', '100 to 200: strong push up. Under −200: a bounce is more likely', '−200 to −100: strong push down. Over 200: a pullback is more likely'],
+    willr: ['Where it closed in its range of the last 14 days: 0 is the top, −100 the bottom. It looks for extremes.', 'Under −90: a bounce is more likely', 'Over −10: a pullback is more likely'],
+    roc3m: ['What it returned over the last 3 months.', 'Up more than 5%', 'Down more than 5%'],
+    bb: ['Where the price sits in its usual range: 0 is the bottom edge, 1 the top.', 'Under 0: unusually low, a bounce is more likely', 'Over 1: unusually high, a pullback is more likely'],
+    updown: ['Shares traded on days it rose against days it fell, over 50 days.', 'Over 1.2x: more buying', 'Under 0.8x: more selling'],
+    obv: ['A running total: shares traded are added on up days and taken off on down days.', 'Rising: buyers are behind the move', 'Falling: sellers are behind the move'],
+    cmf: ['Does it close near the day’s high or its low when trading is heavy?', 'Over 0.05: near the high, so buyers lead', 'Under −0.05: near the low, so sellers lead'],
+    mfi: ['RSI that gives busy days more weight, from 0 to 100.', '60 to 80: money coming in. Under 20: a bounce is more likely', '20 to 40: money going out. Over 80: a pullback is more likely'],
+    lastvol: ['Shares traded today against a usual day. A move counts for more when trading is heavy.', '1.5x or more on an up day', '1.5x or more on a down day'],
+    rs: ['How it did against the S&P 500 over the last 3 to 6 months.', 'Ahead by more than 2 points', 'Behind by more than 2 points'],
+    div_rsi: ['The price and its momentum (RSI) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
+    div_macd: ['The price and its speed (MACD) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
+  };
   function signalSec() {
     const S = data.signals || []; if (!S.length) return ''; const c = v => S.filter(s => s.verdict === v).length, b = c('bullish'), r = c('bearish'), n = c('neutral'), G = [['trend', 'Trend'], ['momentum', 'Momentum'], ['volume', 'Volume'], ['pattern', 'Patterns'], ['volatility', 'Swings'], ['relative', 'Against the market']];
-    const row = s => `<div class="tx-sg"${s.detail ? ` data-tip="${esc(String(s.detail).replace(/(^|\s|\()-(?=\d)/g, '$1−'))}" tabindex="0"` : ''}><b>${esc(NAMES[s.key] || s.name)}</b><strong class="${s.verdict === 'bullish' ? 'up' : s.verdict === 'bearish' ? 'dn' : ''}">${esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</strong></div>`, block = ([k, t]) => { const l = S.filter(s => s.cat === k); return l.length ? `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>` : ''; };
+    const explain = s => { const [what, good, bad] = EXPLAIN[s.key] || [s.detail]; return what ? ` data-tip="${esc(what)}"${good ? ` data-good="${esc(good)}" data-bad="${esc(bad)}"` : ''} tabindex="0"` : ''; };   // a candle pattern explains itself
+    const row = s => `<div class="tx-sg"${explain(s)}><b>${esc(NAMES[s.key] || s.name)}</b><strong class="${s.verdict === 'bullish' ? 'up' : s.verdict === 'bearish' ? 'dn' : ''}">${esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</strong></div>`, block = ([k, t]) => { const l = S.filter(s => s.cat === k); return l.length ? `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>` : ''; };
     return `<section class="tx-sec">${head('Every signal', b > r + 2 ? 'Mostly bullish' : r > b + 2 ? 'Mostly bearish' : 'Mixed', b > r + 2 ? 'good' : r > b + 2 ? 'bad' : 'ok', `<span class="sk-dotted" tabindex="0" data-tip="In our tests, single signals like these said little about what came next. Only the technical rating is tested and kept.">Daily, to ${md(data.as_of)}</span>`)}<div class="tx-tl"><i class="up" style="flex:${b}"></i><i style="flex:${n}"></i><i class="dn" style="flex:${r}"></i></div><div class="tx-tk"><span class="up">${b} bullish</span><span>${n} neutral</span><span class="dn">${r} bearish</span></div>
       <div class="tx-gs"><div>${[G[0], G[3], G[4]].map(block).join('')}</div><div>${[G[1], G[2], G[5]].map(block).join('')}</div></div></section>`;
   }

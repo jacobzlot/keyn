@@ -150,6 +150,8 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
   font-size: 13px; font-weight: 400; line-height: 1.35; letter-spacing: 0; text-transform: none;
   padding: 9px 12px; border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,0.175);
 }
+.k-tip span { display: flex; gap: 8px; margin-top: 6px; } .k-tip span.good { margin-top: 9px; }
+.k-tip span::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--green); } .k-tip span.bad::before { background: var(--red); }
 
 /* ── Overview: about ───────────────────────────────────────────────────── */
 .sk-about-title { font-size: var(--fs-32); font-weight: 700; margin-bottom: 16px; }
