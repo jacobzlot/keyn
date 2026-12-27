@@ -6,7 +6,7 @@
  *                                    bare: true inside an element that has KScore.attr
  *   KScore.attr(a)                   makes any element open the same card on hover or focus
  *   KScore.firmUrl(name)             a Wall Street firm's page
- *   KScore.initials(name)            the letters that stand for a firm: JP, GS, BA
+ *   KScore.about(name)               what a firm is and where it sits: Bank, London
  *
  * a: { name, firm: true | handle, k, right: % of calls that came out ahead, beat: average % over the S&P 500, calls, rank }
  *    on: { symbol, calls: [{ at, rating, word, target, did: [tone, text] }] } adds a firm's latest calls on that stock to its card.
@@ -32,10 +32,7 @@
     Susquehanna: 'Trading firm, Pennsylvania', BTIG: 'Broker, New York', Rosenblatt: 'Broker, New York', StoneX: 'Broker, New York', 'Keefe, Bruyette & Woods': 'Stifel’s bank specialists, New York', 'Maxim Group': 'Investment bank, New York', 'HC Wainwright & Co.': 'Investment bank, New York', 'Leerink Partners': 'Healthcare investment bank, Boston',
     'DA Davidson': 'Investment bank, Montana', 'Stephens & Co.': 'Investment bank, Little Rock', 'Roth Capital': 'Investment bank, California', 'Roth MKM': 'Investment bank, California', 'Loop Capital': 'Investment bank, Chicago', 'Craig-Hallum': 'Investment bank, Minneapolis', 'Northland Capital Markets': 'Investment bank, Minneapolis', 'Lake Street': 'Investment bank, Minneapolis',
     'Janney Montgomery Scott': 'Broker, Philadelphia', 'Johnson Rice': 'Investment bank, New Orleans', 'Canaccord Genuity': 'Investment bank, Canada', 'Freedom Broker': 'Broker, Kazakhstan', 'Phillip Securities': 'Broker, Singapore' };
-  function initials(name) {
-    const all = String(name || '?').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/), key = all.filter((w, i) => !i || !/^(of|and|co|securities|capital|group|markets|partners|research|financial|advisory|isi)$/i.test(w));
-    return /^[A-Z]{2,3}$/.test(all[0]) ? all[0] : ((all[0] || '?')[0] + (key.length > 1 ? key[1][0] : (all[0] || '')[1] || '')).toUpperCase();
-  }
+  const about = name => ABOUT[name] || 'Wall Street firm';
 
   const ring = k => `<span class="ks-r" style="--k:${Math.max(0, Math.min(100, k))}">${MARK}</span>`;
   const attr = a => num(a.k) || a.firm ? ` data-ks="${esc(JSON.stringify(a))}"` : '';
@@ -60,7 +57,7 @@
   function firmHtml(a) {
     const m = ask(a.name), d = m.d, n = d && d.counts, all = n && n.buy + n.hold + n.sell, on = a.on, s = d && d.analyst, hit = s && s.targets ? s.targetHits / s.targets * 100 : null;
     const mix = !all ? [] : [['buy', 'Buy'], ['hold', 'Hold'], ['sell', 'Sell']].map(([k, l]) => [k, l, n[k] / all * 100]);
-    return `<div class="ks-fh"><span class="ks-fa" aria-hidden="true">${esc(initials(a.name))}</span><div><b>${esc(a.name)}</b><span>${esc(ABOUT[a.name] || 'Wall Street firm')}</span></div></div>
+    return `<div class="ks-fh"><div><b>${esc(a.name)}</b><span>${esc(about(a.name))}</span></div></div>
       ${num(a.k) ? `<div class="ks-fk">${ring(a.k)}<span><b>K score ${a.k}</b>Ahead of ${Math.min(a.k, 99)}% of the analysts Keyn scores</span></div>` : '<p>Not scored yet: too few of its calls can be checked.</p>'}
       <div class="ks-st">${stat('Accuracy', pct(a.right, 0))}${stat('Avg vs S&amp;P', flat(a.beat) ? '0.0%' : pct(a.beat, 1, true), flat(a.beat) || !num(a.beat) ? '' : a.beat > 0 ? 'up' : 'dn')}${stat('Targets hit', pct(hit, 0))}</div>
       ${on && on.calls.length ? `<div class="ks-on"><h4>Its latest call${on.calls.length === 1 ? '' : 's'} on ${esc(on.symbol)}</h4>${on.calls.map(c => `<div><span>${esc(c.at)}</span><b class="${c.rating}">${esc(c.word || '')}</b><em class="${c.did[0]}">${esc(c.did[1])}</em><b>${esc(c.target || '–')}</b></div>`).join('')}</div>` : ''}
@@ -122,5 +119,5 @@
   addEventListener('scroll', () => { const el = next; close(); if (el) openSoon(el); }, { passive: true, capture: true });
   addEventListener('resize', close);
 
-  window.KScore = { chip, attr, firmUrl, initials, MARK };
+  window.KScore = { chip, attr, firmUrl, about, MARK };
 })();
