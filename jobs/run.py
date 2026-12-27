@@ -23,6 +23,7 @@ jobs post to ALERT_WEBHOOK_URL (Slack or Discord incoming webhook) if set.
   python -m jobs.run longhistory   # weekly bars back to the first trade, dividends, splits
   python -m jobs.run insiders_past # insider trades of the 7 quarters before this one, once each (SEC quarterly files)
   python -m jobs.run sec_events    # SEC filing facts: last earnings release, IPO offer price, employees; + Wikidata founded
+  python -m jobs.run macro         # economic indicators of every country, for the Macro page
   python -m jobs.run premarket     # premarket prices, weekday mornings (the site's worker runs it on its own)
   python -m jobs.run pricestats    # screener price statistics from stored prices (returns, risk, RSI)
   python -m jobs.run indexes       # index weights (S&P 500, Nasdaq-100, Dow, Russell 2000), weekly
@@ -42,7 +43,7 @@ from datetime import datetime, timedelta, timezone
 
 import db
 from jobs import (analyst_scores, analysts, balance_sheet, brokers, business, etf_holdings, financials, fund_costs, history, indexes, insiders,
-                  institutions, keyn_index, longhistory, markets, news, premarket, pricestats, prices, profiles, screen_alerts,
+                  institutions, keyn_index, longhistory, macro, markets, news, premarket, pricestats, prices, profiles, screen_alerts,
                   sec_events, sp500, technicals, universe)
 from jobs.common import http, log
 
@@ -51,7 +52,7 @@ JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "institutions": institutions.run, "etf_holdings": etf_holdings.run, "fund_costs": fund_costs.run, "analysts": analysts.run, "sp500": sp500.run,
         "news": news.run, "business": business.run, "technicals": technicals.run, "keyn_index": keyn_index.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
-        "markets": markets.run, "premarket": premarket.run, "sec_events": sec_events.run,
+        "markets": markets.run, "macro": macro.run, "premarket": premarket.run, "sec_events": sec_events.run,
         "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
 
 # job -> hours after which a missing success counts as stale
@@ -61,7 +62,7 @@ MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long wee
                  "history": 24 * 4, "technicals": 24 * 4, "keyn_index": 24 * 4,
                  "profiles": 24 * 4, "longhistory": 24 * 4, "pricestats": 24 * 4, "indexes": 24 * 8, "markets": 24 * 8,
                  "analyst_scores": 24 * 4, "screen_alerts": 24 * 4, "premarket": 24 * 4,
-                 "sec_events": 24 * 4, "etf_holdings": 24 * 4, "fund_costs": 24 * 8}
+                 "macro": 24 * 4, "sec_events": 24 * 4, "etf_holdings": 24 * 4, "fund_costs": 24 * 8}
 
 
 RUN_LOCK = 7742   # one jobs.run process at a time (7741 is the web's one-time backfill)
@@ -188,6 +189,7 @@ NIGHTLY = ["prices",
            "analyst_scores",  # rating track records, from stored prices + analyst actions
            "brokers",       # linked brokerage holdings (SnapTrade), when configured
            "screen_alerts",  # saved screens' new matches, from tonight's data
+           "macro",         # the Macro page; nothing else needs it
            "etf_holdings",  # its first runs are long, and nothing needs it
            "fund_costs"]    # last: its first run reads every 13F file since 2013
 
