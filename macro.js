@@ -6,19 +6,13 @@
   const M = window.MacroMath, $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const UP = ['#dccbfb', '#c3a4f6', '#a679f0', '#874de6', '#6a25cf', '#43128f'];   // light to dark; class 6 is the most
-  const DOWN = ['#8f3a08', '#cf6a1d', '#f0a35e', '#fad9b8'];                        // furthest below zero first
-  const NONE = '#eceef2';
   const LINES = ['#7a2fe6', '#e07a10', '#0e8f86', '#2f6bdc', '#c11574'];           // checked for colour blindness in this order
-  const G20 = 'AR AU BR CA CN FR DE IN ID IT JP KR MX RU SA ZA TR GB US'.split(' ');
   const EU = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ');
-  const REGIONS = [['g20', 'G20', c => G20.includes(c.id)], ['world', 'World', () => true], ['eu', 'European Union', c => EU.includes(c.id)],
+  const REGIONS = [['g20', 'G20', c => M.G20.includes(c.id)], ['world', 'World', () => true], ['eu', 'European Union', c => EU.includes(c.id)],
     ['na', 'North America', c => c.r === 'NA'], ['sa', 'South America', c => c.r === 'SA'], ['europe', 'Europe', c => c.r === 'EU'],
     ['me', 'Middle East', c => c.r === 'ME'], ['africa', 'Africa', c => c.r === 'AF'], ['asia', 'Asia-Pacific', c => c.r === 'AP']];
   const FAR = new Set(['RU', 'GL', 'NZ', 'FJ', 'US']);   // left out when framing a region: they would push the rest to a corner
   const SPANS = [[5, '5Y'], [10, '10Y'], [25, '25Y'], [0, 'Max']];
-  const SRC = { wb: '<a href="https://data.worldbank.org/" target="_blank" rel="noopener">World Bank</a> (CC BY 4.0)', oecd: '<a href="https://data-explorer.oecd.org/" target="_blank" rel="noopener">OECD</a> (CC BY 4.0)',
-    imf: '<a href="https://www.imf.org/en/Publications/WEO" target="_blank" rel="noopener">IMF World Economic Outlook</a>' };
   const FAV = 'keyn_macro_favs';
   const STAR = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7z"/></svg>';
   const X = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
@@ -176,7 +170,7 @@
   const lift = c => { const p = paths[c], first = p.parentNode.querySelector('circle'); if (p.nextSibling !== first) p.parentNode.insertBefore(p, first); };   // its outline over its neighbours'
 
   // ── One moment in time: colours, facts, ranking ───────────────────────────
-  const fill = v => (v == null ? NONE : colors[M.classOf(v, scale.cuts)]);
+  const fill = v => (v == null ? M.NONE : colors[M.classOf(v, scale.cuts)]);
   function paint() {
     const now = st.month == null ? ext.max : st.month;
     values = new Map();
@@ -211,7 +205,7 @@
     $('mc-sort').textContent = st.desc ? 'Highest first' : 'Lowest first';
   }
   function drawLegend() {
-    $('mc-legend').innerHTML = `<ol>${colors.map((c, i) => `<li data-k="${i}"><i style="background:${c}"></i>${i < scale.cuts.length ? `<b>${M.fmtCut(scale.cuts[i], ind.unit)}</b>` : ''}</li>`).join('')}</ol><span><i style="background:${NONE}"></i>No data</span>`;
+    $('mc-legend').innerHTML = M.legend(colors, scale.cuts, ind.unit);
   }
   function drawYears() {
     const a = Math.ceil(ext.min / 12), b = Math.floor(ext.max / 12), n = $('mc-range').clientWidth / 90, all = b - a;
@@ -332,13 +326,12 @@
     data = got.data; st.month = null; ext = M.extent(data);
     const latest = Object.keys(data).filter(c => C[c]).map(c => M.at(data[c], ext.max, stale())).filter(Boolean).map(o => o.v);
     scale = M.scale(latest, ind.div);
-    const up = scale.cuts.length + 1 - scale.neg, spread = (r, n) => (n === 1 ? [r[Math.floor(r.length / 2)]] : Array.from({ length: n }, (_, i) => r[Math.round(i * (r.length - 1) / (n - 1))]));
-    colors = [...(scale.neg === 1 ? [DOWN[2]] : scale.neg ? spread(DOWN, scale.neg) : []), ...spread(UP, up)];
+    colors = M.colors(scale);
     if (!Object.keys(paths).length) { drawMap(); frame(); }
     Object.assign($('mc-range'), { min: ext.min, max: ext.max, step: ext.step });
     $('mc-time').hidden = ext.max <= ext.min;
     drawRegions(); drawLegend(); paint(); drawYears(); drawChart();
-    $('mc-src').innerHTML = `Source: ${ind.src.map(k => SRC[k]).join(', ')}. Updated ${new Date(got.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Countries report at different times, so each value shows its own date.`;
+    $('mc-src').innerHTML = `${M.credit(ind.src)} Updated ${new Date(got.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Countries report at different times, so each value shows its own date.`;
   }
 
   // ── Start ─────────────────────────────────────────────────────────────────

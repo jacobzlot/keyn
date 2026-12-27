@@ -1,9 +1,14 @@
 """
 The indicators of the Macro page (macro.html): what they are, where they come from, how they are stored.
 
-Sources: World Bank (yearly, nearly every country), OECD (monthly and quarterly, about 50 large economies),
-IMF World Economic Outlook (government debt and budget, which the others cover for few countries). The World
-Bank and OECD publish under CC BY 4.0; the IMF has its own terms (imf.org/external/terms.htm).
+Sources: World Bank (yearly, nearly every country) and OECD (monthly and quarterly, about 50 large economies).
+
+Only data KEYN may use commercially belongs here. Check before adding any:
+  World Bank  the series' own License_Type must be CC BY 4.0 (api.worldbank.org/v2/sources/2/series/CODE/metadata).
+              Not all are: military spending is SIPRI's, which needs a commercial license.
+  OECD        its terms allow commercial use with the dataset cited, except for what third parties own. Left out because
+              their owners could not be ruled out: interest rates, bond yields, house prices, confidence surveys.
+  IMF         not used: its terms may ask for permission.
 
 Several sources for one indicator are merged country by country (merge). A country's series is ["A"|"Q"|"M", first period, values]:
 periods count from year 0 (a year, year * 4 + quarter, year * 12 + month, the last two from 0), and a
@@ -22,25 +27,19 @@ from functools import lru_cache
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WB = "https://api.worldbank.org/v2/country/all/indicator/{}"
-IMF = "https://www.imf.org/external/datamapper/api/v1/{}"
 OECD_URL = "https://sdmx.oecd.org/public/rest/data/{}"   # 60 requests an hour per address
 
-# key: (dataset, series within it, columns to match, yoy: turn the index into its change over a year)
-_CPI, _CPI18 = "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0", "OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,1.0"
-_STES, _HOMES = "OECD.SDD.STES,DSD_STES@{}", "OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0"
+# key: (dataset, its name for the credit, series within it, columns to match)
+_CPI = ("OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0", "Consumer price indices, COICOP 1999")
+_CPI18 = ("OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,1.0", "Consumer price indices, COICOP 2018")   # countries are moving to these baskets
 OECD = {
-    "cpi": (_CPI, ".M.N.CPI.PA._T.N.GY", {}, False), "cpi-2018": (_CPI18, ".M.N.CPI.PA._T.N.GY", {}, False),   # countries are moving to the 2018 baskets
-    "core": (_CPI, ".M.N.CPI.PA._TXCP01_NRG.N.GY", {}, False), "core-2018": (_CPI18, ".M.N.CPI.PA._TXCP01_NRG.N.GY", {}, False),
-    "food": (_CPI, ".M.N.CPI.PA.CP01.N.GY", {}, False), "food-2018": (_CPI18, ".M.N.CPI.PA.CP01.N.GY", {}, False),
-    "gdp-growth": ("OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "Q.Y..S1..B1GQ......GY.", {}, False),
-    "unemployment": ("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "..._Z.Y._T.Y_GE15..M", {}, False),
-    "overnight": (_STES.format("DF_FINMARK,4.0"), ".M.IRSTCI.PA.....", {}, False),
-    "bond": (_STES.format("DF_FINMARK,4.0"), ".M.IRLT.PA.....", {}, False),
-    "consumer-confidence": (_STES.format("DF_CLI,4.1"), ".M.CCICP...AA...H", {}, False),
-    "business-confidence": (_STES.format("DF_CLI,4.1"), ".M.BCICP...AA...H", {}, False),
-    "house": (_HOMES, ".Q.HPI.", {}, True), "house-real": (_HOMES, ".Q.RHP.", {}, True),
-    "corporate-tax": ("OECD.CTP.TPS,DSD_TAX_CIT@DF_CIT,1.0", "all", {"MEASURE": "CIT_C", "TARGETING": "ST"}, False),
-    "income-tax": ("OECD.CTP.TPS,DSD_TAX_PIT@DF_PIT_TOP_EARN_THRESH,1.0", "all", {"MEASURE": "TS_PIT"}, False),
+    "cpi": (*_CPI, ".M.N.CPI.PA._T.N.GY", {}), "cpi-2018": (*_CPI18, ".M.N.CPI.PA._T.N.GY", {}),
+    "core": (*_CPI, ".M.N.CPI.PA._TXCP01_NRG.N.GY", {}), "core-2018": (*_CPI18, ".M.N.CPI.PA._TXCP01_NRG.N.GY", {}),
+    "food": (*_CPI, ".M.N.CPI.PA.CP01.N.GY", {}), "food-2018": (*_CPI18, ".M.N.CPI.PA.CP01.N.GY", {}),
+    "gdp-growth": ("OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "Quarterly real GDP growth", "Q.Y..S1..B1GQ......GY.", {}),
+    "unemployment": ("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "Monthly unemployment rates", "..._Z.Y._T.Y_GE15..M", {}),
+    "corporate-tax": ("OECD.CTP.TPS,DSD_TAX_CIT@DF_CIT,1.0", "Corporate income tax statutory rates", "all", {"MEASURE": "CIT_C", "TARGETING": "ST"}),
+    "income-tax": ("OECD.CTP.TPS,DSD_TAX_PIT@DF_PIT_TOP_EARN_THRESH,1.0", "Personal income tax top statutory rates", "all", {"MEASURE": "TS_PIT"}),
 }
 PER_YEAR = {"A": 1, "Q": 4, "M": 12}
 
@@ -48,7 +47,7 @@ CATEGORIES = ["Growth", "Prices", "Rates and money", "Jobs", "Government", "Trad
 
 # id: (category, name, what it says in plain words, unit, source, options)
 #   unit    pct | usd | n (a count) | anything else is written after the number
-#   source  wb:CODE, imf:CODE or oecd:KEY (OECD below); several, best first, are merged
+#   source  wb:CODE or oecd:KEY (OECD below); several, best first, are merged
 #   options div: values above and below zero get their own colours · stale: years a value may be old and still be shown (default 5)
 #           real: the lowest and highest value it can have; the sources hold some in the wrong unit (Somalia's revenue: 84,106% of GDP)
 INDICATORS = {
@@ -66,13 +65,9 @@ INDICATORS = {
     "inflation": ("Prices", "Inflation rate", "How much more consumers pay than a year earlier.", "pct", "oecd:cpi oecd:cpi-2018 wb:FP.CPI.TOTL.ZG", {}),
     "core-inflation": ("Prices", "Core inflation", "Inflation without food and energy, whose prices jump around.", "pct", "oecd:core oecd:core-2018", {}),
     "food-inflation": ("Prices", "Food inflation", "How much more food costs than a year earlier.", "pct", "oecd:food oecd:food-2018", {}),
-    "house-prices-real": ("Prices", "Real house prices", "How much home prices changed over the year, after inflation.", "pct", "oecd:house-real", {"div": 1}),
-    "house-prices": ("Prices", "House prices", "How much home prices changed over the year.", "pct", "oecd:house", {"div": 1}),
     "gdp-deflator": ("Prices", "GDP deflator", "Price change across the whole economy, not only what consumers buy.", "pct", "wb:NY.GDP.DEFL.KD.ZG", {"div": 1}),
     "cpi": ("Prices", "Consumer price index", "The price of a typical basket of goods. 2010 is 100.", "", "wb:FP.CPI.TOTL", {}),
     # ── Rates and money ──
-    "interest-rate": ("Rates and money", "Interest rate", "What banks pay each other to borrow overnight. It follows the central bank's rate closely.", "pct", "oecd:overnight", {}),
-    "bond-yield": ("Rates and money", "10-year bond yield", "What the government pays to borrow for about ten years.", "pct", "oecd:bond", {}),
     "lending-rate": ("Rates and money", "Bank lending rate", "What banks charge companies for short and medium loans.", "pct", "wb:FR.INR.LEND", {}),
     "deposit-rate": ("Rates and money", "Bank deposit rate", "What banks pay on savings.", "pct", "wb:FR.INR.DPST", {}),
     "real-interest-rate": ("Rates and money", "Real interest rate", "The bank lending rate after inflation.", "pct", "wb:FR.INR.RINR", {"div": 1}),
@@ -87,8 +82,6 @@ INDICATORS = {
     "participation": ("Jobs", "Labor force participation", "People over 15 who work or look for work.", "pct", "wb:SL.TLF.CACT.ZS", {}),
     "participation-women": ("Jobs", "Women in the labor force", "Women over 15 who work or look for work.", "pct", "wb:SL.TLF.CACT.FE.ZS", {}),
     # ── Government ──
-    "government-debt": ("Government", "Government debt to GDP", "Everything the government owes, as a share of GDP. This year is an IMF estimate.", "pct", "imf:GGXWDG_NGDP", {}),
-    "budget-balance": ("Government", "Budget balance to GDP", "What the government takes in minus what it spends, as a share of GDP. This year is an IMF estimate.", "pct", "imf:GGXCNL_NGDP", {"div": 1}),
     "government-revenue": ("Government", "Government revenue", "Central government income without grants as a share of GDP.", "pct", "wb:GC.REV.XGRT.GD.ZS", {"real": (0.1, 200)}),
     "government-spending": ("Government", "Government spending", "Central government running costs as a share of GDP.", "pct", "wb:GC.XPN.TOTL.GD.ZS", {"real": (0.1, 200)}),
     "interest-burden": ("Government", "Interest on government debt", "The share of government revenue that goes to interest.", "pct", "wb:GC.XPN.INTP.RV.ZS", {}),
@@ -97,8 +90,6 @@ INDICATORS = {
     "income-tax": ("Government", "Top income tax rate", "The highest tax rate on personal income, with local taxes.", "pct", "oecd:income-tax", {"real": (1, 100)}),
     "income-taxes": ("Government", "Income and profit taxes", "Taxes on income, profits and capital gains, as a share of government revenue.", "pct", "wb:GC.TAX.YPKG.RV.ZS", {}),
     "sales-taxes": ("Government", "Sales taxes", "Taxes on goods and services, as a share of government revenue.", "pct", "wb:GC.TAX.GSRV.RV.ZS", {}),
-    "military-spending": ("Government", "Military spending", "Yearly military spending.", "usd", "wb:MS.MIL.XPND.CD", {}),
-    "military-spending-gdp": ("Government", "Military spending to GDP", "Military spending as a share of GDP.", "pct", "wb:MS.MIL.XPND.GD.ZS", {}),
     # ── Trade ──
     "current-account": ("Trade", "Current account to GDP", "Money earned from abroad minus money paid abroad, as a share of GDP.", "pct", "wb:BN.CAB.XOKA.GD.ZS", {"div": 1}),
     "current-account-usd": ("Trade", "Current account", "Money earned from abroad minus money paid abroad.", "usd", "wb:BN.CAB.XOKA.CD", {"div": 1}),
@@ -113,7 +104,6 @@ INDICATORS = {
     "remittances": ("Trade", "Remittances", "Money sent home by people working abroad as a share of GDP.", "pct", "wb:BX.TRF.PWKR.DT.GD.ZS", {}),
     "external-debt": ("Trade", "External debt", "What the country owes abroad, as a share of its income. Developing countries only.", "pct", "wb:DT.DOD.DECT.GN.ZS", {}),
     # ── Consumers ──
-    "consumer-confidence": ("Consumers", "Consumer confidence", "How households feel about their money and the economy. 100 is the long-term average.", "", "oecd:consumer-confidence", {}),
     "consumer-spending": ("Consumers", "Consumer spending", "What households spend in a year.", "usd", "wb:NE.CON.PRVT.CD", {}),
     "consumer-spending-growth": ("Consumers", "Consumer spending growth", "How much household spending grew over the year, after inflation.", "pct", "wb:NE.CON.PRVT.KD.ZG", {"div": 1}),
     "consumer-spending-gdp": ("Consumers", "Consumer spending to GDP", "Household spending as a share of GDP.", "pct", "wb:NE.CON.PRVT.ZS", {}),
@@ -121,7 +111,6 @@ INDICATORS = {
     "inequality": ("Consumers", "Income inequality", "The Gini index: 0 means everyone earns the same, 100 means one person earns everything.", "", "wb:SI.POV.GINI", {"stale": 10}),
     "internet": ("Consumers", "Internet users", "People who used the internet in the last three months.", "pct", "wb:IT.NET.USER.ZS", {}),
     # ── Business ──
-    "business-confidence": ("Business", "Business confidence", "How companies see orders and output. 100 is the long-term average.", "", "oecd:business-confidence", {}),
     "market-cap": ("Business", "Stock market to GDP", "The value of listed companies, as a share of GDP.", "pct", "wb:CM.MKT.LCAP.GD.ZS", {}),
     "listed-companies": ("Business", "Listed companies", "Domestic companies on the stock exchange.", "n", "wb:CM.MKT.LDOM.NO", {}),
     "industry-growth": ("Business", "Industrial growth", "How much industrial output grew over the year, after inflation.", "pct", "wb:NV.IND.TOTL.KD.ZG", {"div": 1}),
@@ -153,7 +142,7 @@ INDICATORS = {
     "air-pollution": ("Energy and climate", "Air pollution", "Fine dust (PM2.5) people breathe on average. The WHO's limit is 5.", "µg/m³", "wb:EN.ATM.PM25.MC.M3", {"stale": 8}),
 }
 # The page opens on the first of these; the rest are its pills
-FEATURED = ["inflation", "interest-rate", "gdp-growth", "unemployment", "government-debt", "bond-yield", "gdp", "current-account"]
+FEATURED = ["inflation", "gdp-growth", "unemployment", "core-inflation", "gdp", "gdp-per-capita", "current-account", "trade-balance"]
 
 
 class SourceError(Exception):
@@ -166,11 +155,19 @@ def countries():
         return {c["id"]: c for c in json.load(f)["c"]}
 
 
+def credit(spec):
+    """(text, link) naming a source the way its license asks."""
+    source, code = spec.split(":")
+    if source == "wb":
+        return "World Bank, World Development Indicators (CC BY 4.0)", f"https://data.worldbank.org/indicator/{code}"
+    return f"OECD, {OECD[code][1]}", "https://data-explorer.oecd.org/"
+
+
 def catalog():
     """What the page needs to know about every indicator, without its data."""
     return {"categories": CATEGORIES, "featured": [k for k in FEATURED if k in INDICATORS],
             "indicators": [{"id": k, "cat": cat, "name": name, "about": about, "unit": unit,
-                            "src": sorted({x.split(":")[0] for x in src.split()}),
+                            "src": [credit(x) for x in src.split()],
                             **{o: v for o, v in opt.items() if o != "real"}}
                            for k, (cat, name, about, unit, src, opt) in INDICATORS.items()]}
 
@@ -222,20 +219,8 @@ def world_bank(code, get):
 
 
 def iso3():
-    """ISO 3166 three-letter code -> our id. The IMF has its own for Kosovo and Palestine."""
-    return {**{c["a"]: k for k, c in countries().items()}, "UVK": "XK", "WBG": "PS"}
-
-
-def imf(code, get):
-    r = get(IMF.format(code), timeout=40).json()
-    by_country = (r.get("values") or {}).get(code)
-    if not isinstance(by_country, dict):
-        raise SourceError(f"IMF {code}: {str(r)[:200]}")
-    ids, this_year, obs = iso3(), datetime.date.today().year, {}
-    for a, by in by_country.items():
-        if a in ids:   # the rest are groups of countries; later years are forecasts
-            obs[ids[a]] = {int(y): float(v) for y, v in by.items() if v is not None and int(y) <= this_year}
-    return pack("A", obs)
+    """ISO 3166 three-letter code -> our id."""
+    return {c["a"]: k for k, c in countries().items()}
 
 
 def period(text):
@@ -248,7 +233,7 @@ def period(text):
     return "M", int(y) * 12 + int(rest) - 1
 
 
-def parse_oecd(text, match=None, yoy=False):
+def parse_oecd(text, match=None):
     ids, obs, freqs = iso3(), {}, set()
     for r in csv.DictReader(io.StringIO(text)):
         c, v = ids.get(r.get("REF_AREA")), r.get("OBS_VALUE")
@@ -259,19 +244,15 @@ def parse_oecd(text, match=None, yoy=False):
         obs.setdefault(c, {})[p] = float(v)
     if len(freqs) != 1:
         raise SourceError(f"OECD: expected one frequency, got {sorted(freqs)}")
-    f = freqs.pop()
-    if yoy:
-        n = PER_YEAR[f]
-        obs = {c: {p: (v / by[p - n] - 1) * 100 for p, v in by.items() if by.get(p - n)} for c, by in obs.items()}
-    return pack(f, obs)
+    return pack(freqs.pop(), obs)
 
 
 def oecd(key, get):
-    flow, series, match, yoy = OECD[key]
+    flow, _, series, match = OECD[key]
     r = get(OECD_URL.format(f"{flow}/{series}"), params={"format": "csvfile"}, timeout=40)
     if not r.text.startswith("DATAFLOW"):
         raise SourceError(f"OECD {key}: {r.text[:200]}")
-    return parse_oecd(r.text, match, yoy)
+    return parse_oecd(r.text, match)
 
 
 def _end(s):
@@ -311,7 +292,7 @@ def within(data, real):
 
 
 def yearly(key):
-    return all(x.startswith(("wb:", "imf:")) or x.endswith("-tax") for x in INDICATORS[key][4].split())
+    return all(x.startswith("wb:") or x.endswith("-tax") for x in INDICATORS[key][4].split())
 
 
 def fetch(key, get, partial=False):
@@ -321,7 +302,7 @@ def fetch(key, get, partial=False):
     for spec in INDICATORS[key][4].split():
         source, code = spec.split(":")
         try:
-            parts.append({"wb": world_bank, "imf": imf, "oecd": oecd}[source](code, get))
+            parts.append({"wb": world_bank, "oecd": oecd}[source](code, get))
         except Exception as e:
             if not partial:
                 raise

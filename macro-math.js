@@ -115,5 +115,17 @@
     return out;
   }
 
-  return { PER, span, monthOf, periodAt, last, period, label, at, yearBefore, extent, median, scale, classOf, fmt, fmtCut, change, ticks };
+  const UP = ['#dccbfb', '#c3a4f6', '#a679f0', '#874de6', '#6a25cf', '#43128f'];   // light to dark; class 6 is the most
+  const DOWN = ['#8f3a08', '#cf6a1d', '#f0a35e', '#fad9b8'];                        // furthest below zero first
+  const NONE = '#eceef2';
+  const G20 = 'AR AU BR CA CN FR DE IN ID IT JP KR MX RU SA ZA TR GB US'.split(' ');
+  function colors({ cuts, neg }) {
+    const up = cuts.length + 1 - neg, spread = (r, n) => (n === 1 ? [r[Math.floor(r.length / 2)]] : Array.from({ length: n }, (_, i) => r[Math.round(i * (r.length - 1) / (n - 1))]));
+    return [...(neg === 1 ? [DOWN[2]] : neg ? spread(DOWN, neg) : []), ...spread(UP, up)];
+  }
+  const legend = (cols, cuts, unit) => `<ol>${cols.map((c, i) => `<li data-k="${i}"><i style="background:${c}"></i>${i < cuts.length ? `<b>${fmtCut(cuts[i], unit)}</b>` : ''}</li>`).join('')}</ol><span><i style="background:${NONE}"></i>No data</span>`;
+  // Naming the sources is what lets us show the data (macro_data.credit)
+  const credit = src => `Source: ${src.map(([name, link]) => `<a href="${link}" target="_blank" rel="noopener">${name}</a>`).join('; ')}, rounded${src.length > 1 ? ' and combined' : ''} by KEYN.`;
+
+  return { NONE, G20, colors, legend, credit, PER, span, monthOf, periodAt, last, period, label, at, yearBefore, extent, median, scale, classOf, fmt, fmtCut, change, ticks };
 });

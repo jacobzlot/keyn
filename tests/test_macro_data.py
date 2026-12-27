@@ -35,15 +35,9 @@ class Sources(unittest.TestCase):
         with self.assertRaises(md.SourceError):
             md.world_bank("X", lambda *a, **k: Reply([{"message": [{"value": "invalid"}]}]))
 
-    def test_imf(self):
-        got = md.imf("D", lambda *a, **k: Reply({"values": {"D": {"USA": {"2020": 100, "2099": 5}, "UVK": {"2020": 20}, "WEOWORLD": {"2020": 1}}}}))
-        self.assertEqual(got, {"US": ["A", 2020, [100]], "XK": ["A", 2020, [20]]})
-        with self.assertRaises(md.SourceError):
-            md.imf("D", lambda *a, **k: Reply({"api": {}}))
-
     def test_oecd(self):
         text = CSV + "x,USA,A,2020-Q1,100\nx,USA,A,2021-Q1,110\nx,USA,B,2021-Q1,7\nx,EA20,A,2021-Q1,7\nx,DEU,A,2021-Q1,\n"
-        self.assertEqual(md.parse_oecd(text, {"MEASURE": "A"}, yoy=True), {"US": ["Q", 8084, [10]]})
+        self.assertEqual(md.parse_oecd(text, {"MEASURE": "A"}), {"US": ["Q", 8080, [100, None, None, None, 110]]})
         with self.assertRaises(md.SourceError):
             md.parse_oecd(CSV + "x,USA,A,2020,1\nx,USA,A,2020-01,1\n")
         with self.assertRaises(md.SourceError):
@@ -69,7 +63,7 @@ class Merge(unittest.TestCase):
             with self.assertRaises(md.SourceError):   # the nightly job keeps its stored copy instead
                 md.fetch("inflation", None)
             with self.assertRaises(md.SourceError):
-                md.fetch("bond-yield", None, partial=True)
+                md.fetch("core-inflation", None, partial=True)
 
 
     def test_impossible_values_are_dropped(self):
@@ -88,7 +82,9 @@ class Catalog(unittest.TestCase):
         for v in md.INDICATORS.values():
             for spec in v[4].split():
                 source, code = spec.split(":")
-                self.assertTrue(source in ("wb", "imf") or code in md.OECD, spec)
+                self.assertTrue(source == "wb" or code in md.OECD, spec)
+        self.assertEqual({x["src"][0][0].split(",")[0] for x in cat["indicators"]}, {"World Bank", "OECD"})
+        self.assertNotIn("MS.MIL", str(md.INDICATORS))   # SIPRI's: no commercial use without a license
         self.assertEqual((md.yearly("gdp"), md.yearly("inflation"), md.yearly("corporate-tax")), (True, False, True))
 
 

@@ -458,7 +458,7 @@
     // pages: name, what is there, link, other words
     const PAGES = () => [
       ['Markets', 'Indexes, the heat map, news and movers', auth.signedIn() ? '/' : '/markets', 'home dashboard heatmap'],
-      ['Macro', 'Inflation, interest rates, growth and debt of every country, on a map', 'macro.html', 'economy economic world map gdp cpi unemployment'],
+      ['Macro', 'Inflation, growth, jobs and trade of every country, on a map', 'macro.html', 'economy economic world map gdp cpi unemployment'],
       ['Screener', 'Filter every US stock by ratings, growth, value and more', 'screener.html', 'filter screens'],
       ['Portfolio', 'Your holdings and how they are doing', 'portfolio.html', 'holdings positions'],
       ['Community', 'Ideas and ratings from other investors', 'community.html', 'posts people'],
