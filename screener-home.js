@@ -174,7 +174,7 @@
       if (animate || !hits) hits = SCR.run({ filters: filtersWith(), sort: 'market_cap', dir: 'desc' }, order);
       $('sh-n').innerHTML = `<b>${num(hits.length)}</b> of ${num(order.length)} stocks`;
       $('sh-hits').innerHTML = hits.slice(0, 5).map(r => `<a href="stock.html?s=${encodeURIComponent(r.symbol)}" title="${esc(SCR.shortName(r.name))}">${esc(r.symbol)}${r.change_pct == null ? '' : SCR.cell('change_pct', r.change_pct)}</a>`).join('');
-      $('sh-all').textContent = `Browse all ${num(order.length)} stocks`;
+      $('sh-all').innerHTML = `Browse all <span>${num(order.length)} </span>stocks`;
       $('sh-go').disabled = !hits.length;
       light(hits); axis();
     }

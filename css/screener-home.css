@@ -116,5 +116,5 @@ a.sh-r:hover { background: rgba(16,24,40,.05); }
   .sh-ix a { grid-template-columns: minmax(0, 1fr); padding: 22px 20px; }
   .sh-ix svg { height: 110px; }
 }
-@media (max-width: 480px) { .sh-b svg { display: none; } }   /* no room: the underline says it opens */
+@media (max-width: 480px) { .sh-b svg, .sh-all span { display: none; } }   /* no room: the underline says it opens */
 @media (prefers-reduced-motion: reduce) { .sh-menu { animation: none; } .sh-b span, .sh-b svg { transition: none; } }
