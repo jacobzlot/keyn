@@ -733,12 +733,13 @@ def api_cards():
         out = {}
         for s in syms:
             q, sp = quotes.get(s) or {}, sparks.get(s) or {}
-            price, chg = q.get("regularMarketPrice"), q.get("regularMarketChangePercent")
+            price, chg, move = q.get("regularMarketPrice"), q.get("regularMarketChangePercent"), q.get("regularMarketChange")
             if price is None and sp.get("last"):          # quote call failed: use the intraday bars
                 price = sp["last"]
                 chg = (price / sp["prevClose"] - 1) * 100 if sp.get("prevClose") else None
+                move = price - sp["prevClose"] if sp.get("prevClose") else None
             out[s] = {"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
-                      "price": price, "changePct": chg,
+                      "price": price, "change": move, "changePct": chg,
                       "prevClose": sp.get("prevClose"), "marketCap": q.get("marketCap"),
                       "score": (scores.get(s) or {}).get("s")}
         return out
@@ -2880,6 +2881,84 @@ def api_stock_etfs(sym):
         return error_response(e)
 
 
+# ── What is like it: the panel beside the Technicals chart ───────────────────
+
+SIMILAR_N = 8
+
+
+def _etf_name(name):
+    return re.sub(r",? Series \d+$|\s+-\s+.*$", "", name or "")
+
+
+def _similar_stock(sym):
+    """The companies a stock competes with, and ETFs that move with it: its industry's own fund first, then the funds
+    with the most of their money in it."""
+    import foryou
+    names = lambda syms: {r["symbol"]: r["name"] for r in _db_rows(
+        "SELECT symbol, name FROM tickers WHERE active AND symbol = ANY(%s)", (syms,))} if syms else {}
+    peers = _find_rivals(sym, SIMILAR_N)
+    seed = _db_rows("""SELECT t.symbol, t.sector, ct.yahoo_industry, ct.themes FROM tickers t LEFT JOIN company_text ct USING (symbol)
+                       WHERE t.symbol = %s""", (sym,))
+    known = {r["symbol"]: r for r in _db_rows("SELECT t.symbol, t.name, q.change_pct FROM tickers t LEFT JOIN quotes q USING (symbol) "
+                                              "WHERE t.active AND t.symbol = ANY(%s)", (foryou.etf_symbols(),))}
+    funds = [(e["symbol"], e["name"]) for e in foryou.rank_etfs({sym: 1.0}, seed, known, n=3)]
+    for r in _db_rows("""SELECT h.etf, t.name FROM etf_holdings h JOIN tickers t ON t.symbol = h.etf JOIN quotes q ON q.symbol = h.etf
+                         WHERE h.symbol = %s AND t.active AND h.weight >= 0.03 AND q.price * q.avg_volume_3m >= 2e6
+                         ORDER BY h.weight DESC LIMIT 30""", (sym,)):
+        if len(funds) < 6 and not _BET_FUND.search(r["name"] or "") and r["etf"] not in {f for f, _ in funds}:
+            funds.append((r["etf"], r["name"]))
+    called = names(peers)
+    return [("stocks", "Similar stocks", [(s, called[s]) for s in peers if s in called]),
+            ("etfs", "Related ETFs", [(s, _etf_name(n)) for s, n in funds])]
+
+
+def _similar_etf(sym):
+    """The funds that own much the same things (how much of the two overlaps, weight by weight), and what the fund owns most of."""
+    alike = [r for r in _db_rows("""
+        WITH me AS (SELECT symbol, weight FROM etf_holdings WHERE etf = %(s)s ORDER BY weight DESC LIMIT 150),
+             o AS (SELECT h.etf, sum(least(h.weight, me.weight)) AS same FROM me JOIN etf_holdings h USING (symbol)
+                   WHERE h.etf <> %(s)s GROUP BY h.etf ORDER BY same DESC LIMIT 60)
+        SELECT o.etf, o.same, t.name FROM o JOIN tickers t ON t.symbol = o.etf LEFT JOIN quotes q ON q.symbol = o.etf
+        WHERE t.active AND o.same >= 0.2 ORDER BY round(o.same::numeric, 1) DESC, q.price * q.avg_volume_3m DESC NULLS LAST""", {"s": sym})
+             if not _BET_FUND.search(r["name"] or "")][:SIMILAR_N]
+    top = _db_rows("""SELECT h.symbol, t.name FROM etf_holdings h JOIN tickers t USING (symbol)
+                      WHERE h.etf = %s AND t.active ORDER BY h.weight DESC LIMIT %s""", (sym, SIMILAR_N))
+    return [("etfs", "Similar ETFs", [(r["etf"], _etf_name(r["name"])) for r in alike]),
+            ("stocks", "Biggest holdings", [(r["symbol"], r["name"]) for r in top])]
+
+
+_INDEXES = [("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq Composite"), ("^NDX", "Nasdaq-100"), ("^DJI", "Dow Jones Industrial Average"),
+            ("^RUT", "Russell 2000"), ("^VIX", "Expected S&P 500 swings (VIX)"), ("^TNX", "10-year Treasury yield")]
+_INDEX_ETFS = [("SPY", "S&P 500"), ("QQQ", "Nasdaq-100"), ("DIA", "Dow Jones"), ("IWM", "Russell 2000"), ("VTI", "Total US market")]
+
+
+def _load_similar(sym):
+    groups = []
+    if sym in dict(_INDEXES):
+        groups = [("indexes", "Indexes", [x for x in _INDEXES if x[0] != sym]), ("etfs", "Index ETFs", _INDEX_ETFS)]
+    elif db.enabled():
+        try:
+            me = _db_rows("SELECT is_etf FROM tickers WHERE symbol = %s", (sym,))
+            if me:
+                groups = [g for g in (_similar_etf if me[0]["is_etf"] else _similar_stock)(sym) if g[2]]
+        except Exception as e:
+            log.warning("similar %s: %s: %s", sym, type(e).__name__, e)
+    if not groups:   # not in our tables (an index, a stock listed abroad, a bond fund): what Yahoo's readers look at with it
+        res = (yahoo_get(f"/v6/finance/recommendationsbysymbol/{sym}", {}, timeout=6).get("finance") or {}).get("result") or [{}]
+        rel = [x["symbol"] for x in res[0].get("recommendedSymbols") or [] if x.get("symbol") and SYMBOL_RE.match(x["symbol"])]
+        groups = [("stocks", "Similar", [(s, "") for s in rel[:SIMILAR_N]])] if rel else []
+    return {"symbol": sym, "groups": [{"key": k, "title": t, "rows": [{"symbol": s, "name": n} for s, n in r]} for k, t, r in groups]}
+
+
+@app.route("/api/stock/<sym>/similar")
+def api_stock_similar(sym):
+    sym = valid_symbol(sym).upper()
+    try:
+        return json_response(cached(f"similar:{sym}", 3600, lambda: _load_similar(sym)), 3600)
+    except Exception as e:
+        return error_response(e)
+
+
 @app.route("/api/stock/<sym>/flow")
 def api_stock_flow(sym):
     """Dollars going in and out by day, week and month, estimated from 5-minute and hourly bars (money_flow.py)."""
@@ -3755,7 +3834,7 @@ def _live_quotes(symbols, chunk=150):
     def one(batch):
         res = (yahoo_get("/v7/finance/quote", {
             "symbols": ",".join(batch),
-            "fields": "shortName,quoteType,regularMarketPrice,regularMarketChangePercent,marketCap,"
+            "fields": "shortName,quoteType,regularMarketPrice,regularMarketChange,regularMarketChangePercent,marketCap,"
                       "netAssets,marketState,fiftyDayAverage,twoHundredDayAverage,regularMarketTime,currency,"
                       "sharesOutstanding,impliedSharesOutstanding"},
             crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []

@@ -1,16 +1,16 @@
 /* What surrounds the Technicals chart in its full view: a bar with the stock, its price and a box to switch stocks, and a
-   panel with the technical rating and the visitor's own lists. technicals.js owns the chart and the data; this draws and reports:
+   panel with stocks and ETFs like it and the technical rating. technicals.js owns the chart and the data; this draws and reports:
      const d = KeynDesk.create({ price(v), onPick(sym, type), onClose(), onSide(open) });
      d.top, d.side, d.veil             the elements, for the page to place (veil: the shade behind the panel on small screens)
      d.symbol(sym), d.quote(q), d.rating(t | null, next report), d.small(on), d.open(on), d.destroy()
-   Lists come from partials/keyn-lists.js, prices for their rows from /api/cards (40 at a time), results from /api/search. */
+   The panel's rows come from /api/stock/<sym>/similar, their prices from /api/cards, search results from /api/search. */
 (() => {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fin = v => typeof v === 'number' && isFinite(v), dir = v => !fin(v) || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn';
   const pct = v => fin(v) ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%` : '';
   const ico = d => `<svg class="tx-i" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
-  const SYM_OK = /^[A-Z0-9^][A-Z0-9.^=-]{0,11}$/, PAGE = 40, EVERY = 120000;   // /api/cards takes 40 symbols and keeps them two minutes
+  const SYM_OK = /^[A-Z0-9^][A-Z0-9.^=-]{0,11}$/, EVERY = 60000;   // how often the rows' prices are asked for
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode or full */ } };
   const recents = () => { const a = read('keyn_recent', []); return (Array.isArray(a) ? a : []).map(r => r && r.s).filter(s => typeof s === 'string' && SYM_OK.test(s)); };
@@ -26,13 +26,13 @@
 
   function create(o) {
     const top = document.createElement('div'), side = document.createElement('aside'), find = document.createElement('div'), veil = document.createElement('div');
-    top.className = 'td-top'; side.className = 'td-side'; find.className = 'td-find'; veil.className = 'td-veil'; side.setAttribute('aria-label', 'Your lists and the technical rating'); side.id = 'td-side';
-    top.innerHTML = `<button type="button" class="td-id" data-td="lists"><b></b><span></span></button><div class="td-px"><strong></strong><em></em><small></small></div><div class="td-slot"></div>
-      <div class="td-ends"><button type="button" class="tx-db" data-td="side" aria-controls="td-side">${ico('M3.5 5h13M3.5 10h13M3.5 15h8')}<span>Lists</span></button><button type="button" class="tx-ib" data-td="close" aria-label="Close the full view" title="Close (Esc)">${ico('M5 5l10 10M15 5 5 15')}</button></div>`;
+    top.className = 'td-top'; side.className = 'td-side'; find.className = 'td-find'; veil.className = 'td-veil'; side.setAttribute('aria-label', 'Similar stocks and ETFs'); side.id = 'td-side';
+    top.innerHTML = `<button type="button" class="td-id" data-td="find"><b></b><span></span></button><div class="td-px"><strong></strong><em></em><small></small></div><div class="td-slot"></div>
+      <div class="td-ends"><button type="button" class="tx-db" data-td="side" aria-controls="td-side">${ico('M3.5 5h13M3.5 10h13M3.5 15h8')}<span>Similar</span></button><button type="button" class="tx-ib" data-td="close" aria-label="Close the full view" title="Close (Esc)">${ico('M5 5l10 10M15 5 5 15')}</button></div>`;
     find.innerHTML = `${ico('M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12ZM13.500 13.500 17 17')}<input type="text" role="combobox" aria-expanded="false" aria-controls="td-res" aria-autocomplete="list" aria-label="Switch to another stock" placeholder="Switch stock" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="60"><div class="td-res" id="td-res" role="listbox" aria-label="Stocks" hidden></div>`;
-    side.innerHTML = '<div class="td-grip"></div><div class="td-find-s"></div><div class="td-rate" hidden></div><div class="td-lists"><div class="td-lh"></div><div class="td-rows"></div></div><div class="td-foot"><button type="button" class="td-save" data-td="save" aria-haspopup="dialog" aria-expanded="false"></button></div>';
+    side.innerHTML = '<div class="td-grip"></div><div class="td-find-s"></div><div class="td-tbl"><div class="td-hd" aria-hidden="true"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span></div><div class="td-rows"></div></div><div class="td-rate" hidden></div>';
     const $ = (q, el = top) => el.querySelector(q), input = $('input', find), res = $('.td-res', find), rows = $('.td-rows', side);
-    let sym = '', q = null, isOpen = false, small = null, dead = false, cards = {}, shown = PAGE, list = read('keyn.tx.list', null), timer = 0, asked = 0;
+    let sym = '', q = null, isOpen = false, small = null, dead = false, cards = {}, alike = {}, folded = read('keyn.tx.fold', {}) || {}, timer = 0, asked = 0;
 
     // ── The stock and its price ──
     function drawPrice() {
@@ -46,6 +46,7 @@
     }
 
     // ── Switching stocks ──
+    let stay = false;   // the next stock was picked in the panel
     let hits = [], at = -1, seq = 0, wait = 0, ac = null, due = false, go = false;   // due: what is typed has no answer yet. go: Enter was pressed before it came
     function options(a, note) {
       hits = a; at = a.length ? 0 : -1; input.setAttribute('aria-expanded', 'true'); res.hidden = false;
@@ -64,7 +65,7 @@
     }
     // The ticker typed out in full comes first, then the row that is lit, then whatever was typed
     function enter() { const t = typed(), h = hits.find(x => x.symbol === t) || hits[at]; if (h) pick(h.symbol, h.is_etf ? 'etf' : 'stock'); else if (t) pick(t); }
-    function pick(s, type) { if (!SYM_OK.test(s)) return; shut(true); input.blur(); o.onPick(s, type); if (small) open(false, true); }
+    function pick(s, type, inPanel) { if (!SYM_OK.test(s)) return; stay = !!inPanel; shut(true); input.blur(); o.onPick(s, type); if (small) open(false, true); }
     input.addEventListener('focus', () => { if (input.value.trim()) search(); else recent(); });
     input.addEventListener('input', () => { clearTimeout(wait); seq++; due = true; go = false; wait = setTimeout(search, 160); });
     input.addEventListener('blur', () => shut());
@@ -76,56 +77,56 @@
     res.addEventListener('pointerdown', e => e.preventDefault());   // keeps the focus in the box, so the list is still there for the click
     res.addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) { const h = hits[+r.dataset.i]; pick(h.symbol, h.is_etf ? 'etf' : 'stock'); } });
 
-    // ── The panel: the visitor's lists ──
-    const RECENT = ':recent';
-    const lists = () => (window.KL ? KL.all() : []).filter(l => l.items.length);
-    function current() { const a = lists(); if (list !== RECENT && a.length) { const l = a.find(x => x.id === list) || a[0]; return { id: l.id, name: l.name, syms: l.items.map(i => i.ticker), all: a }; } return { id: RECENT, name: 'Recently viewed', syms: recents(), all: a }; }
-    function drawLists() {
-      const c = current(), head = $('.td-lh', side), n = c.syms.length;
-      const want = c.all.length ? `<select aria-label="List">${c.all.map(l => `<option value="${esc(l.id)}"${l.id === c.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}<option value="${RECENT}"${c.id === RECENT ? ' selected' : ''}>Recently viewed</option></select>` : '<h2>Recently viewed</h2>';
-      if (head._h !== want) { head.innerHTML = want; head._h = want; }
-      const html = c.syms.slice(0, shown).map(s => { const k = cards[s] || {}, me = s === sym && q && fin(q.price), p = me ? q.price : k.price, d = me ? q.changePct : k.changePct; return `<button type="button" class="td-row" data-pick="${esc(s)}"${s === sym ? ' aria-current="true"' : ''}><span><b>${esc(s)}</b><i>${esc(k.name && k.name !== s ? k.name : '')}</i></span><span><b>${fin(p) ? p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(p) < 1 ? 4 : 2 }) : ''}</b><i class="${dir(d)}">${pct(d)}</i></span></button>`; }).join('')
-        + (n > shown ? `<button type="button" class="td-more" data-td="more">Show ${Math.min(PAGE, n - shown)} more</button>` : '') + (c.all.length ? '' : '<p class="td-none">Save stocks to a list and they’ll be here, one click from the chart.</p>');
-      if (rows._h === html) return; const f = document.activeElement && rows.contains(document.activeElement) ? document.activeElement.dataset.pick : null, y = side.scrollTop;
-      rows.innerHTML = html; rows._h = html; side.scrollTop = y; if (f) { const b = [...rows.querySelectorAll('[data-pick]')].find(x => x.dataset.pick === f); if (b) b.focus({ preventScroll: true }); }
+    // ── The panel: what is like it ──
+    // The rows stay as they are while one of them is looked at, so a click never pulls the list from under the pointer:
+    // they change when the stock comes from anywhere else (`from` is the stock they were made for)
+    let from = '';
+    const num = (v, sign) => !fin(v) ? '' : `${sign && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(v) < 1 && !sign ? 4 : 2 })}`;
+    const groups = () => (alike[from] && alike[from].groups) || [];
+    function row(s, name) {
+      const k = cards[s] || {}, me = s === sym && q && fin(q.price), p = me ? q.price : k.price, c = me ? q.change : k.change, d = me ? q.changePct : k.changePct, col = dir(d), full = name || (me && q.name) || (k.name !== s && k.name) || '';
+      return `<button type="button" class="td-row" data-pick="${esc(s)}"${s === sym ? ' aria-current="true"' : ''} title="${esc(full)}"><b>${esc(s.replace(/^\^/, ''))}</b><span>${num(p)}</span><span class="${col}">${num(c)}</span><span class="${col}">${fin(d) ? pct(d).replace('+', '') : ''}</span></button>`;
     }
-    // Prices for the rows on show, every two minutes while the panel is open and the page is in view. A batch that fails keeps its last prices
-    async function prices(force) {
-      clearTimeout(timer); if (dead || !isOpen || document.hidden) return; const id = ++asked, syms = current().syms.slice(0, shown).filter(s => force || !cards[s] || Date.now() - cards[s].got >= EVERY - 5000), jobs = [];
-      for (let i = 0; i < syms.length; i += PAGE) jobs.push(getJSON('/api/cards?symbols=' + encodeURIComponent(syms.slice(i, i + PAGE).join(','))).then(d => { Object.entries(d || {}).forEach(([s, c]) => { cards[s] = { ...c, got: Date.now() }; }); }, () => { /* the next round asks again */ }));
-      await Promise.all(jobs); if (dead || id !== asked) return; drawLists(); timer = setTimeout(prices, EVERY * (0.95 + Math.random() * 0.15));
+    function drawRows() {
+      const got = alike[from], html = row(from) + (!got ? '<i class="td-wait"></i><i class="td-wait"></i><i class="td-wait"></i>' : got.failed ? '<p class="td-none">Similar stocks didn’t load. They’ll be tried again shortly.</p>' : !got.groups.length ? '<p class="td-none">We don’t have anything like it to show.</p>'
+        : got.groups.map(g => `<button type="button" class="td-g" data-fold="${esc(g.key)}" aria-expanded="${!folded[g.key]}"><svg class="tx-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>${esc(g.title)}</button>${folded[g.key] ? '' : g.rows.map(r => row(r.symbol, r.name)).join('')}`).join(''));
+      if (rows._h === html) return; const a = document.activeElement, f = a && rows.contains(a) ? a.dataset.pick || a.dataset.fold : null, y = side.scrollTop;
+      rows.innerHTML = html; rows._h = html; side.scrollTop = y; if (f) { const b = [...rows.querySelectorAll('button')].find(x => (x.dataset.pick || x.dataset.fold) === f); if (b) b.focus({ preventScroll: true }); }
     }
-    function refresh() { drawLists(); prices(); }
-    const unhear = window.KL ? KL.onChange(() => { if (!dead) { drawLists(); if (isOpen) prices(); } }) : () => {};
-    const awake = () => { if (!document.hidden) prices(); };
+    // Which stocks, once per stock, then their prices every minute while the panel is open and the page in view. A round that fails keeps the last ones
+    async function refresh() {
+      clearTimeout(timer); if (dead || !isOpen || document.hidden || !from) return; const id = ++asked, s = from; drawRows();
+      if (!alike[s] || alike[s].failed) { let d; try { d = await getJSON(`/api/stock/${encodeURIComponent(s)}/similar`); } catch (e) { d = { failed: true, groups: [] }; } if (dead) return; alike[s] = d && Array.isArray(d.groups) ? d : { groups: [] }; if (id !== asked) return; drawRows(); }
+      const syms = [...new Set([s, ...groups().flatMap(g => g.rows.map(r => r.symbol))])].slice(0, 40);
+      try { Object.assign(cards, await getJSON('/api/cards?symbols=' + encodeURIComponent(syms.join(',')))); } catch (e) { /* the next round asks again */ }
+      if (dead || id !== asked) return; drawRows(); timer = setTimeout(refresh, EVERY * (0.95 + Math.random() * 0.15));
+    }
+    const awake = () => { if (!document.hidden) refresh(); };
     document.addEventListener('visibilitychange', awake);
 
     // ── Opening and closing the panel ──
     function open(on, tell) {
       on = !!on; const was = isOpen; isOpen = on; side.classList.toggle('open', on); veil.classList.toggle('open', on && !!small); side.inert = !on; const b = $('[data-td="side"]'); b.setAttribute('aria-expanded', String(on)); b.classList.toggle('on', on);
-      if (on && !was) refresh(); if (!on) { clearTimeout(timer); if (window.KL) KL.close(); } if (tell && was !== on) o.onSide(on);
+      if (on && !was) refresh(); if (!on) clearTimeout(timer); if (tell && was !== on) o.onSide(on);
     }
     const click = e => {
-      const p = e.target.closest('[data-pick]'); if (p) return pick(p.dataset.pick); const b = e.target.closest('[data-td]'); if (!b) return;
+      const p = e.target.closest('[data-pick]'); if (p) return pick(p.dataset.pick, null, true); const g = e.target.closest('[data-fold]'); if (g) { const k = g.dataset.fold; folded[k] = !folded[k]; keep('keyn.tx.fold', folded); return drawRows(); } const b = e.target.closest('[data-td]'); if (!b) return;
       const k = b.dataset.td; if (k === 'close') o.onClose(); else if (k === 'side') open(!isOpen, true);
-      else if (k === 'lists') { if (small) open(true, true); else input.focus(); }
-      else if (k === 'more') { shown += PAGE; refresh(); }
-      else if (k === 'save' && window.KL) KL.picker(b, { ticker: sym, type: q && q.type === 'ETF' ? 'etf' : 'stock' });
+      else if (k === 'find') { if (small) open(true, true); else input.focus(); }
     };
     top.addEventListener('click', click); side.addEventListener('click', click); veil.addEventListener('click', () => open(false, true));
-    side.addEventListener('change', e => { if (e.target.tagName !== 'SELECT') return; list = e.target.value; keep('keyn.tx.list', list); shown = PAGE; side.scrollTop = 0; refresh(); });
 
     return {
       top, side, veil, getJSON,
-      symbol(s) { sym = s; q = null; drawPrice(); $('.td-rate', side).hidden = true; $('.td-save', side).textContent = `Save ${s} to a list`; $('.td-foot', side).hidden = true; drawLists(); },
-      quote(x) { q = x; drawPrice(); $('.td-foot', side).hidden = !window.KL; if (isOpen) drawLists(); },
+      symbol(s) { sym = s; q = null; drawPrice(); $('.td-rate', side).hidden = true; if (stay && from) drawRows(); else { from = s; side.scrollTop = 0; refresh(); } stay = false; },
+      quote(x) { q = x; drawPrice(); if (isOpen) drawRows(); },
       rating(t, next) {
         const b = $('.td-rate', side), has = t && fin(t.rating); b.hidden = !has && !next; if (b.hidden) return; const c = has ? t.rating >= 3.5 ? 'up' : t.rating < 2.5 ? 'dn' : '' : '';
         b.innerHTML = (has ? `<h2>Technical rating</h2><div class="td-rv"><b class="${c}">${esc(t.label)}</b><span>${t.rating.toFixed(1)} out of 5</span></div><i class="td-bar"><i class="${c}" style="width:${Math.max(4, Math.min(100, (t.rating - 1) / 4 * 100))}%"></i></i>` : '') + (next ? `<p>Next earnings <b>${esc(next)}</b></p>` : '');
       },
-      small(on) { if (small === on) return; small = on; $(on ? '.td-find-s' : '.td-slot', on ? side : top).appendChild(find); $('[data-td="lists"]').setAttribute('aria-haspopup', on ? 'dialog' : 'listbox'); veil.classList.toggle('open', on && isOpen); },
+      small(on) { if (small === on) return; small = on; $(on ? '.td-find-s' : '.td-slot', on ? side : top).appendChild(find); $('[data-td="find"]').setAttribute('aria-haspopup', on ? 'dialog' : 'listbox'); veil.classList.toggle('open', on && isOpen); },
       open, isOpen: () => isOpen, focus() { $('[data-td="close"]').focus({ preventScroll: true }); },
-      destroy() { dead = true; clearTimeout(timer); shut(); unhear(); document.removeEventListener('visibilitychange', awake); if (window.KL) KL.close(); top.remove(); side.remove(); veil.remove(); },
+      destroy() { dead = true; clearTimeout(timer); shut(); document.removeEventListener('visibilitychange', awake); top.remove(); side.remove(); veil.remove(); },
     };
   }
   window.KeynDesk = { create, getJSON, remember };

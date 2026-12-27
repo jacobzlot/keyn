@@ -65,7 +65,7 @@
         root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(sym)}.</div>`;
       });
   }
-  // In the full view the bar and the lists stay, so there is always a way on: another stock, or another try
+  // In the full view the bar and the panel stay, so there is always a way on: another stock, or another try
   function trouble(sym, none) {
     build(); const b = $('.tx-msg'); b.hidden = false;
     b.innerHTML = none ? `<p>There’s no chart for ${esc(sym)}. It may be too new, or not a stock we follow.</p>` : `<p>${esc(sym)} didn’t load. The connection may have dropped.</p><button type="button" class="tx-db" data-again>Try again</button>`;
@@ -221,7 +221,7 @@
   const drop = (id, face, body) => `<div class="tx-dd" data-dd="${id}"><button type="button" class="tx-db" aria-expanded="false" aria-haspopup="true">${face}${CHEV}</button><div class="tx-menu tx-m-${id}" hidden>${body}</div></div>`;
   function menu(id) { if (root) root.querySelectorAll('.tx-dd').forEach(w => { const o = w.dataset.dd === id && w.lastElementChild.hidden; w.lastElementChild.hidden = !o; w.firstElementChild.setAttribute('aria-expanded', String(o)); }); }
   const away = e => { if (root && !e.target.closest('.tx-dd') && document.contains(e.target)) menu(); };
-  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !e.defaultPrevented && !document.querySelector('.kl-pop') && !(chart && chart.holding())) { if (desk && desk.isOpen() && narrow()) desk.open(false, true); else close(); } };
+  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !e.defaultPrevented && !(chart && chart.holding())) { if (desk && desk.isOpen() && narrow()) desk.open(false, true); else close(); } };
   function studiesMenu() {
     const g = [...new Set(C.STUDIES.map(s => s.g))];
     $('#tx-sts').innerHTML = g.map(k => `<h4>${k}</h4>${C.STUDIES.filter(s => s.g === k).map(s => { const q = mine[s.id]; return `<div class="tx-st${q.on ? ' on' : ''}"><button type="button" class="tx-mi" data-study="${s.id}" aria-pressed="${q.on}"><i class="tx-sw" style="background:${s.c}"></i><span><b>${s.name}</b><em>${s.say}</em></span><i class="tx-ck"></i></button>${q.on && s.set ? `<div class="tx-set">${s.set.map(p => p.pick ? `<select data-p="${s.id}.${p.k}" aria-label="Type of average">${p.pick.map(x => `<option${x === q[p.k] ? ' selected' : ''}>${x}</option>`).join('')}</select>` : `<label>${p.label}<input type="number" inputmode="numeric" min="${p.lo}" max="${p.hi}" value="${q[p.k]}" data-p="${s.id}.${p.k}"></label>`).join('')}</div>` : ''}</div>`; }).join('')}`).join('') + '<button type="button" class="tx-reset" data-reset>Back to the usual set</button>';
