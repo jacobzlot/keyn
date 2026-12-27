@@ -95,8 +95,8 @@ html.tx-dark .sk-rx-s.on.h i, html.tx-dark .sk-gx-bar i { background: #667085; }
 html.tx-dark .sk-rx-dot { background: var(--bg); border-color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.6); }
 html.tx-dark .sk-rx-n { color: var(--tx-faint); }
 
-/* ── Intro: falling digits over the page for a moment after switching on ── */
-.tx-rain { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1000; pointer-events: none; }
+/* ── Intro: falling digits behind the page for a moment after switching on ── */
+.tx-rain { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
 
 /* ── The page ── */
 .tx .up { color: var(--green); }
