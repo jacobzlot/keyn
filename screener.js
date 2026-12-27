@@ -10,7 +10,7 @@
 // Keyn Unlocked: the server enforces it, and this page shows a locked state (KeynLock) instead.
 (function () {
   'use strict';
-  const { METRICS, CATEGORIES, TAGS, VIEWS, PRESETS, LABELS, CAPS, CAP_TIP, TRENDS, SCREENS, GROUPS, GROUP_NAMES, esc, icon } = SCR;
+  const { METRICS, CATEGORIES, TAGS, PRESETS, LABELS, CAPS, CAP_TIP, TRENDS, SCREENS, GROUPS, GROUP_NAMES, esc, icon } = SCR;
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
   const PAGE = 50;
@@ -26,37 +26,22 @@
   // A row wider than its box gets an arrow at each edge that has more to show (box.can-l / box.can-r).
   function sideScroll(box, sc, onUpdate) {
     const step = () => Math.max(120, sc.clientWidth * 0.6);
-    let follow = null, lastW = 0;   // follow: finds the item to keep in view, until the user scrolls the row themselves
-    const reveal = (el, behavior) => {   // bring an item fully into view, clear of the edge arrows
-      const pad = 60, l = el.getBoundingClientRect().left - sc.getBoundingClientRect().left + sc.scrollLeft, r = l + el.offsetWidth;
-      if (l < sc.scrollLeft + pad) sc.scrollTo({ left: l - pad, behavior: behavior || 'smooth' });
-      else if (r > sc.scrollLeft + sc.clientWidth - pad) sc.scrollTo({ left: r - sc.clientWidth + pad, behavior: behavior || 'smooth' });
-    };
     const update = () => {
-      if (sc.clientWidth !== lastW) {   // the row changed width (layout shifted around it): keep the followed item in view
-        lastW = sc.clientWidth;
-        const el = follow && follow();
-        if (el) reveal(el, 'auto');
-      }
       const max = sc.scrollWidth - sc.clientWidth;
       box.classList.toggle('ovf', max > 1);
       box.classList.toggle('can-l', sc.scrollLeft > 1);
       box.classList.toggle('can-r', sc.scrollLeft < max - 1);
       if (onUpdate) onUpdate(max);
     };
-    const stop = () => { follow = null; };
     sc.addEventListener('scroll', update, { passive: true });
-    for (const ev of ['wheel', 'touchstart', 'pointerdown']) sc.addEventListener(ev, stop, { passive: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(update); ro.observe(sc); if (sc.firstElementChild) ro.observe(sc.firstElementChild); }
     addEventListener('resize', update);
     box.addEventListener('click', e => {
       const b = e.target.closest('[data-sdir]');
-      if (b && !b.disabled) { stop(); sc.scrollBy({ left: +b.dataset.sdir * step(), behavior: 'smooth' }); }
+      if (b && !b.disabled) sc.scrollBy({ left: +b.dataset.sdir * step(), behavior: 'smooth' });
     });
-    const keep = find => { follow = find; requestAnimationFrame(() => { const el = follow === find && find(); if (el) reveal(el); }); };
-    return { update, keep };
+    return { update };
   }
-  const viewsOv = sideScroll($('sx-viewsw'), $('sx-views'));
   // The results table: its own scrollbar is hidden and this bar, pinned to the bottom of the screen, stands in for it.
   const tableOv = (() => {
     const wrap = $('sx-wrap'), track = $('sx-htrack'), thumb = $('sx-hthumb'), box = $('sx-tbox');
@@ -93,7 +78,7 @@
   // ── State ──
   let mode = null;               // 'home' (the list of screens) or 'tool' (one screen's filters and results)
   let opened = null;             // the screen as it was handed over by the home, when that differs from base
-  let cur, base = '', isMine = false, rows = null, page = 0, q = '', view = 'screen';
+  let cur, base = '', isMine = false, rows = null, page = 0, q = '';
   let bar = null;                // the filter row's pills in order, once the visitor touched it (so none jumps around)
   let noCol = null;              // the sorted measure, when its column was removed on purpose
   const strip = s => ({ name: s.name, cols: s.cols, filters: s.filters.filter(SCR.active), sort: s.sort, dir: s.dir });
@@ -113,7 +98,7 @@
     }
     base = JSON.stringify(strip(cur));
     applyState(state);
-    view = 'screen'; page = 0;
+    page = 0;
   }
   function applyState(state) {   // the edits a link carries
     if (state) {
@@ -155,10 +140,9 @@
     if (dirty()) p.set('s', enc({ f: cur.filters.filter(SCR.active), c: cur.cols, o: cur.sort, d: cur.dir, n: cur.id ? undefined : cur.name }));
     history.replaceState(null, '', 'screener.html?' + p.toString().replace(/^new=/, 'new'));
   }
-  // The columns on show. What the table is sorted by is always among them, first when the set lacks it.
+  // The columns on show. What the table is sorted by is always among them, first when the screen lacks it.
   const shownCols = () => {
-    const cols = view === 'screen' ? cur.cols : (VIEWS.find(v => v[0] === view) || VIEWS[0])[2];
-    const k = order(cur).sort;
+    const cols = cur.cols, k = order(cur).sort;
     return cols.includes(k) || !METRICS[k] || k === noCol ? cols : [k, ...cols];
   };
 
@@ -297,7 +281,7 @@
     note.hidden = !n;
   }
 
-  // ── Sorting: any measure, from the bar over the table, a column's name or a filter's panel ──
+  // ── Sorting: a column's name, or a filter's panel for a measure without a column ──
   const ARROW = '<svg class="sx-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/></svg>';   // turned over for low to high
   const wordy = k => k === 'symbol' || (['text', 'multi'].includes(METRICS[k].fmt) && !TAGS[k]);
   function dirWords(k, dir) {
@@ -312,14 +296,7 @@
     else { cur.sort = k; cur.dir = k === 'symbol' ? 'asc' : METRICS[k].dir; noCol = null; $('sx-wrap').scrollLeft = 0; }
     page = 0; refresh();
   }
-  function renderSort() {
-    const { sort, dir } = order(cur), k = METRICS[sort] ? sort : 'symbol';
-    $('sx-sort').innerHTML = `<span>${esc(k === 'symbol' ? 'Company' : METRICS[k].label)}</span>${CHEVRON}`;
-    $('sx-dir').className = 'sx-dir ' + dir;
-    $('sx-dir').innerHTML = `${ARROW}<span>${dirWords(k, dir)}</span>`;
-    $('sx-dir').title = 'Change to ' + dirWords(k, dir === 'asc' ? 'desc' : 'asc').toLowerCase().replace(/\bz\b/, 'Z').replace(/\ba\b/, 'A');
-  }
-  // The column names stay in sight: a copy of the table's head, pinned under the bar once the real one scrolled away.
+  // The column names stay in sight: a copy of the table's head, pinned under the site's header once the real one scrolled away.
   const stick = $('sx-stick'), stickT = stick.querySelector('table');
   function syncStick() {
     const t = $('sx-wrap').querySelector('table');
@@ -332,12 +309,10 @@
     if (mode !== 'tool') return;
     const y = stick.getBoundingClientRect().top, w = $('sx-wrap').getBoundingClientRect(), on = w.top < y && w.bottom > y + 80;
     if (stick.classList.toggle('on', on)) stick.firstElementChild.scrollLeft = $('sx-wrap').scrollLeft;
-    $('sx-tbar').classList.toggle('stuck', w.top < y);
   }
   addEventListener('scroll', onScroll, { passive: true });
   if (window.ResizeObserver) {
     new ResizeObserver(() => { if (mode === 'tool') syncStick(); }).observe($('sx-wrap').querySelector('table'));
-    new ResizeObserver(() => $('sx').style.setProperty('--sx-tb', $('sx-tbar').offsetHeight + 'px')).observe($('sx-tbar'));
   }
 
   // ── Table ──
@@ -353,12 +328,8 @@
   }
   const skel = w => `<i class="ksk" style="width:${w}px"></i>`;   // one grey placeholder bar (skeleton)
   const thCls = k => { const f = METRICS[k].fmt; return ['keyn', 'five', 'text', 'tag', 'trend', 'moat', 'cap'].includes(f) ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
-  function renderViews() {
-    const custom = view === 'screen';
-    $('sx-views').innerHTML = `<button type="button" data-view="screen" class="${custom ? 'on' : ''}">${cur.id === 'all' && !dirty() ? 'Default' : 'Screen'}</button>`
-      + VIEWS.map(([id, l]) => `<button type="button" data-view="${id}" class="${view === id ? 'on' : ''}">${l}</button>`).join('');
-    viewsOv.update();
-  }
+  // How many stocks match, said in the box that searches them
+  const found = n => { $('sx-q').placeholder = n == null ? 'Find in results' : `Find in ${n.toLocaleString()} ${n === 1 ? 'stock' : 'stocks'}`; };
   function renderTable() {
     const cols = shownCols(), { sort: sk, dir } = order(cur);
     const aria = k => k === sk ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : '';
@@ -368,7 +339,7 @@
       ${cols.map(k => `<th data-col="${k}" class="sx-dragcol ${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"${aria(k)}><span class="ss-th">${srt(k, esc(SCR.head(k)) + (SCR.isLocked(k) ? LOCK : ''))}<button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
       <th class="ss-th-add"><button type="button" data-addcol aria-label="Add column" title="Add column"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></th></tr>`;
     if (!rows || !cols.every(SCR.ready)) {   // still loading: placeholder rows in the same columns
-      $('sx-count').innerHTML = skel(86);
+      found();
       $('sx-pager').innerHTML = '';
       $('sx-tbody').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="sx-skel" aria-hidden="true"><td class="sc-c-rank">${skel(14)}</td>
         <td class="sc-c-co"><div class="ss-co"><i class="ksk ksk-round" style="width:28px;height:28px"></i><div>${skel(40 + i * 7 % 18)}<div class="sc-name">${skel(84 + i * 29 % 70)}</div></div></div></td>
@@ -378,7 +349,7 @@
     }
     const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
     page = Math.min(page, pages - 1);
-    $('sx-count').innerHTML = `<b>${out.length.toLocaleString()}</b> ${out.length === 1 ? 'stock' : 'stocks'}`;
+    if (!q.trim()) found(out.length);
     $('sx-tbody').innerHTML = out.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => `<tr data-s="${esc(r.symbol)}">
         <td class="sc-c-rank">${page * PAGE + i + 1}</td>
         <td class="sc-c-co"><div class="ss-co"><div><a class="sc-sym" href="stock.html?s=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${news.syms.has(r.symbol) ? '<span class="sx-newtag">New</span>' : ''}<div class="sc-name">${esc(SCR.shortName(r.name))}</div></div></div></td>
@@ -408,10 +379,10 @@
 
   function render() {
     if (mode !== 'tool') return;
-    renderHead(); syncNew(); renderFilters(); renderSort(); renderViews(); renderTable(); syncUrl();
+    renderHead(); syncNew(); renderFilters(); renderTable(); syncUrl();
   }
   function failed() {   // the data did not arrive: say so in place of the placeholder rows
-    $('sx-count').innerHTML = '';
+    found();
     $('sx-tbody').innerHTML = '<tr><td class="sc-msg">Couldn’t load the screener. Try again shortly.</td></tr>';
   }
   // after a filter or column change: load what's missing, then redraw
@@ -619,20 +590,8 @@
         mark: k => isOn(k) ? `<em>${esc(summary(k))}</em>` : '' });
     }
   });
-  $('sx-sort').addEventListener('click', () => {
-    if (picker.isOpen()) { picker.close(); return; }
-    picker.open({ anchor: () => $('sx-sort'), host: $('sx-tbar'), label: 'Sort by', first: ['In the table', ['symbol', ...shownCols()]], pick: sortBy,
-      mark: k => { const o = order(cur); return k === o.sort ? `<em class="sx-dir ${o.dir}">${dirWords(k, o.dir)}${ARROW}</em>` : ''; } });
-  });
-  $('sx-dir').addEventListener('click', () => sortBy(order(cur).sort));
   const plainClick = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);   // others open the link in a tab
   $('sx-back').addEventListener('click', e => { if (plainClick(e)) { e.preventDefault(); goHome(); } });
-  $('sx-views').addEventListener('click', e => {
-    const b = e.target.closest('[data-view]');
-    if (!b) return;
-    view = b.dataset.view; refresh();
-    viewsOv.keep(() => $('sx-views').querySelector('.on'));
-  });
   // Drag a column header sideways to move the column (mouse and pen; touch keeps scrolling the table)
   let hdrag = null, noClickUntil = 0;
   const endHDrag = commit => {
@@ -648,7 +607,7 @@
     if (from < 0 || to === from) return;
     cols.splice(from, 1);
     cols.splice(to, 0, d.k);
-    cur.cols = cols; view = 'screen'; refresh();
+    cur.cols = cols; refresh();
   };
   const moveHDrag = x => {
     const d = hdrag, ths = [...$('sx-thead').querySelectorAll('th[data-col]')];
@@ -700,7 +659,7 @@
     if (x) {
       const k = x.dataset.rmcol, cols = shownCols().filter(c => c !== k);
       if (k === order(cur).sort) noCol = k;
-      cur.cols = cols; view = 'screen'; refresh(); return;
+      cur.cols = cols; refresh(); return;
     }
     if (e.target.closest('[data-addcol]')) { openCols(); return; }
     const s = e.target.closest('[data-sort]') || (th && th.querySelector('[data-sort]'));   // anywhere on a column's head sorts
@@ -753,7 +712,6 @@
       s.id = SCR.newId();
       s.alerts = false;
     }
-    if (view !== 'screen') s.cols = shownCols().slice();
     let c;
     try { c = await SCR.upsert(s); } catch (e) { saveFailed(e); return; }
     open(c.id);
@@ -890,7 +848,7 @@
     if (e.target.id !== 'ss-find') return;
     find = e.target.value; drawCols();
   });
-  $('ss-apply').addEventListener('click', () => { if (!draft.includes(order(cur).sort)) noCol = order(cur).sort; cur.cols = draft; view = 'screen'; closeCols(); refresh(); });
+  $('ss-apply').addEventListener('click', () => { if (!draft.includes(order(cur).sort)) noCol = order(cur).sort; cur.cols = draft; closeCols(); refresh(); });
   let drag = null;   // drag to reorder (pointer events, so touch works too)
   $('ss-modal').addEventListener('pointerdown', e => {
     const g = e.target.closest('.ss-grip');

@@ -39,25 +39,17 @@
 
   <div class="sx-newm" id="sx-newm" hidden aria-live="polite"></div>
 
-  <section class="sx-bar" id="sx-bar" aria-label="Filters"><div class="sx-pills" id="sx-pills"></div></section>
+  <section class="sx-bar" id="sx-bar" aria-label="Filters">
+    <div class="sx-pills" id="sx-pills"></div>
+    <div class="sx-tools">
+      <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+        <input id="sx-q" type="search" placeholder="Find in results" aria-label="Find in results" autocomplete="off" spellcheck="false" /></label>
+      <button class="sc-btn" type="button" id="sx-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
+    </div>
+  </section>
   <div class="sx-locknote" id="sx-locknote" hidden></div>
 
   <section class="sx-results">
-    <div class="sx-tbar" id="sx-tbar">
-      <div class="sx-lead"><span class="sx-count" id="sx-count"></span><span class="sx-by"><span><i>sorted </i>by</span>
-        <button type="button" class="sx-sort" id="sx-sort" aria-haspopup="dialog" aria-expanded="false" title="Sort by any measure"></button>
-        <button type="button" class="sx-dir" id="sx-dir"></button></span></div>
-      <div class="sx-ov" id="sx-viewsw">
-        <nav class="sx-views" id="sx-views" aria-label="Columns"></nav>
-        <button type="button" class="sx-ov-b l" data-sdir="-1" tabindex="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <button type="button" class="sx-ov-b r" data-sdir="1" tabindex="-1" aria-label="Scroll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
-      <div class="sx-tools">
-        <label class="sc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
-          <input id="sx-q" type="search" placeholder="Find in results" autocomplete="off" spellcheck="false" /></label>
-        <button class="sc-btn" type="button" id="sx-cols"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.5 5v14M14.5 5v14"/></svg>Columns</button>
-      </div>
-    </div>
     <div class="sx-stick" id="sx-stick" aria-hidden="true"><div><table class="sc-table sx-table"></table></div></div>
     <div class="sx-tbox" id="sx-tbox">
       <div class="sc-table-wrap" id="sx-wrap">
