@@ -10,7 +10,7 @@
  */
 (function () {
   'use strict';
-  const { $, chart, put, show, pct, fin, priceNow, state, add } = window.KeynPages.kit;
+  const { $, chart, tipFor, put, show, pct, fin, priceNow, state, add } = window.KeynPages.kit;
   const K = window.KeynKit, M = window.KeynOptions, { topline } = window.KeynViews.parts, NA = '–', DAY = 864e5, CLOSE = 21 * 36e5, f1 = v => v.toFixed(1);
   const cx = new Proxy({}, { get: (_, k) => state.cx[k] }), money = v => cx.money(v), px = v => money(v).replace(/\.00$/, '');
   const day = (ms, o = { month: 'short', day: 'numeric' }) => new Date(ms).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' }), full = { month: 'short', day: 'numeric', year: 'numeric' };
@@ -76,23 +76,50 @@
     cone();
   }
   function cone() { if (opt && $('op-cone')) chart('options', 'op-cone', drawCone); }
+  // The price so far, then where it could go: the shade is strongest where the price is most likely to be, the two lines
+  // are the range in the title, and past them it fades out
+  let shown = 0;   // the expiry last drawn: a new one opens like a fan
   function drawCone(box) {
     const W = Math.round(box.clientWidth), H = 300, small = W < 460; if (W < 80) return;
-    const { p, move: m } = opt, now = opt.days[0], end = opt.exp * 1000, D = Math.max(1, (end - now) / DAY);
-    const back = Math.max(10, D * 1.7), hist = (window.KeynViews.prices() || []).filter(([t]) => t >= now - back * DAY && t < now + DAY).concat([[now, p]]);
+    const { p, move: m } = opt, now = opt.days[0], end = opt.exp * 1000, D = Math.max(1, (end - now) / DAY), back = Math.max(12, D * 1.7);
     if (!fin(m)) return put(box, '<div class="pg-load">No prices for this day yet.</div>');
-    const hi = p * (1 + m), lo = p * (1 - m), v = hist.map(x => x[1]), t0 = Math.min(hist[0][0], now - (hist.length > 1 ? 0 : back * DAY)), T = 16, B = H - 30, x1 = W - (small ? 82 : 104);
-    let a = Math.min(lo, ...v), b = Math.max(hi, ...v); const pad = (b - a) * 0.08; a -= pad; b += pad;
-    const X = t => 2 + (t - t0) / (end - t0) * (x1 - 2), Y = q => T + (b - q) / (b - a) * (B - T), N = 24, side = s => Array.from({ length: N + 1 }, (_, i) => `${f1(X(now + (end - now) * i / N))},${f1(Y(p * (1 + s * m * Math.sqrt(i / N))))}`);
+    // the last close stands at today, so a weekend leaves no flat piece; a long history is thinned to what the width can show
+    let h = (window.KeynViews.prices() || []).filter(([t]) => t >= now - back * DAY && t < now + DAY); const n = Math.ceil(h.length / (small ? 60 : 130)); h = h.filter((_, i) => (h.length - 1 - i) % n === 0);
+    const gap = h.length ? now - h[h.length - 1][0] : 0; h = h.map(([t, q], i) => [t + gap, i === h.length - 1 ? p : q, t]); if (!h.length) h = [[now, p, now]];
+    const t0 = h.length > 1 ? h[0][0] : now - back * DAY * 0.2, hi = p * (1 + m), lo = p * (1 - m), v = h.map(x => x[1]), T = 8, B = H - 30, x1 = W - (small ? 84 : 108), OUT = 1.45;
+    let a = Math.min(p * (1 - m * OUT), ...v), b = Math.max(p * (1 + m * OUT), ...v); const pad = (b - a) * 0.03; a = Math.max(0, a - pad); b += pad;
+    const X = t => 1 + (t - t0) / (end - t0) * (x1 - 1), Y = q => T + (b - q) / (b - a) * (B - T), xn = X(now), N = 40;
+    const side = s => Array.from({ length: N + 1 }, (_, i) => { const u = (i / N) ** 2; return `${f1(xn + (x1 - xn) * u)},${f1(Y(p * (1 + s * m * i / N)))}`; });   // widens with the square root of time
+    const fan = s => `M${side(s).join('L')}L${side(-s).reverse().join('L')}Z`, layers = Array.from({ length: 36 }, (_, i) => OUT * (1 - i / 36));   // thin sheets, one on the other: together a smooth shade
+    const pts = h.map(([t, q]) => [X(t), Y(q)]), line = xn / h.length > 10 ? K.curve(pts) : 'M' + pts.map(q => q.map(f1).join()).join('L'), tag = small ? 60 : 72;
     // the three prices on the right stay a line apart, however narrow the range
-    const mark = [[hi, `+${pct(m, 1)}`, 'up'], [p, 'Now', ''], [lo, `−${pct(m, 1)}`, 'dn']], ys = mark.map(x => Y(x[0])), gap = 38; ys[0] = Math.max(T + 4, Math.min(ys[0], ys[1] - gap)); ys[2] = Math.min(B - 14, Math.max(ys[2], ys[1] + gap));
-    const xs = [[X(t0), brief(hist[0][0]), 'start'], [X(now), 'Today', 'middle'], [x1, brief(end), 'middle']].filter(([x], i) => i || X(now) - x > 80).filter(([x], i, l) => i === l.length - 1 || x1 - x > 64 || !i);
-    put(box, `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Traders expect the price to stay between ${money(lo)} and ${money(hi)} until ${day(end, full)}">
-      <path class="op-fan" d="M${side(1).join('L')}L${side(-1).reverse().join('L')}Z"/><path class="op-edge" d="M${side(1).join('L')}"/><path class="op-edge" d="M${side(-1).join('L')}"/>
-      <line class="kx-g z" x1="${f1(X(now))}" x2="${f1(X(now))}" y1="${T}" y2="${B}"/><line class="op-now" x1="${f1(X(now))}" x2="${f1(x1)}" y1="${f1(Y(p))}" y2="${f1(Y(p))}"/>
-      <path class="kx-l main" d="M${hist.map(([t, q]) => `${f1(X(t))},${f1(Y(q))}`).join('L')}"/><circle class="kx-dot" cx="${f1(X(now))}" cy="${f1(Y(p))}" r="5"/>
-      ${mark.map(([q, l, c], i) => `<text class="op-m ${c}" x="${x1 + 10}" y="${f1(ys[i] - 2)}"><tspan class="v">${px(q)}</tspan><tspan x="${x1 + 10}" dy="17">${l}</tspan></text>`).join('')}
-      ${xs.map(([x, l, s]) => `<text class="kx-x" x="${f1(x)}" y="${H - 7}" style="text-anchor:${s}">${l}</text>`).join('')}</svg>`);
+    const ys = [Y(hi), Y(p), Y(lo)]; ys[0] = Math.max(T + 14, Math.min(ys[0], ys[1] - 40)); ys[2] = Math.min(B - 14, Math.max(ys[2], ys[1] + 40));
+    const word = (y, q, l, c) => `<text class="op-m ${c}" x="${x1 + 12}" y="${f1(y - 1)}"><tspan class="v">${px(q)}</tspan><tspan x="${x1 + 12}" dy="17">${l}</tspan></text>`;
+    // dates under it: the first of a month (or a few), as long as they keep clear of today and the last day
+    const far1 = far(), xs = [[xn, 'Today', 'cur'], [x1, brief(end), 'cur']], months = (end - t0) / DAY / 30.4 / (small ? 4 : 9), every = [1, 2, 3, 4, 6].find(k => k >= months) || 12, d = new Date(t0), w = far1 ? 66 : 50;
+    for (let k = 1; k < 200; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1); if (t >= end) break; if (new Date(t).getUTCMonth() % every) continue; const x = X(t); if (x > w / 2 && xs.every(([z]) => Math.abs(z - x) > w)) xs.push([x, day(t, far1 ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' }), '']); }
+    if (xs.length < 3 && h.length > 1 && xn > 110) xs.push([1, brief(h[0][2]), 'first']);
+    const html = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Traders expect the price to stay between ${money(lo)} and ${money(hi)} until ${day(end, full)}">
+      <defs><linearGradient id="op-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="op-g0"/><stop offset="1" class="op-g1"/></linearGradient><clipPath id="op-c"><rect class="op-open" x="${f1(xn)}" y="0" width="${f1(x1 - xn + 8)}" height="${H}"/></clipPath></defs>
+      ${K.ticks(a, b, 4).filter(q => Y(q) > T + 4 && Y(q) < B - 6).map(q => `<line class="kx-g" x1="0" x2="${x1}" y1="${f1(Y(q))}" y2="${f1(Y(q))}"/>`).join('')}<line class="kx-g z" x1="0" x2="${x1}" y1="${B}" y2="${B}"/>
+      ${h.length > 1 ? `<path fill="url(#op-g)" d="${line}L${f1(xn)},${B}L${f1(X(h[0][0]))},${B}Z"/>` : ''}
+      <g clip-path="url(#op-c)">${layers.map(s => `<path class="op-fan${s > 1 ? ' out' : ''}" d="${fan(s)}"/>`).join('')}<path class="op-edge" d="M${side(1).join('L')}"/><path class="op-edge" d="M${side(-1).join('L')}"/><line class="op-mid" x1="${f1(xn)}" x2="${x1}" y1="${f1(Y(p))}" y2="${f1(Y(p))}"/><circle class="op-tip" cx="${x1}" cy="${f1(Y(hi))}" r="4"/><circle class="op-tip" cx="${x1}" cy="${f1(Y(lo))}" r="4"/></g>
+      <line class="op-today" x1="${f1(xn)}" x2="${f1(xn)}" y1="${T}" y2="${B}"/><path class="op-line" d="${line}"/><circle class="op-halo" cx="${f1(xn)}" cy="${f1(Y(p))}" r="11"/><circle class="op-dot" cx="${f1(xn)}" cy="${f1(Y(p))}" r="5.5"/>
+      ${word(ys[0], hi, `+${pct(m, 1)}`, 'up')}${word(ys[2], lo, `−${pct(m, 1)}`, 'dn')}<rect class="op-tag" x="${x1 + 8}" y="${f1(ys[1] - 13)}" width="${Math.max(tag, px(p).length * 8.2 + 18)}" height="26" rx="8"/><text class="op-tag-t" x="${x1 + 8 + Math.max(tag, px(p).length * 8.2 + 18) / 2}" y="${f1(ys[1] + 5)}">${px(p)}</text>
+      ${xs.map(([x, l, c]) => `<text class="kx-x ${c}" x="${f1(x)}" y="${H - 7}"${c === 'first' ? ' style="text-anchor:start"' : ''}>${l}</text>`).join('')}
+      <g class="op-hov" hidden><line class="kx-cross on" y1="${T}" y2="${B}"/><circle class="op-dot" r="5"/><circle class="op-dot" r="5"/></g></svg>`;
+    const same = box._h === html; put(box, html); if (same) return;
+    const svg = box.firstChild; if (shown !== opt.exp) { shown = opt.exp; svg.classList.add('go'); }
+    // pointing at the past shows the price that day, at the future the range by then
+    const g = svg.querySelector('.op-hov'), [c, d1, d2] = g.children, tip = tipFor(box, W), set = (e, x, y) => { e.setAttribute('cx', x); e.setAttribute('cy', y); }, clear = () => { g.setAttribute('hidden', ''); tip.hide(); };
+    svg.onpointermove = svg.onpointerdown = e => {
+      const mx = e.clientX - svg.getBoundingClientRect().left; if (mx < 0 || mx > x1 + 4) return clear();
+      let x, y, y2, text;
+      if (mx <= xn) { const r = h.reduce((q, z) => Math.abs(X(z[0]) - mx) < Math.abs(X(q[0]) - mx) ? z : q); x = X(r[0]); y = y2 = Y(r[1]); text = `<b>${money(r[1])}</b><small>${day(r[2], full)}</small>`; }
+      else { const t = Math.min(end, now + Math.max(1, Math.round((now + (mx - xn) / (x1 - xn) * (end - now) - now) / DAY)) * DAY), w2 = m * Math.sqrt((t - now) / (end - now)); x = X(t); y = Y(p * (1 + w2)); y2 = Y(p * (1 - w2)); text = `<b>${px(p * (1 - w2))} to ${px(p * (1 + w2))}</b><small>Expected by ${day(t, full)}</small>`; }
+      g.removeAttribute('hidden'); c.setAttribute('x1', x); c.setAttribute('x2', x); set(d1, x, y); set(d2, x, y2); tip.show(x < W / 2 ? x + 14 : x - 14, Math.max(0, Math.min(B - 60, y - 62)), text);
+    };
+    svg.onpointerleave = svg.onpointercancel = clear;
   }
 
   // ── Profit calculator ───────────────────────────────────────────────────
