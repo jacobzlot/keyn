@@ -170,12 +170,29 @@
     });
   }
 
+  // Labels of height h, wanted at these heights (from the top down), moved as little as it takes for none to touch
+  function apart(want, h, top, bottom) {
+    const g = [];   // runs of touching labels, each centred on where its labels want to be
+    want.forEach(y => {
+      g.push({ n: 1, y });
+      for (let b = g[g.length - 1], a = g[g.length - 2]; a && b.y - a.y < (a.n + b.n) * h / 2; b = a, a = g[g.length - 2]) { g.pop(); a.y = (a.y * a.n + b.y * b.n) / (a.n + b.n); a.n += b.n; }
+    });
+    const out = g.flatMap(r => Array.from({ length: r.n }, (_, i) => r.y + (i - (r.n - 1) / 2) * h));
+    for (let i = 0, y = top + h / 2; i < out.length; i++, y += h) y = out[i] = Math.max(out[i], y);
+    for (let i = out.length - 1, y = bottom - h / 2; i >= 0; i--, y -= h) y = out[i] = Math.min(out[i], y);
+    return out;
+  }
+  // White on a colour, or dark where white would be hard to read
+  const inkOn = c => { const l = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05) >= 3 ? '#fff' : '#101828'; };
+
   // ── Lines over periods ──────────────────────────────────────────────────
   // series: [{ name, v: [...], look: main | grey | thin | past, c: a colour of its own, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
-  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks, steps = 3 }) {
+  // tags: a filled label on the axis for each named series, at its latest value and, while pointing, at that day's; written with this format. when: names the item pointed at, under the line
+  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks, steps = 3, tags, when }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
-    const small = W < 460, endW = ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
+    const small = W < 460, tg = tags ? series.map((s, k) => ({ s, k })).filter(t => t.s.name && t.s.v.some(fin)) : [], tagV = Math.max(0, ...tg.flatMap(({ s }) => { const v = s.v.filter(fin); return [tags(Math.min(...v)).length, tags(Math.max(...v)).length]; })) * (small ? 6.8 : 7.6) + (small ? 10 : 16), tagK = small ? 38 : 47;
+    const endW = tg.length ? tagK + tagV + 8 : ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
     const vals = series.flatMap(s => s.v).filter(fin); if (!vals.length) return;
     let hi = hiFix ?? Math.max(...vals), lo = loFix ?? Math.min(...vals), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.1 || 1;
     if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else lo -= pad;
@@ -200,12 +217,22 @@
     const every = Math.ceil(Math.max(small ? 40 : 56, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 10) / ((W - endW) / n));
     if (!marks) g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
-      ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y">${axis(v)}</text>`}`).join('')}${g}
-      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"${s.c ? ` style="fill:${s.c}"` : ''}/>`).join('')}</svg>`;
+      ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8 + (tg.length ? tagK + (small ? 5 : 8) : 0)}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y" data-y="${f1(Y(v))}">${axis(v)}</text>`}`).join('')}${g}
+      <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"${s.c ? ` style="fill:${s.c}"` : ''}/>`).join('')}</svg>${tg.map(({ s, k }) => `<span class="kx-tg ${s.look || ''}${small ? ' sm' : ''}" data-s="${k}" style="width:${f1(tagK + tagV)}px;--k:${tagK}px${s.c ? `;--c:${s.c};--t:${inkOn(s.c)}` : ''}"><i>${esc(s.name)}</i><b></b></span>`).join('')}${when ? '<span class="kx-when" hidden></span>' : ''}`;
+    const day = box.querySelector('.kx-when'), tagE = [...box.querySelectorAll('.kx-tg')], yl = [...box.querySelectorAll('.kx-y')], last = tg.map(({ s }) => s.v.filter(fin).pop());
+    const place = i => {
+      const h = small ? 20 : 24, on = tg.map((t, j) => ({ e: tagE[j], v: i == null ? last[j] : t.s.v[i] })).filter(t => { t.e.hidden = !fin(t.v); return !t.e.hidden; }).sort((a, b) => b.v - a.v);
+      const at = apart(on.map(t => Y(t.v)), h, T - 8, B + 8);
+      on.forEach((t, j) => { t.e.style.top = `${f1(at[j] - h / 2)}px`; t.e.lastChild.textContent = tags(t.v); });
+      yl.forEach(e => { e.style.visibility = at.some(y => Math.abs(y - e.dataset.y) < h / 2 + 7) ? 'hidden' : ''; });   // a tag covers the axis
+    };
+    if (tg.length) place(null);
     const cross = box.querySelector('.kx-cross'), hd = [...box.querySelectorAll('.kx-hd')];
     hover(box, n, x => Math.round((x - x0) / (xw / (n - 1))), i => {
       cross.classList.toggle('on', i != null);
       if (i != null) { cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); }
+      if (tg.length) place(i);
+      if (day) { day.hidden = i == null; if (i != null) { day.textContent = when(i); const r = day.offsetWidth / 2; day.style.left = `${f1(Math.max(r, Math.min(W - r, X(i))))}px`; } }
       hd.forEach((c, k) => { const v = i == null ? null : series[k].v[i]; c.classList.toggle('on', fin(v)); if (fin(v)) { c.setAttribute('cx', X(i)); c.setAttribute('cy', Y(v)); } });
       if (pick) pick(i);
     });

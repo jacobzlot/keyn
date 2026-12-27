@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const K = window.KeynKit, { fin, NA, esc, money, spct, pct, dir } = K, rad = Math.PI / 180;
+  const K = window.KeynKit, { fin, esc, money, pct } = K, rad = Math.PI / 180;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   let cx = null, S = {};
   const f1 = v => v.toFixed(1);
@@ -49,7 +49,7 @@
   const START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];   // the first of each month in a leap year
   // a colour of its own for each year back, so that switching years never repaints the others
   const HUES = ['#7a2fe6', '#36a3f5', '#98a2b3', '#ee46bc', '#0e9384', '#f79009', '#344054', '#84caff', '#a15c00', '#85c88a'];
-  // Each year has its own colour; those further back than the colours go are grey
+  // Each year has its own colour; those further back than the colours go are grey, and only the latest ten on show have a tag
   const hue = y => HUES[lastYear - y] || '#c3c9d3', MANY = 10;
   let years = [], lastYear = 0, span2 = null, avgOn = false;   // years to choose from, newest first; the two ends of the slider; the average line
   let seasFrom = null;
@@ -75,15 +75,10 @@
     const day = i => { let m = 11; while (START[m] > i) m--; return `${MONTHS[m]} ${i - START[m] + 1}`; };
     slider();
     chart('ov-seas-fig', b => {
-      const l = inSpan(), rows = l.map(row), m = mean(rows), key = $('ov-seas-key'), chips = l.slice(0, MANY), can = l.filter(y => y !== years[0]).length > 1;
+      const l = inSpan(), rows = l.map(row), m = mean(rows), can = l.filter(y => y !== years[0]).length > 1, small = b.clientWidth < 460;
       const btn = $('ov-seas-avg'); btn.hidden = years.length < 3; btn.disabled = !can; btn.setAttribute('aria-pressed', avgOn && can);
-      put(key, chips.map(y => `<span class="kse" data-y="${y}" style="--c:${hue(y)}"><span><i></i>${y}</span><b></b></span>`).join('') + (l.length > MANY ? `<span class="kse-m">and ${l.length - MANY} earlier</span>` : '') + (avgOn && can ? '<span class="kse avg"><span><i></i>Average</span><b></b></span>' : '') + '<span class="kf-w"></span>');
-      const when = key.querySelector('.kf-w'), tell = (e, v) => { e.textContent = fin(v) ? spct(v, 1) : NA; e.className = dir(v); }, avgB = key.querySelector('.avg b');
-      const read = i => { chips.forEach(y => tell(key.querySelector(`[data-y="${y}"] b`), row(y).v[i == null ? (y === years[0] ? today : 365) : i])); if (avgB) tell(avgB, m ? m.v[i == null ? 365 : i] : null); };
-      read(null);
-      const series = avgOn && m ? [...rows, m] : rows;
-      K.lines(b, { items: rows[0].v.map(() => ({ l: '' })), series, axis: v => pct(v), fmt: v => pct(v), steps: 5, ends: false, area: rows[0].y === years[0], H: b.clientWidth < 460 ? 260 : 340, marks: START.map((s, i) => [s, MONTHS[i]]), label: `Price since the start of the year, ${rows.map(r => r.y).reverse().join(', ')}${avgOn && m ? ', and their average' : ''}`,
-        pick: i => { read(i); when.textContent = i == null ? '' : day(i); } });
+      const series = (avgOn && m ? [...rows, { ...m, name: 'Avg' }] : rows).map((r, i) => r.y && i < MANY ? { ...r, name: String(r.y) } : r);
+      K.lines(b, { items: rows[0].v.map(() => ({ l: '' })), series, axis: v => pct(v), fmt: v => pct(v), tags: v => pct(v, 1), when: day, steps: 5, ends: false, area: rows[0].y === years[0], H: small ? 280 : 340, marks: START.map((s, i) => [s, MONTHS[i]]), label: `Price since the start of the year, ${rows.map(r => r.y).reverse().join(', ')}${avgOn && m ? ', and their average' : ''}` });
       const svg = b.querySelector('svg'); if (rows.length > 5) svg.classList.add('thin'); if (avgOn && m) { const e = svg.querySelector('.kx-l.avg'); e.parentNode.insertBefore(e, svg.querySelector('.kx-dot')); }
       if (rows[0].y !== years[0]) { const d = b.querySelector('.kx-dot'); if (d) d.remove(); }
     });
@@ -111,8 +106,8 @@
     const again = () => { const b = $('ov-seas-fig'); if (drawn['ov-seas-fig']) drawn['ov-seas-fig'](b); };
     $('ov-seas-avg').addEventListener('click', () => { avgOn = !avgOn; again(); });
     // pointing at a year brings its line to the front
-    const on = e => { const k = e.target.closest('.kse'), svg = $('ov-seas-fig').querySelector('svg'); if (!svg) return; const l = inSpan(), i = !k ? -1 : k.dataset.y ? l.indexOf(+k.dataset.y) : l.length; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
-    $('ov-seas-key').addEventListener('pointerover', on); $('ov-seas-key').addEventListener('pointerleave', on);
+    const fig = $('ov-seas-fig'), on = e => { const k = e.type === 'pointerover' && e.target.closest('.kx-tg'), svg = fig.querySelector('svg'); if (!svg) return; const i = k ? +k.dataset.s : -1; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
+    fig.addEventListener('pointerover', on); fig.addEventListener('pointerleave', on);
   }
 
   // ── Money in and out ────────────────────────────────────────────────────
