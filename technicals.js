@@ -307,14 +307,15 @@
 
   window.KeynTech = { mount, unmount, redraw, intro: codeRain };
 
-  // ── Ambient digit rain in the empty side margins ─────────────────────────
-  // Starts a few seconds after Technicals opens: each margin column is a lane that
+  // ── Ambient digit rain behind the page ───────────────────────────────────
+  // Starts a few seconds after Technicals opens, across the whole width and behind
+  // everything on the page, faint enough to read over: each column is a lane that
   // sends a new strand down after the previous one, every strand at the same
   // constant speed, digits flickering, leaving through the bottom edge. Every lane
   // runs for the first `full` ms, then each stops at its own random moment over the
   // next `fade` ms, so fewer and fewer columns fall until none do; the canvas goes
   // once the last strand has left.
-  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000, full: 10000, fade: 20000 };
+  const RAIN = { delay: 4000, v: 0.1, cw: 16, lh: 17, flip: 140, ramp: 6000, full: 10000, fade: 20000, share: 0.5, dim: [0.1, 0.2] };   // share: of the columns used. dim: how faint, from and to
   let rain = null;
   function stopRain() {
     if (!rain) return;
@@ -333,18 +334,13 @@
     function layout() {
       if (rain !== R) return;
       const W = innerWidth, H = innerHeight, t = now();
-      const box = root ? root.getBoundingClientRect() : { left: 0, right: W }, gl = box.left - 16, gr = box.right + 16;
       R.W = W; R.H = H; R.lanes = [];
       for (let x = 4; x + RAIN.cw <= W; x += RAIN.cw) {
-        if ((x + RAIN.cw > gl && x < gr) || Math.random() > 0.6) continue;
+        if (Math.random() > RAIN.share) continue;
         R.lanes.push({ x: x + RAIN.cw / 2, drops: [], next: t + Math.random() * RAIN.ramp, stop: RAIN.full + Math.random() * RAIN.fade });
       }
       if (R.lanes.length && !R.started) { R.started = true; R.lanes[(Math.random() * R.lanes.length) | 0].next = t; }
-      if (!R.lanes.length) {                       // no empty margin at this width
-        cancelAnimationFrame(R.raf); R.raf = 0;
-        if (R.cv) { R.cv.remove(); R.cv = null; }
-        return;
-      }
+      if (!R.lanes.length) return;
       if (!R.cv) {
         R.cv = document.createElement('canvas');
         R.cv.className = 'tx-rain';
@@ -368,7 +364,7 @@
         if (L.next < t - 1000) L.next = t;          // tab was hidden: don't spawn a backlog
         if (t >= L.next && L.next < L.stop) {
           const len = 4 + ((Math.random() * 11) | 0), gap = 60 + Math.random() * 520;
-          L.drops.push({ born: L.next, len, ch: Array.from({ length: len }, digit), a: 0.4 + Math.random() * 0.45, flip: t });
+          L.drops.push({ born: L.next, len, ch: Array.from({ length: len }, digit), a: RAIN.dim[0] + Math.random() * (RAIN.dim[1] - RAIN.dim[0]), flip: t });
           L.next += (len * LH + gap) / RAIN.v;      // next strand follows this one's tail
         }
         L.drops = L.drops.filter(d => d.born + (H + d.len * LH) / RAIN.v > t);
