@@ -3,6 +3,7 @@
  *
  *   home.js         this file. window.KEYNHome: helpers + KEYNHome.define(type, block)
  *   home-blocks.js  the other blocks: earnings calendar, my stocks, stock ideas, analyst moves
+ *   home-macro.js   the Macro block
  *   home-tree.js    the shapes a page can have, and what a move or a resize does to it
  *   home-layout.js  which blocks show, where and how large; the Customize mode
  *
