@@ -2252,7 +2252,10 @@ TX_SHOW = {"1D": ("sessions", 1), "5D": ("sessions", 5), "1M": ("days", 30), "3M
            "6M": ("days", 182), "YTD": ("ytd", 0), "1Y": ("days", 365), "5Y": ("days", 1826), "ALL": None}
 
 
-def _tech_bars(sym, rng, iv, picked):
+TX_BEFORE = 600   # candles sent from before the range, to drag the chart back into
+
+
+def _tech_bars(sym, rng, iv, picked, warm=False):
     interval, fetch = TX_IV[iv]
 
     def get(yiv):
@@ -2300,7 +2303,10 @@ def _tech_bars(sym, rng, iv, picked):
         k = next(i for i, x in enumerate(ts) if x >= ts[-1] - show[1] * 86400)
     # session VWAP only where it reads cleanly: several candles a session, a month or less shown
     vwap = intraday and iv != "4h" and rng in ("1D", "5D", "1M")
-    out = tech_analysis.chart_series(ts, O, H, L, C, V, k, session if vwap else None)
+    if warm:
+        out = tech_analysis.candles(ts, O, H, L, C, V, k, TX_BEFORE, session if vwap else None)
+    else:
+        out = tech_analysis.chart_series(ts, O, H, L, C, V, k, session if vwap else None)
     if not out:
         raise UpstreamError("no price history", 404)
     out.update(interval=iv, tz=meta.get("exchangeTimezoneName") or "America/New_York", range=rng)
@@ -2331,16 +2337,17 @@ def _merge_4h(ts, O, H, L, C, V, session):
 @require_feature("technicals")
 def api_stock_technicals_bars(sym):
     """Candles of a chosen size, with the chart's studies, for the Technicals chart.
-    ?range= picks the window; ?interval= the candle size (default: the range's own)."""
+    ?range= picks the window; ?interval= the candle size (default: the range's own); ?warm=1 sends the candles
+    alone with some from before the range (the chart works out its own studies; without it, pages loaded earlier)."""
     sym = valid_symbol(sym).upper()
     rng, picked = request.args.get("range", ""), request.args.get("interval", "")
-    iv = picked or TX_AUTO.get(rng)
+    iv, warm = picked or TX_AUTO.get(rng), request.args.get("warm") == "1"
     if sym == KEYN_SYM or iv not in TX_FIT or rng not in TX_FIT[iv]:
         return jsonify({"error": "not available"}), 404
     ttl = 3600 if iv in ("1wk", "1mo") else 60
     try:
-        return per_viewer(json_response(cached(f"txbars:{sym}:{rng}:{iv}:{int(bool(picked))}", ttl,
-                                               lambda: _tech_bars(sym, rng, iv, bool(picked))), ttl), ttl)
+        return per_viewer(json_response(cached(f"txbars:{sym}:{rng}:{iv}:{int(bool(picked))}:{int(warm)}", ttl,
+                                               lambda: _tech_bars(sym, rng, iv, bool(picked), warm)), ttl), ttl)
     except Exception as e:
         return error_response(e)
 
