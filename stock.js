@@ -114,6 +114,7 @@
   const NAV = {
     overview: [['overview']],
     trades: [['trades']],
+    holdings: [['holdings', 'Holdings']],
     business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
     financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
     growth: [['growth']],
@@ -132,11 +133,13 @@
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
   const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the nine tabs
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
+  const NOT_FUNDS = new Set(['business', 'financials', 'growth', 'valuation', 'ownership']);   // a fund has no sales, no insiders and no fair value
   const ALWAYS = new Set(['overview', 'analysis', 'calls']);
   function paneHasContent(name) {
     if (name === 'trades') return isKeyn;
     if (isKeyn) return name === 'overview';   // the server takes no ratings of our own index
     if (isOther && TAB_OF[name] === 'community') return false;   // an index, a currency or a coin can't be rated or written about
+    if (stock && stock.is_etf && NOT_FUNDS.has(TAB_OF[name])) return false;
     if (name === 'technicals') return !!window.KeynTech;
     if (PARTS[name]) return PARTS[name].some(paneHasContent);
     return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
@@ -255,6 +258,7 @@
     if (window.KeynViews) KeynViews.render();
     if (window.KeynPages) KeynPages.render();
     if (window.KeynOverview) KeynOverview.render();
+    if (window.KeynFund) KeynFund.render();
     if (tabsFinal) applyTabs(); else markMenus();
     const want = location.hash.slice(1);
     if (!hashDone && want && want !== tab && resolve(want)) goTo(want, false);
@@ -318,6 +322,7 @@
     if (tab === 'overview') drawChart();
     partsOf(tab).forEach(p => { if (window.KeynViews) KeynViews.draw(p); if (window.KeynPages) KeynPages.draw(p); });
     if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
+    if (window.KeynFund) KeynFund.draw();
   }
 
   // ── Technicals: the page is dark while the tab is open; its Chart page is drawn by technicals.js ──
@@ -391,6 +396,15 @@
     if (ratings) renderBadge(ratings.keyn);
     updateTabs();
     loadExtras();
+    if (stock.is_etf) return loadFund();   // part of the first round: the page settles with it
+  }
+
+  // What a fund holds and how it did (stock-fund.js). A fund nobody opened before is read from its SEC report first: ask again
+  let fund = null;
+  async function loadFund(n = 0) {
+    try { fund = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/fund`); } catch (e) { return; }
+    renderAbout(); renderQuick(); updateTabs();
+    if (fund.reading && n < 8) setTimeout(() => loadFund(n + 1), 2500 + n * 500);
   }
 
   // Indexes and coins: Yahoo's chart and quote can name different days as the previous close. The chart follows the
@@ -521,8 +535,9 @@
   // ── Stats column (next to the chart) ──────────────────────────────────────
   let extras = null;      // /api/stock/<sym>/extras (short interest, put/call, size rank)
   async function loadExtras() {
-    if (isOther || (stock && stock.is_etf)) return;
+    if (isOther) return;
     try { extras = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/extras`); } catch (e) { extras = {}; }
+    if (stock.is_etf) extras = { put_call: extras.put_call };   // the rest is about companies
     renderTags();
     updateTabs();
   }
@@ -537,6 +552,20 @@
   }
 
   const tipAttr = t => t ? ` data-tip="${esc(t)}" tabindex="0"` : '';
+
+  // A year of a fund's dividends over its price; 0 when it paid none
+  function fundYield() {
+    const d = fund && fund.dividends, p = headerQuote().price; if (!d || !p) return null;
+    const from = new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10);
+    return d.rows.filter(r => r[0] > from).reduce((a, r) => a + r[1], 0) / p;
+  }
+  // The value of what a fund holds is worked out once a day, some time after the close: it belongs to the last close or the one before
+  function premium(nav, L, q) {
+    if (!(nav > 0)) return null;
+    const now = L.price ?? q.price, before = L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close;
+    const all = (L.state === 'REGULAR' ? [before] : [now, before]).filter(p => p > 0).map(p => p / nav - 1).sort((a, b) => Math.abs(a) - Math.abs(b)), d = all[0];
+    return d == null || Math.abs(d) > 0.1 ? null : Math.abs(d) < 5e-5 ? 'Equal' : `${pctFrac(Math.abs(d))} ${d > 0 ? 'above' : 'below'}`;
+  }
 
   // Key statistics beside the chart (under it on a small screen): a name with its figure right below it, twelve to a stock, nothing else
   function renderQuick() {
@@ -554,10 +583,10 @@
     } else {
       const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm, cap = L.marketCap ?? q.market_cap;
       const ne = prof && prof.earnings && prof.earnings.next_date, dy = q.dividend_yield, usd = v => v != null ? money(v) : null;
-      if (!isIndex) {
-        add(isEtf ? 'Net assets' : 'Market cap', isEtf ? (st.net_assets ? big(st.net_assets, true, cur.sign) : null) : cap ? big(cap, true, cur.sign) : null);
+      if (!isIndex && !isEtf) {
+        add('Market cap', cap ? big(cap, true, cur.sign) : null);
         add('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null);
-        add('Dividend yield', dy ? pctPts(dy) : (stock && !isEtf && q.price ? 'None' : null));
+        add('Dividend yield', dy ? pctPts(dy) : (stock && q.price ? 'None' : null));
       }
       const V = () => add('Volume', vol ? big(vol, false) : null), A = () => add('Average volume', avg ? big(avg, false) : null);
       const range = () => { add('52-week high', usd(L.high52 ?? q.high_52w)); add('52-week low', usd(L.low52 ?? q.low_52w)); };
@@ -565,10 +594,16 @@
       const today = () => { add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); add('Open price', usd(L.open ?? q.open)); };
       // in pairs, as they stand beside the chart: high and low, open and close
       if (isIndex) { today(); close(); range(); V(); A(); }
+      else if (isEtf) {
+        const f = (prof && prof.fund) || {}, me = (fund && fund.alike && fund.alike.me) || {}, size = me.size || st.net_assets, fee = me.fee ?? f.fee, y = fundYield();
+        add('Net assets', size ? big(size, true, cur.sign) : null); add('Yearly fee', fee != null ? pctFrac(fee) : null);
+        add('Dividend yield', y != null ? (y ? pctFrac(y) : 'None') : dy ? pctPts(dy) : null); add(`<span class="sk-dotted"${tipAttr('What a share costs against what the fund holds for it, at the last close.')}>Price vs value</span>`, premium(f.nav, L, q));
+        add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); V(); A(); range(); close();
+        add('Launched', f.started ? date(new Date(f.started * 1000).toISOString(), { month: 'short', year: 'numeric' }) : null);
+      }
       else if (isOther) { V(); A(); today(); close(); range(); }
       else { A(); today(); V(); range(); close(); }
-      if (isEtf) add('Expense ratio', st.expense_ratio != null ? pctFrac(st.expense_ratio) : null);
-      else if (!isIndex) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
+      if (!isIndex && !isEtf) add('Next earnings', ne && ne * 1000 > Date.now() - 86400000 ? date(new Date(ne * 1000).toISOString()) : null);
     }
     const html = items.length ? `<dl class="ko-g n${items.length}">${items.join('')}</dl>` : '';
     if ($('sk-quick').dataset.html !== html) { $('sk-quick').dataset.html = html; $('sk-quick').innerHTML = html; }
@@ -1119,6 +1154,13 @@
     if (stock && stock.industry) {
       fact('Industry', `<a href="list.html?industry=${encodeURIComponent(stock.industry)}">${esc(niceIndustry(stock.industry))}</a>`);
     } else fact('Industry', esc((p && p.industry) || ''));
+    if (stock && stock.is_etf) {
+      const f = (prof && prof.fund) || {}, fee = (fund && fund.alike && fund.alike.me && fund.alike.me.fee) ?? f.fee; facts.length = 0;
+      fact('Run by', esc(f.family || '')); fact('Kind', esc((f.category || '').replace(/^Trading--/, '').replace(/--/g, ' ')));
+      fact('Holdings', fund && fund.n ? num(fund.n, 0) : '');
+      fact('Launched', f.started ? date(new Date(f.started * 1000).toISOString()) : '');
+      fact('Fee on $10,000', fee != null ? `$${num(fee * 1e4, Math.abs(fee * 1e4 - Math.round(fee * 1e4)) > 0.05 ? 2 : 0)} a year` : '');
+    }
     const text = (p && p.summary) || '';
     if (!text && !facts.length) return;
     $('sk-about-title').textContent = `About ${SYM}`;
@@ -1612,7 +1654,7 @@
     const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
     if (syms.length < (shown.size ? 3 : 1)) { $('sk-related-wrap').hidden = true; return; }   // one or two cards don't make a row
     const [quotes, lines] = await Promise.all([getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`).catch(() => ({})), pastYear(syms)]);   // the names come with the quotes
-    if (run !== relRun) return;
+    if (run !== relRun || (window.KeynFund && KeynFund.alikeOn(fund))) return;   // a fund's similar funds are listed instead
     KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, lines)));
     $('sk-related-wrap').hidden = false;
     if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): only these
@@ -1833,10 +1875,11 @@
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
     const ctx = { SYM, isOther, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES,
-      get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, score: scoreData, extras, compare, moat: moatData }) };
+      get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, score: scoreData, extras, compare, moat: moatData, fund }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
     if (window.KeynOverview) KeynOverview.init(ctx);
+    if (window.KeynFund) KeynFund.init(ctx);
     if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
     initMenus();
     document.addEventListener('click', e => {

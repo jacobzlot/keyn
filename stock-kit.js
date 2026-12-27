@@ -172,7 +172,7 @@
 
   // ── Lines over periods ──────────────────────────────────────────────────
   // series: [{ name, v: [...], look: main | grey | thin | past, c: a colour of its own, d: the points to draw when v also fills gaps }]; marks: [[item, label]] instead of a label every so many items; gap: shade between the first two; ends: name the lines at their end
-  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks }) {
+  function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks, steps = 3 }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
     const small = W < 460, endW = ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
@@ -180,7 +180,7 @@
     let hi = hiFix ?? Math.max(...vals), lo = loFix ?? Math.min(...vals), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.1 || 1;
     if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else lo -= pad;
     hi += pad * 0.4;
-    const tk = axis ? ticks(lo, hi, 3) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
+    const tk = axis ? ticks(lo, hi, steps) : [], xw = W - endW - 8 - x0 - (x0 > 2 && !ends ? 10 : 0), X = i => x0 + i / (n - 1) * xw, Y = v => T + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (B - T);
     const pts = s => (s.d || s.v).map((v, i) => [X(i), fin(v) ? Y(v) : null]).filter(p => p[1] != null), base = Y(Math.max(lo, Math.min(hi, 0)));
     const P = series.map(pts);
     let g = !marks ? '' : marks.map(([i, l]) => `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${T}" y2="${B}" class="kx-g"/><text x="${f1(X(i) + 6)}" y="${H - 7}" class="kx-x" style="text-anchor:start">${esc(small ? l[0] : l)}</text>`).join('');
