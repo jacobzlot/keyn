@@ -55,49 +55,37 @@
 
   // ── The ready-made strategies ───────────────────────────────────────────
   function gallery() {
-    const chip = (name, list, on) => `<span class="op-chips" role="group">${list.map(([v, l, ic]) => `<button type="button" class="pg-chip${v === on ? ' on' : ''}" data-${name}="${v}" aria-pressed="${v === on}">${ic || ''}${l}</button>`).join('')}</span>`;
-    const card = x => {
-      const legs = S.place(x, O.opt); if (!legs) return `<div class="op-card off"><div class="op-card-c"></div><b>${x.name}</b><p>${x.text}</p><span class="op-card-f">No prices for it on this day</span></div>`;
-      const c = S.cost(legs) * SIDE, b = S.bounds(legs);
-      return `<button type="button" class="op-card" data-pick="${x.id}"><div class="op-card-c">${O.spark(legs)}</div><b>${x.name}</b><p>${x.text}</p>
-        <span class="op-card-f"><span>${c >= 0 ? 'Costs' : 'Pays you'} <b>${cash(c)}</b></span><span>Risk <b class="${b.min === -Infinity ? 'dn' : ''}">${cash(b.min * SIDE)}</b></span></span></button>`;
-    };
     const groups = S.GROUPS.filter(g => !G.type || g.id === G.type).map(g => [g, g.list.filter(x => !G.look || x.look.includes(G.look))]).filter(([, l]) => l.length);
-    put($('op-build'), topline(`Strategies for ${cx.SYM}`, '', '', `Prices for ${day(O.opt.exp * 1000, full)}`) + `
-      <div class="op-filter"><div><span>You expect</span>${chip('look', [['', 'Anything'], ...Object.entries(LOOKS).map(([k, l]) => [k, l, O.icon(k)])], G.look)}</div><div><span>Type</span>${chip('kind', [['', 'All'], ...S.GROUPS.map(g => [g.id, g.name])], G.type)}</div></div>
-      <button type="button" class="op-new" data-new><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><b>Build from scratch</b><span>Start empty and add your own calls, puts and shares</span></span></button>
-      ${groups.map(([g, l]) => `<section class="op-group"><h3 class="kf-t">${g.name}</h3><p>${g.text}</p><div class="op-cards">${l.map(card).join('')}</div></section>`).join('') || '<div class="pg-load">No strategy fits both. Try another type.</div>'}`);
+    put($('op-build'), topline('Strategies', '', '', `<button type="button" class="op-lk" data-new>Build from scratch</button>${O.dayBox()}`) + `
+      <div class="fr-top">${O.chips('look', [['', 'All'], ...Object.entries(LOOKS)], G.look, 'What you expect')}${O.sort('kind', [['', 'Every type'], ...S.GROUPS.map(g => [g.id, g.name])], G.type, 'Type of strategy')}</div>
+      ${groups.map(([g, l]) => `<section class="op-group"><h3 class="kf-t"><span class="sk-dotted"${cx.tipAttr(g.text)}>${g.name}</span></h3><div class="op-cards">${l.map(x => O.card(x, S.place(x, O.opt))).join('')}</div></section>`).join('') || '<div class="pg-load">No strategy fits both. Try another type.</div>'}`);
   }
 
   // ── The builder ─────────────────────────────────────────────────────────
   const box = (id, v, pre, o = '') => `<span class="op-num">${pre ? `<i>${pre}</i>` : ''}<input class="op-in" ${id} type="text" inputmode="decimal" autocomplete="off" value="${v}"${o}></span>`;
   const show3 = v => String(+(+v).toFixed(3)).replace(/^(\d+\.\d)$/, '$10'), dot = l => { const c = -l.side * l.n * l.paid * SIDE * B.mult; return `${c <= 0 ? 'Costs' : 'Pays'} <b>${cash(c)}</b>`; };
+  const pickOf = (f, list, on, name) => `<select class="op-in" data-f="${f}" aria-label="${name}">${list.map(([v, l]) => `<option value="${v}"${v === on ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   function legRow(l, i) {
-    const f = (name, html) => `<label class="op-lf ${name[0]}"><span>${name[1]}</span>${html}</label>`, g = (name, html) => `<div class="op-lf ${name[0]}"><span>${name[1]}</span>${html}</div>`;
-    return `<div class="op-leg ${l.side > 0 ? 'b' : 's'}" data-leg="${i}">
-      ${g(['side', 'Side'], O.sw('side', [[1, 'Buy'], [-1, 'Sell']], l.side, 'Buy or sell'))}
-      ${f(['n', plain(l) ? 'Contracts' : 'Shares'], box('data-f="n"', plain(l) ? l.n : l.n * SIDE, '', ' maxlength="6"'))}
-      ${g(['type', 'What'], plain(l) ? O.sw('type', ['call', 'put'].filter(t => O.opt.strikes(t).length).map(t => [t, t === 'call' ? 'Call' : 'Put']), l.type, 'Call or put') : `<b class="op-sh">${esc(cx.SYM)} shares</b>`)}
-      ${plain(l) ? f(['k', 'Strike'], `<select class="op-in" data-f="k">${O.opt.strikes(l.type).map(k => `<option value="${k}"${k === l.k ? ' selected' : ''}>${px(k)}</option>`).join('')}</select>`) : '<div class="op-lf k"></div>'}
-      ${f(['paid', plain(l) ? 'Price' : 'Share price'], box('data-f="paid"', show3(l.paid), '$'))}
-      <div class="op-lc">${dot(l)}</div><button type="button" class="op-x" data-del aria-label="Remove this leg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
+    const types = ['call', 'put'].filter(t => O.opt.strikes(t).length).map(t => [t, t === 'call' ? 'Call' : 'Put']);
+    return `<div class="op-leg" data-leg="${i}">${pickOf('side', [[1, 'Buy'], [-1, 'Sell']], l.side, 'Buy or sell')}${box('data-f="n"', plain(l) ? l.n : l.n * SIDE, '', ` maxlength="6" aria-label="${plain(l) ? 'Contracts' : 'Shares'}"`)}
+      ${plain(l) ? pickOf('type', types, l.type, 'Call or put') + pickOf('k', O.opt.strikes(l.type).map(k => [k, px(k)]), l.k, 'Strike') : '<b class="op-sh">Shares</b>'}${box('data-f="paid"', show3(l.paid), '$', ` aria-label="${plain(l) ? 'Price' : 'Share price'}"`)}
+      <span class="op-lc">${dot(l)}</span><button type="button" class="op-x" data-del aria-label="Remove this leg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
   }
   function builder() {
     const x = S.named(B.legs), some = B.legs.length > 0, full2 = B.legs.length >= 8;
-    put($('op-build'), `<button type="button" class="op-back" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>All strategies</button>
-      ${topline(x ? x.name : some ? 'Your strategy' : 'Build from scratch', '', '', `Expires ${day(O.opt.exp * 1000, full)}`)}
+    put($('op-build'), topline(x ? x.name : some ? 'Your strategy' : 'Build from scratch', '', '', `<button type="button" class="op-lk" data-back>All strategies</button>${O.dayBox()}`) + `
       <p class="kv-sub">${x ? x.text : some ? 'Your own mix of calls, puts and shares.' : 'Add a call, a put or shares, or click prices in the <a href="#chain" data-goto="chain">chain</a>.'}</p>
-      <div class="op-legs">${B.legs.map(legRow).join('')}</div>
-      <div class="op-add">${['call', 'put', 'stock'].map(t => `<button type="button" class="pg-chip" data-new-leg="${t}"${full2 || (t !== 'stock' && !O.opt.strikes(t).length) ? ' disabled' : ''}>+ ${{ call: 'Call', put: 'Put', stock: '100 shares' }[t]}</button>`).join('')}
+      ${some ? `<div class="op-leg head"><span>Side</span><span>Contracts</span><span>Type</span><span>Strike</span><span>Price</span><span>Total</span><span></span></div>${B.legs.map(legRow).join('')}` : ''}
+      <div class="op-add">${['call', 'put', 'stock'].map(t => `<button type="button" class="sk-read-more" data-new-leg="${t}"${full2 || (t !== 'stock' && !O.opt.strikes(t).length) ? ' disabled' : ''}>${{ call: 'Add a call', put: 'Add a put', stock: 'Add 100 shares' }[t]}</button>`).join('')}
         ${some ? `<label class="op-mult"><span class="sk-dotted"${cx.tipAttr('Trades the whole strategy this many times.')}>Times</span>${box('id="op-n"', B.mult, '', ' maxlength="4"')}</label>` : ''}</div>
       ${some ? `<div class="kv-stats op-stats" id="op-stats"></div><p class="op-now-l" id="op-now"></p>
-      <div class="op-out"><div><div class="kf-r" id="op-say" aria-live="polite"></div><div class="kf-c" id="op-fig" tabindex="0" role="slider" aria-label="Share price"></div>
-          <div class="op-slide"><div class="op-day"><output id="op-pill"></output><input type="range" class="op-r" id="op-i" min="0" max="${last()}" step="1" value="${B.i}" aria-label="Day"><div><span>Today</span><span>${last() ? O.word(O.opt.days[last()]) : ''}</span></div></div>
-          <div class="op-day"><output id="op-vp"></output><input type="range" class="op-r mid" id="op-dv" min="-50" max="50" step="1" value="${Math.round(B.dv * 100)}" aria-label="Change in volatility"><div><span>Calmer</span><span>Wilder</span></div></div></div></div>
-        <div><div class="op-mh"><h3 class="kf-t">Profit by price and day</h3><span class="op-rg">${box('id="op-lo"', B.lo, '$', ' aria-label="Lowest share price"')}<em>to</em>${box('id="op-hi"', B.hi, '$', ' aria-label="Highest share price"')}</span></div><table class="pg-heat op-map" id="op-map"></table></div></div>` : ''}`);
+      <div class="kv-grid op-out"><div><div class="kf-h"><h3 class="kf-t">Profit by share price</h3><span class="kf-w" id="op-say-at"></span></div><div class="kf-r" id="op-say" aria-live="polite"></div><div class="kf-c" id="op-fig" tabindex="0" role="slider" aria-label="Share price"></div>
+          <div class="op-slide"><label><span>Day <b id="op-pill"></b></span><input type="range" class="op-r" id="op-i" min="0" max="${last()}" step="1" value="${B.i}"></label><label><span><span class="sk-dotted"${cx.tipAttr('How much options would be priced for if traders expected more or less movement than now.')}>Volatility</span> <b id="op-vp"></b></span><input type="range" class="op-r" id="op-dv" min="-50" max="50" step="1" value="${Math.round(B.dv * 100)}"></label></div></div>
+        <div><div class="kf-h"><h3 class="kf-t">Profit by price and day</h3><span class="op-rg">${box('id="op-lo"', B.lo, '$', ' aria-label="Lowest share price"')}<em>to</em>${box('id="op-hi"', B.hi, '$', ' aria-label="Highest share price"')}</span></div><table class="pg-heat op-map" id="op-map"></table></div></div>` : ''}`);
     if (some) results();
   }
-  O.browse = look => { G.look = look; G.type = ''; B.legs = null; B.free = false; show(); };
+  O.ready = id => { start(S.place(S.BY[id], O.opt), { id }); show(); };
+
   O.VIEWS.strategies = () => B.legs ? builder() : gallery();
 
   function results() { stats(); map(); chart('strategies', 'op-fig', b => { map(); graph(b); }); }
@@ -110,29 +98,24 @@
       + st('Breaks even at', e.length ? e.map(x => px(+x.toFixed(2))).join(' and ') : O.NA, 'The share price on the last day at which you neither make nor lose money.')
       + (fin(odds) ? st('Chance of a profit', pct(odds), 'If the price moves as much as traders expect and you hold until it expires.') : ''));
     // what moves it from here
-    const { p, t } = O.opt, w = p >= 400 ? 10 : 1, now = worth(p, t, 0), up = worth(p + w / 2, t, 0) - worth(p - w / 2, t, 0), dayOn = t > 1 / 365 ? worth(p, t - 1 / 365, 0) - now : null, vol = worth(p, t, 0.01) - now, part = (v, l) => `<span><b class="${tone(v)}">${gain(v) || '$0'}</b> ${l}</span>`;
-    put($('op-now'), part(up, `if the price rises $${w}`) + (dayOn == null ? '' : part(dayOn, 'for each day that passes')) + part(vol, 'if volatility rises a point'));
+    const { p, t } = O.opt, w = p >= 400 ? 10 : 1, now = worth(p, t, 0), up = worth(p + w / 2, t, 0) - worth(p - w / 2, t, 0), dayOn = t > 1 / 365 ? worth(p, t - 1 / 365, 0) - now : null, vol = worth(p, t, 0.01) - now, part = (v, l) => `<span><b>${gain(v) || '$0'}</b> ${l}</span>`;
+    put($('op-now'), part(up, `if the price rises $${w}`) + (dayOn == null ? '' : part(dayOn, 'each day that passes')) + part(vol, 'if volatility rises a point'));
   }
   function say() {
-    const s = over ?? B.at, v = profit(s, B.i), b = S.bounds(B.legs), risk = b.min < 0 && b.min > -Infinity ? -b.min * SIDE * B.mult : 0, end = B.i === last(), name = B.i ? O.word(O.opt.days[B.i]) : 'today';
-    put($('op-say'), `<span class="kf-k"><span class="kf-n">At ${money(s)} ${B.i ? 'on ' : ''}${name}</span><b class="${tone(v)}">${gain(v) || '$0'}</b>${risk && Math.round(v) ? `<em class="${tone(v)}">${K.spct(v / risk)} of your risk</em>` : ''}</span>`);
-    pill($('op-i'), $('op-pill'), B.i / Math.max(1, last()), end && B.i ? `${O.word(O.opt.days[B.i])}, expires` : B.i ? name : 'Today'); $('op-i').setAttribute('aria-valuetext', name);
-    pill($('op-dv'), $('op-vp'), B.dv + 0.5, Math.round(B.dv * 100) ? `Volatility ${K.spct(B.dv).replace('%', '')} points` : 'Volatility as now');
+    const s = over ?? B.at, v = profit(s, B.i), e = profit(s, last()), name = B.i ? O.word(O.opt.days[B.i]) : 'Today', part = (sw, l, x) => `<span class="kf-k"><span class="kf-n"><i class="ksw ${sw}"></i>${l}</span><b class="${tone(x)}">${gain(x) || '$0'}</b></span>`;
+    $('op-say-at').textContent = `At ${money(s)}`; put($('op-say'), (B.i === last() ? '' : part('v', name, v)) + part('op-kd', 'When it expires', e));
+    $('op-pill').textContent = name; $('op-i').setAttribute('aria-valuetext', name); $('op-i').style.setProperty('--u', B.i / Math.max(1, last()));
+    const d = Math.round(B.dv * 100), t = d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} points` : 'As now'; $('op-vp').textContent = t; $('op-dv').setAttribute('aria-valuetext', t); $('op-dv').style.setProperty('--u', B.dv + 0.5);
     const g = $('op-fig'); [['min', B.lo], ['max', B.hi], ['now', B.at]].forEach(([a, x]) => g.setAttribute('aria-value' + a, x)); g.setAttribute('aria-valuetext', `${money(B.at)}: ${gain(profit(B.at, B.i)) || '$0'}`);
     return { s, v };
   }
-  // the words above a slider follow its handle, and stay inside its ends
-  function pill(i, o, u, text) {
-    i.style.setProperty('--u', u); o.textContent = text; o.style.left = `calc(${(u * 100).toFixed(2)}% + ${(9 - u * 18).toFixed(1)}px)`;
-    const w = i.offsetWidth, half = o.offsetWidth / 2, x = 9 + u * (w - 18); o.style.setProperty('--dx', Math.round(Math.max(half - x, Math.min(0, w - half - x))) + 'px');
-  }
 
-  // Profit up, share price across. The strong line is the day chosen, the dashed one the day it expires, the soft hill
-  // behind them where the price is likely to be. Each strike hangs from the top and can be dragged
+  // Profit up, share price across. The strong line is the day chosen, the dashed one the day it expires. Each strike hangs
+  // from the top and can be dragged
   const FIG = 356, side = W => W < 460 ? 48 : 58;
   function graph(host) {
     const { s, v } = say(), W = Math.round(host.clientWidth), H = FIG, small = W < 460; if (W < 80) return;
-    const { lo, hi } = B, { p, vol, days } = O.opt, end = last(), x1 = W - side(W), X = q => 2 + (q - lo) / (hi - lo) * (x1 - 2), on = q => q > lo && q < hi;
+    const { lo, hi } = B, { p } = O.opt, end = last(), x1 = W - side(W), X = q => 2 + (q - lo) / (hi - lo) * (x1 - 2), on = q => q > lo && q < hi;
     // the strikes, on as many rows as keep them apart
     const rows = [], pins = B.legs.map((l, i) => ({ l, i })).filter(({ l }) => plain(l) && l.k >= lo && l.k <= hi).sort((a, b) => a.l.k - b.l.k).map(({ l, i }) => {
       const text = `${l.side > 0 ? '+' : '−'}${l.n > 1 ? l.n + ' ' : ''}${px(l.k).replace('$', '')}${l.type === 'call' ? 'C' : 'P'}`, w = text.length * 7.3 + 14, x = Math.max(0, Math.min(x1 - w, X(l.k) - w / 2)); let r = 0; while (rows[r] != null && x < rows[r] + 4) r++; rows[r] = x + w; return { l, i, text, w, x, r };
@@ -142,12 +125,9 @@
     const Y = q => T + (b - q) / (b - a) * (Bt - T), z = Y(0), d = l => 'M' + l.map((q, i) => `${f1(X(xs[i]))},${f1(Y(q))}`).join('L'), area = `${d(L)}L${f1(x1)},${f1(z)}L2,${f1(z)}Z`;
     const xt = K.ticks(lo, hi, small ? 3 : 6).filter(q => X(q) > 16 && X(q) < x1 - 8), tag = px(s), pw = tag.length * 7.4 + 16, sx = Math.max(2, Math.min(x1, X(s))), px0 = Math.max(0, Math.min(x1 - pw, sx - pw / 2));
     const now = `Now ${px(p)}`, nx = X(p), nr = nx + now.length * 6.6 + 8 > x1;
-    // how likely each price is by the day chosen (by the last day while that is today)
-    const t = O.opt.t - (B.i ? O.opt.left(B.i) : 0), sw = (vol || 0.4) * Math.sqrt(Math.max(t, 1e-4)), hill = xs.map(q => q > 0 ? Math.exp(-((Math.log(q / p) + sw * sw / 2) ** 2) / (2 * sw * sw)) / q : 0), top = Math.max(...hill) || 1;
     // where the chosen day's line crosses zero
     const cross = []; for (let i = 1; i < L.length; i++) if (L[i - 1] * L[i] < 0) cross.push(xs[i - 1] + (xs[i] - xs[i - 1]) * L[i - 1] / (L[i - 1] - L[i]));
     put(host, `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><clipPath id="op-a"><rect x="0" y="0" width="${W}" height="${f1(z)}"/></clipPath><clipPath id="op-b"><rect x="0" y="${f1(z)}" width="${W}" height="${H}"/></clipPath></defs>
-      <path class="op-hill" d="M2,${Bt}L${hill.map((q, i) => `${f1(X(xs[i]))},${f1(Bt - q / top * (Bt - T) * 0.5)}`).join('L')}L${f1(x1)},${Bt}Z"/>
       ${K.ticks(a, b, 4).filter(q => q && Y(q) > T - 4 && Y(q) < Bt - 2 && Math.abs(Y(q) - z) > 15).map(q => `<line class="kx-g" x1="0" x2="${x1}" y1="${f1(Y(q))}" y2="${f1(Y(q))}"/><text class="kx-y" x="${x1 + 8}" y="${f1(Y(q) + 4)}">${K.money(q)}</text>`).join('')}
       ${pins.map(({ l }) => `<line class="op-pin-l" x1="${f1(X(l.k))}" x2="${f1(X(l.k))}" y1="22" y2="${Bt}"/>`).join('')}
       <path class="op-up" clip-path="url(#op-a)" d="${area}"/><path class="op-dn" clip-path="url(#op-b)" d="${area}"/>
@@ -157,9 +137,8 @@
       ${cross.map(q => `<circle class="op-e" cx="${f1(X(q))}" cy="${f1(z)}" r="4.5"/>`).join('')}
       ${xt.filter(q => Math.abs(X(q) - (px0 + pw / 2)) > pw / 2 + 22).map(q => `<text class="kx-x" x="${f1(X(q))}" y="${H - 7}">${px(q)}</text>`).join('')}
       <line class="kx-cross on" x1="${f1(sx)}" x2="${f1(sx)}" y1="${T}" y2="${Bt}"/><circle class="op-pt ${tone(v)}" cx="${f1(sx)}" cy="${f1(Y(v))}" r="6.5"/>
-      <rect class="op-pr" x="${f1(px0)}" y="${H - 23}" width="${f1(pw)}" height="23" rx="7"/><text class="op-pt-l" x="${f1(px0 + pw / 2)}" y="${H - 7}">${tag}</text>
-      ${pins.map(({ l, i, text, w, x, r }) => `<g class="op-pin ${l.side > 0 ? 'b' : 's'}" data-pin="${i}"><title>Drag to change the strike</title><rect x="${f1(x)}" y="${r * 26}" width="${f1(w)}" height="22" rx="7"/><text x="${f1(x + w / 2)}" y="${r * 26 + 15.5}">${text}</text></g>`).join('')}</svg>
-      <div class="op-key">${B.i < end ? `<span><i class="both"></i>${B.i ? O.word(days[B.i]) : 'Today'}</span><span><i class="e"></i>When it expires</span>` : ''}<span><i class="h"></i>Where the price is likely to be${B.i ? '' : ' by then'}</span></div>`);
+      <text class="kx-x cur" x="${f1(px0 + pw / 2)}" y="${H - 7}">${tag}</text>
+      ${pins.map(({ l, i, text, w, x, r }) => `<g class="op-pin ${l.side > 0 ? 'b' : 's'}" data-pin="${i}"><title>Drag to change the strike</title><rect x="${f1(x)}" y="${r * 26}" width="${f1(w)}" height="22" rx="7"/><text x="${f1(x + w / 2)}" y="${r * 26 + 15.5}">${text}</text></g>`).join('')}</svg>`);
     mark();
   }
   function map() {
@@ -177,8 +156,9 @@
   const changed = (redo = true) => { B.id = null; const at = B.at; range(); if (B.range) B.at = Math.max(B.lo, Math.min(B.hi, at)); if (redo) builder(); };
   const toTop = () => { const y = $('sk-nav-mark').getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh-h')) || 0); if (scrollY > y) scrollTo({ top: y }); };
   host.addEventListener('change', e => {
-    const l = e.target.dataset.f === 'k' && legOf(e.target); if (!l) return; const i = +e.target.closest('[data-leg]').dataset.leg;
-    l.k = +e.target.value; l.paid = null; ready(l); changed(); host.querySelector(`[data-leg="${i}"] select`).focus();
+    const f = e.target.dataset.f, l = ['side', 'type', 'k'].includes(f) && legOf(e.target); if (!l) return; const i = B.legs.indexOf(l), v = e.target.value;
+    if (f === 'side') l.side = +v; else { if (f === 'k') l.k = +v; else { l.type = v; l.k = near(v, l.k); } l.paid = null; ready(l); }
+    changed(); host.querySelector(`[data-leg="${i}"] [data-f="${f}"]`).focus({ preventScroll: true });
   });
   host.addEventListener('input', e => {
     const t = e.target, f = t.dataset.f; if (!B.legs) return;
@@ -209,10 +189,8 @@
     else if (q('[data-back]')) { B.legs = null; B.free = false; gallery(); toTop(); }
     else if ((x = q('[data-new-leg]'))) {
       const type = x.dataset.newLeg, k = type === 'stock' ? null : near(type, O.opt.p); B.legs.push(ready({ side: 1, n: 1, type, k, paid: null })); B.free = true; changed();
-      const f = host.querySelector(`[data-leg="${B.legs.length - 1}"] [data-side]`); if (f) f.focus({ preventScroll: true });
+      const f = host.querySelector(`[data-leg="${B.legs.length - 1}"] [data-f="side"]`); if (f) f.focus({ preventScroll: true });
     } else if (q('[data-del]')) { B.legs.splice(B.legs.indexOf(l), 1); if (!B.legs.length) B.free = true; changed(); }
-    else if (l && (x = q('[data-side]'))) { if (l.side !== +x.dataset.side) { l.side = +x.dataset.side; const i = B.legs.indexOf(l); changed(); host.querySelector(`[data-leg="${i}"] [data-side="${l.side}"]`).focus({ preventScroll: true }); } }
-    else if (l && (x = q('[data-type]'))) { if (l.type !== x.dataset.type) { const i = B.legs.indexOf(l); l.type = x.dataset.type; l.k = near(l.type, l.k); l.paid = null; ready(l); changed(); host.querySelector(`[data-leg="${i}"] [data-type="${l.type}"]`).focus({ preventScroll: true }); } }
     else if ((x = q('.op-map [data-at]'))) { B.at = +x.dataset.at; B.i = +x.dataset.i; $('op-i').value = B.i; redraw(); }
   });
   // on the chart: pointing looks at a price, a click or a tap keeps it, the arrow keys move it, a strike can be dragged
@@ -221,7 +199,7 @@
     const f = e.target.closest('#op-fig'), pin = e.target.closest('[data-pin]'); if (!f) return;
     if (pin) {
       e.preventDefault(); hold = true; over = null; const l = B.legs[+pin.dataset.pin], was = l.k, r = B.range; B.range = true; document.documentElement.classList.add('op-drag');
-      const move = ev => { const k = near(l.type, priceAt(f, ev, 0.0001, false)); if (k !== l.k) { l.k = k; l.paid = null; ready(l); B.id = null; results(); title(); const row = host.querySelector(`[data-leg="${pin.dataset.pin}"]`); row.querySelector('select').value = k; row.querySelector('[data-f="paid"]').value = show3(l.paid); row.querySelector('.op-lc').innerHTML = dot(l); } };
+      const move = ev => { const k = near(l.type, priceAt(f, ev, 0.0001, false)); if (k !== l.k) { l.k = k; l.paid = null; ready(l); B.id = null; results(); title(); const row = host.querySelector(`[data-leg="${pin.dataset.pin}"]`); row.querySelector('[data-f="k"]').value = k; row.querySelector('[data-f="paid"]').value = show3(l.paid); row.querySelector('.op-lc').innerHTML = dot(l); } };
       const up = () => { hold = false; B.range = r; document.documentElement.classList.remove('op-drag'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (l.k !== was) changed(); };
       addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); return;
     }
