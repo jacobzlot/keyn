@@ -851,6 +851,16 @@ def api_screener():
 
 # ── API: Yahoo Finance options ────────────────────────────────────────────────
 
+OPTIONS_TTL = 180    # the source itself is up to 15 minutes old
+OPTIONS_DAYS = 20    # expiry days read at most: SPY has more than 30
+
+
+def _options(symbol, date=""):
+    """Yahoo's answer for one expiry day (Unix seconds as text); the nearest without one."""
+    return cached(f"options:{symbol}" + (f":{date}" if date else ""), OPTIONS_TTL,
+                  lambda: yahoo_get(f"/v7/finance/options/{symbol}", {"date": date} if date else None, crumb=True))
+
+
 @app.route("/api/options")
 def api_options():
     """One expiry's option chain: the nearest, or ?date= (Unix seconds, from expirationDates)."""
@@ -858,9 +868,53 @@ def api_options():
     if date and not re.fullmatch(r"\d{9,11}", date):
         return jsonify({"error": "date must be Unix seconds"}), 400
     try:
-        data = cached(f"options:{symbol}" + (f":{date}" if date else ""), 60,
-                      lambda: yahoo_get(f"/v7/finance/options/{symbol}", {"date": date} if date else None, crumb=True))
-        return json_response(data, 60)
+        return json_response(_options(symbol, date), 60)
+    except Exception as e:
+        return error_response(e)
+
+
+def _some_days(days, most=OPTIONS_DAYS):
+    """The nearest expiry days, then a few spread evenly over the rest up to the last one."""
+    if len(days) <= most:
+        return days
+    near = most * 3 // 5
+    far, n = days[near:], most - near
+    return days[:near] + [far[round(i * (len(far) - 1) / (n - 1))] for i in range(n)]
+
+
+OPTION_FIELDS = ("strike", "bid", "ask", "lastPrice", "volume", "openInterest", "impliedVolatility")
+
+
+def _all_options(symbol):
+    """Every expiry day's contracts, each as a list in the order of OPTION_FIELDS. A day that can't be read is left
+    out, and asked for again a minute later; the days that were read are kept by _options."""
+    first = ((_options(symbol).get("optionChain") or {}).get("result") or [None])[0]
+    if not first:
+        return {"fields": OPTION_FIELDS, "quote": {}, "days": []}
+
+    def day(d):
+        try:
+            res = (_options(symbol, str(d)).get("optionChain") or {}).get("result") or [{}]
+            o = (res[0].get("options") or [{}])[0]
+        except Exception as e:
+            print(f"[options] {symbol} {d}: {type(e).__name__}: {e}")
+            return None
+        rows = lambda side: [[c.get(f) or 0 for f in OPTION_FIELDS] for c in o.get(side) or [] if c.get("strike")]
+        out = {"exp": d, "calls": rows("calls"), "puts": rows("puts")}
+        return out if out["calls"] or out["puts"] else None
+
+    q = first.get("quote") or {}
+    days = [d for d in _pool.map(day, _some_days(first.get("expirationDates") or [])) if d]
+    return {"fields": OPTION_FIELDS, "days": days,
+            "quote": {k: q.get(k) for k in ("regularMarketPrice", "regularMarketTime", "marketState")}}
+
+
+@app.route("/api/options/all")
+def api_options_all():
+    """Every expiry day at once, for the pages that compare them (volatility, activity)."""
+    symbol = valid_symbol(request.args.get("symbol", ""))
+    try:
+        return json_response(cached(f"optall:{symbol}", 60, lambda: _all_options(symbol)), 60)
     except Exception as e:
         return error_response(e)
 

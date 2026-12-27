@@ -13,7 +13,7 @@
  * The page is split into nine tabs, most with their own pages (see NAV), opened from a menu under the tab;
  * a tab or page only appears when it has data. stock-views.js draws the charts and comparisons (overview,
  * business, moat, financials, growth, fair value), stock-pages.js the forecast, management, short interest,
- * seasonals and filings (options: stock-options.js).
+ * seasonals and filings (options: stock-options*.js).
  * Symbols not in the database (indexes, futures, crypto) still get the
  * header and chart; the data sections are hidden.
  */
@@ -121,7 +121,7 @@
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
     ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
-    options: [['options']],
+    options: [['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
@@ -302,6 +302,7 @@
     // the price chart and its ranges belong to the Overview; Technicals has its own
     $('sk-chart-wrap').hidden = name !== 'overview';
     $('sk-tabs').hidden = name !== 'overview';
+    $('op-bar').hidden = top !== 'options';
     markMenus();
     const u = new URL(location.href);
     u.searchParams.delete('view');

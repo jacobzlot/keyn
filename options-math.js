@@ -1,5 +1,5 @@
-/* What an option is worth at any share price on any day before it expires (Black-Scholes), for the profit calculator
-   in stock-options.js. Dividends are left out. An option can be used early, so it is never worth less than using it now.
+/* What an option is worth at any share price on any day before it expires (Black-Scholes), for the Options pages.
+   Dividends are left out. An option can be used early, so it is never worth less than using it now.
    s: share price, k: strike, t: years left, vol: yearly swing (0.3 = 30%). Checked by tests/test_options_math.py. */
 (() => {
   'use strict';
@@ -23,13 +23,17 @@
     for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (value(type, s, k, t, m) > price) hi = m; else lo = m; }
     return (lo + hi) / 2;
   }
-  // the share price at which the option is worth what was paid for it; null when no price does
-  function even(type, k, t, vol, paid) {
-    let lo = 0, hi = k * 20 + paid * 2; const up = type === 'call', f = s => value(type, s, k, t, vol) - paid;
-    if (!(paid > 0) || (up ? f(hi) < 0 : f(lo) < 0)) return null;
-    for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if ((f(m) > 0) === up) hi = m; else lo = m; }
-    return (lo + hi) / 2;
+  // how much the option's price follows the share price: 0.4 is 40 cents for every dollar
+  function delta(type, s, k, t, vol) {
+    if (!(t > 0) || !(vol > 0)) { const on = type === 'put' ? s < k : s > k; return !on ? 0 : type === 'put' ? -1 : 1; }
+    const w = vol * Math.sqrt(t), a = area((Math.log(s / k) + RATE * t) / w + w / 2);
+    return type === 'put' ? a - 1 : a;
   }
-  const M = { value, swing, even };
+  // the chance that the share price ends below x, going by the swing options are priced for
+  const below = (x, s, t, vol) => !(x > 0) ? 0 : x === Infinity ? 1 : !(t > 0) ? (s < x ? 1 : 0) : area((Math.log(x / s) - (RATE - vol * vol / 2) * t) / (vol * Math.sqrt(t)));
+  // the share price a call and a put at the same strike agree on. Quotes and the share price are rarely of the same second,
+  // and dividends still to come lower it; measured from it, both sides point to the same swing
+  const parity = (call, put, k, t) => call - put + k * Math.exp(-RATE * t);
+  const M = { value, swing, delta, below, parity };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else window.KeynOptions = M;
 })();
