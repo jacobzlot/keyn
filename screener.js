@@ -10,19 +10,17 @@
 // Keyn Unlocked: the server enforces it, and this page shows a locked state (KeynLock) instead.
 (function () {
   'use strict';
-  const { METRICS, CATEGORIES, POPULAR, TAGS, VIEWS, PRESETS, LABELS, CAPS, CAP_TIP, TRENDS, SCREENS, GROUPS, GROUP_NAMES, esc, icon } = SCR;
+  const { METRICS, CATEGORIES, TAGS, VIEWS, PRESETS, LABELS, CAPS, CAP_TIP, TRENDS, SCREENS, GROUPS, GROUP_NAMES, esc, icon } = SCR;
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
   const PAGE = 50;
-  const SHORT = { 'Dividends & Buybacks': 'Dividends', 'Moat & Business': 'Moat', 'Analysts & Earnings': 'Analysts', 'Price & Volume': 'Price',
-                  'Fair Value & Scores': 'Fair Value', 'Ownership & Shorts': 'Ownership', 'Keyn Formulas': 'Formulas' };
-  const TABS = [...CATEGORIES.map(c => [c, SHORT[c] || c]), ['all', 'All']];   // short tab labels, so every tab fits in one row
-  const keysOf = t => t === 'At a Glance' ? POPULAR : t === 'all' ? Object.keys(METRICS) : Object.keys(METRICS).filter(k => METRICS[k].cat === t);
   const LOCK = '<svg class="sx-lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
   // A filter on a paid column the visitor can't use (a shared link, a screen saved before) isn't applied
   const applies = f => SCR.active(f) && !SCR.isLocked(f.k);
-  const usable = s => Object.assign({}, s, { filters: s.filters.filter(f => !SCR.isLocked(f.k)) });
+  // … and a table can't be sorted by data the visitor doesn't get: then it is the biggest companies first
+  const order = s => SCR.isLocked(s.sort) ? { sort: 'market_cap', dir: 'desc' } : { sort: s.sort, dir: s.dir };
+  const usable = s => Object.assign({}, s, order(s), { filters: s.filters.filter(f => !SCR.isLocked(f.k)) });
 
   // ── Sideways scrolling ──
   // A row wider than its box gets an arrow at each edge that has more to show (box.can-l / box.can-r).
@@ -58,7 +56,7 @@
     const keep = find => { follow = find; requestAnimationFrame(() => { const el = follow === find && find(); if (el) reveal(el); }); };
     return { update, keep };
   }
-  const tabsOv = sideScroll($('sx-tabsw'), $('sx-btabs')), viewsOv = sideScroll($('sx-viewsw'), $('sx-views'));
+  const viewsOv = sideScroll($('sx-viewsw'), $('sx-views'));
   // The results table: its own scrollbar is hidden and this bar, pinned to the bottom of the screen, stands in for it.
   const tableOv = (() => {
     const wrap = $('sx-wrap'), track = $('sx-htrack'), thumb = $('sx-hthumb'), box = $('sx-tbox');
@@ -70,6 +68,7 @@
       thumb.style.width = th + 'px';
       thumb.style.transform = `translateX(${max > 0 ? (tw - th) * wrap.scrollLeft / max : 0}px)`;
       bl.disabled = wrap.scrollLeft <= 1; br.disabled = wrap.scrollLeft >= max - 1;
+      $('sx-stick').firstElementChild.scrollLeft = wrap.scrollLeft;
     });
     const per = () => (wrap.scrollWidth - wrap.clientWidth) / Math.max(1, tw - th);   // table pixels per track pixel
     let drag = null;
@@ -94,7 +93,9 @@
   // ── State ──
   let mode = null;               // 'home' (the list of screens) or 'tool' (one screen's filters and results)
   let opened = null;             // the screen as it was handed over by the home, when that differs from base
-  let cur, base = '', isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
+  let cur, base = '', isMine = false, rows = null, page = 0, q = '', view = 'screen';
+  let bar = null;                // the filter row's pills in order, once the visitor touched it (so none jumps around)
+  let noCol = null;              // the sorted measure, when its column was removed on purpose
   const strip = s => ({ name: s.name, cols: s.cols, filters: s.filters.filter(SCR.active), sort: s.sort, dir: s.dir });
   const dirty = () => JSON.stringify(strip(cur)) !== base;
   const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -102,7 +103,7 @@
 
   function open(id, state) {
     const s = SCR.find(id) || SCR.find('all');
-    cur = s; isMine = s.group === 'Mine'; opened = null;
+    cur = s; isMine = s.group === 'Mine'; opened = null; bar = null; noCol = null;
     if (s.id && s.id !== 'all') {   // the search dropdown offers recently used screens first
       try {
         const r = JSON.parse(localStorage.getItem('keyn_screens_recent') || '[]');
@@ -154,7 +155,12 @@
     if (dirty()) p.set('s', enc({ f: cur.filters.filter(SCR.active), c: cur.cols, o: cur.sort, d: cur.dir, n: cur.id ? undefined : cur.name }));
     history.replaceState(null, '', 'screener.html?' + p.toString().replace(/^new=/, 'new'));
   }
-  const shownCols = () => view === 'screen' ? cur.cols : (VIEWS.find(v => v[0] === view) || VIEWS[0])[2];
+  // The columns on show. What the table is sorted by is always among them, first when the set lacks it.
+  const shownCols = () => {
+    const cols = view === 'screen' ? cur.cols : (VIEWS.find(v => v[0] === view) || VIEWS[0])[2];
+    const k = order(cur).sort;
+    return cols.includes(k) || !METRICS[k] || k === noCol ? cols : [k, ...cols];
+  };
 
   // ── Data ──
   let flights = [];   // requests on their way: {keys, done}
@@ -202,13 +208,13 @@
     document.body.classList.toggle('sx-wide', m === 'tool');   // the tool and its header use the full window
   }
   function showHome() {
-    clearTimeout(typing); busy++; closePop();
+    clearTimeout(typing); busy++; closePop(); picker.close();
     show('home');
     document.title = 'Keyn – Screener';
     home.show();
   }
   function showTool() {
-    q = ''; $('sx-q').value = ''; fq = ''; $('sx-fq').value = ''; closePop();
+    q = ''; $('sx-q').value = ''; closePop(); picker.close();
     show('tool'); home.hide();
     return refresh();
   }
@@ -234,9 +240,9 @@
     document.title = `Keyn – ${cur.name}`;
     $('sx-icon').innerHTML = icon(cur.icon, 'sx-ic g-' + (cur.group || 'mine').toLowerCase().replace(/\s+/g, '-'));
     $('sx-kicker').textContent = isMine || pendingMine ? 'My screen' : cur.id ? 'Keyn screen' : 'New screen';
-    if (pendingMine) $('sx-name').innerHTML = bar(220);   // the account's screens are still on their way
+    if (pendingMine) $('sx-name').innerHTML = skel(220);   // the account's screens are still on their way
     else $('sx-name').textContent = cur.name;
-    $('sx-desc').textContent = pendingMine ? '' : cur.desc || '';
+    $('sx-desc').textContent = $('sx-desc').title = pendingMine ? '' : cur.desc || '';
     $('sx-desc').hidden = pendingMine || !cur.desc;
     const d = dirty(), locked = SCR.acct.mode === 'locked' || !signedIn();
     $('sx-dirty').hidden = !d || !cur.id;
@@ -258,7 +264,7 @@
     $('sx-menu').innerHTML = items.map(([a, l]) => `<button type="button" data-act="${a}"${a === 'del' ? ' class="danger"' : ''}>${l}</button>`).join('');
   }
 
-  // ── Filter builder ──
+  // ── Filters: one row of pills ──
   const fOf = k => cur.filters.find(f => f.k === k);
   function summary(k) {
     const f = fOf(k);
@@ -266,33 +272,72 @@
     const d = SCR.describe(f), i = d.indexOf(':');
     return i >= 0 && d.slice(0, i) === METRICS[k].label ? d.slice(i + 2) : d.replace(METRICS[k].label, '').trim();
   }
-  function renderBuilder() {
-    const nOn = t => keysOf(t).filter(k => { const f = fOf(k); return f && SCR.active(f); }).length;
-    $('sx-btabs').innerHTML = TABS.map(([id, l]) => { const n = nOn(id);
-      return `<button type="button" role="tab" data-tab="${esc(id)}" class="${id === tab && !fq ? 'on' : ''}"${l !== id && id !== 'all' ? ` title="${esc(id)}"` : ''}>${esc(l)}${n ? `<b>${n}</b>` : ''}</button>`; }).join('');
-    const t = fq.trim().toLowerCase();
-    const all = t ? Object.keys(METRICS).filter(k => (METRICS[k].label + ' ' + METRICS[k].cat + ' ' + (SCR.head(k))).toLowerCase().includes(t)) : keysOf(tab);
-    const ks = all.filter(k => !SCR.isLocked(k)).concat(all.filter(k => SCR.isLocked(k)));   // what this visitor can use, first
-    $('sx-fields').innerHTML = ks.map(k => {
-      const lk = SCR.isLocked(k), v = lk ? null : summary(k), none = !lk && SCR.cache.counts[k] === 0;
-      return `<button type="button" class="sx-f${v ? ' on' : ''}${lk ? ' lk' : ''}" data-f="${k}" title="${esc(lk ? METRICS[k].desc + ' Part of Keyn Unlocked.' : METRICS[k].desc)}"${none ? ' data-none' : ''}>
-        <span class="sx-f-l">${esc(METRICS[k].label)}</span><span class="sx-f-v">${lk ? '' : v ? esc(v) : none ? 'No data yet' : 'Any'}</span>
-        ${lk ? `<span class="sx-f-pro">${LOCK}Unlock</span>` : CHEVRON}</button>`;
-    }).join('') || '<p class="sx-empty">No filter matches that search.</p>';
-    tabsOv.update();
+  // A few everyday filters fill the row up while the screen has few of its own (free ones: they work for everyone)
+  const QUICK = ['cap', 'sector', 'pe_ttm', 'rev_growth', 'div_yield', 'perf_1y'];
+  const isOn = k => { const f = fOf(k); return !!f && SCR.active(f); };
+  function pillKeys() {
+    const own = [...new Set([...(bar || []), ...cur.filters.filter(SCR.active).map(f => f.k)])];
+    const extra = bar ? [] : QUICK.filter(k => !own.includes(k)).slice(0, Math.max(0, 5 - own.length));
+    return [...own, ...extra].filter(k => isOn(k) || k === popKey || QUICK.includes(k));
   }
-  function renderActive() {
-    const fs = cur.filters.filter(SCR.active);
-    $('sx-active').innerHTML = fs.length ? fs.map(f => { const lk = SCR.isLocked(f.k);
-      return `<span class="ss-chip${lk ? ' lk' : ''}"><button type="button" data-chip="${f.k}"${lk ? ' title="Part of Keyn Unlocked: not applied"' : ''}>${lk ? LOCK : ''}${esc(SCR.describe(f))}</button>
-        <button type="button" class="ss-chip-x" data-rm="${f.k}" aria-label="Remove filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span>`; }).join('')
-      + '<button type="button" class="sx-clear" data-clearall>Clear all</button>' : '';
-    $('sx-active').hidden = !fs.length;
+  const pillOf = k => $('sx-pills').querySelector(`[data-f="${k}"]`);
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+  function renderFilters() {
+    const fs = cur.filters.filter(SCR.active), focus = document.activeElement && document.activeElement.dataset.f;
+    $('sx-pills').innerHTML = pillKeys().map(k => { const on = isOn(k), lk = on && SCR.isLocked(k), l = METRICS[k].label;
+      return `<span class="sx-p${on ? ' on' : ''}${lk ? ' lk' : ''}${k === popKey ? ' open' : ''}"><button type="button" data-f="${k}" aria-haspopup="dialog" aria-expanded="${k === popKey}" title="${esc(lk ? 'Part of Keyn Unlocked: not applied' : METRICS[k].desc)}">${lk ? LOCK : ''}<span>${esc(l)}</span>${on ? `<b>${esc(summary(k))}</b>` : ''}${CHEVRON}</button>${
+        on ? `<button type="button" class="sx-p-x" data-rm="${k}" aria-label="Remove filter ${esc(l)}">${X}</button>` : ''}</span>`; }).join('')
+      + `<button type="button" class="sx-add" id="sx-add" aria-haspopup="dialog" aria-expanded="${picker.isOpen()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>Add filter</button>`
+      + (fs.length ? '<button type="button" class="sx-clear" data-clearall>Clear all</button>' : '');
+    if (focus && pillOf(focus)) pillOf(focus).focus({ preventScroll: true });
     const n = fs.filter(f => SCR.isLocked(f.k)).length, note = $('sx-locknote');
     if (n && window.KeynLock) KeynLock.mount(note, { feature: SCR.FEATURE, compact: true,
       title: n === 1 ? '1 filter in this screen is part of Keyn Unlocked' : `${n} filters in this screen are part of Keyn Unlocked`,
       body: n === 1 ? 'It isn’t applied, so the results include stocks it would leave out.' : 'They aren’t applied, so the results include stocks they would leave out.' });
     note.hidden = !n;
+  }
+
+  // ── Sorting: any measure, from the bar over the table, a column's name or a filter's panel ──
+  const ARROW = '<svg class="sx-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/></svg>';   // turned over for low to high
+  const wordy = k => k === 'symbol' || (['text', 'multi'].includes(METRICS[k].fmt) && !TAGS[k]);
+  function dirWords(k, dir) {
+    const f = k === 'symbol' ? 'text' : METRICS[k].fmt, up = dir === 'asc';
+    return wordy(k) ? (up ? 'A to Z' : 'Z to A') : f === 'date' || f === 'day' ? (up ? 'Earliest first' : 'Latest first')
+      : f === 'cap' ? (up ? 'Smallest first' : 'Largest first') : up ? 'Lowest first' : 'Highest first';
+  }
+  function sortBy(k) {   // picking the same measure again turns the order around
+    if (SCR.isLocked(k)) { showLock('filter'); return; }
+    const now = order(cur);
+    if (now.sort === k) { cur.sort = k; cur.dir = now.dir === 'asc' ? 'desc' : 'asc'; }
+    else { cur.sort = k; cur.dir = k === 'symbol' ? 'asc' : METRICS[k].dir; noCol = null; $('sx-wrap').scrollLeft = 0; }
+    page = 0; refresh();
+  }
+  function renderSort() {
+    const { sort, dir } = order(cur), k = METRICS[sort] ? sort : 'symbol';
+    $('sx-sort').innerHTML = `<span>${esc(k === 'symbol' ? 'Company' : METRICS[k].label)}</span>${CHEVRON}`;
+    $('sx-dir').className = 'sx-dir ' + dir;
+    $('sx-dir').innerHTML = `${ARROW}<span>${dirWords(k, dir)}</span>`;
+    $('sx-dir').title = 'Change to ' + dirWords(k, dir === 'asc' ? 'desc' : 'asc').toLowerCase().replace(/\bz\b/, 'Z').replace(/\ba\b/, 'A');
+  }
+  // The column names stay in sight: a copy of the table's head, pinned under the bar once the real one scrolled away.
+  const stick = $('sx-stick'), stickT = stick.querySelector('table');
+  function syncStick() {
+    const t = $('sx-wrap').querySelector('table');
+    stickT.style.width = t.offsetWidth + 'px';
+    stickT.innerHTML = `<colgroup>${[...$('sx-thead').querySelectorAll('th')].map(th => `<col style="width:${th.getBoundingClientRect().width}px">`).join('')}</colgroup><thead>${$('sx-thead').innerHTML}</thead>`;
+    stickT.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
+    onScroll();
+  }
+  function onScroll() {
+    if (mode !== 'tool') return;
+    const y = stick.getBoundingClientRect().top, w = $('sx-wrap').getBoundingClientRect(), on = w.top < y && w.bottom > y + 80;
+    if (stick.classList.toggle('on', on)) stick.firstElementChild.scrollLeft = $('sx-wrap').scrollLeft;
+    $('sx-tbar').classList.toggle('stuck', w.top < y);
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { if (mode === 'tool') syncStick(); }).observe($('sx-wrap').querySelector('table'));
+    new ResizeObserver(() => $('sx').style.setProperty('--sx-tb', $('sx-tbar').offsetHeight + 'px')).observe($('sx-tbar'));
   }
 
   // ── Table ──
@@ -306,7 +351,7 @@
       : (h % 2 ? '' : '−') + (h % 997 / 10).toFixed(1) + (/pct|margin|yield|growth|chg|ret|perf/.test(f + k) ? '%' : '');
     return `<span class="sx-blur" data-lock="col" title="Part of Keyn Unlocked" aria-label="Part of Keyn Unlocked">${esc(v)}</span>`;
   }
-  const bar = w => `<i class="ksk" style="width:${w}px"></i>`;   // one grey placeholder bar (skeleton)
+  const skel = w => `<i class="ksk" style="width:${w}px"></i>`;   // one grey placeholder bar (skeleton)
   const thCls = k => { const f = METRICS[k].fmt; return ['keyn', 'five', 'text', 'tag', 'trend', 'moat', 'cap'].includes(f) ? 'sc-c-rt' : f === 'grade' ? 'sc-c-gr' : ''; };
   function renderViews() {
     const custom = view === 'screen';
@@ -315,18 +360,20 @@
     viewsOv.update();
   }
   function renderTable() {
-    const cols = shownCols(), sk = cur.sort, arrow = k => k === sk ? `<i>${cur.dir === 'asc' ? '▲' : '▼'}</i>` : '<i></i>';
+    const cols = shownCols(), { sort: sk, dir } = order(cur);
+    const aria = k => k === sk ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : '';
+    const srt = (k, l) => `<button type="button" data-sort="${k}" class="${k === sk ? 'on ' + dir : ''}">${l}${ARROW}</button>`;
     $('sx-thead').innerHTML = `<tr><th class="sc-c-rank">#</th>
-      <th class="sc-c-co"><button type="button" data-sort="symbol">Company${arrow('symbol')}</button></th>
-      ${cols.map(k => `<th data-col="${k}" class="sx-dragcol ${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"><span class="ss-th"><button type="button" data-sort="${k}">${esc(SCR.head(k))}${SCR.isLocked(k) ? LOCK : ''}${arrow(k)}</button><button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
+      <th class="sc-c-co"${aria('symbol')}>${srt('symbol', 'Company')}</th>
+      ${cols.map(k => `<th data-col="${k}" class="sx-dragcol ${thCls(k)}${k === sk ? ' sc-sorted' : ''}" title="${esc(METRICS[k].desc)}"${aria(k)}><span class="ss-th">${srt(k, esc(SCR.head(k)) + (SCR.isLocked(k) ? LOCK : ''))}<button type="button" class="ss-th-x" data-rmcol="${k}" aria-label="Remove column ${esc(METRICS[k].label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span></th>`).join('')}
       <th class="ss-th-add"><button type="button" data-addcol aria-label="Add column" title="Add column"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></th></tr>`;
     if (!rows || !cols.every(SCR.ready)) {   // still loading: placeholder rows in the same columns
-      $('sx-count').innerHTML = bar(86);
+      $('sx-count').innerHTML = skel(86);
       $('sx-pager').innerHTML = '';
-      $('sx-tbody').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="sx-skel" aria-hidden="true"><td class="sc-c-rank">${bar(14)}</td>
-        <td class="sc-c-co"><div class="ss-co"><i class="ksk ksk-round" style="width:28px;height:28px"></i><div>${bar(40 + i * 7 % 18)}<div class="sc-name">${bar(84 + i * 29 % 70)}</div></div></div></td>
-        ${cols.map((k, j) => `<td class="${thCls(k)}">${bar(34 + (i * 13 + j * 17) % 30)}</td>`).join('')}<td></td></tr>`).join('');
-      tableOv.update();
+      $('sx-tbody').innerHTML = Array.from({ length: 14 }, (_, i) => `<tr class="sx-skel" aria-hidden="true"><td class="sc-c-rank">${skel(14)}</td>
+        <td class="sc-c-co"><div class="ss-co"><i class="ksk ksk-round" style="width:28px;height:28px"></i><div>${skel(40 + i * 7 % 18)}<div class="sc-name">${skel(84 + i * 29 % 70)}</div></div></div></td>
+        ${cols.map((k, j) => `<td class="${thCls(k)}">${skel(34 + (i * 13 + j * 17) % 30)}</td>`).join('')}<td></td></tr>`).join('');
+      tableOv.update(); syncStick();
       return;
     }
     const out = results(), pages = Math.max(1, Math.ceil(out.length / PAGE));
@@ -338,7 +385,7 @@
         ${cols.map(k => `<td class="${thCls(k)}${k === sk ? ' sc-act' : ''}">${SCR.isLocked(k) ? blurCell(k, r.symbol) : SCR.cell(k, r[k])}</td>`).join('')}<td></td></tr>`).join('')
       || `<tr><td colspan="${cols.length + 3}" class="sc-msg">${esc(emptyWhy())}</td></tr>`;
     renderPager(pages, out.length);
-    tableOv.update();
+    tableOv.update(); syncStick();
   }
   function emptyWhy() {
     const none = cur.filters.filter(f => SCR.active(f) && SCR.cache.counts[f.k] === 0).map(f => METRICS[f.k].label);
@@ -361,7 +408,7 @@
 
   function render() {
     if (mode !== 'tool') return;
-    renderHead(); syncNew(); renderBuilder(); renderActive(); renderViews(); renderTable(); syncUrl();
+    renderHead(); syncNew(); renderFilters(); renderSort(); renderViews(); renderTable(); syncUrl();
   }
   function failed() {   // the data did not arrive: say so in place of the placeholder rows
     $('sx-count').innerHTML = '';
@@ -378,7 +425,7 @@
   }
 
   // ── Filter popover ──
-  let popKey = null, popAnchor = null;
+  let popKey = null;
   // An empty filter of the right shape for a measure
   const blank = k => { const kind = SCR.kindOf(k);
     return kind === 'num' ? { k, min: null, max: null } : kind === 'date' || kind === 'day' ? { k, days: 0 } : { k, in: [] }; };
@@ -386,22 +433,29 @@
   const DAY_OPTS = [['Last 7 days', -7], ['Last 30 days', -30], ['Last 90 days', -90], ['Last year', -365],
                     ['Over 1 year ago', 0, 365], ['Over 5 years ago', 0, 1825], ['Over 10 years ago', 0, 3650], ['Over 25 years ago', 0, 9125]];
   const DAY_OPTS_BOTH = [['Next 7 days', 7], ['Next 30 days', 30], ['Next 90 days', 90], ['Last 30 days', -30], ['Last 90 days', -90], ['Last year', -365]];
-  function closePop() { $('sx-pop').hidden = true; popKey = null; if (popAnchor) popAnchor.classList.remove('open'); popAnchor = null; }
-  async function openPop(k, anchor) {
+  function closePop() {
+    if (!popKey) return;
+    $('sx-pop').hidden = true; popKey = null;
+    renderFilters();   // a pill opened but left empty goes away again
+  }
+  async function openPop(k) {
     if (popKey === k) { closePop(); return; }
-    closePop();
-    popKey = k; popAnchor = anchor; anchor.classList.add('open');
+    bar = pillKeys();
+    if (!bar.includes(k)) bar.push(k);
+    popKey = k;
+    renderFilters();
+    pillOf(k).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const pop = $('sx-pop');
     pop.innerHTML = `<div class="sx-pop-h"><div><b>${esc(METRICS[k].label)}</b><p>${esc(METRICS[k].desc)}</p></div></div>
       <div class="sx-pop-b" aria-hidden="true"><i class="ksk ksk-b" style="height:56px;width:100%"></i>
-        <div class="sx-hist-ax">${bar(30)}${bar(30)}</div><i class="ksk ksk-b" style="height:36px;width:100%;margin-top:12px"></i></div>
-      <div class="sx-pop-f"><span>${bar(90)}</span></div>`;
+        <div class="sx-hist-ax">${skel(30)}${skel(30)}</div><i class="ksk ksk-b" style="height:36px;width:100%;margin-top:12px"></i></div>
+      <div class="sx-pop-f"><span>${skel(90)}</span></div>`;
     pop.hidden = false; place();
     if (!SCR.isLocked(k)) {
       try { await need([k]); } catch (e) { pop.innerHTML = '<p class="sx-pop-load">Couldn’t load this measure.</p>'; return; }
     }
     if (popKey !== k) return;
-    if (SCR.isLocked(k)) { drawLockPop(k); place(); renderBuilder(); return; }   // the server withheld it
+    if (SCR.isLocked(k)) { drawLockPop(k); place(); return; }   // the server withheld it
     if (!fOf(k)) {
       const kind = SCR.kindOf(k);
       cur.filters.push(blank(k));
@@ -409,11 +463,11 @@
     drawPop(); place();
   }
   function place() {
-    if (!popAnchor) return;
-    const pop = $('sx-pop'), r = popAnchor.getBoundingClientRect(), w = Math.min(340, innerWidth - 24);
+    if (!popKey) return;
+    const pop = $('sx-pop'), r = pillOf(popKey).getBoundingClientRect(), w = Math.min(340, innerWidth - 24);
     pop.style.width = w + 'px';
     pop.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + scrollX + 'px';
-    pop.style.top = r.bottom + 6 + scrollY + 'px';
+    pop.style.top = r.bottom + 8 + scrollY + 'px';
   }
   const fmtNum = (k, v) => SCR.plain(k, v) || '0';
   function hist(k, f, base) {
@@ -478,19 +532,19 @@
           <span class="sx-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg></span><span>${tone ? `<span class="sc-tag t-${tone[v] || 'n'}">${esc(l)}</span>` : kind === 'rating' ? `<span class="sc-pill ${{ 'Strong Buy': 'sb', Buy: 'b', Hold: 'h', Sell: 's', 'Strong Sell': 'ss' }[v]}">${esc(l)}</span>` : esc(l)}${tip ? `<small>${esc(tip)}</small>` : ''}</span><em>${n.toLocaleString()}</em></button>`).join('')}</div>`;
     }
     const n = passing();
-    $('sx-pop').innerHTML = `<div class="sx-pop-h"><div><b>${esc(m.label)}</b><p>${esc(m.desc)}</p></div></div>
+    $('sx-pop').innerHTML = `<div class="sx-pop-h"><div><b>${esc(m.label)}</b><p>${esc(m.desc)}</p></div>
+        <button type="button" class="sx-pop-s${cur.sort === k ? ' on' : ''}" data-popsort title="${cur.sort === k ? 'Turn the order around' : 'Sort the table by this'}"><span class="sx-dir ${cur.sort === k ? cur.dir : m.dir}">${ARROW}</span>${cur.sort === k ? dirWords(k, cur.dir) : 'Sort by this'}</button></div>
       <div class="sx-pop-b">${total ? body : '<p class="sx-pop-load">No stocks have this measure yet.</p>'}</div>
       <div class="sx-pop-f"><span>${total.toLocaleString()} have data</span><button type="button" class="sc-btn" data-popclear${SCR.active(f) ? '' : ' disabled'}>Clear</button><button type="button" class="sc-btn primary" data-popdone>Show ${n.toLocaleString()}</button></div>`;
   }
   function changed() {   // a filter moved: results, counts and the open popover follow live
     page = 0;
     const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.b;
-    renderHead(); renderBuilder(); renderActive(); renderTable(); syncUrl();
+    renderHead(); renderFilters(); renderTable(); syncUrl();
     if (popKey && SCR.isLocked(popKey)) return;
     if (popKey) {
       if (keep) { refreshPopCounts(); return; }   // typing a bound: don't redraw the input under the cursor
       drawPop();
-      if (popAnchor && !document.body.contains(popAnchor)) { popAnchor = $('sx-fields').querySelector(`[data-f="${popKey}"]`) || $('sx-active'); popAnchor.classList.add('open'); }
       place();
     }
   }
@@ -506,6 +560,7 @@
   $('sx-pop').addEventListener('click', e => {
     const t = e.target, f = fOf(popKey);
     if (!f) return;
+    if (t.closest('[data-popsort]')) { sortBy(popKey); drawPop(); return; }
     const o = t.closest('[data-min]');
     if (o) {
       const mn = o.dataset.min === '' ? null : +o.dataset.min, mx = o.dataset.max === '' ? null : +o.dataset.max;
@@ -523,7 +578,7 @@
       changed(); return;
     }
     if (t.closest('[data-popclear]')) { cur.filters = cur.filters.filter(x => x.k !== popKey); cur.filters.push(blank(popKey)); changed(); return; }
-    if (t.closest('[data-popdone]')) { closePop(); $('sx-results-anchor'); document.querySelector('.sx-results').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    if (t.closest('[data-popdone]')) closePop();
   });
   let typing;
   $('sx-pop').addEventListener('input', e => {
@@ -540,30 +595,36 @@
     }
   });
   document.addEventListener('mousedown', e => {
-    if (popKey && !$('sx-pop').contains(e.target) && !(popAnchor && popAnchor.contains(e.target))) closePop();
+    // a press on another pill is left to that pill's click: redrawing the row now would lose it
+    if (popKey && !$('sx-pop').contains(e.target) && !e.target.closest('#sx-pills button')) closePop();
   });
   addEventListener('resize', place);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('sx-lock').hidden) closeLock(); else if (!$('ss-modal').hidden) closeCols(); else closePop(); } });
 
   // ── Page events ──
-  $('sx-btabs').addEventListener('click', e => {
-    const b = e.target.closest('[data-tab]');
-    if (!b) return;
-    tab = b.dataset.tab; fq = ''; $('sx-fq').value = ''; closePop(); renderBuilder();
-    tabsOv.keep(() => $('sx-btabs').querySelector('.on'));
+  const picker = ScreenerPicker($('sx-pk'));
+  $('sx-pills').addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]'), f = e.target.closest('[data-f]');
+    if (rm) {
+      const k = rm.dataset.rm;
+      bar = pillKeys(); cur.filters = cur.filters.filter(x => x.k !== k);
+      if (popKey) closePop();
+      changed();
+    } else if (f) openPop(f.dataset.f);
+    else if (e.target.closest('[data-clearall]')) { cur.filters = []; bar = null; closePop(); changed(); }
+    else if (e.target.closest('#sx-add')) {
+      closePop();
+      if (picker.isOpen()) { picker.close(); return; }
+      picker.open({ anchor: () => $('sx-add'), host: $('sx-bar'), label: 'Add a filter', pick: k => { if (popKey !== k) openPop(k); },
+        mark: k => isOn(k) ? `<em>${esc(summary(k))}</em>` : '' });
+    }
   });
-  $('sx-fq').addEventListener('input', e => { fq = e.target.value; closePop(); renderBuilder(); });
-  $('sx-fields').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) openPop(b.dataset.f, b); });
-  $('sx-active').addEventListener('click', e => {
-    const rm = e.target.closest('[data-rm]'), ch = e.target.closest('[data-chip]');
-    if (rm) { cur.filters = cur.filters.filter(f => f.k !== rm.dataset.rm); if (popKey === rm.dataset.rm) closePop(); changed(); }
-    else if (ch) {
-      const k = ch.dataset.chip;
-      if (!keysOf(tab).includes(k)) { tab = METRICS[k].cat; fq = ''; $('sx-fq').value = ''; renderBuilder(); }
-      const b = $('sx-fields').querySelector(`[data-f="${k}"]`);
-      if (b) openPop(k, b);
-    } else if (e.target.closest('[data-clearall]')) { cur.filters = []; closePop(); changed(); }
+  $('sx-sort').addEventListener('click', () => {
+    if (picker.isOpen()) { picker.close(); return; }
+    picker.open({ anchor: () => $('sx-sort'), host: $('sx-tbar'), label: 'Sort by', first: ['In the table', ['symbol', ...shownCols()]], pick: sortBy,
+      mark: k => { const o = order(cur); return k === o.sort ? `<em class="sx-dir ${o.dir}">${dirWords(k, o.dir)}${ARROW}</em>` : ''; } });
   });
+  $('sx-dir').addEventListener('click', () => sortBy(order(cur).sort));
   const plainClick = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);   // others open the link in a tab
   $('sx-back').addEventListener('click', e => { if (plainClick(e)) { e.preventDefault(); goHome(); } });
   $('sx-views').addEventListener('click', e => {
@@ -596,15 +657,17 @@
     d.to = i < 0 ? ths.length : i;
     const ref = ths[Math.min(d.to, ths.length - 1)].getBoundingClientRect(), tb = d.table.getBoundingClientRect();
     d.mark.style.left = ((d.to < ths.length ? ref.left : ref.right) - 1) + 'px';
-    d.mark.style.top = tb.top + 'px';
-    d.mark.style.height = Math.min(tb.height, innerHeight - tb.top) + 'px';
+    const top = Math.max(tb.top, stick.classList.contains('on') ? stick.getBoundingClientRect().top : 0);
+    d.mark.style.top = top + 'px';
+    d.mark.style.height = Math.min(tb.bottom, innerHeight) - top + 'px';
     const w = d.table.closest('.sc-table-wrap'), wr = w && w.getBoundingClientRect();   // scroll near the edges
     if (wr && w.scrollWidth > w.clientWidth) w.scrollLeft += x < wr.left + 40 ? -12 : x > wr.right - 40 ? 12 : 0;
   };
-  $('sx-thead').addEventListener('pointerdown', e => {
-    const th = e.target.closest('th[data-col]');
+  const heads = [$('sx-thead'), stickT];   // the table's own head and its pinned copy
+  for (const h of heads) h.addEventListener('pointerdown', e => {
+    const from = e.target.closest('th[data-col]'), th = from && $('sx-thead').querySelector(`[data-col="${from.dataset.col}"]`);
     if (!th || e.button !== 0 || e.pointerType === 'touch' || e.target.closest('[data-rmcol]')) return;
-    hdrag = { k: th.dataset.col, th, x0: e.clientX, id: e.pointerId, on: false };
+    hdrag = { k: th.dataset.col, th, from, x0: e.clientX, id: e.pointerId, on: false };
   });
   window.addEventListener('pointermove', e => {
     if (!hdrag || e.pointerId !== hdrag.id) return;
@@ -615,7 +678,7 @@
                             ghost: document.createElement('div'), mark: document.createElement('div') });
       hdrag.ghost.className = 'sx-drag-ghost';
       hdrag.ghost.textContent = SCR.head(hdrag.k);
-      const lb = hdrag.th.querySelector('[data-sort]').getBoundingClientRect();
+      const lb = hdrag.from.querySelector('[data-sort]').getBoundingClientRect();
       hdrag.ghost.style.top = (lb.top + lb.height / 2 - 17) + 'px';
       hdrag.ghost.style.width = Math.max(r.width, 90) + 'px';
       hdrag.mark.className = 'sx-drag-mark';
@@ -629,19 +692,19 @@
   window.addEventListener('pointerup', e => { if (hdrag && e.pointerId === hdrag.id) endHDrag(true); });
   window.addEventListener('pointercancel', () => endHDrag(false));
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && hdrag) endHDrag(false); });
-  $('sx-thead').addEventListener('dragstart', e => e.preventDefault());
+  for (const h of heads) h.addEventListener('dragstart', e => e.preventDefault());
 
-  $('sx-thead').addEventListener('click', e => {
+  for (const h of heads) h.addEventListener('click', e => {
     if (Date.now() < noClickUntil) return;   // the click that ends a drag doesn't sort
-    const s = e.target.closest('[data-sort]'), x = e.target.closest('[data-rmcol]');
-    if (x) { cur.cols = shownCols().filter(k => k !== x.dataset.rmcol); view = 'screen'; refresh(); return; }
+    const x = e.target.closest('[data-rmcol]'), th = e.target.closest('th');
+    if (x) {
+      const k = x.dataset.rmcol, cols = shownCols().filter(c => c !== k);
+      if (k === order(cur).sort) noCol = k;
+      cur.cols = cols; view = 'screen'; refresh(); return;
+    }
     if (e.target.closest('[data-addcol]')) { openCols(); return; }
-    if (!s) return;
-    const k = s.dataset.sort;
-    if (SCR.isLocked(k)) { showLock('filter'); return; }
-    if (cur.sort === k) cur.dir = cur.dir === 'asc' ? 'desc' : 'asc';
-    else { cur.sort = k; cur.dir = k === 'symbol' ? 'asc' : METRICS[k].dir; }
-    page = 0; refresh();
+    const s = e.target.closest('[data-sort]') || (th && th.querySelector('[data-sort]'));   // anywhere on a column's head sorts
+    if (s) sortBy(s.dataset.sort);
   });
   $('sx-pager').addEventListener('click', e => {
     const b = e.target.closest('[data-page]');
@@ -827,7 +890,7 @@
     if (e.target.id !== 'ss-find') return;
     find = e.target.value; drawCols();
   });
-  $('ss-apply').addEventListener('click', () => { cur.cols = draft; view = 'screen'; closeCols(); refresh(); });
+  $('ss-apply').addEventListener('click', () => { if (!draft.includes(order(cur).sort)) noCol = order(cur).sort; cur.cols = draft; view = 'screen'; closeCols(); refresh(); });
   let drag = null;   // drag to reorder (pointer events, so touch works too)
   $('ss-modal').addEventListener('pointerdown', e => {
     const g = e.target.closest('.ss-grip');
