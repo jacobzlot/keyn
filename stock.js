@@ -122,19 +122,21 @@
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
     options: [['options']],
     news: [['news', 'News'], ['filings', 'Filings']],
-    community: [['community', 'Discussion'], ['ideas', 'Ideas'], ['calls', 'Ratings']],
+    community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
-  // A page made of other pages, one under the other: the Financials tab opens on all of them, its menu shows one at a time
-  const PARTS = { financials: NAV.financials.slice(1).map(([p]) => p) };
+  // A page made of other pages, one under the other: the Financials tab opens on all of them, its menu shows one at a time.
+  // Community opens on the ratings with the analysis under them.
+  const PARTS = { financials: NAV.financials.slice(1).map(([p]) => p), community: ['calls', 'analysis'] };
   const partsOf = p => PARTS[p] || [p];
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
-  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community' };   // links from before the nine tabs
+  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the nine tabs
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
-  const ALWAYS = new Set(['overview', 'community', 'ideas', 'calls']);
+  const ALWAYS = new Set(['overview', 'analysis', 'calls']);
   function paneHasContent(name) {
     if (name === 'trades') return isKeyn;
-    if (isKeyn) return name === 'overview';   // the server takes no posts about our own index
+    if (isKeyn) return name === 'overview';   // the server takes no ratings of our own index
+    if (isOther && TAB_OF[name] === 'community') return false;   // an index, a currency or a coin can't be rated or written about
     if (name === 'technicals') return !!window.KeynTech;
     if (PARTS[name]) return PARTS[name].some(paneHasContent);
     return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
@@ -1705,7 +1707,7 @@
     actionsReady = true;
     const listBtn = $('sk-list-btn'), call = $('sk-call'), sub = $('sk-call-sub');
     const type = () => (stock && stock.is_etf ? 'etf' : 'stock');
-    call.hidden = $('sk-thesis-btn').hidden = isKeyn;
+    call.hidden = $('sk-thesis-btn').hidden = isOther;
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
 
     const paintList = () => {
@@ -1734,7 +1736,7 @@
       b.title = `Rate ${SYM} a ${b.dataset.v === 'buy' ? 'Buy' : b.dataset.v === 'hold' ? 'Hold' : 'Sell'}`;
       b.addEventListener('click', () => {
         if (today) { if (window.KC) KC.toast('You can post a new call on ' + SYM + ' tomorrow'); return; }
-        whenKC(() => KC.rate(SYM, { preset: { rating: b.dataset.v }, onDone: r => { if (r) load(); } }));
+        whenKC(() => KC.rate(SYM, { preset: { rating: b.dataset.v } }));
       });
     });
     function paint(d) {
@@ -1763,9 +1765,10 @@
       sub.title = 'See every member\u2019s call';
     }
     const load = () => {
-      if (isKeyn) return;
+      if (isOther) return;
       KC.api('/api/ratings?symbol=' + encodeURIComponent(SYM) + '&limit=1').then(paint).catch(() => {});
     };
+    document.addEventListener('keyn:rated', load);
     $('sk-actions').hidden = false;
     whenKC(load);
   }

@@ -57,9 +57,12 @@
               <span class="ar-tools-sep"></span>
               <button type="button" data-fmt="ul" title="Bulleted list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h7M6 8h7M6 12h7"/><circle cx="3" cy="4" r=".8"/><circle cx="3" cy="8" r=".8"/><circle cx="3" cy="12" r=".8"/></svg></button>
               <button type="button" data-fmt="ol" title="Numbered list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4h6M7 8h6M7 12h6"/><text x="1.6" y="5.6" font-size="4.6" stroke="none" fill="currentColor">1</text><text x="1.6" y="9.6" font-size="4.6" stroke="none" fill="currentColor">2</text><text x="1.6" y="13.6" font-size="4.6" stroke="none" fill="currentColor">3</text></svg></button>
+              <button type="button" id="ar-pic" title="Add a picture"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="5.6" cy="6.4" r="1.1"/><path d="M2.6 11.6l3.6-3.2 2.4 2 2.2-1.9 2.8 2.5"/></svg></button>
+              <input type="file" id="ar-pic-in" accept="image/*" multiple hidden />
               <button type="button" data-fmt="quote" title="Quote"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5v9M6.5 5h6.5M6.5 8h6.5M6.5 11h4"/></svg></button>
               <span class="ar-tools-r" id="ar-count">0 words</span>
             </div>
+            <div class="ar-pics" id="ar-pics" hidden></div>
             <textarea class="ar-body-in" id="ar-body" placeholder="Make your case. What does the business do, why is it mispriced, what will change the market's mind, and what would prove you wrong? Tag other stocks with $TICKER." aria-label="Article"></textarea>
           </div>
         </div>
@@ -128,6 +131,7 @@
           <div class="ar-skel" aria-hidden="true"><i class="ksk" style="width:120px"></i><i class="ksk" style="width:86%;height:34px;margin-top:18px"></i><i class="ksk" style="width:60%;height:34px"></i><i class="ksk" style="width:240px;margin-top:22px"></i></div>
         </article>
         <section class="ar-updates" id="ar-r-updates" hidden></section>
+        <section class="ar-comments" id="comments" hidden><h2>Comments</h2><div id="ar-r-comments"></div></section>
       </div>
       <aside class="ar-rail">
         <div class="ar-card" id="ar-r-track" hidden></div>

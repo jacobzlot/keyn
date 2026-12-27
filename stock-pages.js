@@ -5,7 +5,7 @@
  *   Valuation > Forecast            Wall Street's targets and ratings, firm by firm
  *   Valuation > Keyn rating         Keyn's own rating: what it is made of, and how past ratings did
  *   Technicals > Seasonals          month-by-month returns
- *   News > Filings, Community > Ideas
+ *   News > Filings
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, open(page) when a page opens
  * (loads what only that page needs), draw(page) after a resize. A page with nothing to say stays hidden.
@@ -575,22 +575,9 @@
     const more = el.querySelector('[data-more]'); if (more) more.onclick = () => { filAll = !filAll; drawFilings(); };
   }
 
-  // ── Ideas: members' written analysis ────────────────────────────────────
-  let ideaReq = null;
-  function loadIdeas() {
-    if (ideaReq || !window.KC) return; const el = $('pg-ideas'), write = `<a class="cm-btn ink" href="thesis.html?s=${encodeURIComponent(cx.SYM)}">Write analysis</a>`;
-    el.classList.add('cm');
-    put(el, '<div class="pg-load">Loading…</div>');
-    ideaReq = KC.api('/api/theses?limit=20&symbol=' + encodeURIComponent(cx.SYM), { auth: KC.signedIn() }).then(t => {
-      const it = (t && t.theses) || [];
-      put(el, it.length ? `<div class="sk-card-hdr"><h2 class="sk-card-title">Ideas</h2>${write}</div><div class="cm-calls">${it.map(KC.thesisRow).join('')}</div>`
-        : `<div class="pg-empty"><b>No written analysis of ${esc(cx.SYM)} yet</b><p>Make the case to buy, hold or sell. It stays on the record and is scored against the S&amp;P 500.</p>${write}</div>`);
-    }).catch(() => { ideaReq = null; put(el, '<div class="pg-load">Ideas aren’t available right now.</div>'); });
-  }
-
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, rating, management];
-  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, filings: loadFilings, ideas: loadIdeas };
+  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, filings: loadFilings };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();
@@ -602,7 +589,7 @@
   window.KeynPages = {
     init(c) { cx = c; esc = c.esc; },
     render, draw, seasonal,
-    // for the pages kept in their own file (stock-ownership.js)
+    // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js)
     kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },
   };

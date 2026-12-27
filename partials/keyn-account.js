@@ -118,13 +118,14 @@
   async function api(path, opts = {}) {
     const { method = 'GET', body, auth = true, signal, keepalive } = opts;
     const headers = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const raw = body instanceof Blob;   // a file goes as it is, anything else as JSON
+    if (body !== undefined) headers['Content-Type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
     if (auth) {
       const t = await token().catch(() => null);
       if (t) headers.Authorization = 'Bearer ' + t;
     }
     const r = await fetch(path, { method, headers, signal, keepalive, credentials: 'same-origin',
-                                  body: body !== undefined ? JSON.stringify(body) : undefined });
+                                  body: body === undefined || raw ? body : JSON.stringify(body) });
     let d = null;
     try { d = await r.json(); } catch (e) { /* empty body */ }
     if (!r.ok) {

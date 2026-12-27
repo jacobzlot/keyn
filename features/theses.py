@@ -5,6 +5,8 @@ Analysis: a member's written case for a rating, published like an article, and h
   rendered by the browser after escaping). It posts together with its rating (POST /api/theses).
   Older theses were fixed sections (the case, business, valuation, catalysts, risks); they still
   read back through "sections". The API keeps the name "theses".
+- Pictures sit in the body (features/images.py), the first one is the cover. Members comment on the article
+  itself: posts with its thesis_id (features/social.py).
 
 - A thesis posts together with a rating (POST /api/theses), in one transaction, through the same
   validation and rules as /api/ratings: one call per stock per day, the daily cap, the Buy/Sell
@@ -26,7 +28,7 @@ import time
 from flask import Blueprint, request
 
 import db
-from features import accounts, ratings
+from features import accounts, images, ratings
 from features.accounts import current_user, login_required
 from features.common import ApiError, body, execute, ok, one, rate_limit, require_db, rows, text
 
@@ -91,22 +93,23 @@ def _article(d):
     if len(bullets) > SUMMARY_MAX:
         raise ApiError(f"Keep the summary to {SUMMARY_MAX} points")
     b = text(d.get("body"), BODY_MAX, "Article", required=True, multiline=True)
-    if len(b) < BODY_MIN:
-        raise ApiError(f"Write at least {BODY_MIN} characters (you have {len(b)}).")
+    n = len(images.without(b).strip())
+    if n < BODY_MIN:
+        raise ApiError(f"Write at least {BODY_MIN} characters (you have {n}).")
     return {"title": title, "summary": bullets, "body": b}
 
 
 def _plain_text(md):
     """Body without markdown marks, for excerpts and the rating note."""
     import re
-    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", md or "")
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", images.without(md))
     s = re.sub(r"^\s{0,3}(#{1,6}|>|[-*]|\d+\.)\s+", "", s, flags=re.M)
     s = re.sub(r"(\*\*|__|\*|_|`)", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
 def reading_minutes(md):
-    return max(1, round(len((md or "").split()) / 230))
+    return max(1, round(len(images.without(md).split()) / 230))
 
 
 def _sections(d):
@@ -232,13 +235,18 @@ def tracking(r, today=None):
 
 
 # ── Shapes ──────────────────────────────────────────────────────────────────
-LIST_SQL = """
+LIST_SQL = r"""
     SELECT th.id AS tid, th.rating_id, th.the_case, th.scenarios IS NOT NULL AS has_valuation,
            th.title, th.summary, left(th.body, 2000) AS body_head,
-           coalesce(array_length(regexp_split_to_array(trim(th.body), '\\s+'), 1), 0) AS words,
+           coalesce(array_length(regexp_split_to_array(trim(th.body), '\s+'), 1), 0) AS words,
            th.created_at AS thesis_at,
            (SELECT count(*) FROM thesis_updates u WHERE u.thesis_id = th.id) AS update_count,
-           (SELECT max(u.created_at) FROM thesis_updates u WHERE u.thesis_id = th.id) AS last_update
+           (SELECT max(u.created_at) FROM thesis_updates u WHERE u.thesis_id = th.id) AS last_update,
+           (SELECT i.id FROM article_images i
+             WHERE i.id = substring(th.body from '!\[[^]\n]{0,200}\]\(/api/images/([0-9a-f]{32})\)')) AS cover,
+           (SELECT count(*) FROM posts c JOIN posts top ON top.id = c.root_id
+             WHERE c.thesis_id = th.id AND c.deleted_at IS NULL AND c.hidden_at IS NULL
+               AND top.deleted_at IS NULL AND top.hidden_at IS NULL) AS comments
     FROM theses th JOIN ratings r ON r.id = th.rating_id"""
 
 
@@ -254,7 +262,8 @@ def _list_items(items, viewer):
         rj.update(id=x["tid"], ratingId=x["rating_id"], thesisId=x["tid"], title=x["title"],
                   excerpt=_excerpt(x["the_case"] if x["the_case"] is not None else (first or _plain_text(x["body_head"]))),
                   minutes=max(1, round(x["words"] / 230)) if x["words"] else None,
-                  hasValuation=x["has_valuation"], updates=x["update_count"],
+                  hasValuation=x["has_valuation"], updates=x["update_count"], comments=x["comments"],
+                  cover=f"/api/images/{x['cover']}" if x["cover"] else None,
                   lastUpdate=x["last_update"].isoformat() if x["last_update"] else None)
         out.append(rj)
     return out
@@ -316,6 +325,7 @@ def api_thesis_create():
                                   VALUES (%s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING id""",
                                (rid, cols["title"], cols["summary"], cols["body"], cols["the_case"], cols["business"],
                                 cols["valuation"], cols["catalysts"], cols["risks"], cols["scenarios"])).fetchone()[0]
+            images.attach(conn, user["id"], tid, cols["body"])
             conn.execute("DELETE FROM thesis_drafts WHERE user_id = %s AND symbol = %s", (user["id"], v["symbol"]))
     ratings.after_rating(user)
     return ok(thesis_payload(tid, user["id"]), 201)
