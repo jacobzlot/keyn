@@ -93,6 +93,7 @@
 
   // ── State ──
   let mode = null;               // 'home' (the list of screens) or 'tool' (one screen's filters and results)
+  let opened = null;             // the screen as it was handed over by the home, when that differs from base
   let cur, base = '', isMine = false, rows = null, page = 0, q = '', tab = 'At a Glance', fq = '', view = 'screen';
   const strip = s => ({ name: s.name, cols: s.cols, filters: s.filters.filter(SCR.active), sort: s.sort, dir: s.dir });
   const dirty = () => JSON.stringify(strip(cur)) !== base;
@@ -101,7 +102,7 @@
 
   function open(id, state) {
     const s = SCR.find(id) || SCR.find('all');
-    cur = s; isMine = s.group === 'Mine';
+    cur = s; isMine = s.group === 'Mine'; opened = null;
     if (s.id && s.id !== 'all') {   // the search dropdown offers recently used screens first
       try {
         const r = JSON.parse(localStorage.getItem('keyn_screens_recent') || '[]');
@@ -179,61 +180,20 @@
   const others = k => { const fs = cur.filters.filter(f => f.k !== k && applies(f)); return rows.filter(r => fs.every(f => SCR.test(f, r[f.k]))); };
   const passing = () => rows.filter(r => cur.filters.every(x => !applies(x) || SCR.test(x, r[x.k]))).length;
 
-  // ── Home: start a screen, my screens, Keyn screens ──
-  let idx = null, idxPending = true;   // the Keyn Top Rated card: null until /api/index/keyn answers
   const signedIn = () => { try { return !!(window.KEYNAccount && KEYNAccount.hasSession()); } catch (e) { return false; } };
   // a Keyn screen built on paid filters: locked for visitors without them (its count would be wrong)
   const screenLocked = s => SCR.acct.extra === false && s.filters.some(f => METRICS[f.k] && METRICS[f.k].paid);
-  let countsPending = true;            // the columns behind the counts are still loading
-  function countOf(s) {
-    if (rows && SCR.needs(s).every(SCR.ready)) return `<em>${SCR.run(usable(s), rows).length.toLocaleString()}</em>`;
-    return countsPending ? bar(28) : '';
-  }
-  // lock: which upgrade card a locked screen opens ('screen' or 'mine'), or nothing
-  function card(s, lock) {
-    const end = lock ? LOCK : s.new ? `<b class="sh-new" title="Stocks that started matching since you last looked">${s.new.toLocaleString()} new</b>` : countOf(s);
-    return `<a class="sh-c${lock ? ' lk' : ''}" href="screener.html?id=${encodeURIComponent(s.id)}" data-open="${esc(s.id)}"${lock ? ` data-lock="${lock}" title="Part of Keyn Unlocked"` : ''}>
-      ${icon(s.icon, 'sh-ic g-' + (s.group || 'mine').toLowerCase().replace(/\s+/g, '-'))}
-      <span class="sh-c-t"><span class="sh-c-h"><b>${esc(s.name)}</b>${end}</span>${s.desc ? `<small>${esc(s.desc)}</small>` : ''}</span></a>`;
-  }
-  function indexCard() {
-    if (!idx) return !idxPending ? '' : `<div class="sx-ix sx-skel" aria-hidden="true"><div class="sx-ix-h"><span>Keyn Top Rated</span>${bar(44)}</div>
-      <i class="ksk ksk-b" style="height:34px;margin:8px 0 6px;width:100%"></i><div class="sx-ix-f">Past year${bar(84)}</div></div>`;
-    const d = idx.dates, n = d.length, cut = new Date(d[n - 1] + 'T12:00:00');
-    cut.setFullYear(cut.getFullYear() - 1);
-    const i0 = Math.max(0, d.findIndex(x => new Date(x + 'T12:00:00') >= cut) - 1);
-    const k = idx.index.slice(i0).map(v => v / idx.index[i0] - 1), sp = idx.spy.slice(i0).map(v => v / idx.spy[i0] - 1);
-    const lo = Math.min(...k, ...sp), hi = Math.max(...k, ...sp), W = 200, H = 34;
-    const pth = a => a.map((v, i) => (i ? 'L' : 'M') + (i / (a.length - 1) * W).toFixed(1) + ',' + (2 + (hi - v) / (hi - lo || 1) * (H - 4)).toFixed(1)).join('');
-    const f = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%', last = k[k.length - 1];
-    return `<a class="sx-ix" href="stock.html?s=%5EKEYN"><div class="sx-ix-h"><span>Keyn Top Rated</span><b class="${last >= 0 ? 'sc-up' : 'sc-dn'}">${f(last)}</b></div>
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="s" d="${pth(sp)}"/><path class="k" d="${pth(k)}"/></svg>
-      <div class="sx-ix-f">Past year<span>S&amp;P 500 ${f(sp[sp.length - 1])}</span></div></a>`;
-  }
-  function renderHome() {
-    if (mode !== 'home') return;
-    const locked = SCR.acct.mode === 'locked', mine = SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
-    const none = SCR.acct.mode === 'pending' ? `<div class="sh-c sx-skel" aria-hidden="true"><i class="ksk" style="width:36px;height:36px;border-radius:10px"></i><span class="sh-c-t">${bar(130)}</span></div>`
-      : !signedIn() ? `<button type="button" class="sh-none" data-lock="account">${LOCK}<span>Save the screens you build<small>Free with an account</small></span></button>`
-      : locked ? `<button type="button" class="sh-none" data-lock="save">${LOCK}<span>Save the screens you build<small>Part of Keyn Unlocked</small></span></button>`
-      : '<p class="sh-none">Screens you save show up here.</p>';
-    const section = (name, cards) => `<section class="sh-g"><h2>${esc(name)}</h2><div class="sh-grid">${cards}</div></section>`;
-    $('sh-body').innerHTML = `<div class="sh-top">
-        <a class="sh-c sh-create" href="screener.html?new" data-new><svg class="sh-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
-          <span class="sh-c-t"><span class="sh-c-h"><b>Create a screen</b></span><small>Start from scratch with your own filters and columns.</small></span></a>
-        ${SCREENS.filter(s => s.id === 'all').map(s => card(s)).join('')}
-        ${indexCard()}</div>
-      ${section('My screens', mine.map(s => card(s, locked && 'mine')).join('') || none)}
-      ${GROUPS.filter(g => g !== 'Start here').map(g => section(GROUP_NAMES[g], SCREENS.filter(s => s.group === g).map(s => card(s, screenLocked(s) && 'screen')).join(''))).join('')}`;
-  }
-  // Every screen's filter columns, so the cards can count their stocks
-  async function loadCounts() {
-    const keys = new Set(), mine = SCR.acct.mode === 'locked' ? [] : SCR.mine().map(m => SCR.find(m.id)).filter(Boolean);
-    for (const s of [...SCREENS, ...mine]) for (const k of SCR.needs(s)) keys.add(k);
-    try { await need([...keys]); } catch (e) { /* counts stay blank */ }
-    countsPending = false;
-    renderHome();
-  }
+  // ── Home (screener-home.js) ──
+  const home = ScreenerHome({
+    need, usable, screenLocked, LOCK, rows: () => rows, shown: () => mode === 'home', showLock: kind => showLock(kind),
+    openScreen: id => goTool(() => open(id)),
+    openNew: filters => goTool(() => {   // a blank screen, or one that starts from these filters and shows their columns
+      startNew();
+      cur.filters = filters;
+      cur.cols.splice(3, 0, ...filters.map(f => f.k).filter(k => k !== 'cap' && !cur.cols.includes(k)));
+      opened = JSON.stringify(strip(cur));
+    }),
+  });
 
   // ── Moving between the two ──
   function show(m) {
@@ -241,24 +201,19 @@
     $('sh').hidden = m !== 'home'; $('sx').hidden = m !== 'tool';
     document.body.classList.toggle('sx-wide', m === 'tool');   // the tool and its header use the full window
   }
-  let idxAsked = false;
   function showHome() {
     clearTimeout(typing); busy++; closePop();
     show('home');
     document.title = 'Keyn – Screener';
-    renderHome();
-    loadCounts();
-    if (idxAsked) return;
-    idxAsked = true;
-    fetch('/api/index/keyn').then(r => r.ok ? r.json() : null).then(d => { idx = d || null; }).catch(() => {}).then(() => { idxPending = false; renderHome(); });
+    home.show();
   }
   function showTool() {
     q = ''; $('sx-q').value = ''; fq = ''; $('sx-fq').value = ''; closePop();
-    show('tool');
+    show('tool'); home.hide();
     return refresh();
   }
   // Filters or columns changed since the screen was opened (a different sort alone isn't worth a warning)
-  const edited = () => { const b = JSON.parse(base), n = strip(cur); return JSON.stringify([b.cols, b.filters]) !== JSON.stringify([n.cols, n.filters]); };
+  const edited = () => { const b = JSON.parse(opened || base), n = strip(cur); return JSON.stringify([b.cols, b.filters]) !== JSON.stringify([n.cols, n.filters]); };
   const mayLeave = () => mode !== 'tool' || !edited() || confirm('Leave this screen? Your edits aren’t saved.');
   function goHome() {
     if (!mayLeave()) return;
@@ -610,14 +565,6 @@
     } else if (e.target.closest('[data-clearall]')) { cur.filters = []; closePop(); changed(); }
   });
   const plainClick = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);   // others open the link in a tab
-  $('sh').addEventListener('click', e => {
-    const lk = e.target.closest('[data-lock]');
-    if (lk) { e.preventDefault(); showLock(lk.dataset.lock); return; }
-    const a = e.target.closest('[data-open], [data-new]');
-    if (!a || !plainClick(e)) return;
-    e.preventDefault();
-    goTool(a.dataset.open ? () => open(a.dataset.open) : startNew);
-  });
   $('sx-back').addEventListener('click', e => { if (plainClick(e)) { e.preventDefault(); goHome(); } });
   $('sx-views').addEventListener('click', e => {
     const b = e.target.closest('[data-view]');
@@ -905,7 +852,7 @@
   if (readUrl()) showTool(); else showHome();
   // which store this visitor's screens use (account, this browser, or locked), then the screen asked for
   SCR.initMine().catch(() => {}).then(() => {
-    if (mode === 'home') { renderHome(); loadCounts(); return; }
+    if (mode === 'home') { home.update(); return; }
     if (pendingMine) {
       pendingMine = false;
       if (SCR.find(asked.id)) open(asked.id, asked.state);

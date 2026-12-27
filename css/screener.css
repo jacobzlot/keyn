@@ -282,51 +282,10 @@ body.ss-lock { overflow: hidden; }
 }
 
 
-/* ── Screener home: every screen as a card ──────────────────────── */
-.sh { width: 100%; max-width: var(--page-w); margin: 0 auto; padding: 32px var(--page-pad) 24px; box-sizing: border-box; }
-.sh-head h1 { font-size: clamp(24px, 2.1vw, 32px); font-weight: 700; line-height: 1.1; letter-spacing: -0.4px; margin: 0; }
-.sh-head p { font-size: 15px; color: #667085; margin: 8px 0 0; }
-.sh-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 24px; }
-.sh-g { margin-top: 32px; }
-.sh-g h2 { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; margin: 0 0 12px; }
-.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.sh-c { display: flex; gap: 12px; min-width: 0; box-sizing: border-box; padding: 14px 16px 14px 14px; border: 1px solid #e8ebf0; border-radius: 14px; background: #fff;
-        color: var(--text); text-decoration: none; transition: border-color .15s, box-shadow .15s; }
-.sh-c:hover { border-color: rgba(var(--accent-rgb), 0.45); box-shadow: 0 6px 18px -10px rgba(16, 24, 40, 0.25); }
-.sh-c:focus-visible, .sh-none:focus-visible, .sx-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sh-ic { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 10px; box-sizing: border-box; background: var(--gb); stroke: var(--g);
-         fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sh-c-t { flex: 1; min-width: 0; }
-.sh-c-h { display: flex; align-items: center; gap: 10px; min-height: 20px; }
-.sh-c-h > b:first-child { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-c-h em { flex: none; font-style: normal; font-size: 13px; color: #667085; font-variant-numeric: tabular-nums; }
-.sh-c small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13px; line-height: 1.45; color: #667085; margin-top: 3px; }
-.sh-c .sx-lk { color: #98a2b3; }
-.sh-c.lk .sh-ic, .sh-c.lk .sh-c-h > b, .sh-c.lk small { opacity: .62; }
-.sh-new { flex: none; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); padding: 2px 7px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.sh-create { border-color: rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.05); }
-.sh-create .sh-ic { background: var(--accent); stroke: #fff; stroke-width: 2.2; }
-.sh-none { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; box-sizing: border-box; border: 1px dashed #d0d5dd; border-radius: 14px; background: none;
-           color: #667085; font: 500 13.5px var(--font); text-align: left; }
-.sh-none span { color: #344054; font-weight: 600; }
-.sh-none small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--accent-dark); }
-.sh-none .sx-lk { width: 16px; height: 16px; color: var(--accent); }
-button.sh-none { cursor: pointer; }
-button.sh-none:hover { border-color: var(--accent); }
-
 /* ── Screener tool: builder + results, over the full window ─────── */
 body.sx-wide { --page-w: 100%; }
 .sx { width: 100%; padding: 24px var(--page-pad) 0; box-sizing: border-box; }
 .sx-end { width: 100%; max-width: var(--page-w); margin: 0 auto; padding: 0 var(--page-pad) 56px; box-sizing: border-box; }
-.sx-ix { display: block; text-decoration: none; color: var(--text); border: 1px solid #e8ebf2; border-radius: 14px; padding: 12px 14px 10px;
-         background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.06), rgba(var(--accent-rgb), 0) 70%); transition: border-color .15s; }
-.sx-ix:hover { border-color: rgba(var(--accent-rgb), 0.45); }
-.sx-ix-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 700; }
-.sx-ix-h b { font-size: 13px; font-variant-numeric: tabular-nums; }
-.sx-ix svg { display: block; width: 100%; height: 34px; margin: 8px 0 6px; }
-.sx-ix path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.sx-ix .k { stroke: var(--accent); } .sx-ix .s { stroke: #c3c8d0; }
-.sx-ix-f { display: flex; justify-content: space-between; font-size: 11.5px; color: #86868b; }
 .sx-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 20px; }
 .sx-id { display: flex; gap: 16px; align-items: flex-start; min-width: 0; }
 .sx-ic { flex: none; width: 48px; height: 48px; padding: 11px; border-radius: 14px; background: var(--gb); stroke: var(--g); fill: none; stroke-width: 1.8;
@@ -479,7 +438,6 @@ body.sx-wide { --page-w: 100%; }
 
 @media (max-width: 900px) {
   .sx { padding-top: 16px; }
-  .sh { padding-top: 24px; }
   .sx-head { flex-direction: column; }
   .sx-actions { flex-wrap: wrap; }
   .sx-btop { flex-direction: column; align-items: stretch; padding: 0 8px 10px; gap: 6px; }
@@ -550,5 +508,4 @@ tr:hover .sx-blur { color: #344054; }
 /* ── Skeletons while data loads (bars are .ksk, see keyn-dashboard.css) ── */
 .sc-table tbody tr.sx-skel { cursor: default; pointer-events: none; }
 .sx-skel .sc-name .ksk { height: 8px; }
-.sx-ix.sx-skel { pointer-events: none; }
 .sx-pop-f .ksk { vertical-align: middle; }
