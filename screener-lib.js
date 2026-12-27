@@ -1229,10 +1229,12 @@
     if (!r.ok) throw new Error(r.status);
     const d = await r.json(), c = d.cols, n = c.symbol.length;
     if (!cache.rows) cache.rows = Array.from({ length: n }, (_, i) => ({ symbol: c.symbol[i], name: c.name[i] }));
+    // by symbol, not by row: the server may have rebuilt the table since, and its order follows market cap
+    const at = new Map(c.symbol.map((s, i) => [s, i]));
     for (const k of Object.keys(c)) {
       if (k === 'symbol' || k === 'name') continue;
       const v = c[k];
-      for (let i = 0; i < n; i++) cache.rows[i][k] = v[i];
+      for (const r of cache.rows) { const i = at.get(r.symbol); r[k] = i == null ? null : v[i]; }
       cache.have.add(k);
     }
     for (const k of d.locked || []) cache.locked.add(k);
