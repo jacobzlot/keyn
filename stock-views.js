@@ -634,26 +634,20 @@
         draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 260, label: `${d.measure} by year, against the industry`, pick }) })); }
     cx.lockNote($('mt-two-g'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
     // which way it is going: each lead over the last 6 years. The colour is the verdict: 3-year averages for the leads, 3 years apart for the share
-    const dn = d.direction, NM = { ret: ['Return lead over its industry', 'Green or red when the average of the last 3 years moved 3 points or more from the 3 years before.'], gm: ['Gross margin lead', 'Green or red when the average of the last 3 years moved 2 points or more from the 3 years before.'], share: ['Share of industry sales', 'Green or red when the share moved by a tenth or more, and at least half a point, from 3 years ago.'] };
+    const dn = d.direction, NM = { ret: ['Return lead', 'How much more it earns on the money invested than its industry does, in percentage points. The verdict compares the latest 3 years with the years before: 3 points or more is a change.'], gm: ['Gross margin lead', 'How much more of each sale is left after the cost of the product than in its industry, in percentage points. The verdict compares the latest 3 years with the years before: 2 points or more is a change.'], share: ['Share of industry sales', 'Its sales as a part of what the companies in its industry sell together. The verdict compares it with 3 years earlier: a tenth more or less, and at least half a point, is a change.'] };
     const pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`, nums = ((dn && dn.nums) || []).filter(x => x.years && x.years.length > 1);
     show('mt-dir', nums.length > 0);
     if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
-      const views = nums.map(({ key, move, years }) => {
-        const f = key === 'share' ? v => pct(v, v < 0.1 ? 1 : 0) : pts, vs = years.map(r => r.v), hi = Math.max(...vs, 0), lo = Math.min(...vs, 0), a = years[0], z = years[years.length - 1];
-        const y = v => +(8 + (hi - v) / (hi - lo || 1) * 84).toFixed(1), xy = years.map(r => [+((r.fy - a.fy) / (z.fy - a.fy) * 100).toFixed(1), y(r.v)]), line = K.curve(xy), end = r => `<b>${f(r.v)}</b><em>FY${r.fy}</em>`;
-        return { xy, end: years.map(end), html: `<div class="kd"><span class="kf-n"><span class="sk-dotted"${cx.tipAttr(NM[key][1])}>${NM[key][0]}</span></span><div class="kd-p ${['bad', 'ok', 'good'][move + 1]}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(NM[key][0])}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}"><path class="a" d="${line}V${y(0)}H0Z"/><path class="z" d="M0,${y(0)}H100"/><path class="l" d="${line}"/></svg><u></u><i></i><div class="kd-v"></div></div></div>` };
-      });
-      put($('mt-dir-body'), views.map(v => v.html).join(''));
-      // the year under the pointer: a dot on the curve, and its figure at the foot of the line through it
-      $('mt-dir-body').querySelectorAll('.kd').forEach((el, k) => {
-        const { xy, end } = views[k], n = xy.length, box = el.querySelector('.kd-p'), now = box.querySelector('.kd-v');
-        K.track(box, n, x => { const at = x / box.clientWidth * 100; return xy.reduce((b, p, i) => Math.abs(p[0] - at) < Math.abs(xy[b][0] - at) ? i : b, 0); }, i => {
-          box.classList.toggle('on', i != null); if (i == null) return;
-          box.style.setProperty('--x', xy[i][0] + '%'); box.style.setProperty('--y', xy[i][1] + '%');
-          now.innerHTML = end[i];   // centred on the line, but never past the chart's sides
-          const W = box.clientWidth, w = now.offsetWidth; now.style.left = Math.max(-5, Math.min(W + 5 - w, xy[i][0] / 100 * W - w / 2)) + 'px';
-        });
+      // one chart for each: a bar a year with its figure, then the figures behind the verdict
+      const old = $('mt-dir-body').dataset.k, ks = nums.map(x => x.key).join(); if (old !== ks) { $('mt-dir-body').dataset.k = ks; $('mt-dir-body').innerHTML = nums.map(x => `<div class="kdir"><div id="mt-dir-${x.key}"></div><p class="fm-n"></p><div></div></div>`).join(''); }
+      nums.forEach(({ key, move, years, then, now }) => {
+        const sh = key === 'share', f = sh ? v => pct(v, v < 0.1 ? 1 : 0) : pts, bare = v => f(v).replace(' pts', ''), n = years.length - 1, el = $('mt-dir-' + key), c = v => sh ? '' : dir(v);
+        const say = !fin(then) || !fin(now) ? '' : sh ? `${f(now)} now, ${f(then)} 3 years earlier` : `${f(now)} on average over the last 3 years, ${f(then)} before that`;
+        chart('moat', 'mt-dir-' + key, b => K.figure(b, { title: NM[key][0], tip: NM[key][1],
+          read: i => { const k = i == null ? n : i, p = years[k - 1], ch = p ? years[k].v - p.v : null; return [{ k: sh ? 'Share' : years[k].v < 0 ? 'Behind its industry' : 'Ahead of its industry', sw: years[k].v < 0 ? 'r' : 'vs', v: f(years[k].v), d: fin(ch) ? `${pts(ch)} in a year` : '', dc: dir(ch) }]; }, when: i => `Fiscal ${years[i == null ? n : i].fy}`,
+          draw: (box, pick) => K.cols(box, { items: years.map(r => ({ l: 'FY' + String(r.fy).slice(-2) })), series: [{ v: years.map(r => r.v), look: 'soft' }], axis: v => sh ? pct(v) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}`, top: i => bare(years[i].v), H: 230, label: `${NM[key][0]}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}`, pick }) }));
+        put(el.nextElementSibling, say); put(el.nextElementSibling.nextElementSibling, K.meter(3, move + 1, ['bad', 'ok', 'good'][move + 1], ['Shrinking', 'Steady', 'Growing'][move + 1], 'Shrinking', 'Growing'));
       });
       $('mt-dir-body').className = 'kv-grid n' + nums.length;
     }

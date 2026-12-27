@@ -312,10 +312,10 @@
     const peaks = [
       { l: 'Sold short', v: pc2(now), n: now, at: LEVEL, z: 40, w: HOW, tip: 'Short sellers borrow shares and sell them, hoping to buy them back for less. This is what they have sold as a share of all the shares that trade freely.', say: [`${pc2(now)} of its shares`, peers.all && `${pc2(peers.all)} is usual for a stock`] },
       usd && { l: 'Bet against it', v: cx.big(usd), n: part ?? now, at: LEVEL, z: 40, w: HOW, tip: 'What the shares sold short are worth at today’s price. The height is how large that is next to the whole company.', say: [`${count(si.shares)} shares sold short`, part && `${pc2(part)} of what the company is worth`] },
-      kr >= 0 && { l: 'Against its average', v: spct(rel / 100), n: rel, at: [-25, -8, 8, 25, Infinity], a: -60, z: 60, w: ['Far below', 'Below', 'About average', 'Above', 'Far above'], tip: 'How far the share sold short is from its own average of the past year.', say: [`${pc2(now)} sold short now`, `${pc2(si.avg_pct)} on average this past year`] },
+      kr >= 0 && { l: 'Against its average', s: 'Vs. average', v: spct(rel / 100), n: rel, at: [-25, -8, 8, 25, Infinity], a: -60, z: 60, w: ['Far below', 'Below', 'About average', 'Above', 'Far above'], tip: 'How far the share sold short is from its own average of the past year.', say: [`${pc2(now)} sold short now`, `${pc2(si.avg_pct)} on average this past year`] },
       fin(days) && { l: 'Days to buy back', v: days.toFixed(1), n: days, at: [2, 4, 7, 10, Infinity], z: 15, w: HOW, tip: 'How many days of normal trading it would take short sellers to buy back everything they sold.', say: [`${days.toFixed(1)} days of normal trading`, da && `${da.toFixed(1)} on average this past year`] },
       fin(oi) && { l: 'Put to call ratio', v: oi.toFixed(2), n: oi, at: [0.4, 0.6, 0.9, 1.3, Infinity], z: 2, w: ['Expects a rise', 'Leans to a rise', 'Balanced', 'Leans to a fall', 'Expects a fall'], tip: 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.', say: [`${Math.round(oi * 100)} bets on a fall for every 100 on a rise`, 'Around 70 is usual'] }].filter(Boolean);
-    chart('short', 'sh-chart', b => ridge(b, peaks)); chart('overview', 'ov-short-c', b => ridge(b, peaks, 250));
+    chart('short', 'sh-chart', b => ridge(b, peaks)); chart('overview', 'ov-short-c', b => ridge(b, peaks, true));
 
     const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
     const pm = Math.max(now, peers.group || 0, peers.all || 0), gap = peers.group ? now / peers.group : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1;
@@ -344,12 +344,18 @@
   }
   // Every figure is a peak in one range: the higher and redder it stands, the more heavily the stock is bet against.
   // Heights follow the five levels the words and colours use, so peaks of different figures can be compared
+  // fill: the box has a height of its own, which the picture and the words under it take up
   let ridges = 0;
-  function ridge(box, list, height) {
-    const id = box._rid || (box._rid = 'sh' + ++ridges), W = Math.round(box.clientWidth), n = list.length, key = W + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
+  function ridge(box, list, fill) {
+    box._again = () => ridge(box, list, fill);
+    if (fill && !box._ro) (box._ro = new ResizeObserver(() => box.offsetParent && box._again())).observe(box);   // the chart beside it can come later and set another height
+    const id = box._rid || (box._rid = 'sh' + ++ridges), W = Math.round(box.clientWidth), n = list.length, key = W + (fill ? `x${box.clientHeight}` : '') + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
     const sm = W < 620, T = sm ? 54 : 46, cw = W / n, X = i => cw * (i + 0.5), kn = list.map(q => step(q.n, q.at)), tone = i => ANTI[kn[i]];
     const high = list.map((q, i) => { const lo = kn[i] ? q.at[kn[i] - 1] : q.a || 0, hi = fin(q.at[kn[i]]) ? q.at[kn[i]] : q.z; return Math.max(0.09, (kn[i] + Math.max(0, Math.min(1, (q.n - lo) / (hi - lo)))) / 5); });
-    const tall = height || (sm ? 175 : 258), B = Math.round(T + Math.max(0.45, ...high) * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
+    const words = `<div class="sh-k" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${list.map((q, i) => `<div><p><span class="sk-dotted"${cx.tipAttr(q.tip)}>${cw < 150 && q.s || q.l}</span></p><b class="${tone(i)}">${q.w[kn[i]]}</b></div>`).join('')}</div>`, top = Math.max(0.45, ...high);
+    let tall = sm ? 175 : 258; box.classList.toggle('tight', cw < 88);
+    if (fill) { box.innerHTML = words; tall = Math.max(90, box.clientHeight - box.firstChild.offsetHeight - parseFloat(getComputedStyle(box.firstChild).marginTop) - T - 2) / top; }
+    const B = Math.round(T + top * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
     // soft peaks that run into each other and come down to the ground at both ends
     const s = cw * 0.36, end = x => { const u = Math.max(0, 1 - Math.min(x, W - x) / (cw * 0.5)); return (1 - u * u) ** 2 / Math.exp(-0.9 * (u * cw * 0.5 / s) ** 2); }, raw = x => high.reduce((a, v, i) => a + v * Math.exp(-0.9 * ((x - X(i)) / s) ** 2), 0) * end(x);
     const fit = high.map((v, i) => v / raw(X(i))), m = 1.5, up = x => { const at = Math.max(0, Math.min(n - 1, x / cw - 0.5)), i = Math.floor(at), q = at - i, e = q * q * (3 - 2 * q); return raw(x) * (fit[i] + ((fit[i + 1] ?? fit[i]) - fit[i]) * e); };
@@ -363,8 +369,7 @@
     });
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="sh-r" role="img" aria-label="${list.map((q, i) => `${q.l} ${q.v}, ${q.w[kn[i]].toLowerCase()}`).join('. ')}">
       <defs><linearGradient id="${id}c" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${stops.map(([o, c]) => `<stop offset="${o.toFixed(4)}" style="stop-color:${c}"/>`).join('')}</linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${B - tall}" x2="0" y2="${B}"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient><mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${id}f)"/></mask></defs>
-      <g class="r"><path d="${line}Z" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${line}Z" class="l" style="stroke:url(#${id}c)"/></g>${list.map((q, i) => `<text x="${f1(X(i))}" y="${f1(Math.min(...pts.filter(p => Math.abs(p[0] - X(i)) < 26).map(p => p[1])) - (sm ? 10 : 14))}" text-anchor="middle">${q.v}</text>`).join('')}</svg>
-      <div class="sh-k" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${list.map((q, i) => `<div><p><span class="sk-dotted"${cx.tipAttr(q.tip)}>${q.l}</span></p><b class="${tone(i)}">${q.w[kn[i]]}</b></div>`).join('')}</div>`;
+      <g class="r"><path d="${line}Z" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${line}Z" class="l" style="stroke:url(#${id}c)"/></g>${list.map((q, i) => `<text x="${f1(X(i))}" y="${f1(Math.min(...pts.filter(p => Math.abs(p[0] - X(i)) < 26).map(p => p[1])) - (sm ? 10 : 14))}" text-anchor="middle">${q.v}</text>`).join('')}</svg>${words}`;
     const svg = box.firstChild, text = svg.querySelectorAll('text'), cols = box.querySelectorAll('.sh-k > div'), tip = tipFor(box, W), off = () => { box.classList.remove('hot'); [...text, ...cols].forEach(t => t.classList.remove('on')); tip.hide(); };
     svg.onpointermove = svg.onpointerdown = e => {
       const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left) / cw))), q = list[i], x = X(i); off(); box.classList.add('hot'); text[i].classList.add('on'); cols[i].classList.add('on');

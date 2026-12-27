@@ -464,15 +464,51 @@
   const ORDER = [2, 3, 4, 0, 1], bare = t => (t || '').replace(/(senior |executive |corporate )?vice president|\b[es]?vp\b/gi, ' ');
   const branch = o => { const t = /retail|sales/i.test(o.title || '') && !/\bc[a-z]o\b|chief/i.test(o.title) ? 4 : BRANCH.findIndex(b => b[1].test(bare(o.title))); return t < 0 ? 2 : t; };
   const rank = o => { const t = o.title || ''; return /chief accounting|principal accounting/i.test(t) ? 2 : /\bchief\b|\bc[a-z]o\b/i.test(t) ? 5 : /\bpresident\b/i.test(bare(t)) ? 5 : /general counsel/i.test(t) ? 4 : /executive (vice president|vp)|\bevp\b/i.test(t) ? 3.5 : /senior (vice president|vp)|\bsvp\b/i.test(t) ? 3 : /vice president|\bvp\b|head/i.test(t) ? 1.5 : 1; };
+  const HUE = ['#0e9384', '#e58a00', '#2f6bdc', '#7a2fe6', '#d63fa8'];   // a colour for each part of the company, in the order of BRANCH
   function team(ppl) {
     const top = ppl.filter(isCeo), chair = ppl.filter(o => !isCeo(o) && /chair/i.test(o.title || '') && !/vice.chair/i.test(o.title)), rest = ppl.filter(o => !top.includes(o) && !chair.includes(o));
-    const card = (o, k = '') => `<div class="mg-n ${k}">${face(o.show)}<div><b>${esc(o.show)}</b><span title="${esc(o.title || '')}">${esc(o.title || '')}</span>${o.age || o.pay ? `<small>${[o.age && `Age ${o.age}`, o.pay && `${cx.pay(o.pay)} last year`].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`;
-    // one clear head: the others hang from them. Several as senior as each other: they all hang from the name of the branch
-    const col = p => { const solo = p.length < 2 || rank(p[0]) - rank(p[1]) >= 1 || rank(p[0]) < 3; return solo ? card(p[0]) + (p.length > 1 ? `<div class="mg-kids">${p.slice(1).map(o => card(o)).join('')}</div>` : '') : `<div class="mg-kids peers">${p.map(o => card(o)).join('')}</div>`; };
-    const cols = ORDER.map(i => ({ l: BRANCH[i][0], p: rest.filter(o => branch(o) === i).sort((a, b) => rank(b) - rank(a) || (b.pay || 0) - (a.pay || 0)) })).filter(c => c.p.length);
-    put($('pg-people-tree'), `<div class="mg-tree">${[chair, top].filter(l => l.length).map((l, i) => `<div class="mg-top${i ? ' under' : ''}">${l.map(o => card(o, l === top ? 'ceo' : '')).join('')}</div>`).join('')}
-      ${cols.length ? `<div class="mg-br n${cols.length}${top.length + chair.length ? '' : ' no'}">${cols.map(c => `<section><h3>${c.l}</h3>${col(c.p)}</section>`).join('')}</div>` : ''}</div>
-      <p class="mg-tr-n">Placed by job title. Companies don’t publish who reports to whom.</p>`);
+    const groups = ORDER.map(i => ({ l: BRANCH[i][0], c: HUE[i], p: rest.filter(o => branch(o) === i).sort((a, b) => rank(b) - rank(a) || (b.pay || 0) - (a.pay || 0)) })).filter(g => g.p.length);
+    put($('pg-people-key'), groups.map(g => `<span style="--c:${g.c}"><i></i>${g.l}</span>`).join(''));
+    chart('management', 'pg-people-tree', box => tree(box, chair, top, groups));
+  }
+  // The tree: whoever leads the company at the top, limbs flowing down from there, and a face at the end of each. With room, people
+  // sit in one row, or in two rows that alternate so that the limbs to the lower one pass between the faces above. Without it,
+  // the limbs become stems with people along them
+  function tree(box, chair, top, groups) {
+    const W = Math.round(box.clientWidth), all = groups.flatMap((g, i) => g.p.map(o => ({ o, g, i }))), n = all.length, key = W + JSON.stringify([chair, top, all.map(q => q.o)]); if (W < 80 || box._key === key) return; box._key = key;
+    const f1 = v => v.toFixed(1), one = W / n >= 168, step = one ? Math.min(250, W / n) : W / (n + 1), wide = W >= 620 && (one || step >= 78), root = !chair.length && !top.length;
+    const text = o => `<div><b>${esc(o.show)}</b>${o.title ? `<span title="${esc(o.title)}">${esc(o.title)}</span>` : ''}${o.age || o.pay ? `<small>${[o.age && `Age ${o.age}`, o.pay && `${cx.pay(o.pay)} last year`].filter(Boolean).map(t => `<i>${t}</i>`).join('')}</small>` : ''}</div>`;
+    // the leaders stand side by side, the chief executive in the middle
+    const heads = root ? [{ o: { show: cx.SYM }, ceo: true }] : top.map(o => ({ o, ceo: true })); chair.forEach((o, i) => heads[top.length ? i % 2 ? 'push' : 'unshift' : 'push']({ o, ceo: !top.length }));
+    const gap = Math.min(290, W / heads.length), lead = heads.filter(h => h.ceo), mid = heads.reduce((a, h, i) => a + (h.ceo ? i : 0), 0) / lead.length;
+    const x0 = Math.max(gap / 2, Math.min(W - gap * (heads.length - 0.5), W / 2 - mid * gap)), hx = i => x0 + i * gap, rx = x0 + mid * gap;
+    const cols = wide ? 1 : Math.max(1, Math.floor(W / 310)), per = Math.ceil(n / cols), cw = W / cols, stem = i => cw * Math.floor(i / per) + 9;
+    box.className = `tr ${wide ? '' : 'vine'}`;
+    box.innerHTML = `<svg aria-hidden="true"></svg>${heads.map((h, i) => `<div class="tr-h${h.ceo ? ' ceo' : ''}" style="left:${f1(hx(i))}px;width:${f1(gap - 16)}px">${root ? '' : text(h.o)}${root ? `<span class="mg-f" style="font-size:22px">${esc(cx.SYM)}</span>` : face(h.o.show)}</div>`).join('')}${all.map((q, i) => `<div class="tr-p" data-i="${i}" style="--c:${q.g.c};width:${f1(wide ? (one ? step - 16 : step * 2 - 20) : cw - 58)}px">${face(q.o.show)}${text(q.o)}</div>`).join('')}`;
+    const hs = [...box.querySelectorAll('.tr-h')], ps = [...box.querySelectorAll('.tr-p')], svg = box.firstChild, R = hs.map(e => e.querySelector('.mg-f').offsetHeight / 2), big = Math.max(...R);
+    const hy = Math.max(...hs.map((e, i) => e.offsetHeight - R[i])); hs.forEach((e, i) => { e.style.top = `${f1(hy + R[i] - e.offsetHeight)}px`; });   // faces on one line, their words above
+    const y0 = hy, size = ps.map(e => e.offsetHeight), face0 = n ? ps[0].querySelector('.mg-f').offsetHeight : 0; let H = hy + big, limbs = '', defs = '';
+    const link = heads.length > 1 ? `<path class="ln" d="M${f1(hx(0))},${f1(hy)}H${f1(hx(heads.length - 1))}"/>` : '';
+    if (wide && n) {
+      const X = i => W / 2 + (i - (n - 1) / 2) * step, low = i => !one && i % 2 === 1, hub = hy + big + 56 + Math.max(...groups.map((_, k) => { const m = all.map((q, i) => i).filter(i => all[i].i === k); return Math.abs(m.reduce((a, i) => a + X(i), 0) / m.length - rx); })) * 0.11, r1 = hub + (one ? 66 : 76), r2 = r1 + Math.max(0, ...size.filter((_, i) => !low(i))) + 30;
+      ps.forEach((e, i) => { const y = low(i) ? r2 : r1; e.style.left = `${f1(X(i))}px`; e.style.top = `${f1(y)}px`; H = Math.max(H, y + size[i]); });
+      groups.forEach((g, k) => {
+        const mine = all.map((q, i) => i).filter(i => all[i].i === k), gx = mine.reduce((a, i) => a + X(i), 0) / mine.length, s0 = hy + big * 0.9, h = hub - s0;
+        defs += `<linearGradient id="tr${k}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(hy + big * 0.8)}" x2="0" y2="${f1(hub)}"><stop offset="0" stop-color="#7a2fe6"/>${g.c === HUE[1] ? '<stop offset=".5" stop-color="#e0559a"/>' : ''}<stop offset="1" stop-color="${g.c}"/></linearGradient>`;
+        limbs += `<path class="lb" data-g="${mine.join(' ')}" pathLength="1" style="stroke:url(#tr${k});stroke-width:${(2.5 + mine.length * 1.3).toFixed(1)}" d="M${f1(rx)},${f1(y0)}V${f1(hy + big * 0.9)}C${f1(rx)},${f1(s0 + h * 0.72)} ${f1(gx + 0.01)},${f1(s0 + h * 0.22)} ${f1(gx + 0.01)},${f1(hub)}"/>`
+          + mine.map(i => `<path class="tw" data-g="${i}" pathLength="1" style="stroke:${g.c}" d="M${f1(gx)},${f1(hub - 1)}C${f1(gx)},${f1(hub + (r1 - hub) * 0.62)} ${f1(X(i))},${f1(hub + (r1 - hub) * 0.3)} ${f1(X(i))},${f1(r1)}${low(i) ? `V${f1(r2 + 3)}` : 'v3'}"/>`).join('');
+      });
+    } else if (n) {
+      const y1 = hy + big + 44, at = []; let y = y1;
+      ps.forEach((e, i) => { if (i % per === 0) y = y1; e.style.left = `${f1(stem(i) + 38)}px`; e.style.top = `${f1(y)}px`; at[i] = y + face0 / 2; y += size[i] + 22; H = Math.max(H, y - 22); });
+      for (let c = 0; c < cols; c++) { const a = c * per, z = Math.min(n, a + per) - 1; if (z < a) break; const s = stem(a), top0 = hy + big * 0.9;
+        limbs += `<path class="lb st" pathLength="1" d="M${f1(rx)},${f1(y0)}V${f1(top0)}C${f1(rx)},${f1(top0 + 34)} ${f1(s)},${f1(top0 + 6)} ${f1(s)},${f1(top0 + 46)}V${f1(at[z] - 20)}"/>`; }
+      ps.forEach((_, i) => { const s = stem(i); limbs += `<path class="tw" data-g="${i}" pathLength="1" style="stroke:${all[i].g.c}" d="M${f1(s)},${f1(at[i] - 24)}C${f1(s)},${f1(at[i] - 4)} ${f1(s + 12)},${f1(at[i])} ${f1(s + 42)},${f1(at[i])}"/>`; });
+    }
+    H = Math.ceil(H); box.style.height = H + 'px'; svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = `<defs>${defs}</defs>${link}${limbs}`;
+    // pointing at someone follows their limb up to the top
+    const lit = i => { box.classList.toggle('hot', i != null); ps.forEach((e, k) => e.classList.toggle('on', k === i)); svg.querySelectorAll('[data-g]').forEach(e => e.classList.toggle('on', i != null && e.dataset.g.split(' ').includes(String(i)))); };
+    ps.forEach((e, i) => { e.onpointerenter = ev => { if (ev.pointerType === 'mouse') lit(i); }; e.onpointerleave = () => lit(null); });
   }
 
   // Every buy and sale of one quarter, newest first
