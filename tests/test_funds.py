@@ -35,7 +35,7 @@ class Report(unittest.TestCase):
         self.assertEqual((f["top"][0]["due"], f["top"][0]["rate"]), ("2055-05-15", 4.75))
 
     def test_names_are_put_in_small_letters(self):
-        for a, b in (("NVIDIA CORP", "Nvidia Corp"), ("SAP SE", "SAP Se"), ("BP PLC", "BP Plc"), ("Bank of Nova Scotia/The", "Bank of Nova Scotia"), ("THE GAP INC", "The Gap Inc"), ("KLA", "KLA")):
+        for a, b in (("NVIDIA CORP", "Nvidia Corp"), ("SAP SE", "SAP SE"), ("ASML HOLDING NV", "ASML Holding NV"), ("BP PLC", "BP Plc"), ("Bank of Nova Scotia/The", "Bank of Nova Scotia"), ("THE GAP INC", "The Gap Inc"), ("KLA", "KLA")):
             self.assertEqual(F._title(a), b)
 
     def test_category_given_as_other(self):

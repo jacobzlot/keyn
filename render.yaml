@@ -76,6 +76,16 @@ services:
         sync: false
       - key: SEC_USER_AGENT     # "Keyn Dashboard you@yourdomain": SEC wants a contact
         sync: false
+      - key: RESEND_API_KEY     # optional: price alert emails (with ALERTS_FROM); unset, alerts show on the site only
+        sync: false
+      - key: ALERTS_FROM        # optional: same as keyn-nightly
+        sync: false
+      - key: SITE_URL           # optional: https://... for links in alert emails
+        sync: false
+      - key: STRIPE_SECRET_KEY  # same value as keyn-web once billing is live: alerts apply the site's plan rules
+        sync: false
+      - key: PAYWALL            # same as keyn-web (usually unset)
+        sync: false
 
   # Data jobs (jobs/run.py). Times are UTC, the same schedule as Railway's cron service: hourly from
   # 22:35 to 09:35. The first run does the night's work; later ones finish what a deploy or failure

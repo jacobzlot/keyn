@@ -46,6 +46,7 @@
       H.mine.any() ? { id: 'mine', t: 'mine', w: 4 } : { id: 'idea', t: H.ideasOpen() ? 'idea-keyn' : 'idea-street', w: 4 }] },
     { id: 'stocks', t: 'stocks' },
     { id: 'earnings', t: 'earnings' },
+    { id: 'macro', t: 'macro' },
   ], known);
 
   let draft = null;              // Customize mode: { now: { page, order }, past: [the ones before] }

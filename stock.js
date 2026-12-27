@@ -1156,9 +1156,17 @@
     } else fact('Industry', esc((p && p.industry) || ''));
     if (stock && stock.is_etf) {
       const f = (prof && prof.fund) || {}, fee = (fund && fund.alike && fund.alike.me && fund.alike.me.fee) ?? f.fee; facts.length = 0;
-      fact('Run by', esc(f.family || '')); fact('Kind', esc((f.category || '').replace(/^Trading--/, '').replace(/--/g, ' ')));
+      const every = { 52: 'Every week', 12: 'Every month', 4: 'Every quarter', 2: 'Twice a year', 1: 'Once a year' }, dv = (fund && fund.dividends) || {}, x = fund && fund.times, about = (p && p.summary) || '';
+      const track = (about.match(/(?:track|performance of|results of) the ((?:[A-Z][\w&.®-]*|ex|of)(?: (?:[A-Z][\w&.®-]*|\d+|ex|of|U\.S\.))* Index)\b/) || [])[1];
+      fact('Run by', f.family ? (f.site ? `<a href="https://${esc(f.site)}" target="_blank" rel="noopener">${esc(f.family)}</a>` : esc(f.family)) : '');
+      fact('Style', x ? `${x < 0 ? '−' : ''}${Math.abs(x)}× its index, each day` : track ? '' : /\bactively[- ]managed/i.test(about) && !/not actively/i.test(about) ? 'Picked by managers' : /\bindex(ing)?\b/i.test(about) ? 'Follows an index' : '');
+      if (track && !x) fact('Follows', esc(track.replace(/ Index$/, '').replace(/®/g, '')));
+      fact('Kind', esc((f.category || '').replace(/^Trading--/, '').replace(/--/g, ' ')));
       fact('Holdings', fund && fund.n ? num(fund.n, 0) : '');
       fact('Launched', f.started ? date(new Date(f.started * 1000).toISOString()) : '');
+      fact('Pays dividends', dv.rows ? (dv.rows.length && (Date.now() - new Date(dv.rows[0][0])) / 864e5 < 410 ? every[dv.every] || 'Now and then' : 'No') : '');
+      const beta = fund && fund.growth && fund.growth.beta;
+      fact('When stocks rise 1%', beta == null ? '' : Math.abs(beta) < 0.05 ? 'Hardly moves' : `${beta < 0 ? 'Falls' : 'Rises'} about ${num(Math.abs(beta), 1)}%`);
       fact('Fee on $10,000', fee != null ? `$${num(fee * 1e4, Math.abs(fee * 1e4 - Math.round(fee * 1e4)) > 0.05 ? 2 : 0)} a year` : '');
     }
     const text = (p && p.summary) || '';
@@ -1175,6 +1183,7 @@
       el.querySelector('button').onclick = () => paint(!open);
     };
     paint(false);
+    $('sk-about-card').classList.toggle('fund', !!(stock && stock.is_etf));
     $('sk-facts').innerHTML = facts.join('');
     $('sk-facts').hidden = !facts.length;
     $('sk-about-card').hidden = false;

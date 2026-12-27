@@ -242,7 +242,11 @@
     } catch (e) { /* signed out locally below either way */ }
     storage.removeItem(STORE_KEY);
     // An account's data lives on the server, so it leaves this device; a device-only visitor keeps theirs
-    if (had) [...SYNC_KEYS, BASE_KEY].forEach(k => ls.del(k));
+    if (had) {
+      [...SYNC_KEYS, BASE_KEY].forEach(k => ls.del(k));
+      // chart drawings saved to the account (tech-keep.js); ones that could not be sent yet stay
+      const M = 'keyn.tx.drawn:'; try { Object.keys(localStorage).filter(k => k.startsWith(M)).forEach(k => { if (!(readJSON(ls.get(k), null) || {}).dirty) ls.del('keyn.tx.draw:' + k.slice(M.length)); ls.del(k); }); } catch (e) { /* storage blocked */ }
+    }
     [DEVICE_KEY, SESSION_ONLY].forEach(k => ls.del(k));
     setCookie(false);
     meP = null;

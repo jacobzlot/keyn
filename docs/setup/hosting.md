@@ -23,7 +23,7 @@ switch DNS. Dashboard menu names can shift slightly over time.
 |---|---|---|---|
 | Site + API | Render web `keyn-web` | Dockerfile CMD (gunicorn) | `KEYN_ROLE=web`; 1 to 3 instances; health check `/healthz` |
 | Migrations | Render pre-deploy of `keyn-web` | `python db.py` | before traffic moves to a new deploy |
-| Background loops | Render worker `keyn-worker` | `python worker.py` | Keyn index minute sampler, one-time top-company backfill, housekeeping. Always 1 instance |
+| Background loops | Render worker `keyn-worker` | `python worker.py` | Keyn index minute sampler, price alerts once a minute, one-time top-company backfill, housekeeping. Always 1 instance |
 | Data jobs | Render cron `keyn-nightly` | `python -m jobs.run nightly` | hourly 22:35 to 09:35 UTC, `35 0-9,22,23 * * *` (same as Railway); later runs only resume unfinished jobs |
 | Staleness alarm | Render cron `keyn-check` | `python -m jobs.run check` | daily; alerts if any job has not succeeded recently |
 | Keyn Score refresh | GitHub Actions (unchanged) | `research.score.refresh` | commits `data/score.json`; Render redeploys on that push |
@@ -113,7 +113,7 @@ the Blueprint is first applied). W = web, K = worker, C = cron jobs.
 | `FRED_API_KEY` | W | yes | macro charts |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | W (`STRIPE_SECRET_KEY` and `PAYWALL` on C too) | to charge | billing; while `STRIPE_SECRET_KEY` is blank everything is free and pricing shows "Opening soon". A live key (`sk_live_`/`rk_live_`) turns the paywall on; a sandbox key doesn't, and only admins can check out with it. Webhook endpoint: `https://<site>/api/stripe/webhook`. Name the Stripe product "Keyn Unlocked" so checkout and receipt emails match |
 | `PAYWALL`, `STRIPE_TRIAL_DAYS`, `SITE_URL` | W | no | `PAYWALL=off` keeps gating off with a live key, `PAYWALL=on` turns it on with a sandbox key; trial days for an account's first subscription; public URL that Stripe and broker portals return to (default: request host) |
-| `RESEND_API_KEY`, `ALERTS_FROM` | C | no | screen alert emails (Resend, at most one a day per user); blank keeps alerts in the app. On the nightly cron, `SITE_URL` adds links |
+| `RESEND_API_KEY`, `ALERTS_FROM` | C and `keyn-worker` | no | alert emails (Resend): new screen matches, at most one a day per user, from the nightly cron; price alerts from the worker (on Railway, from the web service). Blank keeps alerts on the site. `SITE_URL` there adds links; the worker needs `STRIPE_SECRET_KEY` and `PAYWALL` too, to apply the plan rules |
 | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | W C | for brokers | brokerage linking; blank hides the Connect card |
 | `BROKER_SECRET_KEY` | W C | for brokers | Fernet key that encrypts broker secrets; generate once and never change it |
 | `ADSENSE_CLIENT` | W | for ads | `ca-pub-...`; blank means no ads and an empty `/ads.txt` |
