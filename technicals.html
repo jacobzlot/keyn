@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn – Technicals</title>
+<meta name="description" content="Look up any US stock or ETF and see its chart, price levels and signals, or start from stocks at their highs, oversold or on unusual volume." />
+<link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png?v=2" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/tools.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+
+<main class="tl">
+  <header class="tl-head">
+    <h1>Technicals</h1>
+    <p>Look up a stock or ETF to see its chart, price levels and signals.</p>
+    <div id="tl-find"></div>
+    <div class="tl-quick" id="tl-quick"></div>
+  </header>
+
+  <section class="tl-sec" id="charts" aria-labelledby="tl-ch-h">
+    <h2 id="tl-ch-h">Full-screen charts</h2>
+    <div class="tl-desks" id="tl-desks"></div>
+  </section>
+
+  <section class="tl-sec" id="signals" aria-labelledby="tl-sg-h">
+    <h2 id="tl-sg-h">Signals</h2>
+    <div class="tl-chips" id="tl-chips" role="group" aria-label="Signal"></div>
+    <p class="tl-say" id="tl-say" aria-live="polite"></p>
+    <div class="tl-tbl" id="tl-tbl"></div>
+  </section>
+</main>
+
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-nav.js"></script>
+<script src="partials/keyn-search.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('technicals');</script>
+<script src="tech-desk.js"></script>
+<script src="tools.js"></script>
+<script src="technicals-home.js"></script>
+</body>
+</html>

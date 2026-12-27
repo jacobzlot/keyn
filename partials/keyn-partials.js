@@ -248,7 +248,8 @@
 
   // ── Footer ────────────────────────────────────────────────────────────────
   const FOOT = [
-    ['Product', [['Markets', '/markets'], ['Sentiment', 'sentiment.html'], ['Macro', 'macro.html'], ['Screener', 'screener.html'], ['Portfolio', 'portfolio.html'], ['Community', 'community.html'], ['Pricing', 'pricing.html']]],
+    ['Product', [['Markets', '/markets'], ['Sentiment', 'sentiment.html'], ['Macro', 'macro.html'], ['Community', 'community.html'], ['Pricing', 'pricing.html']]],
+    ['Tools', [['Screener', 'screener.html'], ['Portfolio', 'portfolio.html'], ['Technicals', 'technicals.html'], ['Options', 'options.html']]],
     ['Company', [['Contact', 'mailto:support@keyninvest.com'], ['Terms', 'terms.html'], ['Privacy', 'privacy.html']]],
   ];
   function initFooter() {

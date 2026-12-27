@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keyn – Options</title>
+<meta name="description" content="Look up any US stock or ETF and see its options: the chain, strategies and what the price could do. Or start from a trade idea." />
+<link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+<link rel="icon" type="image/png" href="/content/favicon-32.png?v=2" />
+<link rel="apple-touch-icon" href="/content/apple-touch-icon.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zain:wght@700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/keyn-dashboard.css" />
+<link rel="stylesheet" href="css/keyn-header.css" />
+<link rel="stylesheet" href="css/tools.css" />
+</head>
+<body>
+<div id="keyn-topbar-host"></div>
+
+<main class="tl">
+  <header class="tl-head">
+    <h1>Options</h1>
+    <p>Look up a stock or ETF to see its options, or start from a trade idea.</p>
+    <div id="tl-find"></div>
+    <div class="tl-quick" id="tl-quick"></div>
+  </header>
+
+  <section class="tl-sec" id="ideas" aria-labelledby="op-id-h">
+    <h2 id="op-id-h">Trade ideas</h2>
+    <div class="oi-cols" id="oi"></div>
+    <p class="tl-note">Stocks are picked by Keyn’s ratings, past price swings and earnings dates. Trades use the latest quotes, up to 15 minutes old. These are ideas, not advice, and an option can lose everything you put in.</p>
+  </section>
+</main>
+
+<script src="partials/keyn-account.js"></script>
+<script src="partials/keyn-nav.js"></script>
+<script src="partials/keyn-search.js"></script>
+<script src="partials/keyn-partials.js"></script>
+<script>KEYN.initPage('options');</script>
+<script src="tech-desk.js"></script>
+<script src="tools.js"></script>
+<script src="options-math.js"></script>
+<script src="options-strategies.js"></script>
+<script src="options-chain.js"></script>
+<script src="options-home.js"></script>
+</body>
+</html>
