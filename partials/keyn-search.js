@@ -1,5 +1,6 @@
 /**
- * Search: the button in the header and the window it opens (partials/keyn-partials.js calls KEYNSearch.init).
+ * Search: the button in the header and what it opens (partials/keyn-partials.js calls KEYNSearch.init): the header turns
+ * into the search box, with the results in a sheet below it.
  *
  * Opens on a click, Ctrl K (Cmd K on a Mac) or "/". Empty, it shows stocks for you, the markets and screens; typing finds
  * stocks and ETFs (/api/search), indexes, coins, futures, pages of the site and lists of stocks. The tabs under the
@@ -223,11 +224,10 @@
   function build() {
     dlg = document.createElement('dialog');
     dlg.className = 'khs'; dlg.id = 'khs'; dlg.setAttribute('aria-label', 'Search');
-    dlg.innerHTML = `<div class="khs-top">${icon('search')}<input id="search-input" type="text" placeholder="Search a company, ticker, page or topic" autocomplete="off" autocapitalize="off" spellcheck="false"
+    dlg.innerHTML = `<div class="khs-top"><img class="khs-logo" src="content/brand/webp/keyn-logo.webp" alt="" />${icon('search')}<input id="search-input" type="text" placeholder="Search a company, ticker, page or topic" autocomplete="off" autocapitalize="off" spellcheck="false"
         role="combobox" aria-expanded="true" aria-controls="khs-body" aria-autocomplete="list" aria-label="Search stocks, funds, markets and pages" /><button type="button" class="khs-x" aria-label="Close search"><span>Esc</span>${icon('close')}</button></div>
       <div class="khs-tabs" role="group" aria-label="Show">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === 'all'}">${n}</button>`).join('')}</div>
-      <div class="khs-body" id="khs-body" role="listbox" aria-label="Results"></div>
-      <div class="khs-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>↵</kbd>Open</span><span><kbd>Esc</kbd>Close</span></div>`;
+      <div class="khs-body" id="khs-body" role="listbox" aria-label="Results"></div>`;
     document.body.appendChild(dlg);
     input = dlg.querySelector('input'); body = dlg.querySelector('.khs-body');
 
@@ -350,6 +350,8 @@
   function paint(html, q) {
     const state = tab + '|' + q, keep = drawn === state, at = keep ? options().findIndex(x => x.classList.contains('on')) : -1, y = body.scrollTop;
     body.innerHTML = html;
+    body.classList.toggle('home', !q && tab === 'all');            // stocks on the left, markets and screens on the right
+    body.classList.toggle('one', body.children.length < 2);
     options().forEach((x, i) => { x.id = 'khs-o-' + i; x.tabIndex = -1; });
     body.scrollTop = keep ? y : 0;
     drawn = state;

@@ -108,7 +108,7 @@
   }
 
   // ── HTML builder ──────────────────────────────────────────────────────────
-  // Visitors: one control with both ways in. Members: the avatar menu.
+  // Visitors: one control with both ways in, which on a phone is at the foot of the menu. Members: the avatar menu.
   const JOIN = '<div class="kh-join"><a class="kh-login" href="login.html">Log in</a><a class="kh-cta" href="signup.html">Sign up</a></div>';
   function buildHeader(activeId) {
     const signed = auth.signedIn(), home = signed ? '/' : '/markets';
@@ -119,9 +119,9 @@
         <div class="kh-right">
           ${window.KEYNSearch.html()}
           ${signed ? accountMenu(activeId) : JOIN}
-          <button type="button" class="kh-menu-btn" id="kh-menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="khn"><span></span><span></span></button>
+          <button type="button" class="kh-menu-btn" id="kh-menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="khn-sheet"><span></span><span></span></button>
         </div>
-      </div></header>`;
+      </div>${window.KEYNNav.sheet(home, signed ? '' : JOIN)}</header>`;
   }
 
   // Avatar menu: open/close, keyboard, sign out; refresh the cached identity from /api/me
@@ -164,17 +164,13 @@
     }
   }
 
-  // Sticky header: publish its height (--kh-h) so other sticky bars sit below it,
-  // and add a shadow once the page has scrolled.
+  // Sticky header: publish its height (--kh-h) so other sticky bars sit below it
   function initSticky() {
     const kh = document.getElementById('kh');
     if (!kh) return;
     const setH = () => document.documentElement.style.setProperty('--kh-h', kh.offsetHeight + 'px');
     setH();
     if (window.ResizeObserver) new ResizeObserver(setH).observe(kh);
-    const onScroll = () => kh.classList.toggle('scrolled', window.scrollY > 4);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
   }
 
   // ── Ticker links ──────────────────────────────────────────────────────────

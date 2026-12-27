@@ -284,7 +284,6 @@ body.ss-lock { overflow: hidden; }
 
 /* ── Screener tool: builder + results, over the full window ─────── */
 body.sx-wide { --page-w: 100%; }
-body.sx-wide .kh.scrolled { box-shadow: 0 1px 0 rgba(16, 24, 40, 0.06); }   /* the column names pinned right under it carry the shadow */
 .sx { width: 100%; padding: 18px var(--page-pad) 0; box-sizing: border-box; }
 .sx :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sx-end { width: 100%; max-width: var(--page-w); margin: 0 auto; padding: 0 var(--page-pad) 56px; box-sizing: border-box; }
