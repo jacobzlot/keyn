@@ -90,7 +90,7 @@
     return p; };
   function loadPrices() {
     if (pricesReq || cx.isKeyn) return;
-    pricesReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1d&range=10y`).then(closes)
+    pricesReq = cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=1d&range=20y`).then(closes)
       .then(p => { dayCloses = p; cx.changed(); }).catch(() => { pricesReq = null; });
   }
   function overview() {
