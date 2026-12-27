@@ -40,6 +40,7 @@ import screener_data
 import technical
 import tech_analysis
 import sentiment_model
+import table_copy
 
 app = Flask(__name__, static_folder=None)
 
@@ -2443,18 +2444,67 @@ def _screen_table():
         except Exception:
             log.exception("screener: moat scores unavailable")
             moat = {}
-        return screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
-                                   inst_periods=_report_periods())
+        table = screener_data.build(_db_rows, _score_data() or {}, _grade_ranks() or {}, GRADE_KEYS, _grade_val, moat,
+                                    inst_periods=_report_periods())
+        if moat and table["n"]:
+            _keep_table(table)
+        return table
     return cached_swr("screen_table", 600, load)
 
 
+# The last table, saved in Postgres (table_copy.py): what the pages show for the half minute a restarted
+# process needs to build its own. It never enters _cache, so _screen_table() is always a table built by
+# this process: the nightly alerts (jobs/screen_alerts.py) must not run on yesterday's.
+_last_table = {"table": None, "read_at": 0.0, "saved_at": 0.0}
+_last_table_lock = threading.Lock()
+
+
+def _keep_table(table):
+    """Save a freshly built table, at most once an hour, off the request path."""
+    with _last_table_lock:
+        _last_table.update(table=None, read_at=0.0)   # the process has its own now
+        if time.time() - _last_table["saved_at"] < 3600:
+            return
+        _last_table["saved_at"] = time.time()
+
+    def run():
+        try:
+            with db.pool().connection() as conn:
+                table_copy.save(conn, table)
+        except Exception:
+            log.exception("screener: saving the table failed")
+            _last_table["saved_at"] = 0.0   # the next build tries again
+    threading.Thread(target=run, name="save-screen-table", daemon=True).start()
+
+
+def _saved_table():
+    """The table saved before this process started, or None. A miss is not looked up again for a minute."""
+    with _last_table_lock:
+        if _last_table["table"] is None and time.time() - _last_table["read_at"] > 60:
+            _last_table["read_at"] = time.time()
+            try:
+                with db.pool().connection() as conn:
+                    _last_table["table"] = table_copy.load(conn)
+            except Exception:
+                log.exception("screener: reading the saved table failed")
+        return _last_table["table"]
+
+
 def _screen_table_now():
-    """The screener table, or None when it isn't built yet (just after a deploy): the build then starts
-    in the background, so no page load waits for it."""
-    if "screen_table" not in _cache:
-        warm_in_background("screen_table", _screen_table)
-        return None
-    return _screen_table()
+    """The screener table for a page: this process's own, or just after a deploy the saved copy while the
+    build runs in the background. None when there is neither yet."""
+    if "screen_table" in _cache:
+        return _screen_table()
+    table = _saved_table()
+    warm_in_background("screen_table", _screen_table)
+    return table
+
+
+def _table_index(t):
+    """{symbol: row} of this very table. Rows are ordered by market cap, so another build's don't fit."""
+    if "index" not in t:
+        t["index"] = {s: i for i, s in enumerate(t["cols"]["symbol"])}
+    return t["index"]
 
 
 def _screener_locked(want):
@@ -2481,11 +2531,15 @@ def api_screener_data():
     """Columns of the screener table: ?cols=symbol,price,... (symbol and name always included)."""
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
+    asked = [k for k in (request.args.get("cols") or "").split(",") if k]
     try:
-        t = _screen_table()
+        t = _screen_table_now()
+        if t is None or any(k not in t["cols"] for k in asked):   # no copy, or one from before a column was added
+            t = _screen_table()
     except Exception as e:
         return error_response(e)
-    want = [k for k in (request.args.get("cols") or "").split(",") if k in t["cols"]]
+    ttl = 30 if t.get("saved") else 600   # the saved copy is replaced within a minute
+    want = [k for k in asked if k in t["cols"]]
     want = list(dict.fromkeys(["symbol", "name"] + want))
     # The advanced screener's columns (all but the free set) go only to users whose plan has them; the rest are named
     # in "locked". Whenever the paywall is on and they were asked for, the answer depends on who asks:
@@ -2508,10 +2562,10 @@ def api_screener_data():
     else:
         resp = app.response_class(gzip.decompress(body), mimetype="application/json")
     if per_user:   # withheld columns: not kept at all, so they appear right after an upgrade
-        resp.headers["Cache-Control"] = "private, no-store" if locked else "private, max-age=600"
+        resp.headers["Cache-Control"] = "private, no-store" if locked else f"private, max-age={ttl}"
         resp.headers["Vary"] = ", ".join(filter(None, [resp.headers.get("Vary"), "Authorization"]))
     else:
-        resp.headers["Cache-Control"] = "public, max-age=600"
+        resp.headers["Cache-Control"] = f"public, max-age={ttl}"
     return resp
 
 
@@ -2534,8 +2588,7 @@ def api_stock_glance(sym):
             resp = jsonify({"error": "warming up"})
             resp.headers["Retry-After"] = "5"
             return resp, 503
-        at = cached("screen_index:" + str(t["as_of"]) + ":" + str(t["n"]),
-                    600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+        at = _table_index(t)
     except Exception as e:
         return error_response(e)
     i = at.get(sym)
@@ -2570,7 +2623,7 @@ def api_stock_compare(sym):
             resp.headers["Retry-After"] = "5"
             return resp, 503
         ver = f"{t['as_of']}:{t['n']}"
-        at = cached("screen_index:" + ver, 600, lambda: {s: i for i, s in enumerate(t["cols"]["symbol"])})
+        at = _table_index(t)
         out = cached(f"compare:{ver}:{sym}", 600, lambda: load(ver, at))
     except Exception as e:
         log.warning("compare %s: %s: %s", sym, type(e).__name__, e)
