@@ -133,19 +133,19 @@
   function contract() {
     const ks = strikes(); if (!ks.length) return false;
     if (!ks.includes(C.k)) C.k = ks.reduce((a, k) => Math.abs(k - (C.k ?? opt.p)) < Math.abs(a - (C.k ?? opt.p)) ? k : a);
-    const now = mid(leg()), y = leg().impliedVolatility; C.paid = +now.toFixed(2);
+    const now = mid(leg()), y = leg().impliedVolatility; C.paid = now;
     C.vol = M.swing(C.type, opt.p, C.k, left(0), now) || (y > 0.05 ? y : null) || opt.vol || 0.4;
     if (!C.set.range) {
       const w = Math.max(2.2 * (opt.move || 0.1), 0.06) * opt.p, st = stepOf(w / 12);
       C.lo = Math.max(0, nice(Math.min(opt.p - w, C.k - w * 0.3), st)); C.hi = nice(Math.max(opt.p + w, C.k + w * 0.3), st);
-      C.at = nice(opt.p * (1 + (C.type === 'call' ? 1 : -1) * Math.max(opt.move || 0.05, 0.02)), stepOf((C.hi - C.lo) / 100));
+      C.at = opt.p;   // opens on what it is worth right now
     }
     return true;
   }
   function calc() {
     if (!strikes().length) C.type = C.type === 'call' ? 'put' : 'call';
     if (!contract()) return show('op-calc', false);
-    const last = opt.days.length - 1; start(true);
+    const last = opt.days.length - 1; C.i = 0;
     const f = (l, html, tip) => `<label class="op-f"><span${tip ? ` class="sk-dotted"${cx.tipAttr(tip)}` : ''}>${l}</span>${html}</label>`, box = (id, v, pre, o = '') => `<span class="op-num">${pre ? `<i>${pre}</i>` : ''}<input class="op-in" id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${v}"${o}></span>`;
     show('op-calc', true);
     put($('op-calc'), topline('Profit calculator') + `<div class="op-form">
@@ -161,14 +161,14 @@
   function fields() {
     document.querySelectorAll('#op-calc [data-type]').forEach(b => { const on = b.dataset.type === C.type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = !on && !opt.ks.some(k => mid(leg(k, b.dataset.type))); });
     put($('op-k'), strikes().map(k => `<option value="${k}">${px(k)}</option>`).join('')); $('op-k').value = C.k;
-    $('op-paid').value = C.paid.toFixed(2); $('op-lo').value = C.lo; $('op-hi').value = C.hi; $('op-i').value = C.i;
+    $('op-paid').value = C.paid.toFixed(3).replace(/0$/, ''); $('op-lo').value = C.lo; $('op-hi').value = C.hi; $('op-i').value = C.i;
     document.querySelectorAll('#op-calc [aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
   }
   function results() { map(); chart('options', 'op-fig', b => { map(); graph(b); }); }
   function say() {
     const s = over ?? C.at, v = profit(s, C.i), cost = C.paid * 100 * C.n, last = C.i === opt.days.length - 1, e = M.even(C.type, C.k, left(C.i), C.vol, C.paid);
     const k = (l, val, c = '', d = '') => `<span class="kf-k"><span class="kf-n">${l}</span><b class="${c}">${val}</b>${d ? `<em class="${c}">${d}</em>` : ''}</span>`;
-    put($('op-say'), k(`At ${money(s)} ${C.i ? 'on ' + name(C.i) : 'today'}`, gain(v), tone(v), cost > 0 ? K.spct(v / cost) : '') + k('You paid', gain(cost).replace('+', '')) + (e == null ? '' : k(last ? 'Breaks even at' : 'Breaks even that day at', money(e))));
+    put($('op-say'), k(`At ${money(s)} ${C.i ? 'on ' + name(C.i) : 'today'}`, gain(v), tone(v), cost > 0 && Math.round(v) ? K.spct(v / cost) : '') + k('You paid', gain(cost).replace('+', '')) + (e == null ? '' : k(last ? 'Breaks even at' : 'Breaks even that day at', money(e))));
     const i = $('op-i'), u = C.i / Math.max(1, +i.max); i.style.setProperty('--u', u); i.setAttribute('aria-valuetext', name(C.i));
     const pill = $('op-pill'); pill.textContent = last ? `${name(C.i)}, expires` : name(C.i); pill.style.left = `calc(${(u * 100).toFixed(2)}% + ${(9 - u * 18).toFixed(1)}px)`;
     const w = i.offsetWidth, half = pill.offsetWidth / 2, x = 9 + u * (w - 18); pill.style.setProperty('--dx', Math.round(Math.max(half - x, Math.min(0, w - half - x))) + 'px');
@@ -200,9 +200,6 @@
     const last = opt.days.length - 1, n = Math.min(innerWidth < 640 ? 4 : 5, last + 1), cs = [...new Set(Array.from({ length: n }, (_, i) => Math.round(i * last / (n - 1))))];
     return [K.ticks(C.lo, C.hi, 9).filter(q => q > 0).map(q => +q.toFixed(4)).reverse(), cs];
   }
-  const close = (l, q) => l.reduce((a, x) => Math.abs(x - q) < Math.abs(a - q) ? x : a, l[0]);
-  // start on a price and a day that are in the table too
-  function start(days) { const [rs, cs] = grid(); if (rs.length) C.at = close(rs, C.at); if (days) C.i = cs[Math.floor(cs.length / 2)]; }
   function map() {
     const last = opt.days.length - 1, [rs, cs] = grid();
     const v = rs.map(q => cs.map(i => profit(q, i))), top = Math.max(1, ...v.flat()), low = Math.max(1, C.paid * 100 * C.n);
@@ -232,7 +229,7 @@
   // ── What the reader does ────────────────────────────────────────────────
   const pane = $('pg-options').parentNode, val = e => { const v = parseFloat(e.value.replace(/[$,\s]/g, '')); return isFinite(v) && v >= 0 ? v : null; };
   const bad = (e, on) => { if (on) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); return on; };
-  const buy = (type, k) => { C.type = type; C.k = k; contract(); if (!C.set.range) start(); fields(); results(); };
+  const buy = (type, k) => { C.type = type; C.k = k; contract(); fields(); results(); };
   pane.addEventListener('change', e => {
     const t = e.target; if (!opt) return;
     if (t.classList.contains('op-exp')) pick(+t.value); else if (t.id === 'op-k') buy(C.type, +t.value);
