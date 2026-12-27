@@ -150,8 +150,17 @@ def series(hist, financial=False, n=10):
                     "returned": _returned(r),
                     "buybacks": abs(r["buybacks"]) if r.get("buybacks") is not None else None,
                     "dividends": abs(r["dividends_paid"]) if r.get("dividends_paid") is not None else None,
-                    "shares": r.get("shares_diluted")})
+                    "shares": r.get("shares_diluted"),
+                    "ocf": None if financial else r.get("op_cash_flow"),
+                    "capex": abs(r["capex"]) if not financial and r.get("capex") is not None else None,
+                    "debt_change": None if financial else _debt_change(prev, r)})
     return out[-n:]
+
+
+def _debt_change(prev, r):
+    """How much the total debt grew over the year (below zero: paid down); None without both year ends."""
+    a, b = (prev or {}).get("total_debt"), r.get("total_debt")
+    return None if a is None or b is None else b - a
 
 
 def _pct(v, signed=False):

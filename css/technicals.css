@@ -79,7 +79,7 @@ html.tx-dark .sk-cons { background: rgba(255,255,255,.12); }
 html.tx-dark .sk-list-btn.on { color: var(--accent); border-color: rgba(var(--accent-rgb), .45); }
 html.tx-dark .sk-sub-line b { color: #f2f4f7; }
 html.tx-dark .sk-dotted { text-decoration-color: rgba(255,255,255,0.4); }
-html.tx-dark [data-tip]:hover::after, html.tx-dark [data-tip]:focus::after {
+html.tx-dark .k-tip {
   background: #20242d; color: #e4e7ec; box-shadow: 0 8px 24px rgba(0,0,0,0.55); border: 1px solid var(--tx-line);
 }
 html.tx-dark .ksk { background: rgba(255,255,255,0.08); }

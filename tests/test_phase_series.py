@@ -1,0 +1,30 @@
+"""The yearly cash figures behind "What do they do with the cash?" (phase_score.series)."""
+import unittest
+
+import phase_score
+
+
+def year(fy, **k):
+    return dict({"fiscal_year": fy, "period_end": f"{fy}-12-31", "revenue": 100.0, "net_income": 10.0}, **k)
+
+
+class CashUse(unittest.TestCase):
+    def test_debt_change_is_from_one_year_end_to_the_next(self):
+        rows = phase_score.series([year(2021, total_debt=50.0), year(2022, total_debt=30.0), year(2023, total_debt=45.0)], False)
+        self.assertEqual([r["debt_change"] for r in rows], [None, -20.0, 15.0])
+
+    def test_debt_unknown_on_either_side_is_unknown(self):
+        rows = phase_score.series([year(2021), year(2022, total_debt=30.0), year(2023)], False)
+        self.assertEqual([r["debt_change"] for r in rows], [None, None, None])
+
+    def test_capex_counts_as_money_spent_whatever_its_sign(self):
+        rows = phase_score.series([year(2022, op_cash_flow=40.0, capex=-15.0), year(2023, op_cash_flow=-5.0, capex=15.0)], False)
+        self.assertEqual([(r["ocf"], r["capex"]) for r in rows], [(40.0, 15.0), (-5.0, 15.0)])
+
+    def test_banks_have_no_split(self):
+        r = phase_score.series([year(2022, total_debt=9.0), year(2023, op_cash_flow=40.0, capex=1.0, total_debt=5.0)], True)[-1]
+        self.assertEqual((r["ocf"], r["capex"], r["debt_change"]), (None, None, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -169,7 +169,7 @@
   }
   function insiders() {
     const s = state.S.stock, sm = (s && s.insider_summary) || {}, on = !!(s && !s.is_etf && (s.fundamentals || sm.trades));
-    show('ow-ins', on); if (!on) { ['ow-ins-hero', 'ow-ins-kept', 'ow-ins-why', 'ow-ins-all'].forEach(i => show(i, false)); return; }
+    show('ow-ins', on); if (!on) { ['ow-ins-hero', 'ow-ins-q', 'ow-ins-kept', 'ow-ins-why', 'ow-ins-all'].forEach(i => show(i, false)); return; }
     const b = sm.buys_365 || 0, d = sm.sells_365 || 0, net = b - d, cap = (state.S.live && state.S.live.marketCap) ?? (s.quote && s.quote.market_cap), part = cap ? Math.abs(net) / cap : null, sum = b + d;
     // selling is routine, as shares are part of their pay: it only counts against the stock when it is large
     const share = sum ? b / sum : null, heavy = part > 0.002, k = share == null ? null : step(share, [0.2, 0.45, 0.55, 0.8, Infinity]), tn = k == null ? 'ok' : k > 2 ? (k === 4 ? 'best' : 'good') : k === 2 ? 'ok' : heavy ? 'bad' : 'ok';
@@ -191,6 +191,16 @@
     show('ow-ins-hero', !!sum && (trades == null || rows.length > 0));
     if (sum && rows.length && px && px.length > 20) chart('insiders', 'ow-ins-chart', x => trail(x, px, rows, from));
     else if (sum && !rows.length) $('ow-ins-chart').innerHTML = '<div class="pg-load">Loading…</div>';
+
+    // by the day of the trade: up to 8 quarters, so this year stands next to the last one
+    const qs = sm.quarters || [], any = qs.some(r => r.buys || r.sells) && qs.length > 1; show('ow-ins-q', any);
+    if (any) {
+      const sumUp = qs.reduce((a, r) => ({ buys: a.buys + r.buys, sells: a.sells + r.sells }), { buys: 0, sells: 0 }), at = r => new Date(r.start + 'T12:00:00'), qn = r => `Q${Math.floor(at(r).getMonth() / 3) + 1} ${at(r).getFullYear()}`, usd = v => v ? cx.big(v) : '$0', who = k => k ? `${k} ${k === 1 ? 'person' : 'people'}` : '';
+      chart('insiders', 'ow-ins-qc', b => K.figure(b, { when: i => i == null ? `Last ${qs.length} quarters` : qn(qs[i]) + (i === qs.length - 1 ? ' so far' : ''),
+        read: i => { const r = i == null ? sumUp : qs[i]; return [{ k: 'Bought', sw: 'gd', v: usd(r.buys), d: who(r.buyers) }, { k: 'Sold', sw: 'r', v: usd(r.sells), d: who(r.sellers) }]; },
+        draw: (box, pick) => K.cols(box, { items: qs.map(r => ({ l: box.clientWidth < 560 && qs.length > 4 ? qn(r).replace(' 20', ' ’') : qn(r) })), mode: 'split', series: [{ v: qs.map(r => r.buys), look: 'good' }, { v: qs.map(r => -r.sells), look: 'solid' }], axis: v => usd(Math.abs(v)), H: 260, pick,
+          label: `What insiders bought and sold on the market. ${qs.map(r => `${qn(r)}: bought ${usd(r.buys)}, sold ${usd(r.sells)}`).join('. ')}` }) }));
+    }
 
     const kept = ((full && full.stakes) || []).filter(x => fin(x.kept) && x.sold + x.bought > 0).slice(0, 8);
     show('ow-ins-kept', kept.length > 0);

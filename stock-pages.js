@@ -380,7 +380,7 @@
 
   // ── Management ──────────────────────────────────────────────────────────
   // Who is in charge and whether they founded it, how often they miss what was expected of them,
-  // what happens to the share count, and what insiders do with their own money
+  // what happens to the share count, and what they do with the cash the company makes
   let ld = null, ldReq = null, ldFail = false;
   function loadLeaders() {
     if (ldReq) return;
@@ -434,25 +434,28 @@
       chart('management', 'mg-shares-chart', b => sharesFig(b, sh, 'Number of shares'));
     }
     show('mg-two', (known && n > 1) || sh.length > 2); $('mg-two-g').className = 'kv-grid' + (known && n > 1 && sh.length > 2 ? '' : ' n1');
-    // insiders
-    const t = S.stock && S.stock.insider_summary, on = !!(t && t.first_trade); show('mg-ins', on);
-    if (on) {
-      // by the day of the trade: up to 8 quarters in the chart, the answer from the last 4, each trade of the picked one beside it
-      const q = t.quarters || [], tot = l => l.reduce((a, r) => ({ buys: a.buys + r.buys, sells: a.sells + r.sells }), { buys: 0, sells: 0 }), all = tot(q), { buys: buy, sells: sell } = tot(q.slice(-4));
-      const at = r => new Date(r.start + 'T12:00:00'), qn = r => `Q${Math.floor(at(r).getMonth() / 3) + 1} ${at(r).getFullYear()}`, cash = v => v ? cx.big(v) : '$0', n = k => k ? `${k} ${k === 1 ? 'person' : 'people'}` : '', any = !!(all.buys || all.sells);
-      const since = q.length > 4 ? 'Based on the last 4 quarters' : q.length > 3 ? 'Last 4 quarters' : t.quarters_from ? 'Since ' + new Date(t.quarters_from + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
-      put($('mg-ins'), topline('Are insiders buying?', buy > sell ? 'Yes' : sell ? 'No, selling' : 'No trades', buy > sell ? 'good' : 'ok', since)
-        + (any ? '<div class="kv-grid"><div id="mg-ins-q"></div><div id="mg-ins-l"></div></div>' : ''));
-      if (any) {
-        chart('management', 'mg-ins-q', b => K.figure(b, { title: 'Bought and sold each quarter',
-          read: i => { const r = i == null ? all : q[i]; return [{ k: 'Bought', sw: 'gd', v: cash(r.buys), d: n(r.buyers) }, { k: 'Sold', sw: 'r', v: cash(r.sells), d: n(r.sellers) }]; },
-          when: i => i == null ? (q.length > 1 ? `Last ${q.length} quarters` : '') : qn(q[i]) + (i === q.length - 1 ? ' so far' : ''),
-          draw: (box, pick) => K.cols(box, { items: q.map(r => ({ l: box.clientWidth < 560 && q.length > 4 ? qn(r).replace(' 20', ' ’') : qn(r) })), mode: 'split', series: [{ v: q.map(r => r.buys), look: 'good' }, { v: q.map(r => -r.sells), look: 'solid' }], axis: v => cash(Math.abs(v)), H: 260, label: `What insiders bought and sold on the market. ${q.map(r => `${qn(r)}: bought ${cash(r.buys)}, sold ${cash(r.sells)}`).join('. ')}`, pick }) }));
-        trades(q.slice().reverse(), qn);
-      }
-    }
+    cashUse();
     show('pg-people', ppl.length > 0);
     if (ppl.length) team(ppl.map(o => ({ ...o, show: (ceos.find(c => c.filed === o.name) || {}).name || person(o.name) })));
+  }
+  // Each year's cash from the business and what it went to. A bar taller than the line: the rest came from savings or new debt
+  function cashUse() {
+    const ser = (S.phase && S.phase.series) || []; let from = ser.length; while (from && fin(ser[from - 1].ocf)) from--;   // up to a year without figures
+    const rows = ser.slice(from), on = rows.length > 2; show('mg-cash', on); if (!on) return;
+    const USE = [['Into the business', '#3b1478', 'capex'], ['Dividends', 'var(--k-v)', 'dividends'], ['Buybacks', '#b692f6', 'buybacks'], ['Paying down debt', '#8d97a8', 'debt_change']];
+    // over several years: debt taken on in one and paid back in the next cancels out, and so do savings
+    const split = l => { const add = k => l.reduce((a, x) => a + (x[k] || 0), 0), made = add('ocf'), use = USE.map(u => Math.max(0, u[2] === 'debt_change' ? -add(u[2]) : add(u[2]))); return { made, use: [...use, Math.max(0, made - use.reduce((a, v) => a + v, 0))] }; };
+    const names = [...USE, ['Saved or other', '#dde1e8']], each = rows.map(x => split([x])), seen = names.map((_, j) => each.some(e => e.use[j] > 0)), cash = v => K.money(v, (S.phase && S.phase.currency) || 'USD');
+    // the answer: where most of it went over the last five years
+    const last = rows.slice(-5), five = split(last), tot = five.use.reduce((a, v) => a + v, 0), rank = five.use.map((v, j) => [v / tot, j]).sort((a, b) => b[0] - a[0]), WORD = ['Investing', 'Dividends', 'Buybacks', 'Paying down debt', 'Saving it'];
+    const word = five.made <= 0 ? 'Spends more than it makes' : rank[0][0] >= 0.5 ? (rank[0][1] === 4 ? 'Mostly saving it' : `Mostly ${WORD[rank[0][1]].toLowerCase()}`) : `${WORD[rank[0][1]]} and ${WORD[rank[1][1]].toLowerCase()}`;
+    put($('mg-cash-top'), topline('What do they do with the cash?', word, five.made <= 0 ? 'bad' : ''));
+    const items = rows.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy }));
+    chart('management', 'mg-cash-chart', b => K.figure(b, { title: 'Where each year’s cash went', tip: 'The cash the business made each year and what it was used for. Saved or other is what was left: savings, buying other companies and other investments. When a bar is taller than its line, the rest came from savings or new debt.',
+      when: i => i == null ? `Last ${last.length} years` : items[i].t,
+      read: i => { const e = i == null ? five : each[i]; return [{ k: 'Cash made', sw: 'ln', v: cash(e.made), c: e.made < 0 ? 'dn' : '' }, ...names.map(([k, sc], j) => seen[j] && { k, sw: 'x', sc, v: cash(e.use[j]), d: e.made > 0 ? pct(e.use[j] / e.made) : '' })]; },
+      draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: names.map(([, fill], j) => ({ v: each.map(e => e.use[j]), look: 'own', fill })).filter((_, j) => seen[j]), mark: each.map(e => e.made), axis: cash, top: i => cash(each[i].use.reduce((a, v) => a + v, 0)), H: 300, pick,
+        label: `Where the cash went. ${rows.map((x, i) => `${items[i].t}: made ${cash(x.ocf)}, ${names.map(([k], j) => each[i].use[j] > 0 && `${k.toLowerCase()} ${cash(each[i].use[j])}`).filter(Boolean).join(', ')}`).join('. ')}` }) }));
   }
   const face = name => { const w = name.replace(/,.*$/, '').replace(/\b(Jr|Sr|II|III|IV|Ph\.?D|J\.?D|M\.?B\.?A|CPA|LCA)\b\.?/g, '').trim().split(/\s+/); return `<span class="mg-f" aria-hidden="true">${esc((w[0] || '')[0] || '')}${w.length > 1 ? esc(w[w.length - 1][0]) : ''}</span>`; };
 
@@ -509,23 +512,6 @@
     // pointing at someone follows their limb up to the top
     const lit = i => { box.classList.toggle('hot', i != null); ps.forEach((e, k) => e.classList.toggle('on', k === i)); svg.querySelectorAll('[data-g]').forEach(e => e.classList.toggle('on', i != null && e.dataset.g.split(' ').includes(String(i)))); };
     ps.forEach((e, i) => { e.onpointerenter = ev => { if (ev.pointerType === 'mouse') lit(i); }; e.onpointerleave = () => lit(null); });
-  }
-
-  // Every buy and sale of one quarter, newest first
-  const TR_ROWS = 5;   // the list is always this tall, whatever quarter is picked: only "Show all" makes it longer
-  let tr = null, trReq = null, trFail = false, trQ = null, trAll = false;
-  function trades(q, qn) {
-    const box = $('mg-ins-l'); if (!box) return;
-    if (!tr && !trReq) { trFail = false; trReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/insider-trades`).then(j => { tr = j.trades || []; }).catch(() => { trFail = true; trReq = null; }).then(() => paint()); }
-    const paint = () => {
-      const on = q.find(r => r.start === trQ) || q.find(r => r.buys || r.sells) || q[0], rows = (tr || []).filter(x => x.quarter === on.start), list = trAll || rows.length <= TR_ROWS ? rows : rows.slice(0, TR_ROWS - 1), held = (on.trades || rows.length) - rows.length;
-      put(box, `<div class="kf-t mg-tr-t">Each buy and sale</div>${q.length > 1 ? `<div class="mg-qs" role="group" aria-label="Quarter">${q.map(r => `<button type="button" class="pg-chip${r === on ? ' on' : ''}" data-q="${r.start}" aria-pressed="${r === on}">${qn(r).replace(' 20', ' ’')}</button>`).join('')}</div>` : ''}`
-        + `<div class="mg-list" style="--n:${TR_ROWS}">` + (trFail ? '<p class="mg-tr-n">These could not be loaded. <button type="button" class="sk-read-more" data-retry>Try again</button></p>' : !tr ? '<p class="mg-tr-n">Loading…</p>' : !rows.length ? `<p class="mg-tr-n">No insider bought or sold on the market in ${qn(on)}.</p>`
-          : list.map(x => `<div${K.src(x.url).replace('k-src', 'mg-tr k-src') || ' class="mg-tr"'}><span>${K.from(x.url, `<b>${esc(filed(x.owner_name))}</b>`, 'Open the filing')}<small>${esc(x.relationship || '')}</small></span><span><b class="${x.code === 'P' ? 'up' : 'dn'}">${x.code === 'P' ? 'Bought' : 'Sold'} ${x.value ? cx.big(x.value) : NA}</b><small>${x.shares ? `${Math.round(x.shares).toLocaleString('en-US')} shares${x.value ? `<i> at ${cx.money(x.value / x.shares)}</i>` : ''} · ` : ''}${cx.date(x.trade_date)}</small></span></div>`).join('')
-            + (rows.length > TR_ROWS ? `<div class="mg-tr more"><button type="button" class="sk-read-more" data-all>${trAll ? 'Show fewer' : `Show all ${rows.length}`}</button></div>` : '') + (trAll && held > 0 ? `<p class="mg-tr-n">And ${held} earlier in the quarter.</p>` : '')) + '</div>');
-      box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) { trQ = b.dataset.q; trAll = false; paint(); const o = box.querySelector('.pg-chip.on'); if (o) o.focus({ preventScroll: true }); } else if (b.dataset.all != null) { trAll = !trAll; paint(); const o = box.querySelector('[data-all]'); if (o) o.focus({ preventScroll: true }); } else if (b.dataset.retry != null) trades(q, qn); };
-    };
-    paint();
   }
 
   // ── Seasonals ───────────────────────────────────────────────────────────
