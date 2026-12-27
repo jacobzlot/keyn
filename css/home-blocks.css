@@ -247,3 +247,31 @@ a.he-tile.guess:hover { background: rgba(16,24,40,.045); }
 .hb-add h3 { margin: 14px 0 10px; font-size: 13px; font-weight: 600; color: rgba(16,24,40,.55); }
 .hb-items { display: grid; gap: 2px; margin: 0 -10px; }
 .hb-tray .hb-items { margin: 0; }
+
+/* ── Macro (home-macro.js) ────────────────────────────────────────────────── */
+.hx-head { flex-wrap: nowrap; }
+.hx-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } .hx-tabs::-webkit-scrollbar { display: none; }
+.hx-tabs .hm-map-tab { flex: none; } .hx-tabs .hm-map-tab:focus-visible { outline-offset: -2px; }
+.hx-all { flex: none; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; } .hx-all:hover { text-decoration: underline; }
+.hx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; transition: opacity .15s; } .hx.wait { opacity: .45; }
+.placed .hx { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr); }
+.hx-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.hx-map { aspect-ratio: 1000 / 447; } .placed .hx-map { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+.hx-map[aria-busy="true"] { border-radius: 14px; background: #f7f7f9; animation: ksk-pulse .9s ease-in-out infinite alternate; }
+.hx-map svg { display: block; width: 100%; height: 100%; }
+.hx-map [data-c] { stroke: #fff; stroke-width: .5; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; } .hx-map .hov { stroke: #101828; stroke-width: 1.5; }
+.hx-legend { flex: none; display: flex; align-items: flex-end; justify-content: center; gap: 14px; min-height: 29px; margin-top: 10px; font-size: 11.5px; color: #667085; font-variant-numeric: tabular-nums; }
+.hx-legend ol { display: flex; width: min(420px, 74%); list-style: none; }
+.hx-legend li { position: relative; flex: 1; padding-top: 19px; } .hx-legend li i { display: block; height: 10px; margin-right: 2px; } .hx-legend li:first-child i { border-radius: 5px 0 0 5px; } .hx-legend li:last-child i { border-radius: 0 5px 5px 0; margin-right: 0; }
+.hx-legend li b { position: absolute; top: 0; right: 1px; transform: translateX(50%); font-weight: 500; white-space: nowrap; }
+.hx-legend > span { display: flex; align-items: center; gap: 6px; line-height: 10px; white-space: nowrap; } .hx-legend > span i { width: 16px; height: 10px; border-radius: 5px; }
+.hx-list { min-width: 0; min-height: 0; margin: 0 -8px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: rgba(16,24,40,.15) transparent; } .hm-grid:not(.placed) .hx-list { max-height: 312px; }
+.hx-list a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 48px; padding: 4px 8px; border-radius: 10px; font-size: 14px; line-height: 1.3; color: var(--text); text-decoration: none; }
+.hx-list a:hover, .hx-list a.hov { background: #f5f6f8; } .hx-list a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hx-list img { width: 28px; height: 28px; } .hx-list span { min-width: 0; } .hx-list span + span { text-align: right; }
+.hx-list b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .hx-list span + span b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hx-list small { display: block; font-size: 12px; color: #667085; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hx-src { flex: none; min-height: 17px; margin-top: 10px; font-size: 12px; line-height: 1.4; color: #667085; } .hx-src a { color: inherit; text-underline-offset: 2px; } .hx-src a:hover { color: var(--accent); }
+.hx-tip { display: flex; align-items: center; gap: 8px; } .hx-tip img { width: 18px; height: 18px; } .hx-tip-v { margin-top: 2px; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+@container (min-width: 720px) { .hx, .placed .hx { grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: minmax(0, 1fr); gap: 32px; } }
+@container (max-width: 560px) { .hx-head { flex-wrap: wrap; gap: 8px 14px; } .hx-tabs { order: 3; flex: 1 0 100%; } }

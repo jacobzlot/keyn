@@ -34,7 +34,7 @@ research
 **/*.csv.gz
 
 # Research outputs in data/ that the site never reads (the app reads score.json,
-# keyn_index.json, keyn_backtest.json, technical_ref.json and world.json)
+# keyn_index.json, keyn_backtest.json, technical_ref.json, world.json and world-macro.json)
 data/*lab*.json
 data/*.pkl
 data/large_cap_index_test.json
