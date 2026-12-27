@@ -454,7 +454,8 @@
     chart('management', 'mg-cash-chart', b => K.figure(b, { title: 'Where each year’s cash went', tip: 'The cash the business made each year and what it was used for. Saved or other is what was left: savings, buying other companies and other investments. When a bar is taller than its line, the rest came from savings or new debt.',
       when: i => i == null ? `Last ${last.length} years` : items[i].t,
       read: i => { const e = i == null ? five : each[i]; return [{ k: 'Cash made', sw: 'ln', v: cash(e.made), c: e.made < 0 ? 'dn' : '' }, ...names.map(([k, sc], j) => seen[j] && { k, sw: 'x', sc, v: cash(e.use[j]), d: e.made > 0 ? pct(e.use[j] / e.made) : '' })]; },
-      draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: names.map(([, fill], j) => ({ v: each.map(e => e.use[j]), look: 'own', fill })).filter((_, j) => seen[j]), mark: each.map(e => e.made), axis: cash, top: i => cash(each[i].use.reduce((a, v) => a + v, 0)), H: 300, pick,
+      draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: names.map(([, fill], j) => ({ v: each.map(e => e.use[j]), look: 'own', fill })).filter((_, j) => seen[j]), mark: each.map(e => e.made), axis: cash, top: i => cash(each[i].use.reduce((a, v) => a + v, 0)).replace(/ [A-Z]{3}$/, ''),   // the scale names the currency
+        H: 300, pick,
         label: `Where the cash went. ${rows.map((x, i) => `${items[i].t}: made ${cash(x.ocf)}, ${names.map(([k], j) => each[i].use[j] > 0 && `${k.toLowerCase()} ${cash(each[i].use[j])}`).filter(Boolean).join(', ')}`).join('. ')}` }) }));
   }
   const face = name => { const w = name.replace(/,.*$/, '').replace(/\b(Jr|Sr|II|III|IV|Ph\.?D|J\.?D|M\.?B\.?A|CPA|LCA)\b\.?/g, '').trim().split(/\s+/); return `<span class="mg-f" aria-hidden="true">${esc((w[0] || '')[0] || '')}${w.length > 1 ? esc(w[w.length - 1][0]) : ''}</span>`; };
