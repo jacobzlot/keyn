@@ -270,6 +270,21 @@
   // height of the sticky site header (set by keyn-partials.js)
   const headerH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh-h')) || 0;
 
+  // The open tab stays fully in view when the bar is wider than the screen, also when the bar grows later
+  // (tabs, arrows and the font arrive after the first draw). A bar the reader moved by hand is left alone.
+  let barMoved = false;
+  function showActive() {
+    const bar = $('sk-nav-tabs'), on = bar.querySelector('.sk-nav-tab.active');
+    if (!on || barMoved || menuFor) return;
+    const l = on.offsetLeft - bar.offsetLeft, r = l + on.offsetWidth;   // sideways only: scrollIntoView would also move the page
+    if (l < bar.scrollLeft) bar.scrollLeft = l - 16; else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 16;
+  }
+  {
+    const bar = $('sk-nav-tabs');
+    ['touchmove', 'wheel'].forEach(e => bar.addEventListener(e, () => { barMoved = true; }, { passive: true }));
+    if (window.ResizeObserver) { const o = new ResizeObserver(showActive); [bar, ...bar.children].forEach(x => o.observe(x)); }
+  }
+
   function showTab(name, scroll = true) {
     if (!TAB_OF[name] || (name === 'trades' && !isKeyn)) return;
     tab = name;
@@ -294,11 +309,7 @@
       const y = $('sk-nav-mark').getBoundingClientRect().top + window.scrollY - headerH();
       if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'auto' });
     }
-    const active = document.querySelector('.sk-nav-tab.active'), bar = $('sk-nav-tabs');
-    if (active && bar) {   // sideways only: scrollIntoView would also move the page
-      const l = active.offsetLeft - bar.offsetLeft, r = l + active.offsetWidth;
-      if (l < bar.scrollLeft) bar.scrollLeft = l - 16; else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 16;
-    }
+    barMoved = false; showActive();
     redrawVisible();
   }
 
