@@ -124,7 +124,11 @@ select.op-in { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 .op-by { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--k-mute); }
 .busy > * { opacity: .45; transition: opacity .15s; }
 .op-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 36px 56px; } .op-two.n1 { grid-template-columns: minmax(0, 1fr); } .op-two .kf-t, .op-out .kf-t { margin-bottom: 14px; }
-.op-fan { fill: rgba(122,47,230,.12); } .op-edge { fill: none; stroke: var(--k-v); stroke-width: 1.75; stroke-dasharray: 5 4; } .op-now { stroke: #98a2b3; stroke-dasharray: 2 4; }
+.op-fan { fill: #7a2fe6; fill-opacity: .0165; } .op-fan.out { fill-opacity: .008; } .op-edge { fill: none; stroke: #7a2fe6; stroke-opacity: .55; stroke-width: 1.5; } .op-mid { stroke: #fff; stroke-opacity: .85; stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; } .op-tip { fill: var(--bg, #fff); stroke: var(--k-v); stroke-width: 2; }
+.op-g0 { stop-color: #7a2fe6; stop-opacity: .17; } .op-g1 { stop-color: #7a2fe6; stop-opacity: 0; } .op-line { fill: none; stroke: var(--k-v); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .op-today { stroke: #d0d5dd; } .op-halo { fill: var(--k-v); opacity: .16; } .op-dot { fill: var(--k-v); stroke: var(--bg, #fff); stroke-width: 2.5; }
+.op-tag { fill: var(--k-v); } .op-tag-t { fill: #fff; font-size: 14px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; } .op-hov { pointer-events: none; } #op-cone svg { cursor: crosshair; }
+.go .op-open { transform-box: fill-box; transform-origin: 0 50%; animation: op-open .7s cubic-bezier(.2,.7,.2,1); } @keyframes op-open { from { transform: scaleX(0); } } @media (prefers-reduced-motion: reduce) { .go .op-open { animation: none; } }
+.op-now { stroke: #98a2b3; stroke-dasharray: 2 4; }
 .op-m { font-size: 13px; fill: var(--k-mute); } .op-m .v { font-size: 16px; font-weight: 600; fill: var(--k-ink); font-variant-numeric: tabular-nums; } .op-m.up { fill: var(--k-good); } .op-m.dn { fill: var(--k-bad); }
 .op-bets { display: flex; flex-direction: column; } .op-bar { flex: 1; display: flex; flex-direction: column; gap: 3px; min-height: 200px; }
 .op-bar > div { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 66px; padding: 0 22px; border-radius: 6px; } .op-bar > :first-child { border-radius: 14px 14px 6px 6px; } .op-bar > :last-child { border-radius: 6px 6px 14px 14px; }
