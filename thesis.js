@@ -6,6 +6,8 @@
  *
  * An article is a title, up to five summary points and a body in light markdown (KC.md renders it),
  * published together with a Buy / Hold / Sell rating, an optional price target and a time frame.
+ * Pictures go in the body as ![caption](/api/images/…); the first one is the cover on the stock page.
+ * Members comment on the article, under it (#comments).
  * Drafts autosave: to the account when signed in (one per stock), and always to this device.
  * Published articles and their ratings are permanent; the author can append dated updates.
  */
@@ -17,6 +19,8 @@
   const VALID = /^[A-Z][A-Z0-9.\-]{0,9}$/;
   const BODY_MIN = 200, SUMMARY_MAX = 5, LOCAL = 'keyn_article_draft:';
   const words = s => (String(s || '').trim().match(/\S+/g) || []).length;
+  const PIC = /!\[([^\]\n]{0,200})\]\((\/api\/images\/[0-9a-f]{32})\)/g, PICS_MAX = 20;
+  const noPics = s => String(s || '').replace(PIC, '');
   const minutes = n => Math.max(1, Math.round(n / 230));
   const fmtDay = iso => date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
 
@@ -144,11 +148,61 @@
     });
     function onBody() {
       grow(bodyIn);
-      const n = words(bodyIn.value);
+      paintPics();
+      const n = words(noPics(bodyIn.value));
       $('ar-count').textContent = `${n.toLocaleString()} word${n === 1 ? '' : 's'} · ${minutes(n)} min read`;
       changed();
     }
     bodyIn.addEventListener('input', onBody);
+
+    // ── Pictures: shrunk here, uploaded, and put in the body where the cursor was ──
+    const pics = () => [...bodyIn.value.matchAll(PIC)];
+    function paintPics() {
+      const el = $('ar-pics'), l = pics(), h = l.map((m, i) => `<span class="ar-pic"><img src="${m[2]}" alt="">${i ? '' : '<b>Cover</b>'}<button type="button" data-i="${i}" aria-label="Remove picture"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></span>`).join('');
+      if (el._h === h) return;
+      el._h = h; el.innerHTML = h; el.hidden = !l.length;
+    }
+    $('ar-pics').addEventListener('click', e => {
+      const b = e.target.closest('[data-i]'), m = b && pics()[+b.dataset.i];
+      if (!m) return;
+      const v = bodyIn.value;
+      bodyIn.value = (v.slice(0, m.index).replace(/\n+$/, '') + '\n\n' + v.slice(m.index + m[0].length).replace(/^\n+/, '')).replace(/^\n+/, '');
+      onBody();
+    });
+    async function shrink(file) {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      const g = c.getContext('2d'), to = (type, q) => new Promise(r => c.toBlob(r, type, q));
+      g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+      let b = await to('image/webp', 0.86);
+      if (!b || b.type !== 'image/webp') {   // Safari writes no WebP: a JPEG, on white where the picture was see-through
+        g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        b = await to('image/jpeg', 0.86);
+      }
+      return b;
+    }
+    async function addPics(files) {
+      const l = [...files].filter(f => /^image\//.test(f.type)); if (!l.length) return;
+      if (KC.needAccount('Log in to add pictures')) return;
+      const btn = $('ar-pic'); btn.classList.add('is-busy');
+      for (const f of l) {
+        if (pics().length >= PICS_MAX) { KC.toast(`An article can hold ${PICS_MAX} pictures`); break; }
+        try {
+          const blob = await shrink(f).catch(() => { throw new Error('That file can’t be read as a picture'); });
+          const { url } = await KC.api('/api/images', { method: 'POST', body: blob });
+          const v = bodyIn.value, at = bodyIn.selectionEnd, a = v.slice(0, at).replace(/\n+$/, ''), z = v.slice(at).replace(/^\n+/, '');
+          bodyIn.value = `${a ? a + '\n\n' : ''}![](${url})\n\n${z}`;   // a picture stands on its own line
+          const end = bodyIn.value.length - z.length; bodyIn.setSelectionRange(end, end);
+          onBody();
+        } catch (x) { KC.toast(KC.errMsg(x)); }
+      }
+      btn.classList.remove('is-busy');
+    }
+    $('ar-pic').addEventListener('click', () => $('ar-pic-in').click());
+    $('ar-pic-in').addEventListener('change', e => { addPics(e.target.files); e.target.value = ''; });
+    bodyIn.addEventListener('paste', e => { const f = e.clipboardData && e.clipboardData.files; if (f && f.length) { e.preventDefault(); addPics(f); } });
+    bodyIn.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+    bodyIn.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); addPics(e.dataTransfer.files); } });
     title.addEventListener('input', () => { grow(title); changed(); });
     title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sumList.querySelector('input').focus(); } });
 
@@ -293,7 +347,7 @@
 
     // ── Preview ──
     function current() {
-      const n = words(bodyIn.value);
+      const n = words(noPics(bodyIn.value));
       return { symbol: sym || 'TICKER', name: q && q.name !== sym ? q.name : '', rating: call, title: title.value.trim() || 'Untitled',
         summary: summary(), body: bodyIn.value, priceTarget: parseFloat($('ar-target').value) || null,
         horizonDays: +$('ar-horizon').value, minutes: n ? minutes(n) : null, by: meBy };
@@ -317,7 +371,7 @@
       if (!sym) out.push('Choose the stock this is about');
       if (!call) out.push('Choose Buy, Hold or Sell');
       if (!title.value.trim()) out.push('Add a title');
-      const n = bodyIn.value.trim().length;
+      const n = noPics(bodyIn.value).trim().length;
       if (n < BODY_MIN) out.push(`Write at least ${BODY_MIN} characters (${n} so far)`);
       const t = parseFloat($('ar-target').value);
       if ($('ar-target').value.trim() && !isFinite(t)) out.push('The price target must be a number');
@@ -391,6 +445,9 @@
     });
     renderAuthor(t);
     renderUpdates(t);
+    $('comments').hidden = false;
+    KC.feed($('ar-r-comments'), { query: { thesis: t.id }, composer: { thesisId: t.id, placeholder: 'What do you think of this analysis?', submit: 'Comment' }, empty: '<b>No comments yet</b>Be the first to reply to this analysis.' });
+    if (location.hash === '#comments') $('comments').scrollIntoView();
     KC.quote(S).then(q => renderTracking(t, q)).catch(() => renderTracking(t, null));
   }
 

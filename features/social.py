@@ -1,8 +1,9 @@
 """
-Community: posts on stock pages and in the main feed, replies, likes, follows, blocks, reports.
+Community: comments on analysis articles, replies, likes, follows, blocks, reports.
 
-- A post made on a stock page belongs to that stock; any $TICKER in a post also shows it on that
-  stock's page (post_symbols).
+- A comment is a post with the article's thesis_id; so are the replies to it. Stocks themselves take no
+  comments: only ratings and analysis. Comments show on their article (?thesis=), not in the feeds.
+- Posts from before that still belong to a stock and to every $TICKER in them (post_symbols).
 - Non-anonymous ratings are announced as posts automatically (ratings.ON_RATED), theses included
   (a rating posted with a thesis links to it).
 - Authors can edit a post for EDIT_MINUTES and delete it any time. Moderators (admins) can hide
@@ -29,6 +30,7 @@ PAGE = 25
 
 POST_SQL = """
     SELECT po.id, po.user_id, po.symbol, po.parent_id, po.root_id, po.body, po.sentiment, po.rating_id,
+           po.thesis_id AS on_thesis,
            po.like_count, po.reply_count, po.created_at, po.edited_at, po.deleted_at, po.hidden_at,
            p.handle, p.display_name, p.avatar_url, p.deleted_at AS user_deleted,
            s.percentile, s.success_rate, s.avg_excess, s.scored, s.rank,
@@ -53,6 +55,13 @@ def _viewer():
     return u
 
 
+def _id(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        raise ApiError("Not found", 404)
+
+
 def analyst_brief(r):
     """The analyst_scores part of a member's identity: what the K score's hover card shows."""
     pct = lambda v: round(v * 100, 1) if v is not None else None
@@ -65,6 +74,7 @@ def post_json(r, viewer):
     gone = r["deleted_at"] is not None or r["hidden_at"] is not None or r["user_deleted"] is not None
     mine = bool(vid and str(r["user_id"]) == str(vid))
     out = {"id": r["id"], "symbol": r["symbol"], "parentId": r["parent_id"], "rootId": r["root_id"],
+           "thesisId": r["on_thesis"],
            "body": None if gone else r["body"], "removed": gone, "sentiment": None if gone else r["sentiment"],
            "likes": r["like_count"], "replies": r["reply_count"], "liked": bool(r["liked"]),
            "createdAt": r["created_at"].isoformat(), "edited": r["edited_at"] is not None, "mine": mine,
@@ -92,19 +102,19 @@ def _symbols_in(body_text, own=None):
     return [k["symbol"] for k in known]
 
 
-def _create(conn, user, body_text, symbol=None, parent=None, sentiment=None, rating_id=None):
+def _create(conn, user, body_text, symbol=None, parent=None, sentiment=None, rating_id=None, thesis_id=None):
     root = None
     if parent:
         root = parent["root_id"] or parent["id"]
-    pid = conn.execute("""INSERT INTO posts (user_id, symbol, parent_id, root_id, body, sentiment, rating_id)
-                          VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+    pid = conn.execute("""INSERT INTO posts (user_id, symbol, parent_id, root_id, body, sentiment, rating_id, thesis_id)
+                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                        (user["id"], symbol, parent["id"] if parent else None, root, body_text, sentiment,
-                        rating_id)).fetchone()[0]
+                        rating_id, thesis_id)).fetchone()[0]
     if root is None:
         conn.execute("UPDATE posts SET root_id = id WHERE id = %s", (pid,))
     if parent:
         conn.execute("UPDATE posts SET reply_count = reply_count + 1 WHERE id = %s", (parent["id"],))
-    else:
+    elif not thesis_id:
         for s in _symbols_in(body_text, symbol):
             conn.execute("INSERT INTO post_symbols (post_id, symbol) VALUES (%s, %s) ON CONFLICT DO NOTHING", (pid, s))
     return pid
@@ -139,7 +149,7 @@ def _profile_by_handle(handle):
 # ── Feeds ───────────────────────────────────────────────────────────────────
 @bp.route("/api/posts")
 def api_posts():
-    """?symbol=AAPL | ?user=handle | ?feed=following | (default) everything; ?before=<id> to page."""
+    """?thesis=12 (an article's comments) | ?symbol=AAPL | ?user=handle | ?feed=following | (default) everything; ?before=<id> to page."""
     require_db()
     viewer = _viewer()
     a = request.args
@@ -147,6 +157,10 @@ def api_posts():
     where = [VISIBLE]
     if a.get("before"):
         where.append("po.id < %(before)s"); params["before"] = int(a["before"])
+    if a.get("thesis"):
+        where.append("po.parent_id IS NULL AND po.thesis_id = %(thesis)s"); params["thesis"] = _id(a["thesis"])
+    else:
+        where.append("po.thesis_id IS NULL")
     if a.get("symbol"):
         where.append("po.parent_id IS NULL AND po.id IN (SELECT post_id FROM post_symbols WHERE symbol = %(sym)s)")
         params["sym"] = a["symbol"].upper()
@@ -157,7 +171,7 @@ def api_posts():
             raise ApiError("Sign in to see who you follow.", 401)
         where.append("""po.parent_id IS NULL AND (po.user_id = %(viewer)s::uuid OR po.user_id IN
                         (SELECT followee_id FROM follows WHERE follower_id = %(viewer)s::uuid))""")
-    else:
+    elif not a.get("thesis"):
         where.append("po.parent_id IS NULL")
     rs = rows(POST_SQL + " WHERE " + " AND ".join(where) + " ORDER BY po.id DESC LIMIT %(limit)s", params)
     items = [post_json(r, viewer) for r in rs]
@@ -189,22 +203,26 @@ def api_post(pid):
 def api_post_create():
     user, d = current_user(), body()
     b = text(d.get("body"), MAX_LEN, "Post", required=True, multiline=True)
-    sentiment = d.get("sentiment") if d.get("sentiment") in ("bullish", "bearish") else None
-    symbol = str(d.get("symbol") or "").upper() or None
-    if symbol and not one("SELECT 1 FROM tickers WHERE symbol = %s", (symbol,)):
-        raise ApiError("Unknown symbol")
+    if not d.get("parentId") and not d.get("thesisId"):
+        raise ApiError("Comments go on an analysis.")
     with db.pool().connection() as conn:
         with conn.transaction():
             rate_limit(f"post:{user['id']}", POSTS_PER_HOUR, 3600, conn)
             parent = None
             if d.get("parentId"):
-                parent = conn.execute("SELECT id, root_id, symbol, deleted_at, hidden_at FROM posts WHERE id = %s",
-                                      (int(d["parentId"]),)).fetchone()
+                parent = conn.execute("SELECT id, root_id, symbol, deleted_at, hidden_at, thesis_id FROM posts WHERE id = %s",
+                                      (_id(d["parentId"]),)).fetchone()
                 if not parent or parent[3] or parent[4]:
                     raise ApiError("That post is no longer available.", 404)
-                parent = {"id": parent[0], "root_id": parent[1], "symbol": parent[2]}
-                symbol = parent["symbol"]
-            pid = _create(conn, user, b, symbol=symbol, parent=parent, sentiment=None if parent else sentiment)
+                parent = {"id": parent[0], "root_id": parent[1], "symbol": parent[2], "thesis_id": parent[5]}
+                symbol, thesis = parent["symbol"], parent["thesis_id"]
+            else:
+                th = conn.execute("SELECT th.id, r.symbol FROM theses th JOIN ratings r ON r.id = th.rating_id WHERE th.id = %s",
+                                  (_id(d["thesisId"]),)).fetchone()
+                if not th:
+                    raise ApiError("That analysis is no longer available.", 404)
+                thesis, symbol = th
+            pid = _create(conn, user, b, symbol=symbol, parent=parent, thesis_id=thesis)
     r = one(POST_SQL + " WHERE po.id = %(id)s", {"viewer": user["id"], "id": pid})
     return ok(post_json(r, user), 201)
 
@@ -225,7 +243,8 @@ def api_post_edit(pid):
     b = text(body().get("body"), MAX_LEN, "Post", required=True, multiline=True)
     with db.pool().connection() as conn:
         with conn.transaction():
-            r = conn.execute("""SELECT user_id, rating_id, created_at > now() - make_interval(mins => %s), parent_id, symbol
+            r = conn.execute("""SELECT user_id, rating_id, created_at > now() - make_interval(mins => %s),
+                                       parent_id, symbol, thesis_id
                                 FROM posts WHERE id = %s AND deleted_at IS NULL AND hidden_at IS NULL""",
                              (EDIT_MINUTES, pid)).fetchone()
             if not r or str(r[0]) != str(user["id"]):
@@ -235,7 +254,7 @@ def api_post_edit(pid):
             if not r[2]:
                 raise ApiError(f"Posts can only be edited for {EDIT_MINUTES} minutes.", 403)
             conn.execute("UPDATE posts SET body = %s, edited_at = now() WHERE id = %s", (b, pid))
-            if r[3] is None:
+            if r[3] is None and r[5] is None:
                 conn.execute("DELETE FROM post_symbols WHERE post_id = %s", (pid,))
                 for s in _symbols_in(b, r[4]):
                     conn.execute("INSERT INTO post_symbols (post_id, symbol) VALUES (%s, %s) ON CONFLICT DO NOTHING", (pid, s))

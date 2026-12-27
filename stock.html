@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/stock-pages.css" />
 <link rel="stylesheet" href="css/stock-kit.css" />
 <link rel="stylesheet" href="css/community.css" />
+<link rel="stylesheet" href="css/stock-community.css" />
 <link rel="stylesheet" href="css/technicals.css" />
 </head>
 <body>
@@ -441,25 +442,13 @@
         <section class="sk-card" id="pg-filings" hidden></section>
       </div>
 
-      <!-- ══ COMMUNITY: discussion -->
-      <div class="sk-tab" data-tab="community" hidden>
-        <section class="sk-card sk-comments">
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Discussion</h2></div>
-          <div id="sk-cm-feed"></div>
-        </section>
-      </div>
-
-      <!-- ══ COMMUNITY: members’ written analysis -->
-      <div class="sk-tab" data-tab="ideas" hidden>
-        <section class="sk-card" id="pg-ideas"></section>
-      </div>
-
-      <!-- ══ COMMUNITY: member ratings -->
+      <!-- ══ COMMUNITY: ratings, then analysis; the tab opens on both (stock-community.js) -->
       <div class="sk-tab" data-tab="calls" hidden>
-        <section class="sk-card" id="sk-cm-card">
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Keyn Member Ratings</h2><span class="sk-card-note">Public and permanent</span></div>
-          <div id="sk-cm-ratings"></div>
-        </section>
+        <section class="sk-card cm" id="rc-ratings"><div class="pg-load">Loading…</div></section>
+        <section class="sk-card cm" id="rc-calls" hidden></section>
+      </div>
+      <div class="sk-tab" data-tab="analysis" hidden>
+        <section class="sk-card cm" id="an-list"><div class="pg-load">Loading…</div></section>
       </div>
 
         </div><!-- /sk-main -->
@@ -483,30 +472,10 @@
 <script src="stock-ownership.js"></script>
 <script src="options-math.js"></script>
 <script src="stock-options.js"></script>
+<script src="stock-community.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock.js"></script>
 <script src="partials/keyn-community.js"></script>
 <script src="partials/keyn-ads.js"></script>
-<script>
-// Member ratings and discussion (Community tab), loaded the first time each tab opens.
-(function () {
-  const q = new URLSearchParams(location.search);
-  const sym = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
-  if (!sym || sym === '^KEYN') return;
-  const mounts = {
-    calls: () => KC.stockRatings(document.getElementById('sk-cm-ratings'), sym, { theses: false }),
-    community: () => KC.feed(document.getElementById('sk-cm-feed'), {
-      query: { symbol: sym }, composer: { symbol: sym, sentiment: true, placeholder: 'What do you think about $' + sym + '?' },
-      empty: '<b>No posts about ' + KC.esc(sym) + ' yet</b>Start the conversation.' }),
-  };
-  Object.keys(mounts).forEach(name => {
-    const pane = document.querySelector('.sk-tab[data-tab="' + name + '"]');
-    if (!pane) return;
-    const go = () => { if (!pane.hidden && mounts[name]) { mounts[name](); mounts[name] = null; } };
-    new MutationObserver(go).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
-    go();
-  });
-})();
-</script>
 </body>
 </html>

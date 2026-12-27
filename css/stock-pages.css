@@ -16,9 +16,6 @@ em.up { color: var(--green); }
 em.dn { color: var(--red); }
 .sk-pg + .sk-card, .sk-pg ~ .sk-card { padding-top: 48px; }
 .pg-load { padding: 40px 0; color: var(--pg-mute); font-size: 15px; }
-.pg-empty { padding: 48px 24px; text-align: center; border: 1px dashed var(--pg-line); border-radius: 14px; }
-.pg-empty b { font-size: 19px; }
-.pg-empty p { margin: 8px auto 20px; max-width: 46ch; color: var(--pg-mute); font-size: 15px; line-height: 1.5; }
 .sk-ranklink { color: var(--k-mute); font-weight: 500; text-decoration: none; margin-left: 12px; }
 .sk-ranklink:hover { color: var(--accent); }
 #pg-fc-firms .sk-ranklink { margin-left: 0; }

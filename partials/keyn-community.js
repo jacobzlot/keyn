@@ -1,9 +1,8 @@
 /**
  * Keyn community UI – keyn-community.js (after keyn-account.js, keyn-partials.js and keyn-kscore.js; with css/community.css)
  *
- *   KC.feed(el, { query, composer, empty })   posts list with paging, likes, replies, edit/delete/report
+ *   KC.feed(el, { query, composer, empty })   comments with paging, likes, replies, edit/delete/report
  *   KC.rate(symbol, { onDone })               the permanent Buy / Hold / Sell dialog
- *   KC.stockRatings(el, symbol)               consensus card for the stock page's Ratings tab, with member analysis
  *   KC.leaderboard(el, { kind, mini })        analyst rankings
  *   KC.people(el)                             members to follow
  *   KC.follow(btn, handle)                    wires a follow button
@@ -67,7 +66,7 @@
 
   /** Article body (light markdown) → HTML. Everything is escaped first; only these come back:
    *  ## / ### headings, paragraphs, - and 1. lists, > quotes, **bold**, *italic*, [text](https://…),
-   *  bare https links and $TICKER. */
+   *  bare https links, $TICKER and, on a line of its own, a picture uploaded here: ![caption](/api/images/…). */
   function md(src) {
     const inline = t => {
       const keep = [];
@@ -81,6 +80,7 @@
            .replace(/(^|[^\w&])\$([A-Za-z][A-Za-z0-9.\-]{0,9})\b/g, (m, pre, sym) => `${pre}<a href="${stockUrl(sym.toUpperCase())}">$${sym.toUpperCase()}</a>`);
       return s.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[+i]);
     };
+    const FIG = /^\s{0,3}!\[([^\]\n]{0,200})\]\((\/api\/images\/[0-9a-f]{32})\)$/;
     const out = [], lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
     let para = [], list = null, quote = [];
     const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
@@ -91,6 +91,7 @@
       const line = raw.replace(/\s+$/, '');
       let m;
       if (!line.trim()) { flush(); continue; }
+      if ((m = line.match(FIG))) { flush(); out.push(`<figure><img src="${m[2]}" alt="${esc(m[1])}">${m[1] ? `<figcaption>${inline(m[1])}</figcaption>` : ''}</figure>`); continue; }
       if ((m = line.match(/^\s{0,3}(#{2,3})\s+(.+)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
       if ((m = line.match(/^\s{0,3}#\s+(.+)$/))) { flush(); out.push(`<h2>${inline(m[1])}</h2>`); continue; }
       if ((m = line.match(/^\s{0,3}>\s?(.*)$/))) { flushPara(); flushList(); quote.push(m[1]); continue; }
@@ -195,10 +196,8 @@
   function composerHTML(opts = {}) {
     return `<form class="cm-compose" data-compose>
       <span class="cm-av anon" data-me-av aria-hidden="true"></span>
-      <div><textarea class="cm-textarea" name="body" maxlength="2000" rows="2" placeholder="${esc(opts.placeholder || 'Share an idea. Use $TICKER to tag a stock.')}" aria-label="Write a post"></textarea>
+      <div><textarea class="cm-textarea" name="body" maxlength="2000" rows="2" placeholder="${esc(opts.placeholder || 'Write a comment')}" aria-label="Write a comment"></textarea>
         <div class="cm-compose-ft" hidden>
-          ${opts.sentiment ? `<button type="button" class="cm-toggle" data-v="bullish" aria-pressed="false">Bullish</button>
-          <button type="button" class="cm-toggle" data-v="bearish" aria-pressed="false">Bearish</button>` : ''}
           <span class="cm-err" data-err></span>
           <span class="cm-count" data-count>0 / 2000</span>
           ${opts.cancel ? '<button type="button" class="cm-btn sm ghost" data-cancel>Cancel</button>' : ''}
@@ -207,10 +206,9 @@
   }
 
   /** Wire a composer form. onPost(post) runs after a successful post. */
-  function wireComposer(form, { symbol, parentId, onPost, onCancel } = {}) {
+  function wireComposer(form, { thesisId, parentId, onPost, onCancel } = {}) {
     const ta = form.querySelector('textarea'), ft = form.querySelector('.cm-compose-ft');
     const count = form.querySelector('[data-count]'), err = form.querySelector('[data-err]');
-    let sentiment = null;
     me().then(m => { if (m) form.querySelector('[data-me-av]').outerHTML = avatar(m, { link: false }); });
     ta.addEventListener('focus', () => { if (needAccount()) { ta.blur(); return; } ft.hidden = false; });
     ta.addEventListener('input', () => {
@@ -218,10 +216,6 @@
       count.classList.toggle('over', ta.value.length > 2000);
       ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + 'px';
     });
-    form.querySelectorAll('.cm-toggle').forEach(b => b.addEventListener('click', () => {
-      sentiment = sentiment === b.dataset.v ? null : b.dataset.v;
-      form.querySelectorAll('.cm-toggle').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === sentiment)));
-    }));
     const c = form.querySelector('[data-cancel]');
     if (c) c.addEventListener('click', () => onCancel && onCancel());
     form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit(); });
@@ -232,9 +226,8 @@
       const btn = form.querySelector('[type=submit]');
       btn.disabled = true; err.textContent = '';
       try {
-        const p = await api('/api/posts', { method: 'POST', body: { body, symbol, parentId, sentiment } });
+        const p = await api('/api/posts', { method: 'POST', body: { body, thesisId, parentId } });
         ta.value = ''; ta.dispatchEvent(new Event('input'));
-        sentiment = null; form.querySelectorAll('.cm-toggle').forEach(x => x.setAttribute('aria-pressed', 'false'));
         onPost && onPost(p);
       } catch (x) { err.textContent = errMsg(x); }
       btn.disabled = false;
@@ -282,7 +275,7 @@
 
   async function menuAction(k, p, art, { update, remove }) {
     if (k === 'copy') {
-      const url = location.origin + '/community.html?post=' + p.id;
+      const url = location.origin + (p.thesisId ? `/thesis.html?id=${p.thesisId}#comments` : '/community.html?post=' + p.id);
       try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { prompt('Copy this link', url); }
     } else if (k === 'delete') {
       if (!confirm(p.rating ? 'Delete this post? Your rating stays on your record, since ratings are permanent.' : 'Delete this post?')) return;
@@ -351,8 +344,8 @@
   }
 
   /**
-   * A feed of posts. query: {symbol} | {user} | {feed:'following'} | {} (everything) | {post:id}.
-   * composer: {symbol, sentiment, placeholder} or false. empty: HTML when there are no posts.
+   * A feed of posts. query: {thesis:id} (an article's comments) | {post:id}, or what /api/posts takes.
+   * composer: {thesisId, placeholder} or false. empty: HTML when there are no posts.
    */
   function feed(el, { query = {}, composer = false, empty } = {}) {
     el.classList.add('cm');
@@ -369,7 +362,7 @@
         return;
       }
       const t = a.querySelector(`[data-thread="${p.id}"]`), open = t && !t.hidden;
-      const tmp = document.createElement('div'); tmp.innerHTML = postHTML(p, { showSymbol: !query.symbol });
+      const tmp = document.createElement('div'); tmp.innerHTML = postHTML(p, { showSymbol: !query.thesis });
       const fresh = tmp.firstElementChild;
       if (t) fresh.querySelector(`[data-thread="${p.id}"]`).replaceWith(t);
       a.replaceWith(fresh);
@@ -397,7 +390,7 @@
         list.querySelectorAll('[data-skel], .cm-empty').forEach(x => x.remove());
         const fresh = items.filter(p => !posts.has(p.id));      // a post made while loading is already shown
         fresh.forEach(p => posts.set(p.id, p));
-        list.insertAdjacentHTML('beforeend', fresh.map(p => postHTML(p, { showSymbol: !query.symbol })).join(''));
+        list.insertAdjacentHTML('beforeend', fresh.map(p => postHTML(p, { showSymbol: !query.thesis })).join(''));
         next = nx;
         more.hidden = !next;
         if (!posts.size) showEmpty();
@@ -412,11 +405,11 @@
     more.querySelector('button').addEventListener('click', load);
     if (composer) {
       wireComposer(el.querySelector('[data-compose]'), {
-        symbol: composer.symbol,
+        thesisId: composer.thesisId,
         onPost: p => {
           list.querySelectorAll('.cm-empty').forEach(x => x.remove());
           posts.set(p.id, p);
-          list.insertAdjacentHTML('afterbegin', postHTML(p, { showSymbol: !query.symbol }));
+          list.insertAdjacentHTML('afterbegin', postHTML(p, { showSymbol: !query.thesis }));
         },
       });
     }
@@ -496,87 +489,11 @@
             note: el.querySelector('#cm-nt').value.trim(), anonymous: el.querySelector('[data-anon]').checked, confirm: true } });
           m.close();
           toast(`${label(call)} rating on ${symbol} posted`);
+          document.dispatchEvent(new CustomEvent('keyn:rated', { detail: done }));   // whatever shows this stock's ratings
           onDone && onDone(done);
         } catch (x) { err.textContent = errMsg(x); go.disabled = false; }
       });
     });
-  }
-
-  // ── Stock page: community ratings card ────────────────────────────────────
-  function callRow(r) {
-    const by = r.by || {};
-    const nm = by.handle ? `<a class="cm-call-nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-call-nm">${esc(by.displayName)}</span>`;
-    const meta = [kscore(by), by.successRate != null ? `${pct(by.successRate, false, 0)} success` : '', ago(r.createdAt) + ' ago'].filter(Boolean).join(' <span class="cm-muted">·</span> ');
-    return `<div class="cm-call">${avatar(by, { size: 32 })}<div style="min-width:0">${nm}<div class="cm-call-meta">${meta}</div></div>
-      <div class="cm-call-r">${pill(r.rating)}<span class="cm-muted">${r.priceTarget ? 'PT ' + money(r.priceTarget) : 'No target'}</span></div></div>`;
-  }
-
-  /** A published analysis article in a list: title, author, call, target and the start of it. */
-  function thesisRow(t) {
-    const by = t.by || {};
-    const nm = by.handle ? `<a class="cm-call-nm" href="${profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-call-nm">${esc(by.displayName)}</span>`;
-    const meta = [ago(t.createdAt) + ' ago', t.minutes ? t.minutes + ' min read' : '', t.updates ? `${t.updates} update${t.updates === 1 ? '' : 's'}` : ''].filter(Boolean).join(' <span class="cm-muted">·</span> ');
-    const url = 'thesis.html?id=' + encodeURIComponent(t.id);
-    return `<div class="cm-call cm-th-row">${avatar(by, { size: 32 })}<div style="min-width:0">
-      ${t.title ? `<a class="cm-th-t" href="${url}">${esc(t.title)}</a>` : ''}<div class="cm-call-meta">${nm} <span class="cm-muted">·</span> ${meta}</div>
-      ${t.excerpt ? `<div class="cm-th-x">${esc(t.excerpt)}</div>` : ''}</div>
-      <div class="cm-call-r">${pill(t.rating)}<span class="cm-muted">${t.priceTarget ? 'PT ' + money(t.priceTarget) : 'No target'}</span>
-        <a class="cm-th-read" href="${url}">Read</a></div></div>`;
-  }
-
-  function stockRatings(el, symbol, { theses = true } = {}) {
-    el.classList.add('cm');
-    symbol = String(symbol).toUpperCase();
-    async function load() {
-      el.innerHTML = '<span class="cm-skel" style="width:30%;height:28px"></span><span class="cm-skel" style="width:100%;height:8px;margin-top:18px"></span>';
-      let d;
-      try { d = await api('/api/ratings?symbol=' + encodeURIComponent(symbol), { auth: signedIn() }); }
-      catch (x) { el.innerHTML = `<p class="cm-sub">Member ratings aren't available right now.</p>`; return; }
-      const n = d.members, c = d.counts || { buy: 0, hold: 0, sell: 0 };
-      const w = k => n ? (c[k] / n * 100).toFixed(1) + '%' : '0';
-      const verdict = d.consensus ? `<span class="cm-cr-verdict ${d.consensus}">${label(d.consensus)}</span>` : '<span class="cm-cr-verdict none">No ratings yet</span>';
-      const mine = d.mine ? `<div class="cm-mine"><div class="cm-mine-hd">Your last call: ${pill(d.mine.rating)}
-          ${d.mine.priceTarget ? `<span>target <b>${money(d.mine.priceTarget)}</b></span>` : ''}<span class="cm-muted">${date(d.mine.createdAt)}${d.mine.by && d.mine.by.anonymous ? ' · anonymous' : ''}</span></div>
-          ${d.mine.outcome ? `<div style="margin-top:6px">Since then: <b class="${tone(d.mine.outcome.return)}">${pct(d.mine.outcome.return)}</b> vs S&amp;P 500 <b class="${tone(d.mine.outcome.benchReturn)}">${pct(d.mine.outcome.benchReturn)}</b></div>` : ''}</div>` : '';
-      const today = d.mine && (Date.now() - new Date(d.mine.createdAt)) < 86400e3;
-      el.innerHTML = `<div class="cm-cr">
-        <div>
-          <div class="cm-label">Keyn members say</div>
-          <div class="cm-cr-top">${verdict}${n ? `<span class="cm-sub" style="font-size:14px">from ${n} member${n === 1 ? '' : 's'}</span>` : ''}</div>
-          ${n ? `<div class="cm-dist" role="img" aria-label="${c.buy} buy, ${c.hold} hold, ${c.sell} sell"><i class="b" style="width:${w('buy')}"></i><i class="h" style="width:${w('hold')}"></i><i class="s" style="width:${w('sell')}"></i></div>
-          <div class="cm-dist-k"><span class="b">${c.buy} Buy</span><span class="h">${c.hold} Hold</span><span class="s">${c.sell} Sell</span></div>` :
-          '<p class="cm-sub" style="margin-top:10px;font-size:14.5px;line-height:1.5">Be the first Keyn member to put a call on the record. Every rating is public, permanent and scored against the S&amp;P 500.</p>'}
-          <div class="cm-cr-stats">
-            <div><span class="cm-label">Avg target</span><b>${d.avgTarget ? money(d.avgTarget) : '–'}</b></div>
-            <div><span class="cm-label">Targets set</span><b>${d.targets || 0}</b></div>
-            <div><span class="cm-label">Members</span><b>${n || 0}</b></div>
-          </div>
-          ${mine}
-          <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
-            <button type="button" class="cm-btn ink" data-rate${today ? ' disabled title="You can rate this stock again tomorrow"' : ''}>${d.mine ? 'Post a new rating' : 'Rate ' + esc(symbol)}</button>
-            <a class="cm-btn" href="thesis.html?s=${encodeURIComponent(symbol)}">Write analysis</a>
-          </div>
-        </div>
-        <div>
-          <div class="cm-label" style="margin-bottom:6px">Top-ranked calls</div>
-          ${(d.top || []).length ? `<div class="cm-calls">${d.top.slice(0, 6).map(callRow).join('')}</div>
-            <a class="cm-btn ghost sm" style="margin:8px 0 0 -10px" href="community.html">See the leaderboard</a>` :
-            '<p class="cm-sub" style="font-size:14px;padding-top:6px">Calls from ranked members show here.</p>'}
-        </div></div>
-        <div class="cm-th-list" data-theses hidden></div>`;
-      const b = el.querySelector('[data-rate]');
-      if (b) b.addEventListener('click', () => rate(symbol, { onDone: load }));
-      const tl = el.querySelector('[data-theses]');
-      if (!theses) return;   // the stock page lists them on their own page
-      api('/api/theses?limit=5&symbol=' + encodeURIComponent(symbol), { auth: signedIn() }).then(t => {
-        const items = (t && t.theses) || [];
-        if (!items.length) return;
-        tl.innerHTML = `<div class="cm-label" style="margin-bottom:6px">Analysis from members</div><div class="cm-calls">${items.map(thesisRow).join('')}</div>`;
-        tl.hidden = false;
-      }).catch(() => { /* the ratings card stands on its own */ });
-    }
-    load();
-    return { reload: load };
   }
 
   // ── Leaderboard ───────────────────────────────────────────────────────────
@@ -757,6 +674,6 @@
   window.KC = {
     esc, money, pct, tone, date, ago, horizon, label, avatar, analyst, kscore, pill, linkify, md, toast, modal, X,
     needAccount, signedIn, me, api, errMsg, profileUrl, stockUrl, loginUrl,
-    feed, rate, stockRatings, leaderboard, people, follow, callRow, thesisRow, postHTML, quote, lineChart,
+    feed, rate, leaderboard, people, follow, postHTML, quote, lineChart,
   };
 })();
