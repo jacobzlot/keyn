@@ -170,21 +170,22 @@ def prices():
     _pool(one, items, 6, "prices")
 
 
+SITE = os.environ.get("KEYN_SITE", "https://keyninvest.com")
+
+
 def shares():
-    """Today's shares of every stock: Yahoo's market value ÷ price, so every share class counts, in the units of the listing
-    (a depositary share may stand for several ordinary ones). shares.json.gz: {ticker: [shares, day]}."""
+    """Today's shares of every stock: market value ÷ price as the site's own quotes have them, so every share class counts, in
+    the units of the listing (a depositary share may stand for several ordinary ones). shares.json.gz: {ticker: [shares, day]}."""
     p, today = path("shares.json.gz"), str(date.today())
-    out, names = (load(p) if os.path.exists(p) else {}), [t["ticker"] for t in _tick()]
-    got = 0
-    for i in range(0, len(names), 150):
-        d = yahoo("https://query1.finance.yahoo.com/v7/finance/quote",
-                  {"symbols": ",".join(names[i:i + 150]), "fields": "marketCap,regularMarketPrice"}, crumb=True)
-        for q in ((d or {}).get("quoteResponse") or {}).get("result") or []:
-            if q.get("marketCap") and q.get("regularMarketPrice"):
-                out[q["symbol"]] = [q["marketCap"] / q["regularMarketPrice"], today]
-                got += 1
-    save(p, out)
-    log(f"shares: {got} of {len(names)}")
+    out, names = (load(p) if os.path.exists(p) else {}), {t["ticker"] for t in _tick()}
+    r = requests.get(f"{SITE}/api/screener/data", params={"cols": "price,market_cap"}, timeout=60)
+    r.raise_for_status()
+    c = r.json()["cols"]
+    new = {t: [cap / px, today] for t, px, cap in zip(c["symbol"], c["price"], c["market_cap"]) if t in names and px and cap}
+    if len(new) < len(names) / 2:
+        raise RuntimeError(f"only {len(new)} of {len(names)} stocks have a market value")
+    save(p, {**out, **new})
+    log(f"shares: {len(new)} of {len(names)}")
 
 
 def fx():

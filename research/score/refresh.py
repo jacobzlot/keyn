@@ -6,7 +6,7 @@ panel and write data/score.json. Run by .github/workflows/score-refresh.yml.
 
 Steps (each skips work that is already current):
   tickers     weekly (SEC list of NYSE/Nasdaq stocks); new companies get prices, facts, SIC
-  shares, fx  today's share counts (Yahoo) and exchange rates, for market values SEC's figures can't give
+  shares, fx  today's share counts (the site's own quotes) and exchange rates, for market values SEC's figures can't give
   prices      new daily bars appended per stock (full re-download after a split)
   facts       SEC XBRL facts re-downloaded for companies that filed a 10-K/10-Q/20-F/40-F since the last run
   analysts    upgrade/downgrade history re-downloaded for covered stocks (all stocks on Sundays)

@@ -519,7 +519,9 @@ def _build_one(tick, meta):
         r["dollar_vol"] = math.log1p(max(0.0, float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1]))))
         r["log_mcap"] = math.log(mcap) if mcap and mcap > 0 else np.nan
         r.update(price_behavior(i, a, c, v, ra, rs))
-        mc = mcap and (mcap if not ccy else mcap * (fx_rate(ccy, t) or 0)) or None   # denominator for price-based ratios
+        # denominator for price-based ratios. A foreign company's shares can be ordinary ones, several to each one traded
+        # here: without today's count to tell, it has none
+        mc = (mcap if not ccy else mcap * (fx_rate(ccy, t) or 0) if now else 0) or None
         # fundamentals
         rev, ni, oi, gp, cfo, rd = (X.at(t) for X in (REVt, NIt, OIt, GPt, CFOt, RDt))
         ass, eq, debt = ASS.at(t), EQ.at(t), DEBT.at(t)

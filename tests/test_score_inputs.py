@@ -73,3 +73,19 @@ def test_compare_lists_what_changed():
     a = {"stocks": {"A": {"s": 6, "n": 600, "sec": {"Valuation": 50}}, "B": {"s": 2, "n": 80, "sec": {}}}, "past": {"A": [0, 6]}}
     b = {"stocks": {"A": {"s": 7, "n": 700, "z": "Large", "sec": {"Valuation": 80}}, "B": {"s": 2, "n": 81, "sec": {}}}, "past": {"A": [0, 6]}}
     assert list(compare.lines(a, b)) == ['RATING ["A",[6,600,null,50],[7,700,"Large",80]]']
+
+
+def test_todays_shares_come_from_the_site(monkeypatch):
+    class Reply:
+        raise_for_status = staticmethod(lambda: None)
+        json = staticmethod(lambda: {"cols": {"symbol": ["A", "B", "C"], "price": [10, 5, None], "market_cap": [1000, 50, 7]}})
+    kept = {}
+    monkeypatch.setattr(fetch.requests, "get", lambda *a, **k: Reply)
+    monkeypatch.setattr(fetch, "save", lambda p, o: kept.update(o))
+    monkeypatch.setattr(fetch.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(fetch, "_tick", lambda: [{"ticker": t} for t in ("A", "B", "C")])
+    fetch.shares()
+    assert {t: v[0] for t, v in kept.items()} == {"A": 100, "B": 10}
+    monkeypatch.setattr(fetch, "_tick", lambda: [{"ticker": t} for t in "ABCDEFG"])
+    with pytest.raises(RuntimeError):                     # a mostly empty answer never replaces yesterday's
+        fetch.shares()
