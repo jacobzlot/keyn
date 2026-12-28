@@ -131,7 +131,7 @@
         <section class="ko-stats sk-skel" aria-hidden="true"><div class="ksf"><dl class="ksf-f"><div><dt><i class="ksk" style="width:74px"></i></dt><dd><i class="ksk" style="width:118px"></i></dd></div><div><dt><i class="ksk" style="width:62px"></i></dt><dd><i class="ksk" style="width:84px"></i></dd></div><div><dt><i class="ksk" style="width:96px"></i></dt><dd><i class="ksk" style="width:92px"></i></dd></div><div><dt><i class="ksk" style="width:98px"></i></dt><dd><i class="ksk" style="width:104px"></i></dd></div></dl><div class="ksf-r"><div><span><i class="ksk" style="width:44px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:68px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:56px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:72px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div></div></div></section>
       </div>
 
-      <!-- ══ OVERVIEW: the opening page. What it is, the money going in and out, three verdicts, who holds it, its sales, news, companies like it -->
+      <!-- ══ OVERVIEW: the opening page. What it is, news, the money going in and out, three verdicts, its sales, who holds it, companies like it -->
       <div class="sk-tab" data-tab="overview">
         <section class="sk-sec" id="sk-hold" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Holdings</h2><span class="sk-card-note" id="sk-hold-meta"></span></div>
@@ -164,6 +164,12 @@
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Returns</h2><span class="sk-card-note">Dividends counted</span></div>
           <div class="fd-dv"><div id="fd-ret-f"></div><div><table class="fd-tb" id="fd-ret-t"></table></div></div>
         </section>
+        <section class="sk-sec" id="ov-news" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title">News</h2><a class="ko-more" href="#news" data-goto="news">More news</a></div>
+          <div class="ko-news" id="ov-news-list"></div>
+        </section>
+        <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
+        <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
         <i id="ov-mark" aria-hidden="true"></i>
         <section class="sk-sec" id="ov-yr" hidden><div id="ov-yr-fig"></div></section>
         <section class="sk-sec" id="ov-flow-sec" hidden>
@@ -184,10 +190,6 @@
             <div class="kd-d"></div><div class="kd-w"></div>
           </div>
         </section>
-        <section class="sk-sec" id="ov-etfs" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
-          <div id="ov-etfs-body"></div>
-        </section>
         <section class="sk-sec" id="ov-fin" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#financials" data-goto="financials">Financials<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-fin-sw"></span></div>
           <div id="ov-fin-g"></div>
@@ -202,12 +204,10 @@
           <div class="fd-dv"><div id="fd-div-f"></div><div><table class="fd-tb" id="fd-div-t"></table><div id="fd-div-more"></div></div></div>
         </section>
         <section class="sk-sec fd-money" id="fd-money" hidden><div id="fd-size"></div><div id="fd-flow"></div></section>
-        <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
-        <section class="sk-sec" id="ov-news" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title">News</h2><a class="ko-more" href="#news" data-goto="news">More news</a></div>
-          <div class="ko-news" id="ov-news-list"></div>
+        <section class="sk-sec" id="ov-etfs" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
+          <div id="ov-etfs-body"></div>
         </section>
-        <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
         <section class="sk-sec" id="sk-peers-card" hidden>
           <div class="sk-sec-hdr">
             <h2 class="sk-sec-title sk-card-title">Similar companies</h2><span class="kcd-k" id="sk-peers-key"></span>
