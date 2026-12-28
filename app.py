@@ -2267,32 +2267,30 @@ def _sector_rank(sym, sector):
     return (1 + sum(p > me for p in peers), len(peers)) if len(peers) >= 10 else None
 
 
-def _keyn_label(s):
-    return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
-
-
 def _load_ratings(sym):
     out = {"keyn": None, "technical": None, "wall_street": None, "grades": None}
     d = _score_data()
     st = d and d["stocks"].get(sym)
     if st and st.get("s"):
-        lab = _keyn_label(st["s"])
+        lab = screener_data.keyn_label(st["s"])
         out["keyn"] = {"score": st["s"], "label": lab, "as_of": d.get("as_of")}
         if st.get("n") is not None:   # v4: the 0–1000 points behind the rating, and the day's reading they move toward
             out["keyn"]["points"] = int(round(st["n"]))
             out["keyn"]["reading"] = st.get("nr")
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
-            pf = bt["portfolios"]
-            # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
-            keys = [grp, "S&P 500"] + [pf[k] for k in ("peers", "ew") if pf.get(k) in pf["growth"]]
-            out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
-                                       "peers": pf.get("peers"), "ew": pf.get("ew"), "universe": pf.get("universe"),
-                                       "growth": {k: pf["growth"][k] for k in keys},
-                                       "stats": {k: pf["stats"][k] for k in keys},
-                                       "large_capw": (bt.get("large_capw") or {}).get(grp),
-                                       "hold": (pf.get("hold") or {}).get(grp),
-                                       "large_ew": (bt.get("large_ew") or {}).get(grp)}
+            # without "groups" the file was made when Hold was 4 to 7 and Buy 8: only the Strong labels still mean the same
+            if "groups" in bt or grp.startswith("Strong"):
+                pf = bt["portfolios"]
+                # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
+                keys = [grp, "S&P 500"] + [pf[k] for k in ("peers", "ew") if pf.get(k) in pf["growth"]]
+                out["keyn"]["backtest"] = {"group": grp, "period": bt["period"], "cost": pf["cost"], "dates": pf["dates"],
+                                           "peers": pf.get("peers"), "ew": pf.get("ew"), "universe": pf.get("universe"),
+                                           "growth": {k: pf["growth"][k] for k in keys},
+                                           "stats": {k: pf["stats"][k] for k in keys},
+                                           "large_capw": (bt.get("large_capw") or {}).get(grp),
+                                           "hold": (pf.get("hold") or {}).get(grp),
+                                           "large_ew": (bt.get("large_ew") or {}).get(grp)}
             # how stocks of this score and size did over the next 12 months
             cell = (bt.get("by_score_tier") or {}).get(st.get("z") or "", {}).get(str(st["s"]))
             if cell:

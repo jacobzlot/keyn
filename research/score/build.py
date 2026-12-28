@@ -195,6 +195,33 @@ class PIT:
         return r if _days(r[0], t) <= self.max_age else None
 
 
+def share_count(pts, now, today, t):
+    """Shares on day t where SEC's figures have no recent count: a straight line between the counts before and after it.
+    pts: [(date, shares)] ascending; now: today's (fetch.shares). None before the first count, or when the two are too
+    far apart to be the same thing."""
+    if t >= today:
+        return now
+    i = bisect.bisect_right(pts, (t, float("inf")))
+    if i == 0:
+        return None
+    (d0, n0), (d1, n1) = pts[i - 1], pts[i] if i < len(pts) else (today, now)
+    if not n0 or not n1 or not 0.5 <= n1 / n0 <= 2:
+        return None
+    return n0 + (n1 - n0) * _days(d0, t) / max(1, _days(d0, d1))
+
+
+_FX = {}
+
+
+def fx_rate(ccy, t):
+    """Units of the currency per dollar on day t; None when unknown."""
+    if not _FX:
+        _FX.update({"": 1}, **(load(path("fx.json.gz")) if os.path.exists(path("fx.json.gz")) else {}))
+    rows, n = _FX.get(ccy) or [], (t - date(1970, 1, 1)).days
+    i = bisect.bisect_right(rows, [n, float("inf")])
+    return rows[i - 1][1] if i and n - rows[i - 1][0] <= 30 else None
+
+
 # ── per-stock panel ─────────────────────────────────────────────────────────
 # FREQ=W builds a weekly panel (formation date: each week's last trading day) for research on
 # how fresh the rating needs to be; horizons are then in weeks (1 month = 4, 12 months = 52).
@@ -384,7 +411,7 @@ def _build_one(tick, meta):
     GPt = PIT(ttm_series(gp_q, ann("GrossProfit")))
     CFOt = PIT(ttm_series(cfo_q, ann("NetCashProvidedByUsedInOperatingActivities")))
     RDt = PIT(ttm_series(rd_q, ann("ResearchAndDevelopmentExpense")))
-    foreign = bool(F.get("_ccy"))  # financials not in USD: skip price-based ratios
+    ccy = F.get("_ccy")   # the currency of the figures, if not dollars: the market value is turned into it for the price-based ratios
     NIq = PIT([(e, val, k) for e, (val, k) in ni_q.items()])
     # SUE input: quarterly NI with its year-ago change history
     ni_sorted = sorted(ni_q.items())
@@ -393,10 +420,18 @@ def _build_one(tick, meta):
     DEBT = PIT(instants(F.get("LongTermDebt", []) or F.get("LongTermDebtNoncurrent", [])))
     sh_rows = F.get("EntityCommonStockSharesOutstanding") or F.get("CommonStockSharesOutstanding") or []
     # shares in today's split-adjusted units
-    SH = PIT([(e, val * split_factor(e), k) for e, val, k in instants(sh_rows)], max_age=400)
+    counts = [(e, val * split_factor(e), k) for e, val, k in instants(sh_rows)]
     # multi-class companies (META, V, MA…) have no single cover-page count: use diluted weighted shares
-    SHd = PIT([(e, val * split_factor(e), k) for e, val, k in
-               share_avgs(F.get("WeightedAverageNumberOfDilutedSharesOutstanding", []))], max_age=400)
+    avgs = [(e, val * split_factor(e), k) for e, val, k in share_avgs(F.get("WeightedAverageNumberOfDilutedSharesOutstanding", []))]
+    now = meta.get("shares")
+    # depositary shares: the filings count ordinary shares, several to each one traded here (Toyota: 10)
+    if now and any(str(r[4]).startswith(("20-F", "40-F")) for r in sh_rows[-3:] or F.get("NetIncomeLoss", [])[-3:]):
+        for rows_ in (counts, avgs):
+            k = max(rows_)[1] / now if rows_ else 1
+            if k and not 0.5 <= k <= 2:
+                rows_[:] = [(e, val / k, kd) for e, val, kd in rows_]
+    SH, SHd = PIT(counts, max_age=400), PIT(avgs, max_age=400)
+    known = sorted({**{e: n for e, n, _ in avgs if n}, **{e: n for e, n, _ in counts if n}}.items())
 
     def real_shares(n, i):
         """None for a share count below the stock's median daily volume: a filing error, such as a
@@ -455,7 +490,7 @@ def _build_one(tick, meta):
         if str(t) < FIRST or str(t) > UNTIL or (k < STEP[12] and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
-        sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i)
+        sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i) or real_shares(share_count(known, now, days[-1], t), i)
         mcap = c[i] * sh if sh and sh > 0 else None
         elig = k >= STEP[12] and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
         if not elig and not is_live and not (KEEP_SMALL and k >= STEP[12] and mcap):
@@ -484,7 +519,9 @@ def _build_one(tick, meta):
         r["dollar_vol"] = math.log1p(max(0.0, float(np.mean(v[max(0, i - 62):i + 1] * c[max(0, i - 62):i + 1]))))
         r["log_mcap"] = math.log(mcap) if mcap and mcap > 0 else np.nan
         r.update(price_behavior(i, a, c, v, ra, rs))
-        mc = mcap if mcap and not foreign else None  # denominator for price-based ratios
+        # denominator for price-based ratios. A foreign company's shares can be ordinary ones, several to each one traded
+        # here: without today's count to tell, it has none
+        mc = (mcap if not ccy else mcap * (fx_rate(ccy, t) or 0) if now else 0) or None
         # fundamentals
         rev, ni, oi, gp, cfo, rd = (X.at(t) for X in (REVt, NIt, OIt, GPt, CFOt, RDt))
         ass, eq, debt = ASS.at(t), EQ.at(t), DEBT.at(t)
@@ -649,6 +686,11 @@ def main():
         sector = sector_for(int(s[0])) if s[0] else None
         jobs.append((t["ticker"], {"cik": t["cik"], "sector": sector, "sic": int(s[0]) if s[0] else None, "delist_pen": t.get("delist_pen"), "ins": ins.get(t["cik"], []),
                                    "inst": sorted(inst.get(t["ticker"], {}).items()), "si": si.get(t["ticker"], [])}))
+    p = path("shares.json.gz")
+    fresh = str(date.fromordinal(date.today().toordinal() - 10))
+    now = {t: n for t, (n, day) in load(p).items() if day >= fresh} if os.path.exists(p) else {}
+    for t, m in jobs:
+        m["shares"] = now.get(t)
     rows, errs = [], []
     with ProcessPoolExecutor(max(1, os.cpu_count() - 1)) as ex:
         for res in ex.map(build_one, jobs, chunksize=20):

@@ -59,7 +59,11 @@ def test_reaching_further_back(monkeypatch):
     past, meta = history.ready(prev, None, "2026-12-28")
     assert past == {"A": [0, 7, days, 9]} and meta == {"from": str(history.FIRST), "live": "2026-12-24"}
     assert asked == [(history.FIRST, date(2021, 12, 23))]
-    assert history.ready({"past": past, "hist": meta}, None, "2026-12-29") == (past, meta) and len(asked) == 1
+    # the next night the days without a rating are worked out, once
+    past, meta = history.ready({"past": past, "hist": meta}, None, "2026-12-29")
+    assert past == {"A": [0, 7, days, 9]} and meta["filled"] == history.FILLED
+    assert asked[1:] == [(history.FIRST, date(2026, 12, 23))]
+    assert history.ready({"past": past, "hist": meta}, None, "2026-12-30") == (past, meta) and len(asked) == 2
 
     def broken(*a):
         raise ValueError

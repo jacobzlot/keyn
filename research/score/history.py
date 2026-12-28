@@ -7,18 +7,20 @@ Kept in data/score.json: "hist" {"from": day 0, "live": the first day recorded a
 The first run works the past out week by week with today's method and only what was known at the time,
 as the backtest does (without estimate revisions, which have no history). It builds weekly panels a
 year at a time, ranked against the same stocks as the live rating, about a minute each. After that
-every night adds the rating the site shows, and past days are never touched again. If FIRST is moved
+every night adds the rating the site shows, and days that have a rating are never touched again. If FIRST is moved
 back, the next run works out the days before "from" and leaves the rest as it is.
 """
 import os
 import subprocess
 import sys
+from bisect import bisect_right
 from datetime import date, timedelta
 
 # prices go back to 2009, and SEC's company figures cover most stocks of size only from the reports of 2011
 FIRST = date(2012, 1, 2)
 SETTLE = 70       # days worked out before the first one kept: points carry over from week to week
 BLIP = 7          # a stock missing for up to this many days keeps its line unbroken
+FILLED = 1        # raise it to work out the days without a rating again, after the data behind them got better
 GONE = 35         # ... and one missing for longer than this had no rating in between
 
 
@@ -114,16 +116,40 @@ def join(older, past, days):
     return out
 
 
+def fill(past, new, live):
+    """`past` with the days it has no rating taken from `new` (same day 0), up to day `live`."""
+    def at(h, n):
+        k = bisect_right(h[::2], n) - 1
+        return h[2 * k + 1] if k >= 0 else 0
+    out = {}
+    for t in set(past) | set(new):
+        a, b, h = past.get(t, []), new.get(t, []), []
+        for n in sorted({*a[::2], *(x for x in b[::2] if x < live), live}):
+            r = at(a, n) or (at(b, n) if n < live else 0)
+            if r != (h[-1] if h else 0):
+                h += [n, r]
+        if any(h[1::2]):
+            out[t] = h
+    return out
+
+
 def ready(prev, cy, as_of):
     """(past, meta) up to the last run, reaching back to FIRST."""
     have = load(prev)
     if not have:
         today = date.fromisoformat(as_of)
-        return rebuild(cy, FIRST, today - timedelta(days=today.weekday() + 1)), {"from": str(FIRST)}
+        return rebuild(cy, FIRST, today - timedelta(days=today.weekday() + 1)), {"from": str(FIRST), "filled": FILLED}
     past, meta = have
     day0 = date.fromisoformat(meta["from"])
     if day0 <= FIRST:
-        return have
+        if meta.get("filled") == FILLED:
+            return have
+        try:   # once: gaps where a share count was missing. Days that have a rating keep it
+            live = date.fromisoformat(meta.get("live", as_of))
+            return fill(past, rebuild(cy, day0, live - timedelta(days=1)), (live - day0).days), {**meta, "filled": FILLED}
+        except Exception as e:
+            print(f"rating history gaps FAILED: {type(e).__name__}: {e}")
+            return have
     try:
         older = rebuild(cy, FIRST, day0 - timedelta(days=1))
     except Exception as e:      # what is already kept can't be worked out again: never lose it

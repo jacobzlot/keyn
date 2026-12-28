@@ -28,11 +28,11 @@ from research.score.v3_lab import FIRST_TEST, SHIP, bench, port
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "keyn_backtest.json")
 # size tiers for the per-score outcomes (export.py tags each stock with its tier)
 TIERS = [("Mega", 200e9), ("Large", 10e9), ("Mid", 2e9), ("Small", 300e6), ("Micro", 50e6), ("Nano", 0)]
-GROUPS = {"Strong Buy": (9, 10), "Buy or better": (8, 10), "Hold": (4, 7), "Sell or worse": (1, 3), "Strong Sell": (1, 2)}
+GROUPS = {"Strong Buy": (9, 10), "Buy or better": (7, 10), "Hold": (5, 6), "Sell or worse": (1, 4), "Strong Sell": (1, 2)}
 # buy labels are held until the score drops a notch below the label, as an owner would (selling a
 # Strong Buy the month it slips to 8 costs turnover and, in the test, return: 2016–2026 Strong Buy
 # +12.6%/yr held while 8+ vs +10.8% sold at once, ahead in 7 of 11 years)
-HOLD = {"Strong Buy": 8, "Buy or better": 7}
+HOLD = {"Strong Buy": 8, "Buy or better": 6}
 PEERS = "All stocks $300M+"
 EW = "S&P 500 Equal Weight"   # RSP: the index for an equal-weight pick, as the S&P 500 is for a cap-weighted one
 
@@ -150,6 +150,7 @@ def main():
     out = {
         "version": 3,
         "weights": SHIP,
+        "groups": GROUPS,   # the scores behind each label: the site shows a label's results only when they still match
         "period": f"{ret.index[0].year}–{ret.index[-1].year}",
         "stock_months": int(inv.sum()),
         **beat(o[inv]),

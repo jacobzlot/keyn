@@ -6,6 +6,7 @@ panel and write data/score.json. Run by .github/workflows/score-refresh.yml.
 
 Steps (each skips work that is already current):
   tickers     weekly (SEC list of NYSE/Nasdaq stocks); new companies get prices, facts, SIC
+  shares, fx  today's share counts (the site's own quotes) and exchange rates, for market values SEC's figures can't give
   prices      new daily bars appended per stock (full re-download after a split)
   facts       SEC XBRL facts re-downloaded for companies that filed a 10-K/10-Q/20-F/40-F since the last run
   analysts    upgrade/downgrade history re-downloaded for covered stocks (all stocks on Sundays)
@@ -106,7 +107,7 @@ def facts(st):
         p = path("facts", f"{cik}.json.gz")
         if os.path.exists(p):
             os.remove(p)
-    if st.get("annual") != fetch.ANNUAL_V:   # once: older files lack the yearly history the rating now uses
+    if st.get("annual") != fetch.ANNUAL_V:   # once: older files lack what the rating now uses
         for cik in ours:
             p = path("facts", f"{cik}.json.gz")
             if os.path.exists(p) and fetch.load(p).get("_v") != fetch.ANNUAL_V:
@@ -152,7 +153,7 @@ def main():
         from research.score import backtest
         backtest.main()
     st = state()
-    steps = [("tickers", lambda: tickers(st)), ("prices", prices), ("facts", lambda: facts(st)),
+    steps = [("tickers", lambda: tickers(st)), ("prices", prices), ("shares", fetch.shares), ("fx", fetch.fx), ("facts", lambda: facts(st)),
              ("analysts", analysts), ("insiders", fetch.insiders), ("insiders_daily", fetch.insiders_daily), ("shortint", fetch.shortint),
              ("estimates", fetch.estimates), ("news", news.fetch)]
     for name, fn in steps:
