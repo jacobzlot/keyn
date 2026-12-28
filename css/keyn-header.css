@@ -42,7 +42,7 @@ html.tx-dark {
 .khn-dim { position: fixed; inset: var(--kh-h, 73px) 0 0; z-index: 1; background: rgba(16,18,27,.34); opacity: 0; pointer-events: none; } .khn-on .khn-dim { opacity: 1; }
 .khn-p { position: absolute; top: 0; left: 0; right: 0; visibility: hidden; opacity: 0; } .khn-p.open { visibility: visible; opacity: 1; }
 .khn-in { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, .9fr)) minmax(0, 1.1fr); gap: 0 56px; max-width: var(--page-w); margin: 0 auto; padding: 32px var(--page-pad) 40px; }
-#khn-tools .khn-in { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 32px; }
+#khn-tools .khn-in { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 32px; }
 #khn-community .khn-in { grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); gap: 0 72px; }
 .khn-h, .khn-end { display: none; }     /* the phone menu's */
 .khn-sheet h3 { margin-bottom: 8px; font-size: 13.5px; font-weight: 500; line-height: 20px; color: var(--h-ink3); }

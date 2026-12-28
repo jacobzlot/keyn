@@ -44,13 +44,11 @@
   const dir = v => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn');
   const num = v => (v == null ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const recent = () => { const r = readJ('keyn_recent', []); return (Array.isArray(r) ? r : []).map(x => x && x.s).filter(s => typeof s === 'string'); };
-  // The full-screen charts need a stock to open on: the last one opened here, or the biggest one
-  const lastStock = () => recent().find(s => /^[A-Z]{1,5}(-[A-Z])?$/.test(s)) || 'AAPL';
 
   // A column is { title, links } with links [name, address, what is there]; or { tool, href, about, links }: one of the
   // tools and its shortcuts; or { title, live, links }: a live part (LIVE) with links under it.
   // `lead`: the live part that comes first. `pages`: the page ids (KEYN.initPage) that light the section up.
-  const SECTIONS = home => { const chart = stockUrl(lastStock()) + '&chart=1'; return [
+  const SECTIONS = home => [
     { id: 'markets', name: 'Markets', href: home, pages: ['dashboard', 'macro', 'sentiment'], lead: 'index', cols: [
       { title: 'Today', links: [['Overview', home, 'What is moving the market'], ['Market map', home + '#map', 'Every big stock, sized by value'], ['Earnings calendar', home + '#earnings', 'Who reports this week'],
         ['Movers and IPOs', home + '#stocks', 'Gainers, losers, new listings'], ['News', home + '#news', 'Headlines worth knowing']] },
@@ -59,13 +57,12 @@
     { id: 'tools', name: 'Tools', href: 'screener.html', pages: ['screener', 'portfolio', 'technicals', 'options'], cols: [
       { tool: 'Screener', href: 'screener.html', about: 'Filter every US stock', links: [['New screen', 'screener.html?new'], ['Top Keyn rated', 'screener.html?id=top-keyn'], ['Top gainers', 'screener.html?id=gainers'], ['Insiders buying', 'screener.html?id=insiders-buying'], ['Reliable dividends', 'screener.html?id=reliable-dividends']] },
       { tool: 'Portfolio', href: 'portfolio.html', about: 'What you own and how it is doing', links: [['Holdings', 'portfolio.html'], ['Lists', 'portfolio.html#lists'], ['Linked brokerages', 'settings.html#kb-settings']] },
-      { tool: 'Charts', href: chart + '#technicals', about: 'Full screen, to draw and study on', links: [['One chart', chart + '&split=one#technicals'], ['Two side by side', chart + '&split=cols#technicals'], ['Four at once', chart + '&split=four#technicals']] },
-      { tool: 'Technicals', href: 'technicals.html', about: 'Look up any stock’s signals', links: [['Near 52-week high', 'technicals.html#highs'], ['Strong uptrend', 'technicals.html#trend'], ['Oversold', 'technicals.html#oversold'], ['Overbought', 'technicals.html#overbought'], ['Unusual volume', 'technicals.html#volume']] },
+      { tool: 'Technicals', href: 'technicals.html', about: 'Chart any stock on the whole screen', links: [['Two charts', 'technicals.html?split=cols'], ['Four charts', 'technicals.html?split=four'], ['Near 52-week high', 'technicals.html#highs'], ['Oversold', 'technicals.html#oversold'], ['Unusual volume', 'technicals.html#volume']] },
       { tool: 'Options', href: 'options.html', about: 'Look up any stock’s options', links: [['Trade ideas', 'options.html#ideas'], ['If a stock rises', 'options.html#up'], ['If it falls', 'options.html#down'], ['If it stays put', 'options.html#flat'], ['Before earnings', 'options.html#move']] }] },
     { id: 'community', name: 'Community', href: 'community.html', pages: ['community', 'thesis'], lead: 'moves', cols: [
       { title: 'Who gets it right', links: [['Leaderboard', 'community.html#all', 'Everyone, ranked by results'], ['Wall Street analysts', 'community.html#firms', 'Firms, scored on their calls'], ['Keyn members', 'community.html#members', 'Investors with a track record']] },
       { title: 'Take part', links: [['Following', 'community.html#following', 'Calls from people you follow'], ['Write analysis', 'thesis.html', 'Make your case for a stock']] }] },
-  ]; };
+  ];
 
   // ── Live parts ──
   // Answers are shared by the pages of a visit for a minute, so moving around the site asks once

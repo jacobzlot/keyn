@@ -1,4 +1,4 @@
-/* What the Technicals and Options pages share (window.KeynTools): the box a stock is looked up in, the quick links under it
+/* What the Options page is built from (window.KeynTools): the box a stock is looked up in, the quick links under it
    and how numbers are written. Load after tech-desk.js, whose finder it uses. */
 (() => {
   'use strict';
@@ -18,9 +18,7 @@
   async function lookup({ hint, page }) {
     const box = finder({ id: 'tl-res', hint, say: hint, skip: () => '', onPick: s => { location.href = href(s, page); } });
     document.getElementById('tl-find').append(box.el);
-    if (matchMedia('(hover: hover) and (min-width: 1001px)').matches && !location.hash) box.input.focus({ preventScroll: true });
-    box.shut();   // the list opens when asked for, not with the page
-    box.input.addEventListener('click', () => { if (!box.input.value && box.input.getAttribute('aria-expanded') === 'false') box.input.dispatchEvent(new Event('focus')); });
+    if (matchMedia('(hover: hover) and (min-width: 1001px)').matches && !location.hash) box.ready();   // the list opens when asked for, not with the page
     const el = document.getElementById('tl-quick'), mine = recent().slice(0, 6); let rows = mine.map(s => ({ symbol: s }));
     if (!rows.length) try { rows = ((await getJSON('/api/trending/tickers')).tickers || []).filter(r => /^[A-Z]{1,5}$/.test(r.symbol)).slice(0, 6); } catch (e) { rows = []; }
     if (!rows.length) return [];
