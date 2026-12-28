@@ -568,34 +568,34 @@
     return d == null || Math.abs(d) > 0.1 ? null : Math.abs(d) < 5e-5 ? 'Equal' : `${pctFrac(Math.abs(d))} ${d > 0 ? 'above' : 'below'}`;
   }
 
-  // Key statistics under the chart. Left: up to four figures that say what it is. Right: a line for each thing that has a low and
+  // Key statistics under the chart. Left: up to four figures that say what it is, their details on hover only. Right: a line for each thing that has a low and
   // a high, with a dot where it stands now. What a line leaves out (open, last close, average) shows when it is pointed at
   const SIZES = [[2e11, 'Mega cap'], [1e10, 'Large cap'], [2e9, 'Mid cap'], [3e8, 'Small cap'], [0, 'Micro cap']], SHORTED = [[2, 'Very low', 'best'], [5, 'Low', 'good'], [10, 'Moderate', 'ok'], [20, 'High', 'bad'], [Infinity, 'Very high', 'worst']];
   function renderQuick() {
     const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {}, isEtf = stock && stock.is_etf, figs = [], lines = [], ok = v => v != null && Number.isFinite(+v);
-    const fig = (l, v, sub, tip) => { if (v != null && v !== '' && v !== NA) figs.push(`<div><dt>${tip ? `<span class="sk-dotted"${tipAttr(tip)}>${l}</span>` : l}</dt><dd>${v}</dd>${sub ? `<p>${sub}</p>` : ''}</div>`); };
+    const fig = (l, v, tip) => { if (v != null && v !== '' && v !== NA) figs.push(`<div${tip ? tipAttr(tip) : ''}><dt>${l}</dt><dd>${v}</dd></div>`); };
     // at: 0 to 1, where the dot stands; from: where the coloured stretch begins; tone: its colour; mark: a tick on the way
     const line = (l, a, b, at, tip, { from = 0, tone = '', mark, word } = {}) => { const p = v => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`, x = Math.min(at, from), y = Math.max(at, from);
       lines.push(`<div${tipAttr(tip)}><span>${l}</span><b>${a}</b><i class="ksf-t ${tone}" style="--a:${p(x)};--b:${p(1 - y)};--at:${p(at)}"><i></i>${mark != null ? `<s style="left:${p(mark)}"></s>` : ''}<em></em></i><b class="${word || ''}">${b}</b></div>`); };
     if (isKeyn) {
       if (keyn) {
         const s = keyn.stats || {}, h = keyn.holdings || [], since = keyn.dates[0].slice(0, 4), yr = v => v != null ? signed(v * 100, x => x.toFixed(1) + '%') : null;
-        fig('Holdings', num(h.length, 0)); fig('A year', yr(s.cagr), `Since ${since}`); fig('S&amp;P 500 a year', yr(s.spy_cagr), `Since ${since}`); fig('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null);
+        fig('Holdings', num(h.length, 0)); fig('A year', yr(s.cagr), `Average gain a year since ${since}.`); fig('S&amp;P 500 a year', yr(s.spy_cagr), `Average gain a year since ${since}.`); fig('Largest fall', s.max_dd != null ? (s.max_dd * 100).toFixed(1) + '%' : null);
       }
     } else {
       const vol = L.volume ?? q.volume, avg = L.avgVolume ?? q.avg_volume_3m, pe = q.pe_ttm, cap = L.marketCap ?? q.market_cap, dy = q.dividend_yield, P = headerQuote().price;
       const ne = prof && prof.earnings && prof.earnings.next_date, close = L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close;   // the close the price above is measured from
       if (isEtf) {
         const f = (prof && prof.fund) || {}, me = (fund && fund.alike && fund.alike.me) || {}, size = me.size || st.net_assets, fee = me.fee ?? f.fee, y = fundYield();
-        fig('Net assets', size ? big(size, true, cur.sign) : null, f.started ? `Since ${date(new Date(f.started * 1000).toISOString(), { month: 'short', year: 'numeric' })}` : '');
-        fig('Yearly fee', fee != null ? pctFrac(fee) : null, fee > 0 ? `${cur.sign}${(fee * 1e4).toFixed(2)} on ${cur.sign}10,000` : '');
-        fig('Dividend yield', y != null ? (y ? pctFrac(y) : 'None') : dy ? pctPts(dy) : null, (y || dy) && P ? `${money((y ?? dy / 100) * P)} a share` : '');
-        const pv = premium(f.nav, L, q), [pn, pw] = pv ? pv.split(' ') : []; fig('Price vs value', pn, pw ? `${pw[0].toUpperCase()}${pw.slice(1)} what it holds` : pv ? 'The same as what it holds' : '', 'What a share costs against what the fund holds for it, at the last close.');
+        fig('Net assets', size ? big(size, true, cur.sign) : null, f.started ? `The fund started in ${date(new Date(f.started * 1000).toISOString(), { month: 'long', year: 'numeric' })}.` : '');
+        fig('Yearly fee', fee != null ? pctFrac(fee) : null, fee > 0 ? `${cur.sign}${(fee * 1e4).toFixed(2)} a year on ${cur.sign}10,000.` : '');
+        fig('Dividend yield', y != null ? (y ? pctFrac(y) : 'None') : dy ? pctPts(dy) : null, (y || dy) && P ? `${money((y ?? dy / 100) * P)} a share each year.` : '');
+        const pv = premium(f.nav, L, q), [pn, pw] = pv ? pv.split(' ') : []; fig('Price vs value', pw ? `${pw === 'above' ? '+' : '−'}${pn}` : pn, 'What a share costs against what the fund holds for it, at the last close.');
       } else if (!isIndex) {
-        fig('Market cap', cap ? big(cap, true, cur.sign) : null, cap && !isOther && cur.code === 'USD' ? SIZES.find(x => cap >= x[0])[1] : '');
-        fig('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null, q.pe_fwd > 0 ? `${num(q.pe_fwd, 1)} on next year’s profit` : pe > 0 ? '' : 'No profit to compare', 'The share price for each dollar of yearly profit.');
-        fig('Dividend yield', dy ? pctPts(dy) : (stock && q.price ? 'None' : null), dy ? `${money(q.div_rate ?? dy / 100 * P)} a share` : '');
-        if (ne && ne * 1000 > Date.now() - 864e5) { const day = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d), n = Math.round((Date.parse(day(new Date(ne * 1000))) - Date.parse(day(new Date()))) / 864e5); fig('Next earnings', date(new Date(ne * 1000).toISOString(), { month: 'short', day: 'numeric' }), n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`); }
+        fig('Market cap', cap ? big(cap, true, cur.sign) : null, cap && !isOther && cur.code === 'USD' ? `What all its shares are worth together. That makes it a ${SIZES.find(x => cap >= x[0])[1].toLowerCase()} company.` : '');
+        fig('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null, 'The share price for each dollar of yearly profit.');
+        fig('Dividend yield', dy ? pctPts(dy) : (stock && q.price ? 'None' : null), dy ? `${money(q.div_rate ?? dy / 100 * P)} a share each year.` : '');
+        if (ne && ne * 1000 > Date.now() - 864e5) { const day = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d), n = Math.round((Date.parse(day(new Date(ne * 1000))) - Date.parse(day(new Date()))) / 864e5); fig('Next earnings', date(new Date(ne * 1000).toISOString(), { month: 'short', day: 'numeric' }), n <= 0 ? 'Today.' : n === 1 ? 'Tomorrow.' : `In ${n} days.`); }
       }
       const lo = L.dayLow ?? q.day_low, hi = L.dayHigh ?? q.day_high, open = L.open ?? q.open, l52 = L.low52 ?? q.low_52w, h52 = L.high52 ?? q.high_52w;
       if (ok(P) && ok(lo) && hi > lo) {
