@@ -128,6 +128,41 @@ class Short(unittest.TestCase):
         h = O.short_history([("2026-06-30", 10.0, 1.0)], [(D(2026, 9, 30), 1000.0), (D(2026, 6, 30), 800.0)], [], 500.0)
         self.assertEqual(h[0]["pct"], 2.5)
 
+    def test_float_unknown(self):
+        h = O.short_history([("2026-12-15", 10.0, 5.0)], [], [], None)
+        self.assertEqual((h[0]["shares"], h[0]["pct"], h[0]["days"]), (10, None, 2.0))
+
+
+class Float(unittest.TestCase):
+    T = D(2026, 12, 28)
+
+    def test_kept(self):   # Apple, and Reddit-like companies with small floats Yahoo's second figure confirms
+        self.assertEqual(O.free_float(14507.9e6, 14.6e9, 14.6e9, 0.02, 150e6, 0.0103, None, D(1980, 12, 12), self.T), 14507.9e6)
+        self.assertEqual(O.free_float(5.0, 100.0, 100.0, 0.1, 1.0, 0.2, today=self.T), 5.0)
+
+    def test_new_listing(self):   # Anthropic showed 87.6% sold short: Yahoo's float was from before the listing
+        a = (224034042, 7730103996, 13.4e9, 0.2169, 113e6, 0.0271)
+        self.assertIsNone(O.free_float(*a, None, D(2026, 11, 19), self.T))   # prospectus not read yet: no guess
+        f = O.free_float(*a, 1127000000, D(2026, 11, 19), self.T)
+        self.assertEqual(round(196307913 / f * 100, 1), 17.4)
+
+    def test_ipo_is_a_floor(self):
+        self.assertEqual(O.free_float(60.0, 100.0, 100.0, 0, None, None, 20, D(2026, 1, 5), self.T), 60.0)
+        self.assertEqual(O.free_float(15.0, 100.0, 100.0, 0, None, None, 20, D(2026, 1, 5), self.T), 20)
+        self.assertEqual(O.free_float(15.0, 100.0, 100.0, 0, None, None, 20, D(2020, 1, 5), self.T), 15.0)
+
+    def test_other_units(self):
+        self.assertEqual(O.free_float(37843e6, 5186e6, 5190e6, 0, None, None, None, D(1997, 10, 9), self.T), 5186e6)   # TSMC: Taiwan's shares
+        self.assertAlmostEqual(O.free_float(1000.0, 550.0, 1100.0, 0, today=self.T), 500.0)    # Alphabet: both classes
+        self.assertAlmostEqual(O.free_float(1.2, 1400.0, 2200.0, 0.01, 8.0, 0.0099, None, D(1996, 5, 9), self.T), 1386.0)   # Berkshire B
+
+    def test_too_crowded(self):   # Rumble: 180% of Yahoo's float sold short, 22% by its own percentage
+        self.assertEqual(round(O.free_float(20.0, 100.0, 100.0, 0.8, 21.8, 0.218, None, D(2021, 4, 14), self.T)), 100)     # insiders by votes
+        self.assertEqual(O.free_float(60.0, 100.0, 100.0, 0.4, 40.0, 0.62, None, D(2021, 4, 14), self.T), 60.0)   # Lucid: really that high
+
+    def test_nothing_known(self):
+        self.assertIsNone(O.free_float(None, None))
+
 
 class Screener(unittest.TestCase):
     def test_one_quarter_funds(self):   # Norges Bank's near-empty report made whole markets look sold

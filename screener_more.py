@@ -10,6 +10,9 @@ import datetime
 import math
 from zoneinfo import ZoneInfo
 
+import forecast
+import ownership
+
 ET = ZoneInfo("America/New_York")
 INDEXES = {"sp500": "S&P 500", "ndx": "Nasdaq-100", "dji": "Dow Jones", "rut": "Russell 2000"}
 
@@ -296,12 +299,15 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
              pay_date=_date(b["div_pay_date"] or pr.get("div_pay_date")), avg_yield_5y=pr.get("avg_yield_5y"),
              net_buyback=-r["shares_1y"] if r.get("shares_1y") is not None else None)
     so = r["shares_out"]
-    fl = pr.get("float_shares")
-    if fl and so and fl / so < 0.1 and (pr.get("insider_pct") or 0) < 0.5:
-        fl = None   # Yahoo counts some share classes in other units (BRK-B: Class A equivalents)
-    r.update(float_shares=fl, float_pct=min(1.0, fl / so) if fl and so else None, insider_pct=pr.get("insider_pct"),
-             short_float=pr.get("short_pct_float"), short_ratio=pr.get("short_ratio"),
-             short_chg=_chg(pr.get("shares_short"), pr.get("shares_short_prior")))
+    ipo_n = se.get("ipo_shares")
+    if ipo_n:
+        ipo_n *= ownership.factor(forecast.all_splits(more["splits"].get(sym), pr), se["ipo_filed"])
+    short, listed = pr.get("shares_short"), _day(b["first_trade"]) or _day(st.get("first_day"))
+    fl = ownership.free_float(pr.get("float_shares"), so, cap / p if cap and p else None, pr.get("insider_pct"), short,
+                              pr.get("short_pct_float"), ipo_n, listed)
+    r.update(float_shares=round(fl) if fl else None, float_pct=min(1.0, fl / so) if fl and so else None,
+             insider_pct=pr.get("insider_pct"), short_float=short / fl if short and fl and short / fl <= 1.5 else None,
+             short_ratio=pr.get("short_ratio"), short_chg=_chg(short, pr.get("shares_short_prior")))
     if pr.get("short_pct_shares") is not None:
         r["short_pct"] = pr["short_pct_shares"]
 

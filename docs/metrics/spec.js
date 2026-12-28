@@ -509,11 +509,11 @@ const S = {
   net_buyback:   { t: 'fact', s: 'annual', f: '−(Diluted shares this fiscal year ÷ last fiscal year − 1)' },
 
   // ── Ownership & Shorts (added with the wider catalog) ──────────────────────────────────────────
-  float_shares:  { t: 'fact', s: 'profile', f: 'Shares outstanding less those held by insiders and other locked-up holders, as reported. Dropped when under 10% of shares with insiders under 50% (unit mismatch between share classes).' },
+  float_shares:  { t: 'fact', s: 'profile', f: 'Shares outstanding less those held by insiders and other locked-up holders, as reported. Checked against shares outstanding, every share class, insiders and Yahoo’s own short % (ownership.free_float); a count in other units is replaced by shares not held by insiders, and a stock listed in the last 2 years has at least the shares sold in its IPO.' },
   float_pct:     { t: 'fact', s: 'calc', f: 'Float ÷ shares outstanding, at most 100%' },
   shares_qoq:    { t: 'fact', s: 'sec', f: 'Shares outstanding now ÷ a quarter earlier − 1' },
   insider_pct:   { t: 'fact', s: 'profile', f: 'Share of stock held by insiders, as reported.' },
-  short_float:   { t: 'fact', s: 'finra', f: 'Shares short ÷ float, latest settlement date.' },
+  short_float:   { t: 'fact', s: 'finra', f: 'Shares short ÷ the checked float, latest settlement date.' },
   short_ratio:   { t: 'fact', s: 'finra', f: 'Shares short ÷ average daily volume, latest settlement date.' },
   short_chg:     { t: 'fact', s: 'finra', f: 'Shares short ÷ shares short at the prior settlement date − 1' },
 };

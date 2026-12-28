@@ -5,6 +5,7 @@ Facts from each company's SEC filings for the screener (sec_events):
   ipo_price      the offer price on the cover of the 424B4/424B1 prospectus filed within 7 days of
                  the first trade. US IPOs on EDGAR (1996 on); none for direct listings, spin-offs
                  and companies that listed elsewhere first
+  ipo_shares     the shares sold in it, with the underwriters' option (0: read, none found)
   emp, emp_prev  employee counts stated in the last two annual reports (10-K, 20-F, 40-F)
   founded_wd     Wikidata's inception year (P571) for the company's CIK (P5531)
   leaders        founders, and chief executives with their dates, from Wikidata too (leadership.py)
@@ -29,6 +30,7 @@ ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
 WATCH = {"8-K", "10-K", "20-F", "40-F", "424B4", "424B1"}
 ANNUAL = ("10-K", "20-F", "40-F")
 IPO_FORMS = ("424B4", "424B1")
+RECENT = 730                    # days after a listing in which the shares sold still matter
 IPO_WINDOW = 7                  # days between the prospectus and the first trade
 EDGAR_START = date(1996, 6, 1)  # electronic filing required from May 1996
 WIKIDATA = "https://query.wikidata.org/sparql"
@@ -40,7 +42,7 @@ WD_QUERY = ("SELECT ?cik (MIN(YEAR(?inc)) AS ?y) WHERE { ?item wdt:P5531 ?cik . 
 _PX = r"(?:US)?\$\s?(\d{1,4}(?:\.\d{1,4})?)"
 _SEC = r"(?:(?:our|the) )?(?:class [a-c] )?(?:common stock|ordinary shares|common shares|ADSs|American depositary shares)"
 PRICE_RES = [re.compile(p, re.I) for p in (
-    r"initial public offering price (?:is|of|per (?:share|ADS|unit) is) " + _PX,
+    r"initial public offering price (?:is|of|per (?:share|ADS|unit|(?:ordinary|common) share)(?: of [^.$]{1,80}?)? is) " + _PX,
     r"public offering price (?:of|for) " + _SEC + r" is " + _PX,
     r"public offering price (?:is|of) " + _PX + r" per",
     r"price to (?:the )?public\W{0,20}" + _PX,
@@ -60,6 +62,26 @@ def offer_price(text):
         if m and 0.5 <= float(m.group(1)) <= 5000:
             return float(m.group(1))
     return None
+
+
+OPTION_RE = re.compile(r"purchase (?:up to )?(?:an? )?(?:additional |aggregate of |total of )*(\d{1,3}(?:,\d{3})+)", re.I)
+COVER = 25_000                  # characters of a prospectus that hold its cover
+
+
+def offer_shares(text, price):
+    """Shares sold in the IPO, from the prospectus cover: the count that times the price is the total in its table.
+    With the underwriters' option (at most 15%): those shares are sold to the public on the first day too."""
+    if not price:
+        return None
+    cover = text[:COVER]
+    totals = {float(m.replace(",", "")) for m in re.findall(r"\$\s?(\d{1,3}(?:,\d{3}){2,}(?:\.\d+)?)", cover)}
+    counts = {int(m.replace(",", "")) for m in re.findall(r"(?<![$\d,.])(?<!\$ )(\d{1,3}(?:,\d{3})+)(?![\d,]*\.\d)", cover)}
+    n = max((c for c in counts if c >= 50_000 and any(abs(c * price - t) <= max(1, t * 1e-6) for t in totals)), default=None)
+    if not n:
+        return None
+    m = OPTION_RE.search(cover)
+    extra = int(m.group(1).replace(",", "")) if m else 0
+    return n + (extra if extra <= n * 0.151 else 0)
 
 
 # ── employees ───────────────────────────────────────────────────────────────
@@ -150,6 +172,11 @@ def _url(cik, f):
     return ARCHIVE.format(cik=cik, acc=f["accessionNumber"].replace("-", ""), doc=f["primaryDocument"])
 
 
+def _lacks_shares(have, first_trade):
+    """A recent listing read before the shares sold were kept."""
+    return have.get("ipo_shares") is None and (date.today() - first_trade).days <= RECENT
+
+
 def read(cik, first_trade, have):
     """New values for one company (only the keys it could work out)."""
     d = sec_get(SUBMISSIONS.format(f"CIK{cik:010d}.json")).json()
@@ -160,7 +187,7 @@ def read(cik, first_trade, have):
         at = max(f["acceptanceDateTime"] or f["filingDate"] for f in rel)
         out["earnings_at"] = datetime.fromisoformat(at.replace("Z", "+00:00")) if "T" in at else at
 
-    if not have.get("ipo_checked") and first_trade:
+    if first_trade and (not have.get("ipo_checked") or _lacks_shares(have, first_trade)):
         out["ipo_checked"] = True
         if first_trade >= EDGAR_START:
             lo, hi = first_trade - timedelta(days=IPO_WINDOW), first_trade + timedelta(days=IPO_WINDOW)
@@ -173,15 +200,17 @@ def read(cik, first_trade, have):
                         cands = cands + _rows(sec_get(SUBMISSIONS.format(p["name"])).json())
             ipo = sorted((f for f in cands if f["form"] in IPO_FORMS and lo <= (_day(f["filingDate"]) or lo - lo.resolution) <= hi),
                          key=lambda f: f["filingDate"])
-            found = []
+            found, out["ipo_shares"] = [], 0
             for f in ipo[:4]:   # a common-stock prospectus first: preferred or notes offered alongside come after
                 url = _url(cik, f)
                 text = _text(sec_get(url).text[:600_000])
-                found.append((bool(PREFERRED_RE.search(text[:400])), f["filingDate"], url, offer_price(text)))
+                found.append((bool(PREFERRED_RE.search(text[:400])), f["filingDate"], url, offer_price(text), text[:COVER]))
             found.sort(key=lambda x: (x[0], x[3] is None, x[1]))
             if found:
-                _, filed, url, px = found[0]
-                out.update(ipo_filed=_day(filed), ipo_url=url, ipo_price=px)
+                _, filed, url, px, cover = found[0]
+                out.update(ipo_filed=_day(filed), ipo_url=url, ipo_price=px, ipo_shares=offer_shares(cover, px) or 0)
+            elif date.today() <= hi:   # the prospectus can come days after the first trade: look again tomorrow
+                del out["ipo_checked"], out["ipo_shares"]
 
     annual = [f for f in rows if f["form"] in ANNUAL][:2]
     if annual and annual[0]["accessionNumber"] != have.get("emp_acc"):
@@ -230,7 +259,7 @@ def leaders(conn, ciks):
     log(f"sec_events: Wikidata founders and chief executives for {len(got)} companies")
 
 
-FIELDS = ("earnings_at", "ipo_checked", "ipo_filed", "ipo_price", "ipo_url", "emp_acc", "emp", "emp_fy",
+FIELDS = ("earnings_at", "ipo_checked", "ipo_filed", "ipo_price", "ipo_shares", "ipo_url", "emp_acc", "emp", "emp_fy",
           "emp_prev", "emp_prev_fy")
 
 
@@ -258,6 +287,7 @@ def run(conn, limit=None, backfill=BACKFILL, lookback=10):
     have = {r[0]: dict(zip([c.name for c in conn.execute("SELECT * FROM sec_events LIMIT 0").description], r))
             for r in conn.execute("SELECT * FROM sec_events")}
     todo = [c for c in cos if not (have.get(c) or {}).get("checked_at")][:backfill]
+    todo += [c for c, d in cos.items() if d and c in have and _lacks_shares(have[c], d)][:backfill]
     days = sec_index.pending_days(conn, JOB, lookback)
     done_days = []
     for day in days:
