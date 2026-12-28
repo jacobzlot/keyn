@@ -106,7 +106,7 @@
         } catch (e) {} })();
       </script>
 
-      <!-- Price chart (Overview) with the key statistics beside it -->
+      <!-- Price chart (Overview) with the key statistics under it -->
       <div class="sk-top">
        <div class="sk-top-l">
         <div class="sk-ranges" id="sk-tabs" role="tablist" aria-label="Chart range">
@@ -128,10 +128,10 @@
           </div>
        </div>
         <section class="ko-stats" id="sk-quick" aria-label="Key statistics" hidden></section>
-        <section class="ko-stats sk-skel" aria-hidden="true"><dl class="ko-g"><div class="ko-q"><dt><i class="ksk" style="width:78px"></i></dt><dd><i class="ksk" style="width:54px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:62px"></i></dt><dd><i class="ksk" style="width:34px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:92px"></i></dt><dd><i class="ksk" style="width:44px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:106px"></i></dt><dd><i class="ksk" style="width:52px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:72px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:70px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:74px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:54px"></i></dt><dd><i class="ksk" style="width:50px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:88px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:84px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:98px"></i></dt><dd><i class="ksk" style="width:56px"></i></dd></div><div class="ko-q"><dt><i class="ksk" style="width:92px"></i></dt><dd><i class="ksk" style="width:84px"></i></dd></div></dl></section>
+        <section class="ko-stats sk-skel" aria-hidden="true"><div class="ksf"><dl class="ksf-f"><div><dt><i class="ksk" style="width:74px"></i></dt><dd><i class="ksk" style="width:118px"></i></dd></div><div><dt><i class="ksk" style="width:62px"></i></dt><dd><i class="ksk" style="width:84px"></i></dd></div><div><dt><i class="ksk" style="width:96px"></i></dt><dd><i class="ksk" style="width:92px"></i></dd></div><div><dt><i class="ksk" style="width:98px"></i></dt><dd><i class="ksk" style="width:104px"></i></dd></div></dl><div class="ksf-r"><div><span><i class="ksk" style="width:44px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:68px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:56px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div><div><span><i class="ksk" style="width:72px"></i></span><b><i class="ksk" style="width:52px"></i></b><i class="ksf-t"></i><b><i class="ksk" style="width:52px"></i></b></div></div></div></section>
       </div>
 
-      <!-- ══ OVERVIEW: the opening page. Prices and dates, what it is, news, sales and profit, companies like it -->
+      <!-- ══ OVERVIEW: the opening page. What it is, news, the money going in and out, three verdicts, its sales, who holds it, companies like it -->
       <div class="sk-tab" data-tab="overview">
         <section class="sk-sec" id="sk-hold" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Holdings</h2><span class="sk-card-note" id="sk-hold-meta"></span></div>
@@ -164,15 +164,35 @@
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Returns</h2><span class="sk-card-note">Dividends counted</span></div>
           <div class="fd-dv"><div id="fd-ret-f"></div><div><table class="fd-tb" id="fd-ret-t"></table></div></div>
         </section>
-        <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
         <section class="sk-sec" id="ov-news" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">News</h2><a class="ko-more" href="#news" data-goto="news">More news</a></div>
           <div class="ko-news" id="ov-news-list"></div>
         </section>
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
-        <section class="sk-sec ko-two" id="ov-two" hidden>
-          <div id="ov-trend" hidden></div>
-          <div id="ov-short" hidden><div id="ov-short-h"></div><div class="pg-chart" id="ov-short-c"></div></div>
+        <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
+        <i id="ov-mark" aria-hidden="true"></i>
+        <section class="sk-sec" id="ov-yr" hidden><div id="ov-yr-fig"></div></section>
+        <section class="sk-sec" id="ov-flow-sec" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="An estimate. Trading is split into buying and selling by how much the price moved, every five minutes for the last two months and every hour before that. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
+          <div class="ko-flow"><div id="ov-flow-now" class="kf-c"></div><div id="ov-flow-fig" class="kf-c"></div></div>
+        </section>
+        <section class="sk-sec ko-dials" id="ov-dials" hidden>
+          <div class="kd" id="ov-tech" hidden>
+            <h2 class="sk-sec-title"><a class="ko-go" href="#technicals" data-goto="technicals">Technicals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
+          <div class="kd" id="ov-ana" hidden>
+            <h2 class="sk-sec-title"><a class="ko-go" href="#forecast" data-goto="forecast">Analysts<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
+          <div class="kd" id="ov-val" hidden>
+            <h2 class="sk-sec-title"><a class="ko-go" href="#valuation" data-goto="valuation">Fair value<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
+        </section>
+        <section class="sk-sec" id="ov-fin" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#financials" data-goto="financials">Financials<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-fin-sw"></span></div>
+          <div id="ov-fin-g"></div>
         </section>
         <section class="sk-sec" id="fd-like" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title" id="fd-like-t">Similar funds</h2></div>
@@ -184,30 +204,6 @@
           <div class="fd-dv"><div id="fd-div-f"></div><div><table class="fd-tb" id="fd-div-t"></table><div id="fd-div-more"></div></div></div>
         </section>
         <section class="sk-sec fd-money" id="fd-money" hidden><div id="fd-size"></div><div id="fd-flow"></div></section>
-        <i id="ov-mark" aria-hidden="true"></i>
-        <section class="sk-sec" id="ov-fin" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#financials" data-goto="financials">Financials<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-fin-sw"></span></div>
-          <div id="ov-fin-g"></div>
-        </section>
-        <section class="sk-sec ko-dials" id="ov-dials" hidden>
-          <div class="kd" id="ov-tech" hidden>
-            <h2 class="sk-sec-title"><a class="ko-go" href="#technicals" data-goto="technicals">Technicals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
-            <div class="kd-d"></div><div class="kd-w"></div>
-          </div>
-          <div class="kd" id="ov-ana" hidden>
-            <h2 class="sk-sec-title"><a class="ko-go" href="#forecast" data-goto="forecast">Analysts<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
-            <div class="kd-d"></div><div class="kd-w"></div>
-          </div>
-        </section>
-        <section class="sk-sec" id="ov-seas" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#seasonals" data-goto="seasonals">Seasonals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><button type="button" class="kse-a" id="ov-seas-avg" aria-pressed="false" hidden><i></i>Average</button></div>
-          <div class="krg" id="ov-seas-rg" hidden></div>
-          <div id="ov-seas-fig" class="kf-c"></div>
-        </section>
-        <section class="sk-sec" id="ov-flow-sec" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="An estimate. Trading is split into buying and selling by how much the price moved, every five minutes for the last two months and every hour before that. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
-          <div class="ko-flow"><div id="ov-flow-now" class="kf-c"></div><div id="ov-flow-fig" class="kf-c"></div></div>
-        </section>
         <section class="sk-sec" id="ov-etfs" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
           <div id="ov-etfs-body"></div>

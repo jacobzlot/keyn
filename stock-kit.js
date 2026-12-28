@@ -353,6 +353,17 @@
   const meter = (n, on, tn, word, a, b) => `<div class="km"><b class="km-w ${tn}">${esc(word)}</b><span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
   // Worst on the left, best on the right
   const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.better == null ? `Higher than ${m.rank}%` : `Better than ${m.rank}%`} of its industry"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
+  // Five stretches from worst to best on a half circle, the answer's own one lit, and a hand on it. at: 0 to 5, a stretch each
+  const rad = Math.PI / 180, SHADES = ['worst', 'bad', 'ok', 'good', 'best'];
+  function dial(box, at, label) {
+    const W = 300, H = 166, c = W / 2, cy = 150, R = 134, n = 5, span = 180 / n, CAP = 3.1, v = Math.max(0, Math.min(n - 0.001, at)), k = Math.floor(v);
+    const on = (deg, d) => [c - Math.cos(deg * rad) * d, cy - Math.sin(deg * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`, hand = (k + 0.12 + (v - k) * 0.76) * span;
+    // the hand: one shape, a round foot running straight into a fine tip
+    const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = on(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      ${Array.from({ length: n }, (_, z) => `<path d="M${xy(on(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(on((z + 1) * span - (z < n - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${SHADES[k]}` : ''}"/>`).join('')}
+      <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
+  }
 
   // ── A titled chart with headline numbers that follow the pointer ────────
   // read(i): [{ k: name, sw: swatch class, v: value, d: small print, c: class }], when(i): period; i null = latest
@@ -473,5 +484,5 @@
     document.documentElement.addEventListener('pointerleave', hide);
   })();
 
-  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, dial, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();
