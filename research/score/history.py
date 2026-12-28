@@ -20,7 +20,7 @@ from datetime import date, timedelta
 FIRST = date(2012, 1, 2)
 SETTLE = 70       # days worked out before the first one kept: points carry over from week to week
 BLIP = 7          # a stock missing for up to this many days keeps its line unbroken
-FILLED = 1        # raise it to work out the days without a rating again, after the data behind them got better
+FILLED = 2        # raise it to work out the days without a rating again, after the data behind them got better
 GONE = 35         # ... and one missing for longer than this had no rating in between
 
 

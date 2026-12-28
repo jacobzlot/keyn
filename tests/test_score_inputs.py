@@ -89,3 +89,68 @@ def test_todays_shares_come_from_the_site(monkeypatch):
     monkeypatch.setattr(fetch, "_tick", lambda: [{"ticker": t} for t in "ABCDEFG"])
     with pytest.raises(RuntimeError):                     # a mostly empty answer never replaces yesterday's
         fetch.shares()
+
+
+FILING = b"""<?xml version="1.0"?>
+<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+      xmlns:dei="http://xbrl.sec.gov/dei/2025" xmlns:ifrs-full="https://xbrl.ifrs.org/taxonomy/2025-03-27/ifrs-full">
+  <context id="y"><entity><identifier scheme="s">1</identifier></entity><period><startDate>2025-04-01</startDate><endDate>2026-03-31</endDate></period></context>
+  <context id="e"><entity><identifier scheme="s">1</identifier></entity><period><instant>2026-03-31</instant></period></context>
+  <context id="part"><entity><identifier scheme="s">1</identifier><segment><xbrldi:explicitMember dimension="a">b</xbrldi:explicitMember></segment></entity>
+    <period><startDate>2025-04-01</startDate><endDate>2026-03-31</endDate></period></context>
+  <unit id="jpy"><measure>iso4217:JPY</measure></unit>
+  <unit id="sh"><measure>shares</measure></unit>
+  <unit id="eps"><divide><unitNumerator><measure>iso4217:JPY</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>
+  <ifrs-full:ProfitLossAttributableToOwnersOfParent contextRef="y" unitRef="jpy" decimals="-6">3848000000000</ifrs-full:ProfitLossAttributableToOwnersOfParent>
+  <ifrs-full:ProfitLossAttributableToOwnersOfParent contextRef="part" unitRef="jpy" decimals="-6">5</ifrs-full:ProfitLossAttributableToOwnersOfParent>
+  <ifrs-full:EquityAttributableToOwnersOfParent contextRef="e" unitRef="jpy" decimals="-6">9</ifrs-full:EquityAttributableToOwnersOfParent>
+  <ifrs-full:Revenue contextRef="y" unitRef="jpy" decimals="-6"/>
+  <dei:EntityCommonStockSharesOutstanding contextRef="e" unitRef="sh" decimals="0">13</dei:EntityCommonStockSharesOutstanding>
+</xbrl>"""
+
+
+def test_a_report_sec_has_not_added_yet(monkeypatch):
+    # Toyota's kind: companyfacts stops a year early, the report itself has the figures
+    old = {"facts": {"ifrs-full": {"ProfitLossAttributableToOwnersOfParent": {"units": {"JPY": [
+        {"start": "2023-04-01", "end": "2024-03-31", "val": 4, "filed": "2024-06-20", "form": "20-F"}]}}}}}
+    recent = {"form": ["6-K", "20-F", "20-F"], "isXBRL": [1, 1, 1], "reportDate": ["2026-05-01", "2026-03-31", "2024-03-31"],
+              "filingDate": ["2026-05-02", "2026-06-10", "2024-06-20"], "accessionNumber": ["0-0-1", "0-26-2", "0-24-3"]}
+    asked = []
+
+    class R:
+        def __init__(self, url):
+            self.url, self.content = url, FILING
+
+        def json(self):
+            if "submissions" in self.url:
+                return {"filings": {"recent": recent}}
+            return {"directory": {"item": [{"name": "d1_htm.xml"}, {"name": "R1.htm"}]}}
+    monkeypatch.setattr(fetch, "sec_get", lambda url, **kw: asked.append(url) or R(url))
+    out = fetch.extract_facts(fetch.newer_filings(1, old))
+    assert [r[1:4] for r in out["NetIncomeLoss"]] == [["2024-03-31", 4, "2024-06-20"], ["2026-03-31", 3848e9, "2026-06-10"]]
+    assert out["_ccy"] == "JPY" and out["StockholdersEquity"][0][2] == 9 and out["EntityCommonStockSharesOutstanding"][0][2] == 13
+    assert "Revenues" not in out and len(asked) == 3                       # one report, not the one it had
+    fresh = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [fact(str(date.today()), 1)]}}}}}
+    assert fetch.newer_filings(1, fresh) is fresh and len(asked) == 3
+
+
+def test_a_name_no_longer_used_does_not_hide_the_next():
+    # Suncor's kind: profit "of the owners" until 2017, then only profit
+    d = {"facts": {"ifrs-full": {"ProfitLossAttributableToOwnersOfParent": {"units": {"CAD": [fact("2016-12-31", 1), fact("2017-12-31", 2)]}},
+                                 "ProfitLoss": {"units": {"CAD": [fact(f"20{y}-12-31", y) for y in range(17, 26)]}}}}}
+    assert [r[2] for r in fetch.extract_facts(d)["NetIncomeLoss"]] == [1, 2, *range(18, 26)]
+
+
+def test_years_under_an_earlier_number(monkeypatch):
+    # Exxon's kind: a new parent files from 2026 on
+    f = lambda end, v: {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [fact(end, v, "10-Q")]}}}}}
+    today = str(date.today())
+
+    class R:
+        def __init__(self, url):
+            self.url = url
+
+        def json(self):
+            return f("2025-12-31", 1) if "0000034088" in self.url else f(today, 2)
+    monkeypatch.setattr(fetch, "sec_get", lambda url, **kw: R(url))
+    assert sorted(r[2] for r in fetch.extract_facts(fetch.company(2115436))["NetIncomeLoss"]) == [1, 2]
