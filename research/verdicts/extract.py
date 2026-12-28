@@ -45,7 +45,10 @@ def rows(facts):
     flows["shares_diluted"] = F._split(F._durations(gaap, F.SHARE_CONCEPTS["us-gaap"], "shares"))[0]
     per = {f: F._split(F._durations(gaap, c, "USD/shares"))[0] for f, c in F.PER_SHARE.items()}
     inst = {f: F._instants(gaap, c) for f, c in F.INSTANTS.items()}
-    bank = "Deposits" in gaap or "InterestAndDividendIncomeOperating" in gaap
+    # a bank lives on deposits; others hold a few (O'Reilly, Telus)
+    deposits, assets = F._instants(gaap, ["Deposits"]), inst["total_assets"]
+    big = [v >= 0.05 * a for e, v in sorted(deposits.items()) if (a := F._near(assets, e))]
+    bank = (big[-1] if big else "Deposits" in gaap) or "InterestAndDividendIncomeOperating" in gaap
     debt = F._debt(gaap, bank)
     ends = sorted({e for k in ("revenue", "net_income") for e in flows[k]})
     out = []

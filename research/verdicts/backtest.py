@@ -108,7 +108,7 @@ def company(rows, fin, ctx):
             continue
         pe = r["period_end"]
         avail = r["filed"] if r["filed"] is not None and r["filed"] <= pe + timedelta(400) else pe + timedelta(90)
-        x = {"cik": r["cik"], "fy": r["fy"], "avail": avail, "fin": fin, "revenue": r["revenue"]}
+        x = {"cik": r["cik"], "fy": r["fy"], "avail": avail, "fin": fin, "revenue": r["revenue"], "fx": r.get("fx", 1)}
         debt, cash = r.get("total_debt"), r.get("cash")
         ni, eb, fcf = r.get("net_income"), r.get("ebitda"), r.get("free_cash_flow")
         ie, oi = r.get("interest_expense"), r.get("operating_income")

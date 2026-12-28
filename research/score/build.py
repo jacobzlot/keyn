@@ -35,7 +35,8 @@ MIN_PRICE = 3.0
 KEEP_SMALL = os.environ.get("KEEP_SMALL") == "1"
 
 REV = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
-       "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet"]
+       "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet", "RevenuesNetOfInterestExpense",
+       "RegulatedAndUnregulatedOperatingRevenue"]
 COGS = ["CostOfRevenue", "CostOfGoodsAndServicesSold"]
 
 
@@ -193,6 +194,29 @@ class PIT:
             return None
         r = max(self.recs[:i], key=lambda r: r[0])
         return r if _days(r[0], t) <= self.max_age else None
+
+
+def same_units(rows, now, abroad=False):
+    """Share counts [(end, n, known)] in today's units: some were filed in thousands (Hub Group), and a foreign company counts
+    ordinary shares where one traded here can stand for several, in a ratio that may have changed (Honda). Read from the
+    newest back, each count is taken in the unit nearest to the one after it. A thousand times off counts as a unit only when
+    it then fits closely (Berkshire counts in A shares, 1,500 B shares each)."""
+    units, out, ref = (1,), [], now
+    if abroad and now and rows and max(rows)[1] and not 0.6 <= max(rows)[1] / now <= 1.7:
+        units = (now / max(rows)[1], 1)
+    for e, n, k in sorted(rows, reverse=True):
+        if n and n > 0 and ref:
+            off = lambda x: abs(np.log(x / ref))
+            best = min((n * u for u in units), key=off)
+            if off(best) > np.log(30):
+                x = min((n * u * m for u in units for m in (1e3, 1e-3, 1e6, 1e-6)), key=off)
+                best = x if off(x) < np.log(1.35) else best
+            n = best
+            ref = n if off(n) < np.log(3) else ref
+        elif n and n > 0:
+            ref = n
+        out.append((e, n, k))
+    return out[::-1]
 
 
 def share_count(pts, now, today, t):
@@ -425,13 +449,10 @@ def _build_one(tick, meta):
     avgs = [(e, val * split_factor(e), k) for e, val, k in share_avgs(F.get("WeightedAverageNumberOfDilutedSharesOutstanding", []))]
     now = meta.get("shares")
     # depositary shares: the filings count ordinary shares, several to each one traded here (Toyota: 10)
-    if now and any(str(r[4]).startswith(("20-F", "40-F")) for r in sh_rows[-3:] or F.get("NetIncomeLoss", [])[-3:]):
-        for rows_ in (counts, avgs):
-            k = max(rows_)[1] / now if rows_ else 1
-            if k and not 0.5 <= k <= 2:
-                rows_[:] = [(e, val / k, kd) for e, val, kd in rows_]
+    abroad = any(str(r[4]).startswith(("20-F", "40-F")) for r in sh_rows[-3:] or F.get("NetIncomeLoss", [])[-3:])
+    counts, avgs = same_units(counts, now, abroad), same_units(avgs, now, abroad)
     SH, SHd = PIT(counts, max_age=400), PIT(avgs, max_age=400)
-    known = sorted({**{e: n for e, n, _ in avgs if n}, **{e: n for e, n, _ in counts if n}}.items())
+    all_counts = sorted({**{e: n for e, n, _ in avgs if n}, **{e: n for e, n, _ in counts if n}}.items())
 
     def real_shares(n, i):
         """None for a share count below the stock's median daily volume: a filing error, such as a
@@ -490,8 +511,11 @@ def _build_one(tick, meta):
         if str(t) < FIRST or str(t) > UNTIL or (k < STEP[12] and not is_live):
             continue
         raw_price = c[i] * split_factor(t)
-        sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i) or real_shares(share_count(known, now, days[-1], t), i)
-        mcap = c[i] * sh if sh and sh > 0 else None
+        sh = real_shares(SH.at(t), i) or real_shares(SHd.at(t), i) or real_shares(share_count(all_counts, now, days[-1], t), i)
+        # no count for the day (Ares: several share classes, one counted): today's tells its size well enough to be rated, not
+        # what it's worth, so the price ratios stay empty
+        size = None if sh or is_live or not all_counts or all_counts[0][0] > t else real_shares(now or all_counts[-1][1], i)
+        mcap = c[i] * (sh or size) if sh or size else None
         elig = k >= STEP[12] and raw_price >= MIN_PRICE and bool(mcap) and mcap >= MIN_CAP
         if not elig and not is_live and not (KEEP_SMALL and k >= STEP[12] and mcap):
             continue

@@ -23,6 +23,12 @@ SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{:010d}.json"
 OTHER_EXCHANGES = {"A": "AMEX", "N": "NYSE", "P": "NYSE Arca", "Z": "Cboe", "V": "IEX", "F": "NYSE Texas"}
 SKIP_NAME = re.compile(
     r"\b(warrants?|rights?|units?|preferred|notes due|subordinated|debentures?)\b", re.I)
+# ... but these are the shares themselves: partnerships trade as units (Energy Transfer), depositary shares name what they
+# stand for (Itau's preferred shares, America Movil's "right to receive"), and "Preferred" can be a company's name
+SHARES_NAME = re.compile(
+    r"\bcommon units?\b|\bunits? (representing|of)\b.*\b(limited|beneficial)|\bdepositary units?\b|\btrust units?\b|\btrust - units?\b"
+    r"|\bamerican depositary (shares?|receipts?)\b|\bADRs?\b|\bcommon (stock|shares?)\b|\bcapital stock\b|\bpreferred\b.*\bfund\b", re.I)
+NOT_SHARES = re.compile(r"\bwarrants?\b|\brights\b|\bacquisition corp|\bnotes due\b|\bdebentures?\b|\bcumulative\b|\d%", re.I)
 SYMBOL_OK = re.compile(r"^[A-Z][A-Z0-9]{0,5}(-[A-Z])?$")
 
 
@@ -33,13 +39,16 @@ def _rows(text):
 
 
 def _keep(symbol, name, test_issue):
-    return test_issue != "Y" and SYMBOL_OK.match(symbol) and not SKIP_NAME.search(name)
+    if test_issue == "Y" or not SYMBOL_OK.match(symbol):
+        return False
+    return not SKIP_NAME.search(name) or bool(SHARES_NAME.search(name) and not NOT_SHARES.search(name) and not re.search(r"-[RUW]$", symbol))
 
 
 def _clean_name(name):
     # "Apple Inc. - Common Stock" -> "Apple Inc."
     return re.sub(r"\s*(-\s*)?(Class [A-Z]\s+)?(New\s+)?"
-                  r"(Common Stocks?|Ordinary Shares|Common Shares)\b.*$", "", name).strip() or name
+                  r"(Common Stocks?|Ordinary Shares|Common Shares|Common Units|Depositary Units|American Depositary Shares|"
+                  r"(Operating Partnership )?Units (Representing|of Beneficial))\b.*$", "", name, flags=re.I).strip() or name
 
 
 def fetch_listings():

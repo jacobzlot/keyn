@@ -65,7 +65,7 @@ def company_years(an=None):
             recs += vb.company(rows, fin, None)
         except Exception:
             continue
-    keep = ["cik", "fy", "avail", "fin", "revenue", "debt", "cash", "net_income", "ebitda", "fcf", "net_debt",
+    keep = ["cik", "fy", "avail", "fin", "fx", "revenue", "debt", "cash", "net_income", "ebitda", "fcf", "net_debt",
             "current_ratio", "int_cover", "cash_runway", "debt_ebitda", "profit_years", "rev_growth", "rev_3y",
             "shares_3y", "fcf_conv", "roic", "roe", "roic_3y_ago", "predictability", "recession", "div_status"]
     df = pd.DataFrame(recs)[keep].rename(columns={"roe": "roe_a"})   # the panel has its own (TTM) roe
