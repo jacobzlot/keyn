@@ -447,7 +447,7 @@ def extract_facts(d):
     return out
 
 
-ANNUAL_V = 5   # bump when what is kept changes, so refresh.py downloads every company again once
+ANNUAL_V = 6   # bump when what is kept changes, so refresh.py downloads every company again once
 
 
 # IFRS names → the US-GAAP ones the yearly history reads, in order of preference
@@ -501,6 +501,11 @@ def annual_rows(d):
     try:
         ccy = main_currency(d)
         rs = rows(d if ccy == "USD" and "ifrs-full" not in (d.get("facts") or {}) else as_gaap(d, ccy))
+        if "ifrs-full" in (d.get("facts") or {}):
+            for r in rs:       # Brookfield reports only its own borrowings, not its businesses': no interest to tell by, and tiny
+                owed = (r.get("total_assets") or 0) - (r.get("equity") or 0)
+                if r.get("interest_expense") is None and 0 < (r.get("total_debt") or 0) < 0.1 * owed:
+                    r["total_debt"] = r["long_debt"] = None
         if ccy != "USD":
             rs = [{**r, "ccy": ccy} for r in rs]
     except Exception:

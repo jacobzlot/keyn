@@ -267,3 +267,10 @@ def test_months_without_a_share_count_are_still_rated(monkeypatch, tmp_path):
     year = lambda y: [x["mcap"] / x["price"] for x in rows if x["date"].year == y]
     assert [len(year(y)) for y in range(2019, 2026)] == [12] * 7
     assert all(100e6 <= n <= 120e6 for n in year(2022))                      # a line between the two, not the 9 million of profit
+
+
+def test_debt_that_covers_only_part_of_a_group_is_left_out():
+    y = {"units": {"USD": [fact("2025-12-31", 5, "20-F") | {"start": "2025-01-01", "fp": "FY"}]}}
+    at = lambda v: {"units": {"USD": [fact("2025-12-31", v, "20-F") | {"fp": "FY"}]}}
+    debt = lambda v: fetch.annual_rows({"facts": {"ifrs-full": {"ProfitLoss": y, "Assets": at(500), "Equity": at(150), "Borrowings": at(v)}}})[0]["total_debt"]
+    assert debt(14) is None and debt(200) == 200
