@@ -13,7 +13,7 @@
  * The page is split into nine tabs, most with their own pages (see NAV), opened from a menu under the tab;
  * a tab or page only appears when it has data. stock-views.js draws the charts and comparisons (overview,
  * business, moat, financials, growth, fair value), stock-pages.js the forecast, management, short interest,
- * seasonals and filings (options: stock-options*.js).
+ * seasonals and filings (options: stock-options.js).
  * Symbols not in the database (indexes, futures, crypto) still get the
  * header and chart; the data sections are hidden.
  */
@@ -116,22 +116,21 @@
     trades: [['trades']],
     holdings: [['holdings', 'Holdings']],
     business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
-    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
+    financials: [['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
     growth: [['growth']],
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
     ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
-    options: [['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
+    options: [['options']],
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
-  // A page made of other pages, one under the other: the Financials tab opens on all of them, its menu shows one at a time.
-  // Community opens on the ratings with the analysis under them.
-  const PARTS = { financials: NAV.financials.slice(1).map(([p]) => p), community: ['calls', 'analysis'] };
+  // A page made of other pages, one under the other: Community opens on the ratings with the analysis under them
+  const PARTS = { community: ['calls', 'analysis'] };
   const partsOf = p => PARTS[p] || [p];
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
-  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the nine tabs
+  const ALIAS = { financials: 'summary', chain: 'options', strategies: 'options', finder: 'options', volatility: 'options', activity: 'options', ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // older links, and a tab by its own name
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const NOT_FUNDS = new Set(['business', 'financials', 'growth', 'valuation', 'ownership']);   // a fund has no sales, no insiders and no fair value
   const ALWAYS = new Set(['overview', 'analysis', 'calls']);
@@ -156,90 +155,19 @@
       b.hidden = !pagesOf(b.dataset.tab).length;
       if (!b.hidden) shown.push(b.dataset.tab);
     });
-    markMenus();
+    drawSub();
     return shown;
   }
-  // Tabs with several pages carry a small arrow and open a menu of them
-  function markMenus() {
-    document.querySelectorAll('.sk-nav-tab').forEach(b => {
-      const many = !b.hidden && pagesOf(b.dataset.tab).length > 1;
-      b.classList.toggle('many', many);
-      if (many) { b.setAttribute('aria-haspopup', 'menu'); if (!b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded', 'false'); }
-      else { b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded'); }
-    });
-    if (menuFor) drawMenu();
+  // A tab with several pages shows them in a row under the bar
+  function drawSub() {
+    const box = $('sk-sub'), pages = pagesOf(TAB_OF[tab]), html = pages.length < 2 ? '' : pages.map(([p, l]) => `<button type="button" data-page="${p}"${p === tab ? ' class="on" aria-current="page"' : ''}>${esc(l)}</button>`).join('');
+    if (box.dataset.html === html) return;
+    const had = box.contains(document.activeElement); box.dataset.html = html; box.innerHTML = html; box.hidden = !html;
+    const on = box.querySelector('.on'); if (on) { if (had) on.focus({ preventScroll: true }); box.scrollLeft = on.offsetLeft - box.offsetLeft - 40; }
   }
-
-  // ── The menu under a tab ──
-  // Mouse: opens on hover, and a click on the tab itself goes to its first page. Touch: a tap opens it.
-  // Keyboard: arrow down (or Enter) from the tab, arrows inside, Escape to leave.
-  let menuFor = null, menuT = 0;
-  function drawMenu() {
-    const m = $('sk-menu'), pages = pagesOf(menuFor.dataset.tab);
-    if (pages.length < 2) return closeMenu();
-    const html = pages.map(([p, l]) => `<button type="button" role="menuitem" tabindex="-1" data-page="${p}"${p === tab ? ' class="on" aria-current="page"' : ''}>${esc(l)}</button>`).join('');
-    if (m.dataset.html !== html) { m.dataset.html = html; m.innerHTML = html; }
-  }
-  function openMenu(b, focus) {
-    clearTimeout(menuT);
-    if (!b.classList.contains('many')) return closeMenu();
-    const m = $('sk-menu');
-    if (menuFor !== b) {
-      if (menuFor) menuFor.setAttribute('aria-expanded', 'false');
-      menuFor = b; b.setAttribute('aria-expanded', 'true');
-      m.hidden = true;   // restart the opening animation in its new place
-      drawMenu(); void m.offsetWidth; m.hidden = false;
-      const n = $('sk-nav').getBoundingClientRect(), r = b.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingLeft) || 0;
-      m.style.left = Math.round(Math.max(0, Math.min(n.width - m.offsetWidth, r.left - n.left + pad - 18))) + 'px';   // its words line up with the tab's
-      m.style.top = Math.round(r.bottom - n.top + 6) + 'px';
-    }
-    if (focus) (m.querySelector('.on') || m.firstChild).focus();
-  }
-  function closeMenu(focus) {
-    clearTimeout(menuT);
-    if (!menuFor) return;
-    menuFor.setAttribute('aria-expanded', 'false');
-    if (focus) menuFor.focus();
-    menuFor = null; $('sk-menu').hidden = true;
-  }
-  function openTab(b) {
-    const pages = pagesOf(b.dataset.tab);
-    hashDone = true; closeMenu(); showTab(pages.length ? pages[0][0] : b.dataset.tab);
-  }
-  function initMenus() {
-    const nav = $('sk-nav'), m = $('sk-menu'), tabs = [...document.querySelectorAll('.sk-nav-tab')];
-    let touch = false;
-    nav.addEventListener('pointerdown', e => { touch = e.pointerType !== 'mouse'; });
-    tabs.forEach(b => {
-      b.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(menuT); menuT = setTimeout(() => openMenu(b), menuFor ? 60 : 90); });
-      b.addEventListener('click', e => {
-        if (b.hidden) return;
-        const byKey = e.detail === 0;
-        if (b.classList.contains('many') && (touch || byKey)) return menuFor === b && !byKey ? closeMenu() : openMenu(b, byKey);
-        openTab(b);
-      });
-    });
-    nav.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { clearTimeout(menuT); menuT = setTimeout(() => closeMenu(), 180); } });
-    m.addEventListener('pointerenter', () => clearTimeout(menuT));
-    m.addEventListener('click', e => { const p = e.target.closest('[data-page]'); if (p) { const b = menuFor; hashDone = true; closeMenu(); showTab(p.dataset.page); if (e.detail === 0 && b) b.focus(); } });
-    nav.addEventListener('keydown', e => {
-      const on = document.activeElement, items = [...m.children], i = items.indexOf(on);
-      if (e.key === 'Escape' && menuFor) { e.preventDefault(); return closeMenu(i >= 0); }
-      if (i >= 0) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
-        else if (e.key === 'Tab') closeMenu();
-      }
-      const t = i >= 0 ? menuFor : on.classList.contains('sk-nav-tab') ? on : null;
-      if (t && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-        e.preventDefault();
-        const vis = tabs.filter(x => !x.hidden), nx = vis[(vis.indexOf(t) + (e.key === 'ArrowRight' ? 1 : vis.length - 1)) % vis.length];
-        nx.focus(); if (i >= 0) openMenu(nx, true); else closeMenu();
-      } else if (t && i < 0 && e.key === 'ArrowDown' && t.classList.contains('many')) { e.preventDefault(); openMenu(t, true); }
-    });
-    document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#sk-nav')) closeMenu(); });
-    $('sk-nav-tabs').addEventListener('scroll', () => closeMenu(), { passive: true });
-    addEventListener('resize', () => closeMenu());
+  function initTabs() {
+    $('sk-nav-tabs').addEventListener('click', e => { const b = e.target.closest('.sk-nav-tab'); if (!b) return; const pages = pagesOf(b.dataset.tab); hashDone = true; showTab(pages.length ? pages[0][0] : b.dataset.tab); });
+    $('sk-sub').addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) { hashDone = true; showTab(b.dataset.page); } });
   }
   function settleTabs() {
     if (tabsFinal) return;
@@ -259,7 +187,7 @@
     if (window.KeynPages) KeynPages.render();
     if (window.KeynOverview) KeynOverview.render();
     if (window.KeynFund) KeynFund.render();
-    if (tabsFinal) applyTabs(); else markMenus();
+    if (tabsFinal) applyTabs(); else drawSub();
     const want = location.hash.slice(1);
     if (!hashDone && want && want !== tab && resolve(want)) goTo(want, false);
   }
@@ -279,7 +207,7 @@
   let barMoved = false;
   function showActive() {
     const bar = $('sk-nav-tabs'), on = bar.querySelector('.sk-nav-tab.active');
-    if (!on || barMoved || menuFor) return;
+    if (!on || barMoved) return;
     const l = on.offsetLeft - bar.offsetLeft, r = l + on.offsetWidth;   // sideways only: scrollIntoView would also move the page
     if (l < bar.scrollLeft) bar.scrollLeft = l - 16; else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 16;
   }
@@ -302,7 +230,7 @@
     // the price chart and its ranges belong to the Overview; Technicals has its own
     $('sk-chart-wrap').hidden = name !== 'overview';
     $('sk-tabs').hidden = name !== 'overview';
-    markMenus();
+    drawSub();
     const u = new URL(location.href);
     u.searchParams.delete('view');
     history.replaceState(null, '', u.pathname + u.search + (name === 'overview' ? '' : '#' + name));
@@ -567,7 +495,7 @@
     return d == null || Math.abs(d) > 0.1 ? null : Math.abs(d) < 5e-5 ? 'Equal' : `${pctFrac(Math.abs(d))} ${d > 0 ? 'above' : 'below'}`;
   }
 
-  // Key statistics beside the chart (under it on a small screen): a name with its figure right below it, twelve to a stock, nothing else
+  // Key statistics under the chart: a name with its figure right below it, twelve to a stock, nothing else
   function renderQuick() {
     const q = (stock && stock.quote) || {}, L = live || {}, st = (prof && prof.stats) || {};
     const isEtf = stock && stock.is_etf, items = [];
@@ -592,7 +520,7 @@
       const range = () => { add('52-week high', usd(L.high52 ?? q.high_52w)); add('52-week low', usd(L.low52 ?? q.low_52w)); };
       const close = () => add('Previous close', usd(L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close));   // the close the price above is measured from
       const today = () => { add('High today', usd(L.dayHigh ?? q.day_high)); add('Low today', usd(L.dayLow ?? q.day_low)); add('Open price', usd(L.open ?? q.open)); };
-      // in pairs, as they stand beside the chart: high and low, open and close
+      // in pairs that stand side by side: high and low, open and close
       if (isIndex) { today(); close(); range(); V(); A(); }
       else if (isEtf) {
         const f = (prof && prof.fund) || {}, me = (fund && fund.alike && fund.alike.me) || {}, size = me.size || st.net_assets, fee = me.fee ?? f.fee, y = fundYield();
@@ -1657,18 +1585,20 @@
   }
 
   let relRun = 0;
+  // coins, currencies and indexes have no list of their own
+  const ALIKE = isIndex ? ['Other indexes', ['^GSPC', '^IXIC', '^DJI', '^RUT', '^FTSE', '^GDAXI', '^N225', '^HSI', '^VIX']] : SYM.endsWith('-USD') ? ['Other coins', ['BTC-USD', 'ETH-USD', 'XRP-USD', 'SOL-USD', 'BNB-USD', 'DOGE-USD', 'ADA-USD', 'LINK-USD', 'LTC-USD']] : null;
   async function renderRelated() {
     const run = ++relRun;   // drawn once with the profile and again with the stock: only the last one counts
     const shown = new Set(((stock && stock.peers) || []).map(p => p.symbol));   // already in Similar companies
-    const syms = ((prof && prof.related) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
+    const syms = ((prof && prof.related && prof.related.length ? prof.related : ALIKE && ALIKE[1]) || []).filter(s => s !== SYM && VALID.test(s) && !shown.has(s)).slice(0, 8);
     if (syms.length < (shown.size ? 3 : 1)) { $('sk-related-wrap').hidden = true; return; }   // one or two cards don't make a row
     const [quotes, lines] = await Promise.all([getJSON(`/api/quotes?symbols=${syms.map(encodeURIComponent).join(',')}`).catch(() => ({})), pastYear(syms)]);   // the names come with the quotes
     if (run !== relRun || (window.KeynFund && KeynFund.alikeOn(fund))) return;   // a fund's similar funds are listed instead
     KeynKit.cards($('sk-related'), syms.map(s => symCard(s, (quotes[s] || {}).name, lines)));
-    $('sk-related-wrap').hidden = false;
+    $('sk-related-wrap').hidden = false; document.querySelector('.sk-related-lbl').hidden = !shown.size;
     if ($('sk-peers-card').hidden && !(stock && stock.peers && stock.peers.length)) {   // no DB peers (ETF, index): only these
       $('sk-peers').hidden = true;
-      $('sk-peers-card').querySelector('.sk-card-title').textContent = 'Related';
+      $('sk-peers-card').querySelector('.sk-card-title').textContent = ALIKE ? ALIKE[0] : 'Related';
       $('sk-peers-card').hidden = false;
     }
   }
@@ -1890,11 +1820,12 @@
     if (window.KeynOverview) KeynOverview.init(ctx);
     if (window.KeynFund) KeynFund.init(ctx);
     if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
-    initMenus();
+    initTabs();
     document.addEventListener('click', e => {
       const g = e.target.closest('[data-goto]');
       if (g && goTo(g.dataset.goto)) e.preventDefault();
     });
+    if (ALIKE && !isKeyn) renderRelated();   // nothing else asks for these
     window.addEventListener('hashchange', () => goTo(location.hash.slice(1) || 'overview', false));
 
     // sticky tab bar: once the marker just above it scrolls away the bar is stuck, so turn it into the pill

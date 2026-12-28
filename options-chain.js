@@ -1,6 +1,6 @@
-/* One expiry day of option contracts, read into what the Options pages work with, and the two ways a trade is shown in
+/* One expiry day of option contracts, read into what the options pages work with, and the two ways a trade is shown in
    little: its payoff as a small picture and its contracts in words. Used by the stock page's Options tab
-   (stock-options*.js) and by options.html. Load after options-math.js and options-strategies.js.
+   (stock-options.js) and by options.html. Load after options-math.js and options-strategies.js.
    Checked by tests/test_options_chain.py. */
 (() => {
   'use strict';

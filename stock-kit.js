@@ -3,7 +3,7 @@
  *
  * One look, taken from the life-cycle chart on Business > Phase: soft filled shapes with a firm line on top,
  * grey for context, violet for this company, hairlines instead of boxes. Green, amber and red only ever
- * mean good, fair and poor. Nothing is explained on the page; hovering a figure explains it.
+ * mean good, fair and poor. A page shows one picture and the answers; the figures behind an answer open when it is pointed at.
  *
  *   figure(host, {...})   a titled chart whose headline numbers follow the pointer
  *   cols, lines           bars and lines over periods
@@ -12,6 +12,8 @@
  *   stream, income        where money comes from, and what is left of it
  *   hill                  how a whole industry is spread out, with this company marked on it
  *   meter, rail           a verdict on a short scale; a rank from worst to best
+ *   checks                a row of questions answered on such a scale, their figures behind each
+ *   dial                  one answer on a half circle, worst to best
  *   card(...)             the explanation card for anything with data-m="metric"
  * Charts are SVG at the box's own pixel width, so text is never scaled.
  */
@@ -350,7 +352,31 @@
 
   // ── Small parts ─────────────────────────────────────────────────────────
   // A verdict on a short scale: word above, one lit step, the two ends named
-  const meter = (n, on, tn, word, a, b) => `<div class="km"><b class="km-w ${tn}">${esc(word)}</b><span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
+  const meter = (n, on, tn, word, a, b) => `<span class="km"><b class="km-w ${tn}">${esc(word)}</b><span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</span>`;
+  // A row of questions, each with its answer on a short scale and nothing else. Pointing at one, tapping it or reaching it with
+  // the keyboard opens the figures behind it. list: [{ t: question, tip, words: the steps, on, tn, word: if not the step's name,
+  // a, b: the two ends, body: html, draw(box): a chart under it }]
+  // bar: [[size, colour]] in place of the steps, where the answer has no better or worse side
+  const behind = {}, shares = c => `<span class="km"><b class="km-w ${c.tn}">${esc(c.word)}</b><span class="km-b" aria-hidden="true">${c.bar.filter(x => x[0] > 0).map(([v, f]) => `<i style="flex:${v};background:${f}"></i>`).join('')}</span></span>`;
+  function checks(host, list) {
+    const l = list.filter(Boolean), n = l.length;
+    l.forEach((c, i) => { behind[`${host.id}:${i}`] = c; });
+    const h = l.map((c, i) => { const w = c.words || [], k = c.on == null ? -1 : c.on; return `<button type="button" class="kck" data-m="ck:${host.id}:${i}"><span class="kck-q">${esc(c.t)}</span>${c.bar ? shares(c) : meter(w.length, k, c.tn, c.word || w[k] || 'No data', c.a || w[0], c.b || w[w.length - 1])}</button>`; }).join('');
+    host.className = `kcks n${n === 5 || n > 6 ? 3 : n === 6 ? 3 : n}`; if (host._h !== h) { host._h = h; host.innerHTML = h; }
+    host.hidden = !n; return n;
+  }
+  const check = key => { const c = behind[key]; return c && { below: true, wide: !!c.draw, html: `<b class="kp-t">${esc(c.t)}</b>${c.tip ? `<p>${esc(c.tip)}</p>` : ''}${c.body ? `<div class="kp-d">${c.body}</div>` : ''}${c.draw ? '<div class="kp-c kf-c"></div>' : ''}`, draw: c.draw && (pop => c.draw(pop.querySelector('.kp-c'))) }; };
+  // Five stretches from worst to best on a half circle, the answer's own one lit, and a hand on it. at: 0 to 5, a stretch each
+  const rad = Math.PI / 180, SHADES = ['worst', 'bad', 'ok', 'good', 'best'];
+  function dial(box, at, label) {
+    const W = 300, H = 166, c = W / 2, cy = 150, R = 134, n = 5, span = 180 / n, CAP = 3.1, v = Math.max(0, Math.min(n - 0.001, at)), k = Math.floor(v);
+    const on = (deg, d) => [c - Math.cos(deg * rad) * d, cy - Math.sin(deg * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`, hand = (k + 0.12 + (v - k) * 0.76) * span;
+    // the hand: one shape, a round foot running straight into a fine tip
+    const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = on(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      ${Array.from({ length: n }, (_, z) => `<path d="M${xy(on(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(on((z + 1) * span - (z < n - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${SHADES[k]}` : ''}"/>`).join('')}
+      <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
+  }
   // Worst on the left, best on the right
   const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.better == null ? `Higher than ${m.rank}%` : `Better than ${m.rank}%`} of its industry"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
 
@@ -433,15 +459,17 @@
   }
   function close() { clearTimeout(popT); if (popFor) { popFor.classList.remove('kp-on'); popFor.removeAttribute('aria-describedby'); } popFor = null; if (pop) pop.hidden = true; }
   function open(el) {
-    const c = look && look(el.dataset.m, el); if (!c) return close();
+    const k = el.dataset.m, c = k.startsWith('ck:') ? check(k.slice(3)) : look && look(k, el); if (!c) return close();
     if (popFor && popFor !== el) { popFor.classList.remove('kp-on'); popFor.removeAttribute('aria-describedby'); }
     popFor = el; el.classList.add('kp-on'); el.setAttribute('aria-describedby', 'kp');
-    pop.innerHTML = c.html; pop.hidden = false; pop.style.left = pop.style.top = '0px';
+    pop.className = 'kp' + (c.wide ? ' wide' : ''); pop.innerHTML = c.html; pop.hidden = false; pop.style.left = pop.style.top = '0px';
     if (c.draw) c.draw(pop);
     const r = (el.querySelector('[data-at]') || el).getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, V = document.documentElement.clientWidth, U = innerHeight, g = 12;
     let x, y;
-    if (r.right + g + w <= V - 8) { x = r.right + g; y = r.top + r.height / 2 - h / 2; }
-    else if (r.left - g - w >= 8) { x = r.left - g - w; y = r.top + r.height / 2 - h / 2; }
+    // under it or over it; beside it when both would cover it
+    const side = !c.below || (r.bottom + g + h > U - 8 && r.top - g - h < 8);
+    if (side && r.right + g + w <= V - 8) { x = r.right + g; y = r.top + r.height / 2 - h / 2; }
+    else if (side && r.left - g - w >= 8) { x = r.left - g - w; y = r.top + r.height / 2 - h / 2; }
     else { x = Math.max(8, Math.min(V - w - 8, r.left)); y = r.bottom + g + h <= U ? r.bottom + g : r.top - g - h; }
     pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(Math.max(8, Math.min(U - h - 8, y))) + 'px';
   }
@@ -473,5 +501,5 @@
     document.documentElement.addEventListener('pointerleave', hide);
   })();
 
-  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, meter, checks, dial, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();

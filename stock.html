@@ -95,8 +95,8 @@
           </div>
           <div class="sk-nav-mini" id="sk-nav-mini"></div>
         </div>
-        <div class="sk-menu" id="sk-menu" role="menu" hidden></div>
       </nav>
+      <div class="sk-sub" id="sk-sub" role="group" aria-label="Pages in this section" hidden></div>
       <script>/* before first paint: the tabs this stock had last visit (stock.js settles them once data is in) */
         (function () { try {
           var q = new URLSearchParams(location.search), s = (q.get('s') || q.get('symbol') || '').trim().toUpperCase();
@@ -164,16 +164,17 @@
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">Returns</h2><span class="sk-card-note">Dividends counted</span></div>
           <div class="fd-dv"><div id="fd-ret-f"></div><div><table class="fd-tb" id="fd-ret-t"></table></div></div>
         </section>
+        <section class="sk-sec" id="ov-px" hidden>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title">How it’s doing</h2></div>
+          <div id="ov-px-grid"></div>
+        </section>
+        <section class="sk-sec" id="ov-yr" hidden><div id="ov-yr-fig"></div></section>
         <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
         <section class="sk-sec" id="ov-news" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">News</h2><a class="ko-more" href="#news" data-goto="news">More news</a></div>
           <div class="ko-news" id="ov-news-list"></div>
         </section>
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
-        <section class="sk-sec ko-two" id="ov-two" hidden>
-          <div id="ov-trend" hidden></div>
-          <div id="ov-short" hidden><div id="ov-short-h"></div><div class="pg-chart" id="ov-short-c"></div></div>
-        </section>
         <section class="sk-sec" id="fd-like" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title" id="fd-like-t">Similar funds</h2></div>
           <table class="fd-tb fd-like-b" id="fd-like-b"></table>
@@ -198,11 +199,10 @@
             <h2 class="sk-sec-title"><a class="ko-go" href="#forecast" data-goto="forecast">Analysts<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
             <div class="kd-d"></div><div class="kd-w"></div>
           </div>
-        </section>
-        <section class="sk-sec" id="ov-seas" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#seasonals" data-goto="seasonals">Seasonals<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><button type="button" class="kse-a" id="ov-seas-avg" aria-pressed="false" hidden><i></i>Average</button></div>
-          <div class="krg" id="ov-seas-rg" hidden></div>
-          <div id="ov-seas-fig" class="kf-c"></div>
+          <div class="kd" id="ov-val" hidden>
+            <h2 class="sk-sec-title"><a class="ko-go" href="#valuation" data-goto="valuation">Fair value<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
         </section>
         <section class="sk-sec" id="ov-flow-sec" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="An estimate. Trading is split into buying and selling by how much the price moved, every five minutes for the last two months and every hour before that. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
@@ -276,8 +276,8 @@
           </div>
         </section>
         <section class="sk-card" id="sk-biz-cust" hidden>
-          <div class="kv-top"><h2 class="sk-card-title">Who their customers are</h2><span class="sk-card-note">Each bar is 1% of sales</span></div>
-          <div class="kbc" id="sk-biz-cust-body"></div>
+          <div class="kv-top"><h2 class="sk-card-title">Who their customers are</h2></div>
+          <div id="sk-biz-cust-body"></div>
         </section>
         <section class="sk-card" id="sk-biz-score" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">Business quality</h2></div>
@@ -290,10 +290,10 @@
         <section class="sk-card" id="sk-moat-card" hidden><div id="mt-top"></div><div class="kv-ranked" id="mt-hill"></div></section>
         <section class="sk-card" id="mt-src-card" hidden>
           <div class="kv-top"><h2 class="sk-card-title">Where the edge comes from</h2></div>
-          <div class="kv-grid" id="mt-src"></div>
+          <div id="mt-src"></div>
         </section>
-        <section class="sk-card" id="mt-two" hidden><div class="kv-grid" id="mt-two-g"><div id="mt-ret" hidden></div><div id="mt-peers" hidden></div></div></section>
-        <section class="sk-card" id="mt-dir" hidden><div id="mt-dir-top"></div><div class="kv-grid" id="mt-dir-body"></div></section>
+        <section class="sk-card" id="mt-dir" hidden><div id="mt-dir-top"></div><div id="mt-dir-body"></div></section>
+        <section class="sk-card" id="mt-peers" hidden></section>
       </div>
 
       <!-- ══ BUSINESS: phase -->
@@ -306,22 +306,18 @@
         </section>
         <section class="sk-card" id="sk-ph-proof" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">How we know</h2></div>
-          <div class="kqs" id="sk-ph-grid"></div>
+          <div id="sk-ph-grid"></div>
         </section>
       </div>
 
       <!-- ══ BUSINESS: management -->
       <div class="sk-tab" data-tab="management" hidden>
         <section class="sk-card" id="mg-ceo" hidden></section>
-        <section class="sk-card" id="mg-two" hidden><div class="kv-grid" id="mg-two-g">
-          <div id="mg-eps" hidden><div id="mg-eps-top"></div><div id="mg-eps-chart"></div></div>
-          <div id="mg-shares" hidden><div id="mg-shares-top"></div><div id="mg-shares-chart"></div></div>
-        </div></section>
-        <section class="sk-card" id="mg-cash" hidden><div id="mg-cash-top"></div><div id="mg-cash-chart"></div></section>
+        <section class="sk-card" id="mg-why" hidden><div class="kv-top"><h2 class="sk-card-title">How do they run it?</h2></div><div id="mg-checks"></div></section>
         <section class="sk-card" id="pg-people" hidden>
           <div class="sk-card-hdr"><h2 class="sk-card-title">The team</h2></div>
           <div id="pg-people-tree"></div>
-          <div class="tr-foot"><div class="tr-key" id="pg-people-key"></div><p class="mg-tr-n">Grouped by job title. Companies don’t publish who reports to whom.</p></div>
+          <div class="tr-foot"><p class="mg-tr-n">Grouped by job title. Companies don’t publish who reports to whom.</p></div>
         </section>
       </div>
 
@@ -331,8 +327,9 @@
           <div id="fs-top"></div>
           <div class="kv-panel" id="fs-sales"></div>
           <div class="kv-panel" id="fs-flow"></div>
-          <div class="kv-grid" id="fs-three"><div id="fs-margin"></div><div id="fs-fcf"></div><div id="fs-debt"></div></div>
         </section>
+        <section class="sk-card" id="fs-why" hidden><div class="kv-top"><h2 class="sk-card-title">How healthy is it?</h2></div><div id="fs-checks"></div></section>
+        <section class="sk-card" id="fs-hills" hidden></section>
       </div>
 
       <!-- ══ FINANCIALS: statements -->
@@ -356,26 +353,27 @@
         <section class="sk-card" id="er-two" hidden><div class="ke-two" id="er-two-g">
           <div id="sk-next-card" hidden></div>
           <div id="sk-eps-card" hidden><div id="er-chart"></div><p class="er-note" id="er-note"></p></div>
-        </div></section>
+        </div><div id="er-stats"></div></section>
         <section class="sk-card" id="sk-earn-hist-card" hidden>
-          <div class="kv-top"><h2 class="sk-card-title">Past reports</h2></div>
-          <div id="er-stats"></div>
-          <div class="sk-table-wrap"><table class="sk-table ker" id="sk-earn-hist"></table></div>
-          <div id="er-more"></div>
+          <details class="kfd"><summary><h2 class="sk-card-title">Past reports</h2></summary>
+            <div class="sk-table-wrap"><table class="sk-table ker" id="sk-earn-hist"></table></div>
+            <div id="er-more"></div>
+          </details>
         </section>
       </div>
 
       <!-- ══ FINANCIALS: dividends and buybacks -->
       <div class="sk-tab" data-tab="dividends" hidden>
-        <section class="sk-card" id="dv-card" hidden><div id="dv-top"></div><div class="kv-grid" id="dv-two"><div id="dv-flow" hidden></div><div id="dv-stats"></div></div></section>
+        <section class="sk-card" id="dv-card" hidden><div id="dv-top"></div><div id="dv-stats"></div></section>
         <section class="sk-card" id="dv-year" hidden></section>
-        <section class="sk-card" id="dv-shares" hidden></section>
+        <section class="sk-card" id="dv-why" hidden><div class="kv-top"><h2 class="sk-card-title">Can it keep this up?</h2></div><div id="dv-checks"></div></section>
+        <section class="sk-card" id="dv-hills" hidden></section>
       </div>
 
       <!-- ══ FINANCIALS: short interest (stock-ownership.js) -->
       <div class="sk-tab" data-tab="short" hidden>
-        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="pg-chart" id="sh-chart"></div></section>
-        <section class="sk-card" id="sh-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the bets</h2></div><div class="kv-grid" id="sh-grid"></div></section>
+        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="sh-two"><div class="kd-d" id="sh-dial"></div><div id="sh-chart"></div></div></section>
+        <section class="sk-card" id="sh-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the bets</h2></div><div id="sh-grid"></div></section>
         <section class="sk-card" id="sh-all" hidden></section>
       </div>
 
@@ -394,11 +392,11 @@
         <section class="sk-card" id="gr-card" hidden>
           <div id="gr-top"></div>
           <div class="kv-grid" id="gr-a"><div id="gr-rev"></div><div id="gr-eps"></div></div>
-          <div class="kv-grid" id="gr-b"><div id="gr-revvs"></div><div id="gr-epsvs"></div></div>
         </section>
+        <section class="sk-card" id="gr-hills" hidden></section>
         <section class="sk-card" id="sk-an-est-wrap" hidden>
           <div id="ex-top"><div class="kv-top"><h2 class="sk-card-title">What analysts expect</h2></div></div>
-          <div class="kv-grid n3" id="ex-grid"></div>
+          <div id="ex-grid"></div>
           <button type="button" class="sk-read-more" id="ex-more" aria-controls="ex-all" aria-expanded="false" hidden>Show every estimate</button>
           <div class="sk-table-wrap" id="ex-all"><table class="sk-table sk-an-est" id="sk-an-est"></table></div>
         </section>
@@ -406,8 +404,8 @@
 
       <!-- ══ VALUATION: fair value -->
       <div class="sk-tab" data-tab="valuation" hidden>
-        <section class="sk-card" id="vl-card" hidden><div class="vl-two"><div id="vl-own"><div id="vl-top"></div><div class="vl-peaks" id="vl-field"></div></div><div id="vl-ws" hidden><div id="vl-ws-top"></div><div class="vl-peaks" id="vl-ws-field"></div></div></div></section>
-        <section class="sk-card" id="vl-how" hidden><div class="kv-top"><h2 class="sk-card-title">How we got there</h2><span class="sk-card-note">Each grey track ends at today’s price</span></div><div class="kv-grid n3" id="vl-m"></div></section>
+        <section class="sk-card" id="vl-card" hidden><div class="vl-two"><div id="vl-own"><div id="vl-top"></div><div class="vl-peaks" id="vl-field"></div><div id="vl-nums"></div></div><div id="vl-ws" hidden><div id="vl-ws-top"></div><div class="vl-peaks" id="vl-ws-field"></div><div id="vl-ws-nums"></div></div></div></section>
+        <section class="sk-card" id="vl-how" hidden><div class="kv-top"><h2 class="sk-card-title">How we got there</h2></div><div id="vl-m"></div></section>
         <section class="sk-card" id="vl-hills" hidden></section>
       </div>
 
@@ -417,14 +415,14 @@
         <section class="sk-card" id="pg-fc" hidden>
           <div class="pg-chart" id="pg-fc-chart"></div>
         </section>
-        <section class="sk-card" id="pg-fc-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the forecast</h2></div><div class="kv-grid n3" id="pg-fc-grid"></div></section>
+        <section class="sk-card" id="pg-fc-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the forecast</h2></div><div id="pg-fc-grid"></div></section>
         <section class="sk-card" id="pg-fc-firms" hidden></section>
       </div>
 
       <!-- ══ VALUATION: Keyn's own rating, and what moves it -->
       <div class="sk-tab" data-tab="score" hidden>
         <section class="sk-card" id="sk-score" hidden><div id="kr-top"></div><div id="kr-hero"><div><div class="pg-chart" id="kr-bloom"></div><p id="kr-rank"></p></div><ul id="kr-facts"></ul></div></section>
-        <section class="sk-card" id="kr-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the rating</h2></div><div class="kv-grid" id="kr-grid"></div></section>
+        <section class="sk-card" id="kr-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the rating</h2></div><div id="kr-grid"></div></section>
         <section class="sk-card" id="kr-time" hidden><div id="kr-time-top"></div><div class="kr-key" id="kr-key"></div><div class="pg-chart" id="kr-course"></div></section>
         <section class="sk-card" id="kr-more" hidden><details class="sk-fold"><summary>How it works</summary><p class="sk-tr-note" id="kr-how"></p></details></section>
       </div>
@@ -433,15 +431,13 @@
       <div class="sk-tab" data-tab="ownership" hidden>
         <section class="sk-card" id="ow-funds" hidden><div id="ow-fn-top"></div><div class="pg-chart ow-st" id="ow-fn-flow"></div></section>
         <section class="sk-card" id="ow-funds-hero" hidden><div class="sk-card-hdr" id="ow-funds-key"></div><div class="pg-chart" id="ow-funds-chart"></div></section>
-        <section class="sk-card" id="ow-funds-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the numbers</h2></div><div class="kv-grid" id="ow-funds-grid"></div></section>
+        <section class="sk-card" id="ow-funds-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the numbers</h2></div><div id="ow-funds-grid"></div></section>
         <section class="sk-card" id="ow-funds-all" hidden></section>
       </div>
       <div class="sk-tab" data-tab="insiders" hidden>
         <section class="sk-card" id="ow-ins" hidden><div id="ow-in-top"></div><div class="pg-chart ow-st" id="ow-in-flow" hidden></div></section>
         <section class="sk-card" id="ow-ins-hero" hidden><div class="sk-card-hdr" id="ow-tr-top"></div><p class="ow-say" id="ow-tr-say"></p><div class="pg-chart" id="ow-ins-chart"></div></section>
-        <section class="sk-card" id="ow-ins-q" hidden><div class="sk-card-hdr"><h2 class="sk-card-title">Bought and sold each quarter</h2></div><div id="ow-ins-qc"></div></section>
-        <section class="sk-card" id="ow-ins-kept" hidden></section>
-        <section class="sk-card" id="ow-ins-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the trades</h2></div><div class="kv-grid" id="ow-ins-grid"></div></section>
+        <section class="sk-card" id="ow-ins-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the trades</h2></div><div id="ow-ins-grid"></div></section>
         <section class="sk-card" id="ow-ins-all" hidden></section>
       </div>
 
@@ -463,13 +459,8 @@
         <section class="sk-card" id="pg-seasonals"></section>
       </div>
 
-      <!-- ══ OPTIONS (stock-options.js, stock-options-build.js, stock-options-pages.js) -->
+      <!-- ══ OPTIONS: a profit calculator (stock-options.js) -->
       <div class="sk-tab" data-tab="options" hidden><section class="sk-card" id="pg-options" hidden></section></div>
-      <div class="sk-tab" data-tab="chain" hidden><section class="sk-card" id="op-chain" hidden></section></div>
-      <div class="sk-tab" data-tab="strategies" hidden><section class="sk-card" id="op-build" hidden></section></div>
-      <div class="sk-tab" data-tab="finder" hidden><section class="sk-card" id="op-find" hidden></section></div>
-      <div class="sk-tab" data-tab="volatility" hidden><section class="sk-card" id="op-vol" hidden></section></div>
-      <div class="sk-tab" data-tab="activity" hidden><section class="sk-card" id="op-act" hidden></section></div>
 
       <!-- ══ NEWS -->
       <div class="sk-tab" data-tab="news" hidden>
@@ -521,8 +512,6 @@
 <script src="options-strategies.js"></script>
 <script src="options-chain.js"></script>
 <script src="stock-options.js"></script>
-<script src="stock-options-build.js"></script>
-<script src="stock-options-pages.js"></script>
 <script src="stock-community.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock-fund.js"></script>
