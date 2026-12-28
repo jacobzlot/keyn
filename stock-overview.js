@@ -1,8 +1,8 @@
 /**
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
- *   Technicals, Analysts, Fair value   a dial each
- *   How it's doing, Year by year       for coins, currencies and indexes: answers from the price alone
+ *   Technicals, Analysts   a dial each
+ *   Seasonals              this year's price path over earlier years': a slider for which ones, their average on top
  *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the latest day, week or month, a bar for each
  *   ETFs that hold it      the biggest holders, each with its place among the fund's holdings
  *
@@ -22,50 +22,92 @@
   function chart(id, fn) { drawn[id] = fn; const b = $(id); if (b && b.offsetParent) fn(b); }
 
   // ── Dials ───────────────────────────────────────────────────────────────
-  // Three answers to "is it worth buying", each on the same five stretches from worst to best
-  function face(id, on, at, label) {
-    show(id, on); if (!on) return; const el = $(id), d = el.querySelector('.kd-d'), key = label + at.toFixed(3); put(el.querySelector('.kd-w'), esc(label));
-    if (d._r !== key) { d._r = key; K.dial(d, at, label); }
+  // Five stretches from Strong Sell to Strong Buy, the rating's own one lit, and a hand on it
+  function dial(box, r, label) {
+    const W = 300, H = 166, c = W / 2, cy = 150, R = 134, Z = cx.zones, span = 180 / Z.length, k = Math.max(0, Z.findIndex(z => z[0] === label)), CAP = 3.1;
+    const at = (deg, d) => [c - Math.cos(deg * rad) * d, cy - Math.sin(deg * rad) * d], xy = q => `${f1(q[0])},${f1(q[1])}`;
+    const [, lo, hi] = Z[k], u = Math.max(0, Math.min(1, (r - lo) / (hi - lo))), hand = (k + 0.12 + u * 0.76) * span;
+    // the hand: one shape, a round foot running straight into a fine tip
+    const L = 94, F = 8.5, P = 1.7, lean = Math.asin((F - P) / L) / rad, tip = at(hand, L), near = (o, deg, d) => [o[0] - Math.cos(deg * rad) * d, o[1] - Math.sin(deg * rad) * d], side = 90 - lean, o = [c, cy];
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}, ${r.toFixed(1)} on a scale from 1 to 5">
+      ${Z.map((_, z) => `<path d="M${xy(at(z * span + (z ? CAP + 1 : 0), R))}A${R},${R} 0 0 1 ${xy(at((z + 1) * span - (z < Z.length - 1 ? CAP + 1 : 0), R))}" class="kdl${z === k ? ` on ${['worst', 'bad', 'ok', 'good', 'best'][k]}` : ''}"/>`).join('')}
+      <path d="M${xy(near(o, hand - side, F))}L${xy(near(tip, hand - side, P))}A${P},${P} 0 0 1 ${xy(near(tip, hand + side, P))}L${xy(near(o, hand + side, F))}A${F},${F} 0 1 1 ${xy(near(o, hand - side, F))}Z" class="kdl-h"/></svg>`;
+  }
+  function face(id, r, label) {
+    const el = $(id), d = el.querySelector('.kd-d'); put(el.querySelector('.kd-w'), esc(label));
+    if (d._r !== label + r) { d._r = label + r; dial(d, r, label); }
   }
   function dials() {
-    const Z = cx.zones, spot = x => { const k = x && fin(x.rating) ? Z.findIndex(z => z[0] === x.label) : -1; return k < 0 ? null : k + Math.max(0, Math.min(0.99, (x.rating - Z[k][1]) / (Z[k][2] - Z[k][1]))); };
-    const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, a = spot(t), b = w && w.analysts > 0 ? spot(w) : null, v = window.KeynViews.worth();
-    face('ov-tech', a != null, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
-    const n = [a, b, v].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
+    const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, has = (x, on) => { const i = x && fin(x.rating) && on && cx.zones.some(z => z[0] === x.label); return !!i; };
+    const okT = has(t, true), okW = has(w, w && w.analysts > 0);
+    show('ov-tech', okT); show('ov-ana', okW); show('ov-dials', okT || okW);
+    if (okT) face('ov-tech', t.rating, t.label);
+    if (okW) face('ov-ana', w.rating, w.label);
   }
 
-  // ── Coins, currencies and indexes: how the price is doing ───────────────
-  // They have no sales and no analysts, so everything comes from the daily closes
-  let spx = null, spxAsked = false;
-  function price() {
-    const p = cx.isOther && window.KeynViews.prices(); show('ov-px', !!(p && p.length > 250)); if (!p || p.length < 251) return show('ov-yr', false);
-    if (!spxAsked && cx.SYM !== '^GSPC') { spxAsked = true; cx.getJSON('/api/chart?symbol=%5EGSPC&interval=1d&range=1y').then(j => { const r = j.chart.result[0], c = r.indicators.quote[0].close; spx = r.timestamp.map((t, i) => [t * 1000, c[i]]).filter(x => x[1] > 0); price(); }).catch(() => {}); }
-    const n = p.length, now = p[n - 1][1], yearAgo = p[n - 1][0] - 365 * 864e5, from = Math.max(0, p.findIndex(x => x[0] >= yearAgo) - 1), y = p.slice(from), md = ms => cx.date(new Date(ms).toISOString()), out = [];
-    // daily figures over the past year, with the start of every third month marked
-    const marks = l => l.map(([t], i) => { const d = new Date(t), m = d.getMonth(); return i > 3 && i < l.length * 0.9 && m % 3 === 0 && new Date(l[i - 1][0]).getMonth() !== m ? [i, `${MONTHS[m]} ’${String(d.getFullYear()).slice(2)}`] : null; }).filter(Boolean);
-    const line = (l, names, series, fmt, zero = true) => b => K.figure(b, { when: i => md(l[i == null ? l.length - 1 : i][0]), read: i => series.map((q, k) => ({ k: names[k], sw: series.length > 1 ? (k ? 'g' : 'v') : '', v: fmt(q[i == null ? l.length - 1 : i]) })),
-      draw: (box, pick) => K.lines(box, { items: l.map(() => ({ l: '' })), marks: marks(l), series: series.map((v, k) => ({ v, look: k ? 'grey' : 'main' })), axis: v => zero || Math.abs(v) < 1000 ? fmt(v) : `${+(v / 1000).toFixed(1)}K`, fmt, zero, ends: false, H: 170, label: names.join(' and '), pick }) });
-    const avg = y.map((_, i) => { const e = from + i + 1, s = p.slice(Math.max(0, e - 200), e); return s.reduce((a, x) => a + x[1], 0) / s.length; }), up = now / avg[avg.length - 1] - 1, k1 = up < -0.1 ? 0 : up < -0.01 ? 1 : up < 0.01 ? 2 : up < 0.1 ? 3 : 4;
-    out.push({ t: 'Is it rising?', tip: `The price is ${pct(Math.abs(up), 1)} ${up < 0 ? 'below' : 'above'} its average of the last 200 days.`, words: ['Falling fast', 'Falling', 'Going nowhere', 'Rising', 'Rising fast'], on: k1, tn: ['worst', 'bad', 'ok', 'good', 'best'][k1], draw: line(y, ['Price', '200-day average'], [y.map(x => x[1]), avg], v => cx.money(v), false) });
-    const back = y[0][1], own = now / back - 1;
-    if (spx && spx.length > 200) {
-      const s0 = spx[0][1], theirs = spx[spx.length - 1][1] / s0 - 1, d = own - theirs, k = d < -0.1 ? 0 : d < 0 ? 1 : d < 0.1 ? 2 : 3; let j = 0;
-      out.push({ t: 'Is it beating the S&P 500?', tip: `Over the past year it went ${own < 0 ? 'down' : 'up'} ${pct(Math.abs(own), 1)}, the S&P 500 ${theirs < 0 ? 'down' : 'up'} ${pct(Math.abs(theirs), 1)}.`, words: ['No, far behind', 'No', 'Yes', 'Yes, far ahead'], on: k, tn: ['worst', 'bad', 'good', 'best'][k], a: 'Behind', b: 'Ahead',
-        draw: line(y, [cx.SYM.replace(/^\^|-USD$/g, ''), 'S&P 500'], [y.map(x => x[1] / back - 1), y.map(x => { while (j < spx.length - 1 && spx[j + 1][0] <= x[0] + 432e5) j++; return spx[j][1] / s0 - 1; })], v => pct(v)) });
-    }
-    let top = 0; p.slice(0, from).forEach(x => { top = Math.max(top, x[1]); }); const fall = y.map(x => { top = Math.max(top, x[1]); return x[1] / top - 1; }), f = fall[fall.length - 1], k2 = f > -0.03 ? 0 : f > -0.1 ? 1 : f > -0.3 ? 2 : 3;
-    out.push({ t: 'How far is it below its high?', tip: f > -0.001 ? 'It is at its highest close ever.' : `${pct(-f, 1)} below its highest close ever, ${cx.money(top)}.`, words: ['At its high', 'Close to it', 'Well below', 'Far below'], on: k2, tn: ['best', 'good', 'ok', 'bad'][k2], draw: line(y, ['Below its high'], [fall], v => pct(v)) });
-    const r = y.slice(1).map((x, i) => Math.log(x[1] / y[i][1])), m = r.reduce((a, b) => a + b, 0) / r.length, wild = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length), k3 = wild < 0.009 ? 0 : wild < 0.018 ? 1 : wild < 0.035 ? 2 : 3;
-    out.push({ t: 'How wild is it?', tip: `On a normal day in the past year it moved about ${pct(wild, 1)}. For the S&P 500 that is about 1%.`, words: ['Calm', 'Normal', 'Jumpy', 'Wild'], on: k3, tn: ['best', 'good', 'ok', 'bad'][k3] });
-    K.checks($('ov-px-grid'), out);
-    years(p);
+  // ── Seasonals ───────────────────────────────────────────────────────────
+  const START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];   // the first of each month in a leap year
+  // a colour of its own for each year back, so that switching years never repaints the others
+  const HUES = ['#7a2fe6', '#36a3f5', '#98a2b3', '#ee46bc', '#0e9384', '#f79009', '#344054', '#84caff', '#a15c00', '#85c88a'];
+  // Each year has its own colour; those further back than the colours go are grey, and only the latest ten on show have a tag
+  const hue = y => HUES[lastYear - y] || '#c3c9d3', MANY = 10;
+  let years = [], lastYear = 0, span2 = null, avgOn = false;   // years to choose from, newest first; the two ends of the slider; the average line
+  let seasFrom = null;
+  const inSpan = () => years.filter(y => y >= span2[0] && y <= span2[1]);
+  function seasonals() {
+    const p = window.KeynViews.prices(); if (!p || p === seasFrom) return; seasFrom = p;
+    const by = {}, base = {}; let prev = null;
+    p.forEach(([ms, c]) => {
+      const d = new Date(ms), y = d.getFullYear();
+      if (!by[y]) { by[y] = []; base[y] = prev || c; }   // measured from the last close of the year before, or from the first day of trading
+      by[y][START[d.getMonth()] + d.getDate() - 1] = c; prev = c;
+    });
+    const firstYear = +Object.keys(by)[0], part = by[firstYear] && by[firstYear].findIndex(fin) > 20;   // prices that begin inside a year
+    years = Object.keys(by).map(Number).filter(y => base[y] > 0).sort((a, b) => b - a); if (part && years.length > 3) years.pop(); lastYear = years[0];
+    const on = years.length > 1 && window.KeynPages.seasonal(); show('ov-seas', on); if (!on) return;
+    if (!span2) span2 = [years[Math.min(2, years.length - 1)], years[0]];
+    const end = y => { let k = by[y].length - 1; while (k > 0 && !fin(by[y][k])) k--; return k; }, today = end(years[0]);
+    // every day of the year; a day without trading keeps the close before it, days still to come stay empty
+    const path = y => { const last = y === years[0] ? today : 365, fresh = y === firstYear; let v = fresh ? null : 0; return Array.from({ length: 366 }, (_, i) => { if (i > last) return null; if (fin(by[y][i])) v = by[y][i] / base[y] - 1; return v; }); };
+    const all = {}, row = y => all[y] || (all[y] = { y, v: path(y), d: Array.from({ length: 366 }, (_, i) => fin(by[y][i]) ? by[y][i] / base[y] - 1 : null), look: y === years[0] ? 'main' : 'past', c: y === years[0] ? null : hue(y) });
+    // the average of the finished years on show
+    const mean = l => { const o = l.filter(r => r.y !== years[0] && fin(r.v[0])); return o.length > 1 ? { avg: o.length, v: Array.from({ length: 366 }, (_, i) => o.reduce((a, r) => a + r.v[i], 0) / o.length), look: 'avg' } : null; };
+    const day = i => { let m = 11; while (START[m] > i) m--; return `${MONTHS[m]} ${i - START[m] + 1}`; };
+    slider();
+    chart('ov-seas-fig', b => {
+      const l = inSpan(), rows = l.map(row), m = mean(rows), can = l.filter(y => y !== years[0]).length > 1, small = b.clientWidth < 460;
+      const btn = $('ov-seas-avg'); btn.hidden = years.length < 3; btn.disabled = !can; btn.setAttribute('aria-pressed', avgOn && can);
+      const series = (avgOn && m ? [...rows, { ...m, name: 'Avg' }] : rows).map((r, i) => r.y && i < MANY ? { ...r, name: String(r.y) } : r);
+      K.lines(b, { items: rows[0].v.map(() => ({ l: '' })), series, axis: v => pct(v), fmt: v => pct(v), tags: v => pct(v, 1), when: day, steps: 5, ends: false, area: rows[0].y === years[0], H: small ? 280 : 340, marks: START.map((s, i) => [s, MONTHS[i]]), label: `Price since the start of the year, ${rows.map(r => r.y).reverse().join(', ')}${avgOn && m ? ', and their average' : ''}` });
+      const svg = b.querySelector('svg'); if (rows.length > 5) svg.classList.add('thin'); if (avgOn && m) { const e = svg.querySelector('.kx-l.avg'); e.parentNode.insertBefore(e, svg.querySelector('.kx-dot')); }
+      if (rows[0].y !== years[0]) { const d = b.querySelector('.kx-dot'); if (d) d.remove(); }
+    });
   }
-  function years(p) {
-    const end = {}, many = cx.SYM.endsWith('-USD') ? 9 : 15; p.forEach(([ms, c]) => { end[new Date(ms).getFullYear()] = c; });   // a coin's first years would flatten all the others
-    const l = Object.keys(end).map(Number).sort((a, b) => a - b).slice(-many - 1), rows = l.slice(1).map((y, i) => ({ y, v: end[y] / end[l[i]] - 1 })), n = rows.length - 1;
-    show('ov-yr', n > 1); if (n < 2) return; const now = new Date().getFullYear(), s = v => K.spct(v, Math.abs(v) < 0.1 ? 1 : 0);
-    chart('ov-yr-fig', b => K.figure(b, { title: 'Year by year', when: i => { const r = rows[i == null ? n : i]; return r.y === now ? `${r.y} so far` : String(r.y); }, read: i => [{ k: 'Change', v: s(rows[i == null ? n : i].v), c: rows[i == null ? n : i].v < 0 ? 'dn' : 'up' }],
-      draw: (box, pick) => K.cols(box, { items: rows.map(r => ({ l: String(r.y) })), series: [{ v: rows.map(r => r.v), look: 'move' }], axis: v => pct(v), H: 260, label: 'Price change by year', pick }) }));
+  // Two ends and the stretch between them, which moves as a whole. The ends are real sliders, so the keyboard works
+  function slider() {
+    const box = $('ov-seas-rg'), lo = years[years.length - 1], hi = years[0], n = hi - lo; box.hidden = years.length < 4; if (box.hidden) return;
+    box.innerHTML = `<div class="krg-t"><i></i><input type="range" min="${lo}" max="${hi}" step="1" aria-label="First year"><input type="range" min="${lo}" max="${hi}" step="1" aria-label="Last year"></div><div class="krg-l">${Array.from({ length: n + 1 }, (_, k) => `<span style="--p:${k / n}" data-l="${lo + k}">${lo + k}</span>`).join('')}</div>`;
+    const [a, z] = box.querySelectorAll('input'), fill = box.querySelector('i'), every = Math.max(1, Math.ceil(n / 5));
+    const paint = () => {
+      [a.value, z.value] = span2; fill.style.setProperty('--a', (span2[0] - lo) / n); fill.style.setProperty('--z', (span2[1] - lo) / n); a.style.zIndex = span2[0] === hi ? 3 : '';
+      const near = Math.max(1, Math.ceil(n * 46 / (box.clientWidth || 900)));   // years whose names would touch
+      box.querySelectorAll('[data-l]').forEach(e => { const y = +e.dataset.l, end = span2.includes(y); e.className = end ? 'on' : ''; e.hidden = end ? y === span2[0] && y !== span2[1] && span2[1] - y < near : (y - lo) % every !== 0 || span2.some(s => Math.abs(s - y) < near); });
+    };
+    let raf = 0;
+    const set = (f, t) => { if (f === span2[0] && t === span2[1]) return; span2 = [f, t]; paint(); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawn['ov-seas-fig']($('ov-seas-fig'))); };
+    a.oninput = () => { set(Math.min(+a.value, span2[1]), span2[1]); paint(); }; z.oninput = () => { set(span2[0], Math.max(+z.value, span2[0])); paint(); };
+    let from = null;
+    fill.onpointerdown = e => { from = { x: e.clientX, s: span2.slice() }; fill.setPointerCapture(e.pointerId); e.preventDefault(); };
+    fill.onpointermove = e => { if (!from) return; const w = from.s[1] - from.s[0], d = Math.round((e.clientX - from.x) / (box.querySelector('.krg-t').clientWidth / n)), f = Math.max(lo, Math.min(hi - w, from.s[0] + d)); set(f, f + w); };
+    fill.onpointerup = fill.onpointercancel = () => { from = null; };
+    paint(); box._paint = paint;
+  }
+  function yearKeys() {
+    const again = () => { const b = $('ov-seas-fig'); if (drawn['ov-seas-fig']) drawn['ov-seas-fig'](b); };
+    $('ov-seas-avg').addEventListener('click', () => { avgOn = !avgOn; again(); });
+    // pointing at a year brings its line to the front
+    const fig = $('ov-seas-fig'), on = e => { const k = e.type === 'pointerover' && e.target.closest('.kx-tg'), svg = fig.querySelector('svg'); if (!svg) return; const i = k ? +k.dataset.s : -1; svg.classList.toggle('one', i >= 0); svg.querySelectorAll('.kx-l').forEach(l => l.classList.toggle('it', +l.dataset.s === i)); };
+    fig.addEventListener('pointerover', on); fig.addEventListener('pointerleave', on);
   }
 
   // ── Money in and out ────────────────────────────────────────────────────
@@ -113,12 +155,12 @@
   let near = false;
   function render() {
     if (!cx || cx.isKeyn) return; S = cx.get();
-    [dials, price, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
+    [dials, seasonals, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
     if (near) ask();
   }
   window.KeynOverview = {
     init(c) {
-      cx = c; const mark = $('ov-mark');
+      cx = c; const mark = $('ov-mark'); yearKeys();
       $('ov-flow-sw').addEventListener('click', e => { const b = e.target.closest('[data-span]'); if (!b) return; span = b.dataset.span; moneyFlow(); if (e.detail === 0) $('ov-flow-sw').querySelector('.on').focus(); });
       if (!('IntersectionObserver' in window)) { near = true; return; }
       const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { near = true; io.disconnect(); ask(); } }, { rootMargin: '900px 0px' });
