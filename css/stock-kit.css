@@ -49,9 +49,9 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 /* key statistics: big figures on the left, on the right a line from low to high with a dot where it stands */
 .ksf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px 88px; align-items: center; }
 .ksf-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 32px; margin: 0; }
+.ksf-f > div { border-radius: 8px; outline: 0; cursor: default; } .ksf-f > div:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .ksf-f dt { font-size: 14px; line-height: 18px; color: var(--k-mute); }
 .ksf-f dd { margin: 6px 0 0; font-size: 30px; font-weight: 600; line-height: 34px; letter-spacing: -.03em; color: var(--k-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ksf-f p { margin: 4px 0 0; font-size: 13.5px; line-height: 18px; color: var(--k-mute); }
 .ksf-r > div { display: grid; grid-template-columns: 84px 84px minmax(0, 1fr) 96px; gap: 0 16px; align-items: center; height: 46px; border-radius: 8px; outline: 0; font-size: 14px; font-variant-numeric: tabular-nums; cursor: default; }
 .ksf-r > div:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .ksf-r span { color: var(--k-mute); white-space: nowrap; } .ksf-r span a { color: inherit; text-decoration: none; } .ksf-r span a:hover { color: var(--accent); }
@@ -386,7 +386,7 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
   .kmx { grid-template-columns: minmax(70px, .5fr) minmax(0, 1.6fr); } .kmx-tot { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: 10px; margin-bottom: 14px; }
 }
 @media (max-width: 760px) {
-  .ko-stats { margin-top: 26px; padding-bottom: 36px; } .ksf-f { gap: 26px 20px; } .ksf.flat .ksf-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ksf-f p { font-size: 13px; }
+  .ko-stats { margin-top: 26px; padding-bottom: 36px; } .ksf-f { gap: 26px 20px; } .ksf.flat .ksf-f { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ksf-r > div { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px 12px; height: auto; padding: 9px 0; } .ksf-r span { grid-column: 1 / -1; } .ksf-r > div > b:first-of-type { text-align: left; min-width: 58px; } .ksf-r > div > b:last-child { min-width: 58px; text-align: right; }
 
   .kst-l { grid-template-columns: minmax(0, 1fr); } .kst-l.t > span { display: none; } .kst-band { left: calc(100% / var(--n) * var(--i)); width: calc(100% / var(--n)); } .kst-i { position: relative; z-index: 1; background: #fff; padding: 16px 0 6px; }
