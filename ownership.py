@@ -173,10 +173,42 @@ def stakes(rows, today=None, days=365, n=12, recent=90):
     return sorted(out, key=lambda p: -(p["sold_value"] + p["bought_value"]))[:n]
 
 
+def free_float(told, shares, total=None, insiders=None, short=None, short_pct=None, ipo=None, listed=None, today=None):
+    """The shares that trade freely, or None when nobody can say. Yahoo's count (told) is right for most stocks but can
+    be in other units: home-market shares for a foreign listing, every class together for a company with several, or a
+    number from before the listing for a new one. So it has to fit the other counts:
+
+      shares, total      this class, and every class in this class's units
+      insiders           the part insiders hold (0 to 1)
+      short, short_pct   Yahoo's shares sold short and their part of the float (0 to 1): together a second float
+      ipo, listed        shares sold in the IPO in today's shares, and the first day of trading"""
+    age = ((today or datetime.date.today()) - _day(listed)).days if listed else None
+    if not shares or shares <= 0:
+        return told or None
+    total = max(total or 0, shares)
+    f = told if told and told > 0 else None
+    if f and f > total * 1.05:
+        f = None                          # more than there are: other units
+    elif f and f > shares * 1.05:
+        f = f / total * shares            # every class together: this one's part
+    tiny, crowded = f and f < shares * 0.1 and (insiders or 0) < 0.5, f and short and short > f / 2
+    second = short / short_pct if short and short_pct else None
+    if tiny or crowded:   # tiny without a big insider, or over half of it sold short: only if Yahoo's second float agrees
+        if not second or not 0.5 < second / f < 2:
+            f = None
+    if f is None and (age is None or age > 365):   # by then whoever was locked up can sell
+        f = shares * (1 - min(max(insiders or 0, 0), 0.95))
+        if second and short > f / 2:      # insiders counted by votes or with another class
+            f = min(max(second, f), shares)
+    if ipo and age is not None and age <= 730:     # what the public bought in the IPO trades from the first day
+        f = max(f or 0, min(ipo, shares))
+    return f
+
+
 def short_history(reports, filings, splits, float_now, shares_now=None):
     """[{date, shares, pct, days}] newest first: the shares sold short in today's shares, as a share of those that trade
     freely. reports: [(date, shares short, average daily volume)]. Past floats are today's scaled by the shares
-    outstanding at the time (filings: [(period end, shares)], newest first)."""
+    outstanding at the time (filings: [(period end, shares)], newest first). No pct when the float isn't known."""
     so = []
     for d, n in filings:
         f = factor(splits, d)   # some filings already count a split that came after their period
@@ -192,6 +224,6 @@ def short_history(reports, filings, splits, float_now, shares_now=None):
     for d, q, vol in reports:
         day = _day(d)
         n = q * factor(splits, day)
-        out.append({"date": str(d), "shares": round(n), "pct": n / float_at(day) * 100,
+        out.append({"date": str(d), "shares": round(n), "pct": n / float_at(day) * 100 if float_now else None,
                     "days": round(q / vol, 2) if vol else None})
     return out

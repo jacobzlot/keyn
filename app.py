@@ -3378,18 +3378,40 @@ def _shares_out_history(sym):
     return [(r["period_end"], float(r["shares_out"])) for r in rows]
 
 
-def _short_interest(sym, float_now):
+def _free_float(sym):
+    """The shares that trade freely: Yahoo's count, checked against everything else we know (ownership.free_float). The
+    figures are the ones the screener uses, stored nightly; a stock without them yet is asked for."""
+    rows = _safe(lambda: _db_rows("""SELECT q.shares_out, q.market_cap, q.price, q.first_trade, s.ipo_shares, s.ipo_filed,
+                                            p.float_shares, p.insider_pct, p.shares_short, p.short_pct_float
+                                     FROM quotes q JOIN tickers t USING (symbol) LEFT JOIN sec_events s USING (cik)
+                                     LEFT JOIN company_profile p USING (symbol) WHERE q.symbol = %s""", (sym,))) if db.enabled() else None
+    q = dict(rows[0]) if rows else {}
+    if not q.get("float_shares") or not q.get("shares_out"):
+        d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "defaultKeyStatistics"}, crumb=True, timeout=8)
+        ks = (((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}).get("defaultKeyStatistics") or {}
+        q["shares_out"] = q.get("shares_out") or _yraw(ks.get("sharesOutstanding"))
+        q.update(float_shares=_yraw(ks.get("floatShares")), insider_pct=_yraw(ks.get("heldPercentInsiders")),
+                 shares_short=_yraw(ks.get("sharesShort")), short_pct_float=_yraw(ks.get("shortPercentOfFloat")))
+    ipo = q.get("ipo_shares")
+    if ipo:
+        ipo *= ownership.factor(_safe(_splits, sym) or [], q["ipo_filed"])
+    return ownership.free_float(q["float_shares"], q["shares_out"], q["market_cap"] / q["price"] if q.get("market_cap") and q.get("price") else None,
+                                q["insider_pct"], q["shares_short"], q["short_pct_float"], ipo, q.get("first_trade"))
+
+
+def _short_interest(sym):
     """Shares sold short as a share of those that trade freely: the latest report, the past year of them
     (one every two weeks) and their average (ownership.short_history)."""
     reps = _finra_short_reports(sym)[:24]
-    if not reps or not float_now:
+    if not reps:
         return None
+    float_now = _free_float(sym)
     q = _safe(lambda: _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))) if db.enabled() else None
     pts = ownership.short_history(reps, _shares_out_history(sym), (_safe(_splits, sym) or []) if db.enabled() else [],
                                   float_now, q[0]["shares_out"] if q else None)
     cur = pts[0]["pct"]
-    avg = sum(p["pct"] for p in pts) / len(pts)
-    rel = None if avg == 0 else (cur - avg) / avg * 100
+    avg = sum(p["pct"] for p in pts) / len(pts) if float_now else None
+    rel = None if not avg else (cur - avg) / avg * 100
     return {"current_pct": cur, "avg_pct": avg, "rel_pct": rel, "samples": len(pts),
             "as_of": pts[0]["date"], "shares": pts[0]["shares"], "days": pts[0]["days"],
             "history": list(reversed(pts)), "peers": (_safe(_short_peers, sym) if db.enabled() else None) or {}}
@@ -3641,12 +3663,7 @@ def api_stock_extras(sym):
     sym = valid_symbol(sym).upper()
 
     def load():
-        def float_now():
-            d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "defaultKeyStatistics"},
-                          crumb=True, timeout=8)
-            ks = (((d.get("quoteSummary") or {}).get("result") or [None])[0] or {}).get("defaultKeyStatistics") or {}
-            return _yraw(ks.get("floatShares")) or _yraw(ks.get("sharesOutstanding"))
-        f_si = _pool.submit(lambda: _short_interest(sym, _safe(float_now)))
+        f_si = _pool.submit(_short_interest, sym)
         f_pc = _pool.submit(_put_call, sym)
         out = {}
         for k, f in (("short_interest", f_si), ("put_call", f_pc)):

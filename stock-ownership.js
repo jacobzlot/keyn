@@ -312,7 +312,12 @@
   const FINRA = d => Date.now() - Date.parse(d) > 21 * 864e5 ? `https://cdn.finra.org/equity/otcmarket/biweekly/shrt${d.replace(/-/g, '')}.csv` : null;
   function shorts() {
     const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
-    show('sh-top', on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
+    show('sh-top', on || !!(si && !etf)); show('sh-chart', on);
+    if (!on) {   // a new listing whose freely traded shares aren't known yet: how many were sold short, without the share
+      ['sh-why', 'sh-all'].forEach(i => show(i, false));
+      if (si && !etf) put($('sh-head'), topline('How heavily is it bet against?', `${count(si.shares)} shares`, '', when(si.as_of)) + '<p class="kv-sub">How much of the stock that is can’t be said yet: the number of shares that trade freely isn’t known.</p>');
+      return;
+    }
     const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio);
     const HEAVY = ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'];
     put($('sh-head'), topline('How heavily is it bet against?', HEAVY[k], ANTI[k], si ? when(si.as_of) : ''));
