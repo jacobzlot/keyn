@@ -270,7 +270,7 @@
   // The share price in the colour of the rating the stock had at the time, for as long as it has been rated. d.h: [day, rating, day, rating, ...],
   // the days it changed, counted from d.hist.from (research/score/history.py; 0 = not rated)
   let past = null, pastReq = null;
-  const DAY = 864e5, label = s => s <= 2 ? 0 : s === 3 ? 1 : s <= 7 ? 2 : s === 8 ? 3 : 4;
+  const DAY = 864e5, label = s => Math.ceil(s / 2) - 1;
   function loadPast() {
     if (pastReq || !(S.score && S.score.h)) return;
     const bars = (iv, rng) => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(cx.SYM)}&interval=${iv}&range=${rng}`).then(j => {
@@ -355,15 +355,21 @@
       const m = signs.reduce((a, x) => a + x.s, 0) / signs.length, at = step(m, [-0.6, -0.3, 0.3001, 0.6, Infinity]);
       add('What are the latest signs?', 'What has happened around the stock lately. Not all of it counts toward the rating.', signs.map(x => `<div class="kb-r plain"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${x.l}</span><b class="${x.s > 0 ? 'up' : x.s < 0 ? 'dn' : 'na'}">${x.v}</b></div>`).join(''), 5, at, T5[at], ['Negative', 'Mostly negative', 'Mixed', 'Mostly positive', 'Positive'][at], 'Negative', 'Positive');
     }
-    // what $10,000 became in this stock's group, in a test on past data
+    // what $10,000 became in this stock's group, in a test on past data. The groups between the two Strong ones were tested
+    // with other scores than the labels have now (no b.groups): there, how often this score beat its peers
     const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers];
-    if (mine && every) {
+    const oc = (b.outcomes || {}).by_score, won = oc && oc[d.s] && oc[d.s].beat_peers;
+    if (!b.groups && on % 4 && fin(won)) {
+      const at = step(won, [0.44, 0.485, 0.5151, 0.55, Infinity]);
+      add('Have past ratings worked?', `How often stocks rated ${d.s} did better over the next 12 months than the typical US stock worth $300M or more, ${b.period}. This is a test on past data, not live results.`,
+        lbl('Beat the typical stock within a year') + bar(`Stocks rated ${d.s}`, won, T5[on], pct(won, 0)) + bar('All stocks', 0.5, 'g', '50%'), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
+    } else if (mine && every) {
       const at = step(mine.vs_peers_yr, [-0.05, -0.005, 0.005, 0.05, Infinity]), w = Math.max(mine.total, every.total) + 1, usd = x => `$${(Math.round((x.total + 1) * 100) * 100).toLocaleString('en-US')}`;
       add('Have past ratings worked?', `What $10,000 became in stocks rated ${G}, ${b.period}, after trading costs. The verdict compares them with owning every US stock worth $300M or more in equal amounts. This is a test on past data, not live results.`,
         lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
     }
     const me = ((b.by_score_tier || {})[d.z] || {})[d.s];
-    const oc = (b.outcomes || {}).by_score, h = oc && oc[d.s] && oc[d.s].halved, all = b.outcomes && b.outcomes.All && b.outcomes.All.halved;
+    const h = oc && oc[d.s] && oc[d.s].halved, all = b.outcomes && b.outcomes.All && b.outcomes.All.halved;
     if (fin(h) && fin(all)) {
       // by the worst 1 in 10 for its size where there are enough of them, else by how often its rating lost half; a company
       // more likely to fail than most is never low risk
@@ -373,7 +379,7 @@
     }
     const hold = (pf && pf.hold) || {};
     put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `
-      The test on past data bought every stock worth $300M or more with a rating, in equal amounts, and rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Buy stocks were kept until they fell below ${hold['Buy or better']}` : ''}. It used only what was known at the time and includes companies that later went bust or were bought out. Profit estimates joined the rating in December 2026 and are not part of it.` : ''}
+      The test on past data bought every stock worth $300M or more with a rating, in equal amounts, and rebalanced monthly after ${pct(pf.cost, 1)} trading costs${hold['Buy or better'] ? `. Stocks were bought at ${((b.groups || {})['Buy or better'] || [8])[0]} or higher and kept until they fell below ${hold['Buy or better']}` : ''}. It used only what was known at the time and includes companies that later went bust or were bought out. Profit estimates joined the rating in December 2026 and are not part of it.` : ''}
       ${d.h && d.hist.live ? `In the price chart, ratings before ${new Date(d.hist.live + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} were worked out later, week by week, with today’s method and only what was known at the time, without profit estimates. ` : ''}Past results don’t guarantee future returns. <a href="stock.html?s=%5EKEYN">See the Keyn Top Rated index</a>.`);
     put($('kr-grid'), out.join('')); $('kr-grid').className = 'kv-grid n' + (out.length || 1); show('kr-why', out.length > 0);
   }

@@ -7,7 +7,7 @@
   // ── Ratings and grades ──
   const LABELS = ['Strong Buy', 'Buy', 'Hold', 'Sell', 'Strong Sell'];
   const LABEL_CLS = { 'Strong Buy': 'sb', 'Buy': 'b', 'Hold': 'h', 'Sell': 's', 'Strong Sell': 'ss' };
-  const keynLabel = s => s <= 2 ? 'Strong Sell' : s === 3 ? 'Sell' : s <= 7 ? 'Hold' : s === 8 ? 'Buy' : 'Strong Buy';
+  const keynLabel = s => s <= 2 ? 'Strong Sell' : s <= 4 ? 'Sell' : s <= 6 ? 'Hold' : s <= 8 ? 'Buy' : 'Strong Buy';
   const fiveLabel = r => r < 1.5 ? 'Strong Sell' : r < 2.5 ? 'Sell' : r < 3.5 ? 'Hold' : r < 4.5 ? 'Buy' : 'Strong Buy';
   const GRADES = ['F', 'D-', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'];
   const grade = p => GRADES[Math.min(12, Math.floor(p * 13))];

@@ -1026,7 +1026,7 @@
     } catch (e) { /* keep the stored prices */ }
     if (live && live.state === 'REGULAR') setTimeout(refreshKeynQuotes, 60000);
   }
-  const KEYN_LBL = s => s >= 9 ? 'Strong Buy' : s === 8 ? 'Buy' : s >= 4 ? 'Hold' : s === 3 ? 'Sell' : 'Strong Sell';
+  const KEYN_LBL = s => s >= 9 ? 'Strong Buy' : s >= 7 ? 'Buy' : s >= 5 ? 'Hold' : s >= 3 ? 'Sell' : 'Strong Sell';
   function renderKeynHoldings() {
     const h = keyn.holdings || [];
     if (!h.length) return;
@@ -1475,7 +1475,7 @@
     updateTabs();
   }
 
-  const KEYN_CLS = s => s <= 2 ? 'ss' : s === 3 ? 's' : s <= 7 ? 'h' : s === 8 ? 'b' : 'sb';
+  const KEYN_CLS = s => s <= 2 ? 'ss' : s <= 4 ? 's' : s <= 6 ? 'h' : s <= 8 ? 'b' : 'sb';
   // ── The Keyn badge by the name, and the rating's own page ──
   // glance: plain verdicts on the business, the ones the screener filters on (/api/stock/<sym>/glance)
   let glance = null;

@@ -735,7 +735,8 @@ def kind_of(k, col, f=None):
 
 
 def keyn_label(s):
-    return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
+    """The words for a 1 to 10 rating; also in screener-lib.js (keynLabel), stock.js and stock-pages.js."""
+    return "Strong Sell" if s <= 2 else "Sell" if s <= 4 else "Hold" if s <= 6 else "Buy" if s <= 8 else "Strong Buy"
 
 
 def five_label(r):

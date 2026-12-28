@@ -1,6 +1,7 @@
 # Nightly KEYN Score refresh: updates the research data, rebuilds the scores and commits
 # data/score.json only when it changed (the host then redeploys from main). Runs Tuesday–Saturday
-# mornings, after each US trading day; can also be started by hand from the Actions tab.
+# mornings, after each US trading day; can also be started by hand from the Actions tab. Started on
+# another branch it's a preview: nothing is committed, the scores only go into the run's log.
 name: Score refresh
 
 on:
@@ -12,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: score-refresh
+  group: score-refresh-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +55,12 @@ jobs:
           path: .score-data
           key: score-data-${{ github.run_id }}
 
+      - name: Preview scores
+        if: github.ref != 'refs/heads/main'
+        run: python -m research.score.compare
+
       - name: Commit scores if changed
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "keyn-score-bot"
           git config user.email "keyn-score-bot@users.noreply.github.com"

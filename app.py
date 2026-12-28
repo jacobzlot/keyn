@@ -2267,22 +2267,20 @@ def _sector_rank(sym, sector):
     return (1 + sum(p > me for p in peers), len(peers)) if len(peers) >= 10 else None
 
 
-def _keyn_label(s):
-    return "Strong Sell" if s <= 2 else "Sell" if s == 3 else "Hold" if s <= 7 else "Buy" if s == 8 else "Strong Buy"
-
-
 def _load_ratings(sym):
     out = {"keyn": None, "technical": None, "wall_street": None, "grades": None}
     d = _score_data()
     st = d and d["stocks"].get(sym)
     if st and st.get("s"):
-        lab = _keyn_label(st["s"])
+        lab = screener_data.keyn_label(st["s"])
         out["keyn"] = {"score": st["s"], "label": lab, "as_of": d.get("as_of")}
         if st.get("n") is not None:   # v4: the 0–1000 points behind the rating, and the day's reading they move toward
             out["keyn"]["points"] = int(round(st["n"]))
             out["keyn"]["reading"] = st.get("nr")
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
+            if not grp.startswith("Strong") and "groups" not in bt:   # tested when Hold was 4 to 7 and Buy 8
+                raise KeyError("label changed since the backtest")
             pf = bt["portfolios"]
             # v3 files also hold the fair yardstick for an equal-weight pick: every stock of that size
             keys = [grp, "S&P 500"] + [pf[k] for k in ("peers", "ew") if pf.get(k) in pf["growth"]]

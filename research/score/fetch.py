@@ -15,6 +15,7 @@ import gzip
 import io
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -47,7 +48,12 @@ IFRS = {
     "EquityAttributableToOwnersOfParent": "StockholdersEquity", "Equity": "StockholdersEquity",
     "CashFlowsFromUsedInOperatingActivities": "NetCashProvidedByUsedInOperatingActivities",
     "ResearchAndDevelopmentExpense": "ResearchAndDevelopmentExpense",
+    "AdjustedWeightedAverageShares": "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageShares": "WeightedAverageNumberOfDilutedSharesOutstanding",
 }
+# currencies foreign companies report in, for the exchange rates (fx)
+CURRENCIES = ("EUR GBP JPY CNY HKD CAD AUD NZD CHF SEK NOK DKK KRW INR BRL MXN TWD ILS ZAR ARS CLP COP PEN TRY SGD RUB PHP IDR "
+              "THB MYR PLN HUF CZK AED SAR KZT VND").split()
 
 
 def path(*p):
@@ -164,6 +170,39 @@ def prices():
     _pool(one, items, 6, "prices")
 
 
+def shares():
+    """Today's shares of every stock: Yahoo's market value ÷ price, so every share class counts, in the units of the listing
+    (a depositary share may stand for several ordinary ones). shares.json.gz: {ticker: [shares, day]}."""
+    p, today = path("shares.json.gz"), str(date.today())
+    out, names = (load(p) if os.path.exists(p) else {}), [t["ticker"] for t in _tick()]
+    got = 0
+    for i in range(0, len(names), 150):
+        d = yahoo("https://query1.finance.yahoo.com/v7/finance/quote",
+                  {"symbols": ",".join(names[i:i + 150]), "fields": "marketCap,regularMarketPrice"}, crumb=True)
+        for q in ((d or {}).get("quoteResponse") or {}).get("result") or []:
+            if q.get("marketCap") and q.get("regularMarketPrice"):
+                out[q["symbol"]] = [q["marketCap"] / q["regularMarketPrice"], today]
+                got += 1
+    save(p, out)
+    log(f"shares: {got} of {len(names)}")
+
+
+def fx():
+    """Weekly exchange rates since 2009: fx.json.gz, {currency: [[days since 1970, units per dollar]]}."""
+    p = path("fx.json.gz")
+    out = load(p) if os.path.exists(p) else {}
+    for c in CURRENCIES:
+        d = yahoo(f"https://query1.finance.yahoo.com/v8/finance/chart/{c}=X",
+                  {"period1": START, "period2": int(time.time()), "interval": "1wk"})
+        r = (((d or {}).get("chart") or {}).get("result") or [None])[0]
+        if r and r.get("timestamp"):
+            rows = [[int(t // 86400), x] for t, x in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]) if x and x > 0]
+            if rows:
+                out[c] = rows
+    save(p, out)
+    log(f"exchange rates: {len(out)} of {len(CURRENCIES)}")
+
+
 def analysts():
     def one(t):
         p = path("analysts", t["ticker"] + ".json.gz")
@@ -205,30 +244,47 @@ def estimates():
 
 
 # ── SEC ────────────────────────────────────────────────────────────────────
+def main_currency(d):
+    """The currency a company reports in. Some add a few figures in dollars for convenience (Alibaba), and some changed
+    currency: of those its newest figures come in, the one with the most of them."""
+    n, last = {}, {}
+    for ns, names in (("us-gaap", CONCEPTS["us-gaap"]), ("ifrs-full", IFRS)):
+        for c in names:
+            for unit, rows in ((((d.get("facts") or {}).get(ns) or {}).get(c) or {}).get("units") or {}).items():
+                if re.fullmatch("[A-Z]{3}", unit) and rows:
+                    n[unit] = n.get(unit, 0) + len(rows)
+                    last[unit] = max(last.get(unit, ""), max(r["end"] for r in rows))
+    if not n:
+        return "USD"
+    new = date.fromisoformat(max(last.values()))
+    return max((u for u in n if (new - date.fromisoformat(last[u])).days <= 100), key=n.get)
+
+
 def extract_facts(d):
-    """SEC companyfacts JSON → the concept subset the panel uses."""
-    out = {}
+    """SEC companyfacts JSON → the concept subset the panel uses, all in the company's own currency (_ccy, if not dollars)."""
+    out, ccy = {}, main_currency(d)
+
+    def rows(c):
+        units = (c or {}).get("units") or {}
+        for unit, rs in units.items():
+            if unit == ccy or not re.fullmatch("[A-Z]{3}", unit):
+                return [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rs]
+        return None
     for ns, names in CONCEPTS.items():
         for n in names:
-            c = ((d.get("facts") or {}).get(ns) or {}).get(n)
-            if not c:
-                continue
-            for unit, rows in c["units"].items():
-                out[n] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
-                break
+            if x := rows(((d.get("facts") or {}).get(ns) or {}).get(n)):
+                out[n] = x
     ifrs = (d.get("facts") or {}).get("ifrs-full") or {}
     for n, key in IFRS.items():
-        c = ifrs.get(n)
-        if c and key not in out:
-            unit, rows = next(iter(c["units"].items()))
-            out[key] = [[r.get("start"), r["end"], r["val"], r.get("filed"), r.get("form")] for r in rows]
-            if unit not in ("USD", "shares"):
-                out["_ccy"] = unit
+        if key not in out and (x := rows(ifrs.get(n))):
+            out[key] = x
+    if ccy != "USD":
+        out["_ccy"] = ccy
     out["_annual"], out["_v"] = annual_rows(d), ANNUAL_V
     return out
 
 
-ANNUAL_V = 2   # bump when the yearly history changes, so refresh.py downloads every company again once
+ANNUAL_V = 3   # bump when what is kept changes, so refresh.py downloads every company again once
 
 
 def annual_rows(d):
