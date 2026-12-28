@@ -1,4 +1,4 @@
-"""What the Technicals and Options pages open on, picked from the screener table (screener_data.build).
+"""What the Technicals and Options pages start from, picked from the screener table (screener_data.build).
 
 signals(table)              stocks in a notable technical state, for technicals.html
 option_ideas(table, today)  stocks whose ratings, calm or earnings date suit an option trade, for options.html. The trade

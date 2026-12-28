@@ -2,7 +2,8 @@
    idea at a time on this stock's own candles, then one section per question and every signal in a table.
    "Open chart" gives the chart the whole screen (?chart=1), with tech-desk.js around it: there the stock can be switched in place
    and the screen split into up to four charts. The toolbar, the guide and the panel are about the chart that was touched last.
-   stock.js drives it: KeynTech.mount / redraw / unmount. The page is dark while it is open. */
+   stock.js drives it: KeynTech.mount / redraw / unmount. The page is dark while it is open.
+   technicals.html is the full view and nothing else (solo): it opens empty, and typing a ticker fills it. */
 (() => {
   'use strict';
   const C = window.KeynChart, M = window.KeynMath, Cell = window.KeynCell, { RANGES, IVS, IV_NAME, FIT, nearest, day, esc } = Cell, { fin } = M, { px, pct } = C, NA = '–';
@@ -23,17 +24,14 @@
   // same: one stock on all of them. cross: the pointer on one shows on the others. cells: what each showed last
   const SPLITS = { one: 1, cols: 2, rows: 2, four: 4 }, START = ['1Y', '1D', '5Y', '1M'];
   const split = (() => { const s = store.get('split', null) || {}, ok = c => c && typeof c.s === 'string' && RANGES.includes(c.r); return { kind: SPLITS[s.kind] ? s.kind : 'one', same: !!s.same, cross: s.cross !== false, cells: (Array.isArray(s.cells) ? s.cells : []).slice(0, 4).map(c => ok(c) ? { s: c.s, r: c.r, i: FIT[c.i] ? c.i : null } : {}) }; })();
-  // technicals.html and the header open the full view already split: ?split=four&with=NVDA,MSFT,AMZN names the stocks of
-  // the charts that were never used
-  const beside = (new URLSearchParams(location.search).get('with') || '').toUpperCase().split(',').filter(s => /^[A-Z0-9^][A-Z0-9.^=-]{0,11}$/.test(s)).slice(0, 3);
-  { const u = new URL(location.href), k = u.searchParams.get('split'); if (SPLITS[k]) { split.kind = k; store.set('split', split); }
-    if (k != null) { u.searchParams.delete('split'); u.searchParams.delete('with'); history.replaceState(history.state, '', u); } }   // read once: a reload keeps what was chosen since
+  // The header opens the full view already split: ?split=four. Read once, so a reload keeps what was chosen since
+  const asked = (() => { const u = new URL(location.href), k = u.searchParams.get('split'); if (k == null) return false; u.searchParams.delete('split'); history.replaceState(history.state, '', u); if (!SPLITS[k]) return false; split.kind = k; store.set('split', split); return true; })();
   // The stocks compared with, on every chart. INK: a colour each, none of them an average's
   const INK = ['#22d3ee', '#f472b6', '#a3e635'], QUICK = [['^GSPC', 'S&P 500'], ['^NDX', 'Nasdaq-100'], ['^RUT', 'Small companies']];
   let vs = (() => { const s = store.get('vs', null), old = store.get('set', {}); if (Array.isArray(s)) return s.filter(x => x && typeof x.s === 'string').slice(0, 3).map(x => ({ s: x.s, n: String(x.n || x.s), c: INK.includes(x.c) ? x.c : INK[0] })); return old && old.spy && old.spy.on ? [{ s: '^GSPC', n: 'S&P 500', c: INK[0] }] : []; })();   // it used to be a study, for the S&P 500 alone
 
   // cells: the charts. cur: the one touched last; data, src, chart, live and hoverI are its own, kept in step by take()
-  let root = null, opts = {}, cells = [], cur = null, data = null, src = null, chart = null, live = null, hoverI = null, figs = [];
+  let root = null, opts = {}, solo = false, cells = [], cur = null, data = null, src = null, chart = null, live = null, hoverI = null, figs = [];
   const $ = q => root && root.querySelector(q);
   let page = '', pg = null, desk = null, side = store.get('side', true) !== false;   // page: the stock this page is about, pg: its readings, for the sections. The full view can be on another one
   const take = () => { ({ data, src, chart, live, hover: hoverI } = cur); };
@@ -47,14 +45,22 @@
 
   // ── Opening and closing ──────────────────────────────────────────────────
   function mount(el, o) {
-    root = el; opts = { ...o }; page = opts.symbol; pg = null; codeRain(); root.innerHTML = skeleton(); addEventListener('popstate', onPop); cells = [cur = cell(range, ivPref)]; cur.sym = page;
-    if (wanted()) fill(true);   // a link straight to the full view
-    root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit); root.addEventListener('pointerdown', touched, true); root.addEventListener('focusin', touched); document.addEventListener('click', away); document.addEventListener('keydown', onKey); addEventListener('resize', size);
-    cur.open(page); if (KEEP) KEEP.start({ alerts: alertsMoved, drawn: s => cells.forEach(c => { if (c.sym === s && c.chart) c.chart.reload(true); }) });
+    root = el; opts = { ...o }; solo = !!opts.solo; page = solo ? null : opts.symbol; pg = null; if (!solo) codeRain();
+    if (solo && !opts.symbol) { if (!asked) split.kind = 'one'; split.cells = []; }   // an empty desk
+    root.innerHTML = skeleton(); addEventListener('popstate', onPop); 
+    // Several charts come back as they were left, with the one in the address in use. at: which of them it is
+    const at = solo && !narrow() ? split.cells.slice(0, SPLITS[split.kind]).findIndex(c => c.s && c.s === opts.symbol) : -1, w0 = at > 0 ? split.cells[0] : {}; cells = [cur = cell(w0.r || range, w0.i || ivPref)]; cur.sym = at > 0 ? w0.s : opts.symbol || ''; if (opts.lists) side = true;
+    if (solo || wanted()) fill(true);   // a link straight to the full view
+    root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit); root.addEventListener('pointerdown', touched, true); root.addEventListener('focusin', touched); document.addEventListener('click', away); document.addEventListener('keydown', onKey); addEventListener('resize', size); if (solo) document.addEventListener('keydown', typing);
+    cur.open(cur.sym); if (at > 0) turnTo(cells[at]); if (solo && cur.sym) about(); if (solo && !cur.sym) { if (opts.lists && desk && narrow()) desk.open(true); else find1st(); } if (KEEP) KEEP.start({ alerts: alertsMoved, drawn: s => cells.forEach(c => { if (c.sym === s && c.chart) c.chart.reload(true); }) });
   }
+  // Without a stock the cursor waits in the search box; a phone would put its keyboard over the chart, so there it waits for a tap.
+  // With one, typing letters anywhere starts the next ticker
+  const find1st = () => { if (desk && !narrow()) desk.find(); };
+  const typing = e => { if (!e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z^]$/i.test(e.key) && !document.querySelector('dialog[open]') && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) { menu(); find1st(); } };
   function unmount() {
     if (KEEP) KEEP.stop(); clearTimeout(noteT); noteFor = ''; stopRain(); leave(); cells.forEach(c => c.destroy()); cells = []; removeEventListener('popstate', onPop);
-    document.removeEventListener('click', away); document.removeEventListener('keydown', onKey); removeEventListener('resize', size);
+    document.removeEventListener('click', away); document.removeEventListener('keydown', onKey); document.removeEventListener('keydown', typing); removeEventListener('resize', size);
     if (root) { root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('submit', onSubmit); root.removeEventListener('pointerdown', touched, true); root.removeEventListener('focusin', touched); root.innerHTML = ''; }
     root = cur = pg = data = src = chart = live = hoverI = null; figs = [];
   }
@@ -73,6 +79,7 @@
   });
   function fail(c, e) {
     if ((e.status === 401 || e.status === 402) && window.KeynLock) {   // a Keyn Unlocked feature
+      if (solo) { build(); return c.message(KeynLock.html({ feature: 'technicals', dark: true })); }
       stopRain(); leave(); cells.forEach(x => x.destroy()); cells = []; root.innerHTML = `<div class="tx-locked">${KeynLock.html({ feature: 'technicals', dark: true })}</div>`; if (opts.onLocked) opts.onLocked(); return;
     }
     if (!full) { cells.forEach(x => x.destroy()); cells = []; root.innerHTML = `<div class="tx-empty">Technicals aren’t available for ${esc(c.sym)}.</div>`; return; }
@@ -86,7 +93,7 @@
   }
   function rate() { if (desk && data) desk.rating(data.rating, cur.next); }
   // The address, the title and what surrounds the charts follow the one touched last
-  function about() { take(); if (desk) { desk.symbol(cur.sym); if (live) desk.quote(live); } rate(); if (full) history.replaceState(history.state, '', address(true)); document.title = `Keyn | ${cur.sym}`; }
+  function about() { take(); if (desk) { desk.symbol(cur.sym); if (live) desk.quote(live); } rate(); if (full) history.replaceState(history.state, '', address(true)); document.title = cur.sym ? `Keyn | ${cur.sym}` : 'Keyn – Technicals'; }
   function turnTo(c) { if (!c || c === cur) return; if (chart) chart.rest(); const was = cur; cur = c; mark(); about(); look(was); look(c); size(); sync(); teach(); }
   const touched = e => { if (cells.length > 1) turnTo(cells.find(c => c.el.contains(e.target))); };
   function mark() { cells.forEach(c => c.el.classList.toggle('on', c === cur)); }
@@ -96,10 +103,10 @@
   function arrange() {
     const grid = $('.tx-cv'); if (!grid) return; const kind = full && !narrow() ? split.kind : 'one', n = SPLITS[kind], more = [];
     if (cells.length > n) { const stay = [cur, ...cells.filter(c => c !== cur)].slice(0, n); cells = cells.filter(c => stay.includes(c) || c.destroy()); }
-    while (cells.length < n) { const n0 = cells.length, w = split.cells[n0] || {}, b = !w.s && beside[n0 - 1], c = cell(w.r || (b ? '1Y' : START[n0]), w.i || null); cells.push(c); more.push([c, split.same ? cur.sym : w.s || b || cur.sym]); }
+    while (cells.length < n) { const n0 = cells.length, w = split.cells[n0] || {}, c = cell(w.r || (solo ? '1Y' : START[n0]), w.i || null); cells.push(c); more.push([c, split.same ? cur.sym : w.s || (solo ? '' : cur.sym)]); }
     grid.dataset.split = kind; cells.forEach(c => { if (c.el.parentNode !== grid) grid.append(c.el); }); more.forEach(([c, s]) => c.open(s)); mark();
   }
-  function save() { if (!full || narrow()) return; split.cells = [...cells.map(c => ({ s: c.sym, r: c.range, i: c.iv })), ...split.cells.slice(cells.length)]; store.set('split', split); }
+  function save() { if (!full || narrow() || !cells.some(c => c.sym)) return; split.cells = [...cells.map(c => ({ s: c.sym, r: c.range, i: c.iv })), ...split.cells.slice(cells.length)]; store.set('split', split); }
   function setSplit(kind) { const was = cells.length; split.kind = kind; arrange(); save(); if (cells.length > was) turnTo(cells[was]); apply(); sync(); }
   function hover(c, i, v) {
     if (cells.length > 1) { const q = split.cross ? c.spot(i, v) : null; cells.forEach(x => { if (x !== c && x.chart) x.chart.cross(q && x.sym !== c.sym ? { ...q, v: null } : q); }); }
@@ -182,7 +189,7 @@
   function menu(id) { if (root) root.querySelectorAll('.tx-dd').forEach(w => { const o = w.dataset.dd === id && w.lastElementChild.hidden; w.lastElementChild.hidden = !o; w.firstElementChild.setAttribute('aria-expanded', String(o)); }); }
   const menuOpen = id => { const m = $(`.tx-m-${id}`); return !!m && !m.hidden; };
   const away = e => { if (root && !e.target.closest('.tx-dd') && document.contains(e.target)) menu(); };
-  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !e.defaultPrevented && !cells.some(c => c.chart && c.chart.holding())) { if (desk && desk.isOpen() && narrow()) desk.open(false, true); else close(); } };
+  const onKey = e => { if (e.key !== 'Escape' || !root) return; if ([...root.querySelectorAll('.tx-menu')].some(m => !m.hidden)) menu(); else if (full && !(solo && !narrow()) && !e.defaultPrevented && !cells.some(c => c.chart && c.chart.holding())) { if (desk && desk.isOpen() && narrow()) desk.open(false, true); else if (!solo) close(); } };
   function studiesMenu() {
     const g = [...new Set(C.STUDIES.map(s => s.g))];
     $('#tx-sts').innerHTML = g.map(k => `<h4>${k}</h4>${C.STUDIES.filter(s => s.g === k).map(s => { const q = mine[s.id]; return `<div class="tx-st${q.on ? ' on' : ''}"><button type="button" class="tx-mi" data-study="${s.id}" aria-pressed="${q.on}"><i class="tx-sw" style="background:${s.c}"></i><span><b>${s.name}</b><em>${s.say}</em></span><i class="tx-ck"></i></button>${q.on && s.set ? `<div class="tx-set">${s.set.map(p => p.pick ? `<select data-p="${s.id}.${p.k}" aria-label="Type of average">${p.pick.map(x => `<option${x === q[p.k] ? ' selected' : ''}>${x}</option>`).join('')}</select>` : `<label>${p.label}<input type="number" inputmode="numeric" min="${p.lo}" max="${p.hi}" value="${q[p.k]}" data-p="${s.id}.${p.k}"></label>`).join('')}</div>` : ''}</div>`; }).join('')}`).join('') + '<button type="button" class="tx-reset" data-reset>Back to the usual set</button>';
@@ -196,6 +203,7 @@
     $('[data-dd="set"] .tx-n').textContent = Object.values(mine).filter(q => q.on).length; { const b = $('[data-dd="vs"] .tx-n'); b.textContent = vs.length; b.hidden = !vs.length; }
     const kind = cells.length > 1 ? split.kind : 'one'; $('[data-dd="lay"] .tx-db svg').innerHTML = LAY[kind].replace(/^<svg[^>]*>|<\/svg>$/g, ''); root.querySelectorAll('[data-split]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.split === kind))); root.querySelectorAll('[data-link]').forEach(b => { b.setAttribute('aria-pressed', String(split[b.dataset.link])); b.disabled = kind === 'one'; });
     $('[data-guide]').setAttribute('aria-pressed', String(guide)); $('.tx-main').classList.toggle('guide', guide); $('.tx-guide').hidden = !guide; panel(); alertsMenu();
+    ['[data-guide]', '[data-pic]', '[data-dd="vs"] .tx-db', '[data-dd="al"] .tx-db'].forEach(q => { const b = $(q); if (b) b.disabled = !cur.sym; });   // they need a stock
   }
   // A chart shows the visitor's own studies, or the lesson that is open
   function look(c) {
@@ -211,11 +219,11 @@
   // ── The full view ──
   // Opening it adds a step to the history, so Back closes it. ?chart=1 in the address opens it straight away
   const narrow = () => innerWidth < 1000, wanted = () => new URLSearchParams(location.search).get('chart') === '1';
-  function address(on) { const u = new URL(location.href); u.searchParams.set('s', cur.sym); u.searchParams.delete('symbol'); if (on) u.searchParams.set('chart', '1'); else u.searchParams.delete('chart'); return u.pathname + u.search + '#technicals'; }
+  function address(on) { const u = new URL(location.href); if (cur.sym) u.searchParams.set('s', cur.sym); else u.searchParams.delete('s'); u.searchParams.delete('symbol'); if (solo) return u.pathname + u.search; if (on) u.searchParams.set('chart', '1'); else u.searchParams.delete('chart'); return u.pathname + u.search + '#technicals'; }
   function fill(on) {
     if (full === on || on && !window.KeynDesk) return; full = on; document.documentElement.classList.toggle('tx-full', on);
     if (on) {
-      desk = KeynDesk.create({ price: money, onPick: change, onClose: close, onSide: v => { if (!narrow()) { side = v; store.set('side', v); if (v && guide) { guide = false; sync(); apply(); cur.frame(true); } } } });
+      desk = KeynDesk.create({ price: money, lead: solo, start: opts.start, onPick: change, onClose: close, onSide: v => { if (!narrow()) { side = v; store.set('side', v); if (v && guide) { guide = false; sync(); apply(); cur.frame(true); } } } });
       desk.symbol(cur.sym); desk.small(narrow()); if (live) desk.quote(live); rate();
     } else { if (desk) desk.destroy(); desk = null; const c = cells.find(x => x.sym === page); if (c) { cur = c; take(); } }
     const box = $('.tx-box, .tx-boot'); if (box) box.classList.toggle('full', on); if (desk) { place(); panel(); } arrange(); if (!root || !chart) return;
@@ -226,11 +234,12 @@
   function panel() { if (!desk) return; if (!narrow()) desk.open(side && !guide); const m = $('.tx-main'); if (m) m.classList.toggle('side', !narrow() && desk.isOpen()); }
   function open() { if (full) return; history.pushState({ tx: 1 }, '', address(true)); fill(true); if (desk) desk.focus(); }
   function close() {
-    if (!full) return; if (cur.sym !== page) return location.replace(address(false));   // the page behind is about another stock
+    if (solo) return opts.onClose(); if (!full) return; if (cur.sym !== page) return location.replace(address(false));   // the page behind is about another stock
     if (history.state && history.state.tx) return history.back(); leave();
   }
   function leave() { if (!full) return; fill(false); if (wanted()) history.replaceState(null, '', address(false).replace('#technicals', location.hash)); }
   function onPop() {
+    if (solo) return;
     const on = wanted(), sym = (new URLSearchParams(location.search).get('s') || page).toUpperCase(); if (!root) return;
     if (on) { fill(true); change(sym); return; } if (!full) return;
     fill(false); document.title = `Keyn | ${page}`; if (cur.sym !== page) { cur.open(page); take(); } const b = $('[data-full]'); if (b) b.focus({ preventScroll: true });
@@ -241,6 +250,7 @@
   }
   function onClick(e) {
     const t = e.target, d = k => { const b = t.closest(`[data-${k}]`); return b ? b.dataset[k] : null; };
+    if (solo && t.closest('.tc.blank')) return find1st();   // an empty chart: the next ticker typed is for it
     const db = t.closest('.tx-db'); if (db) { const id = db.parentNode.dataset.dd; if (id === 'set') studiesMenu(); if (id === 'vs') compareMenu(); if (id === 'al') { say(''); alertsMenu(); if (!menuOpen('al') && KEEP) KEEP.seen(); } menu(id); if (id === 'al' && menuOpen('al') && !narrow() && KEEP.state.on) $('.tx-af input').focus(); if (id === 'vs' && menuOpen('vs') && !vs.length && !narrow()) vsFind.input.focus(); return; }
     if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
     if (d('noal')) return dropAlert(+d('noal')); if (d('nosay') != null) { const was = noteFor; note(''); if (was) KEEP.seen(); return notice(); } if (d('go') && full && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); menu(); return change(d('go')); }

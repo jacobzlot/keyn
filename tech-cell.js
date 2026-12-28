@@ -3,7 +3,7 @@
    or up to four side by side in the full view, and says what they show:
      const c = KeynCell.create({ sym, range, iv, money(c, v), few(c), vs(), ready(c), fail(c, e), shown(c), quote(c), moved(c), report(c), hover(c, i, v), drawn(c) });
      c.el                              the element, for the page to place
-     c.open(sym), c.set({ range, iv }), c.show(), c.frame(quick), c.message(html), c.compare(), c.destroy()
+     c.open(sym) ('': an empty chart), c.set({ range, iv }), c.show(), c.frame(quick), c.message(html), c.compare(), c.destroy()
      c.sym, c.range, c.iv (null: the range's own), c.data, c.src, c.live, c.chart, c.hover, c.next    what is on show now
    Data: /api/stock/<sym>/technicals (daily candles and readings), /technicals/bars (every other candle size), /live, /profile. */
 (() => {
@@ -94,20 +94,26 @@
 
   function create(o) {
     const el = document.createElement('section'), ext = {}, days = {}; el.className = 'tc';
-    el.innerHTML = '<header class="tc-h"><b></b><span></span><strong></strong><em></em></header><div class="tc-c"></div><div class="tx-msg" role="status" hidden></div>';
-    const $ = q => el.querySelector(q), note = $('.tx-msg');
+    el.innerHTML = '<header class="tc-h"><b></b><span></span><strong></strong><em></em></header><div class="tc-c"></div><div class="tx-msg" role="status" hidden></div><button type="button" class="tx-db tc-add">Add a stock</button>';
+    const $ = q => el.querySelector(q), note = $('.tx-msg'), NONE = { blank: true, error: true };
     let req = 0, beat = 0, fails = 0, turn = 0, dead = false;
     const me = { el, sym: '', range: o.range, iv: o.iv || null, data: null, src: null, live: null, chart: null, hover: null, next: null };
     const size = () => sizeOf(me.range, me.iv), extKey = () => `${me.sym}:${me.range}:${picked(me.range, me.iv) ? me.iv : 'auto'}`;
 
     // Another stock: its candles first, then what is drawn on and beside them
     function open(sym) {
-      const id = ++req; clearTimeout(beat); fails = 0; Object.assign(me, { sym, data: null, src: null, live: null, hover: null, next: null }); if (me.chart) me.chart.source(null); message(''); head(); load(); pulse();
+      const id = ++req; clearTimeout(beat); fails = 0; Object.assign(me, { sym, data: null, src: null, live: null, hover: null, next: null }); message(''); head(); el.classList.toggle('blank', !sym);
+      if (!sym) return blank(); if (me.chart) me.chart.source(null); load(); pulse();
       reported(sym).then(r => { if (id !== req || dead) return; me.next = r && r.next ? `${r.sure ? '' : 'around '}${day(dayIn(r.next), { month: 'short', day: 'numeric' })}` : null; me.report = r; o.report(me); if (me.src && !me.src.error && me.chart) { dress(); me.chart.tick(); } });
       readings(sym).then(d => {
         if (id !== req || dead) return; me.data = d; if (me.chart) me.chart.destroy(); o.ready(me);
         me.chart = C.create($('.tc-c'), { sym, money: v => o.money(me, v), ivName: k => IV_NAME[k], onHover: (i, v) => { me.hover = i; o.hover(me, i, v); }, onDraw: a => o.drawn(me, a), onAlert: v => o.alert(me, v), onUnalert: a => o.unalert(me, a) }); o.made(me); show();
       }, e => { if (id === req && !dead) o.fail(me, e); });
+    }
+    // Nothing to show yet: the tools and the paper, waiting for a stock
+    function blank() {
+      o.ready(me); if (me.chart) me.chart.destroy(); me.src = NONE;
+      me.chart = C.create($('.tc-c'), { sym: '', money: v => o.money(me, v), onAlert() {}, onUnalert() {} }); $('.txc-rail').inert = true; me.chart.source(NONE); o.shown(me);
     }
     function message(html) { note.hidden = !html; note.innerHTML = html || ''; }
     // The line over the chart, seen when there are more than one
@@ -117,6 +123,7 @@
     }
 
     function load() {
+      if (!me.sym) return;
       const sym = me.sym, key = extKey(); if (size() === '1d' || ext[key]) return; ext[key] = { loading: true };
       getJSON(barsURL(sym, me.range, me.iv), { ms: 25000 }).then(j => { ext[key] = fromBars(j, key, me.live && me.live.state); }, () => { ext[key] = { error: true }; }).then(() => { if (!dead && me.data && me.sym === sym && extKey() === key) show(); });
     }
@@ -138,7 +145,7 @@
     function frame(quick) { const q = me.src; if (!q || q.error || !me.chart) return; const n = q.s.c.length, few = o.few(me); me.chart.window(few ? Math.max(0, n - few) : q.from, n - 1, quick); }
 
     async function pulse() {
-      clearTimeout(beat); if (dead || document.hidden) return; const id = req, mine = ++turn; let next;
+      clearTimeout(beat); if (dead || document.hidden || !me.sym) return; const id = req, mine = ++turn; let next;
       try {
         const q = await getJSON(`${path(me.sym)}/live`); if (dead || id !== req || mine !== turn) return;
         if (!q || !fin(q.price)) throw new Error('no price'); me.live = q; fails = 0; next = PACE[q.state] || 300; head(); o.quote(me); follow(); keepUp();

@@ -233,12 +233,19 @@
     const maName = id => `${state[id].n}-${src.unit} average`, MAS = ['ma0', 'ma1', 'ma2', 'ma3'];
 
     // ── Paint ──
+    // No stock yet: the paper the candles will be drawn on
+    function bare(W) {
+      const w = W - 66, h = H - 28, nx = Math.max(3, Math.round(w / 120)), ny = Math.max(3, Math.round(h / 110)); ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 1; i < nx; i++) { const x = Math.round(i * w / nx) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+      for (let i = 1; i <= ny; i++) { const y = Math.round(i * h / ny) - 0.5; ctx.moveTo(0, y); ctx.lineTo(w, y); }
+      ctx.stroke();
+    }
     function paint() {
       const W = Math.round(stage.clientWidth); if (W < 120) return;
       const DPR = Math.min(3, window.devicePixelRatio || 1); H = Math.round(stage.clientHeight);
       if (cv.width !== Math.round(W * DPR) || cv.height !== Math.round(H * DPR)) { cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); ctx.textBaseline = 'middle';
-      stage.classList.toggle('loading', !src);
+      stage.classList.toggle('loading', !src); if (src && src.blank) { geo = null; return bare(W); }
       if (!src || src.error) { geo = null; if (src) { font(500, 14); ctx.fillStyle = COL.muted; ctx.textAlign = 'center'; ctx.fillText('No candles for this range right now.', W / 2, H / 2); } return; }
       const s = src.s, N0 = n(), small = W < 560, AX = small ? 54 : 66, XB = 28, GAP = 14, pw = W - AX, ids = paneIds(), paneH = ids.length ? lesson && ids.length === 1 ? clamp((H - XB) * 0.27, 90, 190) : clamp((H - XB) * 0.17, 66, 110) : 0, mainH = H - XB - ids.length * (paneH + GAP), bottom = H - XB;
       const step = pw / (view.b - view.a), i0 = clamp(Math.floor(view.a), 0, N0 - 1), i1 = clamp(Math.ceil(view.b) - 1, 0, N0 - 1), shown = type === 'heikin' ? calc('heikin', () => M.heikin(s)) : s;
