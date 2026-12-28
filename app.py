@@ -39,6 +39,7 @@ import rivals
 import screener_data
 import technical
 import tech_analysis
+import tool_picks
 import sentiment_model
 import table_copy
 
@@ -743,10 +744,13 @@ def api_cards():
             out[s] = {"symbol": s, "name": q.get("shortName") or q.get("longName") or s,
                       "price": price, "change": move, "changePct": chg,
                       "prevClose": sp.get("prevClose"), "marketCap": q.get("marketCap"),
-                      "score": (scores.get(s) or {}).get("s")}
+                      "score": (scores.get(s) or {}).get("s"), "spark": sp.get("spark") or []}
         return out
     try:
-        return json_response(cached("cards:" + ",".join(sorted(syms)), 120, load), 120)
+        out = cached("cards:" + ",".join(sorted(syms)), 120, load)
+        if request.args.get("spark") != "1":      # today's line, for the search results
+            out = {s: {k: v for k, v in c.items() if k != "spark"} for s, c in out.items()}
+        return json_response(out, 120)
     except Exception as e:
         return error_response(e)
 
@@ -887,6 +891,10 @@ def _some_days(days, most=OPTIONS_DAYS):
 OPTION_FIELDS = ("strike", "bid", "ask", "lastPrice", "volume", "openInterest", "impliedVolatility")
 
 
+def _option_rows(day, side):
+    return [[c.get(f) or 0 for f in OPTION_FIELDS] for c in day.get(side) or [] if c.get("strike")]
+
+
 def _all_options(symbol):
     """Every expiry day's contracts, each as a list in the order of OPTION_FIELDS. A day that can't be read is left
     out, and asked for again a minute later; the days that were read are kept by _options."""
@@ -901,8 +909,7 @@ def _all_options(symbol):
         except Exception as e:
             print(f"[options] {symbol} {d}: {type(e).__name__}: {e}")
             return None
-        rows = lambda side: [[c.get(f) or 0 for f in OPTION_FIELDS] for c in o.get(side) or [] if c.get("strike")]
-        out = {"exp": d, "calls": rows("calls"), "puts": rows("puts")}
+        out = {"exp": d, "calls": _option_rows(o, "calls"), "puts": _option_rows(o, "puts")}
         return out if out["calls"] or out["puts"] else None
 
     q = first.get("quote") or {}
@@ -919,6 +926,63 @@ def api_options_all():
         return json_response(cached(f"optall:{symbol}", 60, lambda: _all_options(symbol)), 60)
     except Exception as e:
         return error_response(e)
+
+
+def _near_expiry(days, now, want, after=0):
+    """The expiry day closest to `want` days from now, none before `after` days; None when there is none."""
+    ahead = [d for d in days if d > now + max(0, after - 1) * 86400]
+    return min(ahead, key=lambda d: abs(d - now - want * 86400)) if ahead else None
+
+
+def _option_day(symbol, want, after):
+    """One expiry day in the compact form of _all_options."""
+    first = ((_options(symbol).get("optionChain") or {}).get("result") or [None])[0]
+    exp = _near_expiry((first or {}).get("expirationDates") or [], time.time(), want, after)
+    if not exp:
+        return {"fields": OPTION_FIELDS, "quote": {}, "day": None}
+    res = ((_options(symbol, str(exp)).get("optionChain") or {}).get("result") or [{}])[0]
+    o, q = (res.get("options") or [{}])[0], res.get("quote") or first.get("quote") or {}
+    day = {"exp": exp, "calls": _option_rows(o, "calls"), "puts": _option_rows(o, "puts")}
+    return {"fields": OPTION_FIELDS, "day": day if day["calls"] and day["puts"] else None,
+            "quote": {k: q.get(k) for k in ("regularMarketPrice", "regularMarketTime", "marketState")}}
+
+
+@app.route("/api/options/day")
+def api_options_day():
+    """The expiry about ?days= from now, not before ?after= days: what a trade idea is priced from (options.js)."""
+    symbol = valid_symbol(request.args.get("symbol", ""))
+    days, after = (request.args.get(k, d, type=int) for k, d in (("days", 30), ("after", 0)))
+    if days is None or after is None or not (0 < days <= 800 and 0 <= after <= 800):
+        return jsonify({"error": "days and after must be numbers up to 800"}), 400
+    try:
+        return json_response(cached(f"optday:{symbol}:{days}:{after}", 60, lambda: _option_day(symbol, days, after)), 60)
+    except Exception as e:
+        return error_response(e)
+
+
+def _tool_picks(pick):
+    """A pick from the screener table (tool_picks.py). The saved copy of a fresh deploy may miss a column."""
+    if not db.enabled():
+        return jsonify({"error": "database not configured"}), 503
+    try:
+        t = _screen_table_now() or _screen_table()
+        return json_response(pick(t), 30 if t.get("saved") else 600)
+    except Exception as e:
+        log.exception("tool picks failed")
+        return error_response(e)
+
+
+@app.route("/api/options/ideas")
+def api_options_ideas():
+    """Stocks that suit an option trade, by what is expected of them, for options.html."""
+    now = datetime.datetime.now(NY).date()
+    return _tool_picks(lambda t: tool_picks.option_ideas(t, now))
+
+
+@app.route("/api/technicals/signals")
+def api_technicals_signals():
+    """Stocks near their highs, oversold, on unusual volume and so on, for technicals.html."""
+    return _tool_picks(tool_picks.signals)
 
 
 # ── API: Nasdaq IPO calendar ──────────────────────────────────────────────────

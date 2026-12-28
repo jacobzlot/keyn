@@ -4,7 +4,8 @@
  *
  * Opens on a click, Ctrl K (Cmd K on a Mac) or "/". Empty, it shows stocks for you, the markets and screens; typing finds
  * stocks and ETFs (/api/search), indexes, coins, futures, pages of the site and lists of stocks. The tabs under the
- * box narrow both to one kind. Up and down move through everything on show, Enter opens it.
+ * box narrow both to one kind. Up and down move through everything on show, Enter opens it. Beside the results is a look at
+ * the one that is lit (peek): its price, the past year and links to its pages. Below 1000px there is no room for it.
  */
 (function () {
   'use strict';
@@ -58,7 +59,7 @@
   ].map(c => [c[0], c[1], (c[2] || '') + ' futures']), k => ({ ticker: k + '=F', label: '/' + k }));
   // For the ETFs tab before anything is known about the visitor
   const FUNDS = [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq-100'], ['VOO', 'Vanguard S&P 500'], ['IWM', 'Russell 2000'], ['VTI', 'Total US market'], ['SCHD', 'US dividend stocks'], ['GLD', 'Gold'], ['TLT', 'Long-term Treasuries']]
-    .map(([ticker, name]) => ({ ticker, name }));
+    .map(([ticker, name]) => ({ ticker, name, etf: true }));
   // Keyn's screens (screener-lib.js) worth offering: id -> short name
   const SCREENS = {
     gainers: 'Top gainers', losers: 'Top losers', 'earnings-week': 'Reporting this week',
@@ -98,6 +99,10 @@
     ['globe', 'Macro', 'Inflation, growth, jobs and trade by country', 'macro.html', 'economy economic world map gdp cpi unemployment'],
     ['calendar', 'Earnings calendar', 'Who reports this week', '/markets#earnings', 'reports results'],
     ['filter', 'Stock screener', 'Filter every US stock', 'screener.html', 'filter screens tools'],
+    ['candles', 'Charts', 'Full screen, up to four at once', 'technicals.html#charts', 'chart draw split candles tools'],
+    ['pulse', 'Technicals', 'Look up any stock’s signals', 'technicals.html', 'technical analysis rsi oversold overbought signals tools'],
+    ['payoff', 'Options', 'Look up any stock’s options', 'options.html', 'calls puts chain strategies strategy tools'],
+    ['payoff', 'Option trade ideas', 'If a stock rises, falls or stays put', 'options.html#ideas', 'suggestions'],
     ['briefcase', 'Portfolio', 'Your holdings and how they are doing', 'portfolio.html', 'holdings positions'],
     ['list', 'Lists', 'Stocks you are keeping an eye on', 'portfolio.html#lists', 'watchlist'],
     ['trophy', 'Community', 'Investors and analysts, ranked by results', 'community.html', 'leaderboard people members'],
@@ -125,7 +130,7 @@
       .replace(/[\s,–-]+$/, '').replace(/,? (?:Incorporated|Inc|Corporation|Corp|Limited|Ltd|PLC|PBC)\.?$/i, '');
     return t.length > 1 ? t : n;
   };
-  const toItem = r => ({ ticker: r.symbol, name: shortName(r.name || r.symbol), price: r.price, pct: r.change_pct });
+  const toItem = r => ({ ticker: r.symbol, name: shortName(r.name || r.symbol), price: r.price, pct: r.change_pct, etf: !!r.is_etf });
 
   // How well something fits what was typed: 0 is it, 1 ticker starts with it, 2 name starts with it, 3 a word does,
   // 4 somewhere inside (three letters and up), 9 not at all
@@ -216,7 +221,7 @@
   const pctCls = v => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn');
   const priceTxt = v => (v == null ? '' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }));
 
-  let dlg = null, input = null, body = null, tab = 'all';
+  let dlg = null, input = null, body = null, peek = null, tab = 'all';
   let drawn = null;          // what the window shows: tab and query
   let eager = false;         // Enter was pressed before the answer was there: open the first result when it is
   let ask = 0, debounce = null;
@@ -226,10 +231,11 @@
     dlg.className = 'khs'; dlg.id = 'khs'; dlg.setAttribute('aria-label', 'Search');
     dlg.innerHTML = `<div class="khs-top"><img class="khs-logo" src="content/brand/webp/keyn-logo.webp" alt="" />${icon('search')}<input id="search-input" type="text" placeholder="Search a company, ticker, page or topic" autocomplete="off" autocapitalize="off" spellcheck="false"
         role="combobox" aria-expanded="true" aria-controls="khs-body" aria-autocomplete="list" aria-label="Search stocks, funds, markets and pages" /><button type="button" class="khs-x" aria-label="Close search"><span>Esc</span>${icon('close')}</button></div>
-      <div class="khs-tabs" role="group" aria-label="Show">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === 'all'}">${n}</button>`).join('')}</div>
-      <div class="khs-body" id="khs-body" role="listbox" aria-label="Results"></div>`;
+      <div class="khs-bar"><div class="khs-tabs" role="group" aria-label="Show">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === 'all'}">${n}</button>`).join('')}</div></div>
+      <div class="khs-main"><div class="khs-body" id="khs-body" role="listbox" aria-label="Results"></div><aside class="khs-peek" aria-label="A closer look"></aside></div>
+      <div class="khs-foot" aria-hidden="true"><div><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Open</span><span><kbd>Esc</kbd>Close</span></div></div>`;
     document.body.appendChild(dlg);
-    input = dlg.querySelector('input'); body = dlg.querySelector('.khs-body');
+    input = dlg.querySelector('input'); body = dlg.querySelector('.khs-body'); peek = dlg.querySelector('.khs-peek');
 
     input.addEventListener('input', () => { eager = false; refresh(); });
     input.addEventListener('keydown', onKey);
@@ -239,8 +245,14 @@
       const b = e.target.closest('[data-tab]');
       if (b) pickTab(b.dataset.tab);
     });
-    body.addEventListener('pointermove', e => { const x = e.target.closest('.khs-o'); if (x && !x.classList.contains('on')) mark(x); });
-    body.addEventListener('click', e => {
+    // On its way to the closer look the pointer crosses other rows: heading right, a row lights up only when it is rested on
+    let aim = null;
+    body.addEventListener('pointermove', e => {
+      clearTimeout(aim); const x = e.target.closest('.khs-o'); if (!x || x.classList.contains('on')) return;
+      if (e.pointerType === 'mouse' && e.movementX > Math.abs(e.movementY)) aim = setTimeout(() => mark(x), 130); else mark(x);
+    });
+    body.addEventListener('pointerleave', () => clearTimeout(aim));
+    dlg.querySelector('.khs-main').addEventListener('click', e => {
       if (e.target.closest('.khs-clear')) { writeJ(localStorage, 'keyn_recent', []); home.foryouKey = null; loadForYou().then(refresh); return; }
       const more = e.target.closest('.khs-more');
       if (more) { pickTab(more.dataset.tab); return; }
@@ -267,21 +279,28 @@
     return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
   };
   const known = i => { const q = home.quote[i.ticker]; return q && q.price != null ? q : i.price != null ? { price: i.price, pct: i.pct } : {}; };
-  function row(i, q) {
-    const v = known(i);
-    return `<a class="khs-o khs-row" role="option" aria-selected="false" href="${esc(stockHref(i.ticker))}" data-s="${esc(i.ticker)}"><b>${marked(i.label || i.ticker, q)}</b><span class="khs-nm">${marked(i.name, q)}</span>
-      <span class="khs-px">${priceTxt(v.price)}</span><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></a>`;
+  // Today as a line, over yesterday's close
+  function dayLine(q) {
+    const v = q && q.spark; if (!v || v.length < 3) return '';
+    const W = 84, H = 30, all = q.prev ? v.concat(q.prev) : v, lo = Math.min(...all), hi = Math.max(...all), y = c => (H - 2 - (c - lo) / (hi - lo || 1) * (H - 4)).toFixed(1);
+    return `<svg class="${pctCls(q.pct)}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${q.prev ? `<path class="p" d="M0 ${y(q.prev)}H${W}"/>` : ''}<path d="${v.map((c, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * W).toFixed(1)} ${y(c)}`).join('')}"/></svg>`;
   }
-  const page = ([ic, name, about, href], q) => `<a class="khs-o khs-page" role="option" aria-selected="false" href="${esc(href)}"><span class="khs-ic">${icon(ic)}</span><b>${marked(name, q)}</b><span class="khs-nm">${esc(about)}</span></a>`;
-  const pill = (href, name, q, ic) => `<a class="khs-o khs-pill" role="option" aria-selected="false" href="${esc(href)}">${ic ? icon(ic) : ''}<span>${marked(name, q)}</span></a>`;
-  const group = (title, inner, extra) => `<section role="group" aria-label="${esc(title)}"><h3><span>${esc(title)}</span>${extra || ''}</h3>${inner}</section>`;
-  const pills = list => `<div class="khs-pills">${list.join('')}</div>`;
-  const skel = n => Array.from({ length: n }, (_, i) => `<div class="khs-row" aria-hidden="true"><b><i class="ksk" style="width:${38 + i * 7 % 16}px"></i></b><span class="khs-nm"><i class="ksk" style="width:${110 + i * 37 % 90}px"></i></span></div>`).join('');
+  const FIXED = new Map([...INDEXES.map(i => [i.ticker, 'Index']), ...COINS.map(i => [i.ticker, 'Crypto']), ...FUTURES.map(i => [i.ticker, 'Futures'])]);
+  function row(i, q) {
+    const v = known(i), kind = FIXED.get(i.ticker) || (i.etf ? 'ETF' : 'Stock');
+    return `<a class="khs-o khs-row" role="option" aria-selected="false" href="${esc(stockHref(i.ticker))}" data-s="${esc(i.ticker)}" data-k="${kind}"><span class="khs-id"><b>${marked(i.label || i.ticker, q)}</b><span class="khs-nm">${marked(i.name, q)}</span></span>
+      <span class="khs-ln">${dayLine(home.quote[i.ticker])}</span><span class="khs-v"><span class="khs-px">${priceTxt(v.price)}</span><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></span></a>`;
+  }
+  const page = ([ic, name, about, href], q) => `<a class="khs-o khs-page" role="option" aria-selected="false" href="${esc(href)}"><span class="khs-ic">${icon(ic)}</span><span class="khs-id"><b>${marked(name, q)}</b><span class="khs-nm">${esc(about)}</span></span></a>`;
+  const word = (href, name) => `<a class="khs-o khs-w" role="option" aria-selected="false" href="${esc(href)}">${esc(name)}</a>`;
+  const group = (title, inner, extra, cls) => `<section role="group" aria-label="${esc(title)}"${cls ? ` class="${cls}"` : ''}><h3><span>${esc(title)}</span>${extra || ''}</h3>${inner}</section>`;
+  const words = list => `<div class="khs-ws">${list.join('')}</div>`;
+  const skel = n => Array.from({ length: n }, (_, i) => `<div class="khs-row" aria-hidden="true"><span class="khs-id"><b><i class="ksk" style="width:${44 + i * 7 % 16}px"></i></b><span class="khs-nm"><i class="ksk" style="width:${110 + i * 37 % 90}px"></i></span></span></div>`).join('');
 
-  // Six screens that suit this browser: used lately, its main sector's, then today's
+  // Screens that suit this browser: used lately, its main sector's, then today's
   function screenPicks(n) {
     const out = [], seen = new Set(), sector = home.foryou && home.foryou.sector, sp = home.quote['^GSPC'];
-    const put = (key, href, name) => { if (!seen.has(key) && out.length < n) { seen.add(key); out.push(pill(href, name)); } };
+    const put = (key, href, name) => { if (!seen.has(key) && out.length < n) { seen.add(key); out.push(word(href, name)); } };
     const keyn = id => put(id, 'screener.html?id=' + id, SCREENS[id]);
     readJ(localStorage, 'keyn_screens_recent', []).slice(0, 2).forEach(r => {
       if (r && r.id) put(r.id, 'screener.html?id=' + enc(r.id), SCREENS[r.id] || String(r.name || 'My screener').slice(0, 30));
@@ -294,13 +313,14 @@
     return out;
   }
   // The last ones opened, then suggestions; the most active stocks fill up what is left
+  const fund = r => r && { ...r, is_etf: true };
   function forYou(room, lately) {
     const f = home.foryou || {}, st = f.stocks || [], et = f.etfs || [];
     const recent = recentSyms().slice(0, lately).map(s => {
       const ix = [...INDEXES, ...COINS, ...FUTURES].find(i => i.ticker === s);
       return ix || { ticker: s, name: home.name[s] || '' };
     });
-    const like = [st[0], st[1], et[0], st[2], st[3], et[1], ...st.slice(4)].filter(Boolean).map(toItem), out = [], seen = new Set();
+    const like = [st[0], st[1], fund(et[0]), st[2], st[3], fund(et[1]), ...st.slice(4)].filter(Boolean).map(toItem), out = [], seen = new Set();
     [...recent, ...like, ...(home.active || [])].forEach(i => { if (out.length < room && !seen.has(i.ticker)) { seen.add(i.ticker); out.push(i); } });
     out.mine = recent.length + like.length > 0;
     return out;
@@ -311,17 +331,17 @@
     const rows = list => (list.length ? list.map(i => row(i, '')).join('') : '<p class="khs-none">Not available right now.</p>');
     let html;
     if (tab === 'all') {
-      const items = ready ? forYou(6, 4) : null;
-      html = group(items && !items.mine ? 'Most active' : 'For you', items ? rows(items) : skel(6), recentSyms().length ? '<button type="button" class="khs-clear">Clear recent</button>' : '')
+      const items = ready ? forYou(8, 5) : null;
+      html = group(items && !items.mine ? 'Most active' : 'For you', items ? rows(items) : skel(8), recentSyms().length ? '<button type="button" class="khs-clear">Clear recent</button>' : '')
         + group('Markets', `<div class="khs-tiles">${MARKETS.map(([s, n]) => { const v = home.quote[s] || {};
-          return `<a class="khs-o khs-tile" role="option" aria-selected="false" href="${stockHref(s)}" data-s="${s}"><span>${n}</span><b class="khs-px">${priceTxt(v.price) || '–'}</b><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></a>`; }).join('')}</div>`)
-        + group('Screens', pills([...screenPicks(5), pill('screener.html?new', 'New screen', '', 'plus')]), '<button type="button" class="khs-more" data-tab="lists">See all</button>');
+          return `<a class="khs-o khs-tile" role="option" aria-selected="false" href="${stockHref(s)}" data-s="${s}" data-k="Index"><span class="khs-tn">${n}</span><span class="khs-v"><b class="khs-px">${priceTxt(v.price) || '–'}</b><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></span><span class="khs-ln">${dayLine(v)}</span></a>`; }).join('')}</div>`)
+        + group('Screens', words([...screenPicks(7), word('screener.html?new', 'New screen')]), '<button type="button" class="khs-more" data-tab="lists">See all</button>');
     } else if (tab === 'stocks') html = group('Most active', ready ? rows((home.active || []).slice(0, 12)) : skel(8));
     else if (tab === 'etfs') {
-      const mine = ((home.foryou || {}).etfs || []).map(toItem), have = new Set(mine.map(i => i.ticker));
+      const mine = ((home.foryou || {}).etfs || []).map(fund).map(toItem), have = new Set(mine.map(i => i.ticker));
       html = group(mine.length ? 'For you' : 'Popular funds', rows([...mine, ...FUNDS.filter(i => !have.has(i.ticker))].slice(0, 10)));
-    } else if (tab === 'lists') html = group('Screens', pills(Object.entries(SCREENS).map(([id, n]) => pill('screener.html?id=' + id, n)))) + group('Sectors', pills(SECTORS.map(([k, n]) => pill('list.html?sector=' + enc(k), n))))
-      + group('Themes', pills(THEMES.map(t => pill('screener.html?theme=' + enc(t), t))));
+    } else if (tab === 'lists') html = group('Screens', words([...Object.entries(SCREENS).map(([id, n]) => word('screener.html?id=' + id, n)), word('screener.html?new', 'New screen')]), '', 'w2') + group('Sectors', words(SECTORS.map(([k, n]) => word('list.html?sector=' + enc(k), n))))
+      + group('Themes', words(THEMES.map(t => word('screener.html?theme=' + enc(t), t))), '', 'w3');
     else html = group({ indexes: 'World indexes', crypto: 'Largest coins', futures: 'Futures' }[tab], rows({ indexes: INDEXES, crypto: COINS, futures: FUTURES }[tab].slice(0, 14)));
     paint(html, '');
   }
@@ -330,7 +350,7 @@
   function drawFound(q, found) {
     const some = (k, items, n) => (tab === 'all' || tab === k ? { items, n: tab === k ? 20 : n } : { items: [], n: 0 });
     const db = list => { const out = list.map(toItem); out.top = Math.min(9, ...out.map(i => fit(q, i.ticker, i.name))); return out; };
-    const groups = [['Stocks', 'stocks', some('stocks', db(found.stocks), 5)], ['Crypto', 'crypto', some('crypto', fixedItems(COINS, q, 20), 3)], ['ETFs', 'etfs', some('etfs', db(found.etfs), 4)],
+    const groups = [['Stocks', 'stocks', some('stocks', db(found.stocks), 5)], ['Crypto', 'crypto', some('crypto', fixedItems(COINS, q, 20), 3)], ['ETFs', 'etfs', some('etfs', db((found.etfs || []).map(fund)), 4)],
       ['Indexes', 'indexes', some('indexes', fixedItems(INDEXES, q, 20), 3)], ['Futures', 'futures', some('futures', fixedItems(FUTURES, q, 20), 3)]].filter(g => g[2].items.length);
     groups.sort((a, b) => (a[2].items.top ? 1 : 0) - (b[2].items.top ? 1 : 0));
     const blocks = groups.map(([name, k, { items, n }]) => group(name, items.slice(0, n).map(i => row(i, q)).join(''), items.length > n ? `<button type="button" class="khs-more" data-tab="${k}">See all</button>` : ''));
@@ -339,8 +359,8 @@
       if (hits.length) blocks.splice(hits[0][0] <= 2 && !(groups[0] && groups[0][2].items.top === 0) ? 0 : blocks.length, 0, group('Go to', hits.map(h => page(h[2], q)).join('')));
     }
     if (tab === 'all' || tab === 'lists') {
-      const lists = best(LISTS, q, tab === 'all' ? 6 : 30, l => [l[1], l[1], l[2]]).map(h => h[2]);
-      if (lists.length) blocks.push(group('Screens and lists', pills(lists.map(l => pill(l[0], l[1], q)))));
+      const lists = best(LISTS, q, tab === 'all' ? 4 : 30, l => [l[1], l[1], l[2]]).map(h => h[2]);
+      if (lists.length) blocks.push(group('Screens and lists', lists.map(l => page(['list', l[1], /^list\.html\?sector/.test(l[0]) ? 'Sector' : /theme=/.test(l[0]) ? 'Theme' : /^list/.test(l[0]) ? 'List of stocks' : 'Screen', l[0]], q)).join('')));
     }
     const ticker = /^[A-Za-z0-9.^=-]{1,12}$/.test(q) ? q.toUpperCase().replace('.', '-') : '';
     if (!blocks.length) blocks.push(`<p class="khs-none">${found.failed ? 'Search isn’t responding right now.' : `Nothing found for “${esc(q)}”.`}</p>` + (ticker ? row({ ticker, name: 'Open this ticker' }, '') : ''));
@@ -350,12 +370,12 @@
   function paint(html, q) {
     const state = tab + '|' + q, keep = drawn === state, at = keep ? options().findIndex(x => x.classList.contains('on')) : -1, y = body.scrollTop;
     body.innerHTML = html;
-    body.classList.toggle('home', !q && tab === 'all');            // stocks on the left, markets and screens on the right
-    body.classList.toggle('one', body.children.length < 2);
+    const kind = !q && tab === 'all' ? 'home' : !q && tab === 'lists' ? 'lists' : 'found';     // home: stocks on the left, markets and screens on the right
+    dlg.dataset.view = kind;
     options().forEach((x, i) => { x.id = 'khs-o-' + i; x.tabIndex = -1; });
     body.scrollTop = keep ? y : 0;
     drawn = state;
-    mark(options()[keep && at >= 0 ? at : q ? 0 : -1]);     // typing marks the first result; Enter opens it
+    mark(options()[keep && at >= 0 ? at : kind === 'found' ? 0 : -1]);     // what was looked for lights the first result; Enter opens it
     quotes();
     if (eager && q) { eager = false; go(); }
   }
@@ -370,10 +390,10 @@
       if (!want.length) return;
       want.forEach(s => { home.quote[s] = Object.assign({}, home.quote[s], { at: now }); });
       try {
-        const data = await getJSON('/api/quotes?symbols=' + enc(want.join(',')));
+        const data = await getJSON('/api/cards?spark=1&symbols=' + enc(want.join(',')));
         want.forEach(s => {
           const q = data[s]; if (!q || q.price == null) return;
-          home.quote[s] = { at: now, price: q.price, pct: q.changePct };
+          home.quote[s] = { at: now, price: q.price, pct: q.changePct, prev: q.prevClose, spark: q.spark, cap: q.marketCap, score: q.score };
           if (q.name) home.name[s] = shortName(q.name);
         });
         writeJ(sessionStorage, 'keyn_sd_names', home.name);
@@ -384,8 +404,41 @@
         if (!v || v.price == null) return;
         x.querySelector('.khs-px').textContent = priceTxt(v.price);
         c.textContent = pctTxt(v.pct); c.className = 'khs-ch ' + pctCls(v.pct);
+        const l = x.querySelector('.khs-ln'); if (!l.firstChild) l.innerHTML = dayLine(v);
       });
+      look();
     }, input.value.trim() ? 350 : 0);
+  }
+
+  // ── A closer look at the result that is lit ──
+  const MONEY = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M']], big = v => { const m = MONEY.find(x => v >= x[0]); return m ? '$' + (v / m[0]).toFixed(v / m[0] < 100 ? 2 : 0).replace(/\.?0+$/, '') + m[1] : '$' + Math.round(v).toLocaleString('en-US'); };
+  const YEAR = {}, wide = matchMedia('(min-width: 1001px)');     // the past year of what was looked at: closes, or null when there are none
+  const LINKS = { Stock: [['Overview', ''], ['Technicals', 'technicals'], ['Options', 'options'], ['Financials', 'financials'], ['Valuation', 'valuation'], ['News', 'news']],
+    ETF: [['Overview', ''], ['Holdings', 'holdings'], ['Technicals', 'technicals'], ['Options', 'options']], '': [['Overview', ''], ['Technicals', 'technicals']] };
+  function yearLine(v) {
+    const W = 380, H = 150, lo = Math.min(...v), hi = Math.max(...v), d = v.map((c, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * W).toFixed(1)} ${(H - 4 - (c - lo) / (hi - lo || 1) * (H - 10)).toFixed(1)}`).join('');
+    return `<svg class="${pctCls((v[v.length - 1] / v[0] - 1) * 100)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="${d}L${W} ${H}L0 ${H}Z"/><path d="${d}"/></svg>`;
+  }
+  let looking = null;
+  function look() {
+    if (!wide.matches || dlg.dataset.view !== 'found') return;
+    const x = body.querySelector('.khs-o.on') || body.querySelector('.khs-o'); let html = '';
+    if (x && x.dataset.s) {
+      const s = x.dataset.s, k = x.dataset.k, v = home.quote[s] || {}, y = YEAR[s], over = y && (y[y.length - 1] / y[0] - 1) * 100;
+      const facts = [v.cap && ['Market cap', big(v.cap)], v.score != null && k === 'Stock' && ['Keyn rating', v.score + ' of 10']].filter(Boolean);
+      html = `<h4>${esc(x.querySelector('.khs-nm').textContent || s)}</h4><p>${esc(x.querySelector('b').textContent)} · ${k}</p><div class="khs-now"><strong>${priceTxt(v.price) || '–'}</strong><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></div>
+        <div class="khs-yr">${y ? `${yearLine(y)}<p><span>Past year</span><span class="khs-ch ${pctCls(over)}">${pctTxt(over)}</span></p>` : y === null ? '' : '<i class="ksk"></i>'}</div>
+        ${facts.length ? `<dl>${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}
+        <nav aria-label="Pages of ${esc(s)}">${(LINKS[k] || LINKS['']).map(([n, h]) => `<a href="${esc(stockHref(s) + (h && '#' + h))}">${n}</a>`).join('')}</nav>`;
+      clearTimeout(looking);
+      if (y === undefined) looking = setTimeout(async () => {
+        const want = [s, ...[...body.querySelectorAll('[data-s]')].map(r => r.dataset.s)].filter((r, i, l) => YEAR[r] === undefined && l.indexOf(r) === i).slice(0, 8);
+        try { const d = await getJSON('/api/lines?symbols=' + enc(want.join(','))); want.forEach(r => { YEAR[r] = d[r] && d[r].length > 9 ? d[r] : null; }); }
+        catch (e) { console.warn('[search] past year:', e.message); YEAR[s] = null; }
+        if (dlg.open) look();
+      }, 160);
+    } else if (x) html = `<h4>${esc((x.querySelector('b') || x).textContent)}</h4><p>${esc((x.querySelector('.khs-nm') || {}).textContent || '')}</p>` + (links => links.length ? `<nav aria-label="On this page">${links.map(([n, h]) => `<a href="${esc(h)}">${esc(n)}</a>`).join('')}</nav>` : '')(window.KEYNNav.linksOf(x.getAttribute('href')));
+    if (peek._h !== html) { peek.innerHTML = html; peek._h = html; }
   }
 
   function refresh() {
@@ -411,9 +464,10 @@
   function mark(x) {
     const was = body.querySelector('.khs-o.on');
     if (was) { was.classList.remove('on'); was.setAttribute('aria-selected', 'false'); }
-    if (!x) { input.removeAttribute('aria-activedescendant'); return; }
+    if (!x) { input.removeAttribute('aria-activedescendant'); return look(); }
     x.classList.add('on'); x.setAttribute('aria-selected', 'true');
     input.setAttribute('aria-activedescendant', x.id);
+    look();
   }
   function go() { const on = body.querySelector('.khs-o.on'); if (on) on.click(); }
   function onKey(e) {

@@ -23,6 +23,11 @@
   // same: one stock on all of them. cross: the pointer on one shows on the others. cells: what each showed last
   const SPLITS = { one: 1, cols: 2, rows: 2, four: 4 }, START = ['1Y', '1D', '5Y', '1M'];
   const split = (() => { const s = store.get('split', null) || {}, ok = c => c && typeof c.s === 'string' && RANGES.includes(c.r); return { kind: SPLITS[s.kind] ? s.kind : 'one', same: !!s.same, cross: s.cross !== false, cells: (Array.isArray(s.cells) ? s.cells : []).slice(0, 4).map(c => ok(c) ? { s: c.s, r: c.r, i: FIT[c.i] ? c.i : null } : {}) }; })();
+  // technicals.html and the header open the full view already split: ?split=four&with=NVDA,MSFT,AMZN names the stocks of
+  // the charts that were never used
+  const beside = (new URLSearchParams(location.search).get('with') || '').toUpperCase().split(',').filter(s => /^[A-Z0-9^][A-Z0-9.^=-]{0,11}$/.test(s)).slice(0, 3);
+  { const u = new URL(location.href), k = u.searchParams.get('split'); if (SPLITS[k]) { split.kind = k; store.set('split', split); }
+    if (k != null) { u.searchParams.delete('split'); u.searchParams.delete('with'); history.replaceState(history.state, '', u); } }   // read once: a reload keeps what was chosen since
   // The stocks compared with, on every chart. INK: a colour each, none of them an average's
   const INK = ['#22d3ee', '#f472b6', '#a3e635'], QUICK = [['^GSPC', 'S&P 500'], ['^NDX', 'Nasdaq-100'], ['^RUT', 'Small companies']];
   let vs = (() => { const s = store.get('vs', null), old = store.get('set', {}); if (Array.isArray(s)) return s.filter(x => x && typeof x.s === 'string').slice(0, 3).map(x => ({ s: x.s, n: String(x.n || x.s), c: INK.includes(x.c) ? x.c : INK[0] })); return old && old.spy && old.spy.on ? [{ s: '^GSPC', n: 'S&P 500', c: INK[0] }] : []; })();   // it used to be a study, for the S&P 500 alone
@@ -91,7 +96,7 @@
   function arrange() {
     const grid = $('.tx-cv'); if (!grid) return; const kind = full && !narrow() ? split.kind : 'one', n = SPLITS[kind], more = [];
     if (cells.length > n) { const stay = [cur, ...cells.filter(c => c !== cur)].slice(0, n); cells = cells.filter(c => stay.includes(c) || c.destroy()); }
-    while (cells.length < n) { const w = split.cells[cells.length] || {}, c = cell(w.r || START[cells.length], w.i || null); cells.push(c); more.push([c, split.same ? cur.sym : w.s || cur.sym]); }
+    while (cells.length < n) { const n0 = cells.length, w = split.cells[n0] || {}, b = !w.s && beside[n0 - 1], c = cell(w.r || (b ? '1Y' : START[n0]), w.i || null); cells.push(c); more.push([c, split.same ? cur.sym : w.s || b || cur.sym]); }
     grid.dataset.split = kind; cells.forEach(c => { if (c.el.parentNode !== grid) grid.append(c.el); }); more.forEach(([c, s]) => c.open(s)); mark();
   }
   function save() { if (!full || narrow()) return; split.cells = [...cells.map(c => ({ s: c.sym, r: c.range, i: c.iv })), ...split.cells.slice(cells.length)]; store.set('split', split); }

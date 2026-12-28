@@ -40,6 +40,12 @@
     const kept = legs || B.legs.map(l => plain(l) ? { ...l, k: near(l.type, l.k), paid: null } : { ...l, paid: null }).filter(l => !plain(l) || l.k != null);
     const was = { range: B.range, lo: B.lo, hi: B.hi }; start(kept, { id: legs ? B.id : null, free }); B.mult = m; if (was.range) { Object.assign(B, was); B.at = Math.max(B.lo, Math.min(B.hi, O.opt.p)); }
   });
+  // a trade opened from a link, on its own expiry day: bought at the ask, sold at the bid
+  let link = O.linked;
+  O.heard.push(() => {
+    if (!link) return; const { exp, legs } = link, all = legs.map(l => ({ ...l, paid: plain(l) ? (l.side > 0 ? O.opt.buy : O.opt.sell)(l.type, l.k) : O.opt.p })); link = null;
+    if (exp !== O.opt.exp || all.some(l => !(l.paid > 0))) return; const x = S.named(all); start(all, { id: x ? x.id : null });
+  });
   O.build = legs => { start(legs); show(); };
   // the chain: bought at the ask, sold at the bid. A second click takes it out again
   O.basket = {
