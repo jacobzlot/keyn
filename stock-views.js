@@ -1,7 +1,7 @@
 /**
  * Stock page: what each page shows (window.KeynViews), drawn with stock-kit.js.
  *
- *   Overview                          sales and profit, year by year
+ *   Overview                          what is left of each sale, period by period
  *   Business                          revenue lines, customers; Moat; Phase > How we know
  *   Financials                        Summary, Statements, Ratios, Earnings, Dividends & buybacks, Risk
  *   Growth, Valuation > Fair value
@@ -94,13 +94,10 @@
       .then(p => { dayCloses = p; cx.changed(); }).catch(() => { pricesReq = null; });
   }
   function overview() {
-    const yr = isEtf() || !S.stock ? [] : annual().slice(-6);
-    show('ov-trend', yr.length > 1); show('ov-two', yr.length > 1 || !$('ov-short').hidden);
-    if (yr.length > 1) chart('overview', 'ov-trend', b => salesFig(b, yr, 'A', 236));
     if (!cx.isOther) books();
   }
-  // The Overview's one picture of the money: a sale and what is left of it on top, and under it the same periods in every row.
-  // Violet is what the company keeps or has, grey what it spends or owes. Pointing at a period puts it on top; a click leaves it there.
+  // The Overview's one picture of the money: a sale and what is left of it on top, and under it a bar for each period.
+  // Violet is what the company keeps, grey what it spends. Pointing at a period puts it on top; a click leaves it there.
   let ovp = 'Q', pin = null;
   function books() {
     const rows = !S.stock || isEtf() ? [] : withGrowth(ovp, ovp === 'A' ? 6 : 8), on = rows.length > 1 && rows.filter(r => fin(r.net_income)).length > 1;
@@ -115,14 +112,6 @@
       draw: (rows, X, w, H) => { const hi = Math.max(...rows.map(r => Math.max(r.revenue, r.net_income || 0))) || 1, lo = Math.min(0, ...rows.map(r => r.net_income || 0)), T = 34, B = H - 16 - (lo < 0 ? 18 : 0), Y = y => T + (hi - y) / (hi - lo) * (B - T), bw = Math.min(58, w * 0.5);
         return rows.map((r, i) => { const ni = r.net_income || 0, kept = Math.max(0, ni), x = X(i) - bw / 2, top = Math.max(r.revenue, kept), m = r.revenue > 0 && fin(r.net_income) ? ni / r.revenue : null;
           return bar(x, bw, Y(0), Y(top), 'c') + (kept > 0 ? bar(x, bw, Y(0), Y(kept), 'v', top > kept) : '') + (ni < 0 ? bar(x, bw, Y(0), Y(ni), 'r') : '') + (fin(m) && Math.abs(m) < 10 ? txt(X(i), Y(top) - 9, pct(m)) : ''); }).join('') + base(Y(0)); } },
-    { H: 138, on: rows => rows.filter(r => fin(r.eps_diluted)).length > 1,   // that profit, per share
-      info: r => { const n = r.eps_diluted && fin(r.net_income) ? r.net_income / r.eps_diluted : 0; return [num2(r.eps_diluted < 0 ? 'Loss per share' : 'Profit per share', r.eps_diluted < 0 ? 'dt bad' : 'dt', K.perShare(r.eps_diluted)), n > 0 && Math.abs(n / r.shares_out - 1) < 0.25 ? `${cash(r.net_income)} over ${K.short(n)} shares` : '']; },
-      draw: (rows, X, w, H) => { const e = rows.map(r => r.eps_diluted), ok = e.filter(fin), hi = Math.max(0, ...ok), lo = Math.min(0, ...ok), T = 38, B = H - 16 - (lo < 0 ? 22 : 0), Y = y => T + (hi - y) / (hi - lo || 1) * (B - T), p = e.map((y, i) => [X(i), y]).filter(q => fin(q[1]));
-        return base(Y(0)) + `<path d="${K.curve(p.map(([x, y]) => [x, Y(y)]))}" class="kst-ln"/>` + p.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${Y(y).toFixed(1)}" r="6.5" class="kst-d${y < 0 ? ' r' : ''}"/>` + txt(x, Y(y) + (y < 0 ? 24 : -15), K.perShare(y))).join(''); } },
-    { H: 146, on: rows => !isBank() && rows.filter(r => fin(r.cash) || fin(r.total_debt)).length > 1,   // what it holds at the end of the period
-      info: r => { const d = fin(r.cash) && fin(r.total_debt) ? r.cash - r.total_debt : null; return [num2('Cash', 'v', cash(r.cash)) + num2('Debt', 'g', cash(r.total_debt)), !d ? '' : `${cash(Math.abs(d))} more ${d > 0 ? 'cash than debt' : 'debt than cash'}`]; },
-      draw: (rows, X, w, H) => { const hi = Math.max(1, ...rows.flatMap(r => [r.cash, r.total_debt]).filter(fin)), T = 20, B = H - 16, Y = y => T + (hi - y) / hi * (B - T), bw = Math.min(30, w * 0.27);
-        return rows.map((r, i) => (r.cash > 0 ? bar(X(i) - (r.total_debt > 0 ? bw + 1.5 : bw / 2), bw, Y(0), Y(r.cash), 'v') : '') + (r.total_debt > 0 ? bar(X(i) + (r.cash > 0 ? 1.5 : -bw / 2), bw, Y(0), Y(r.total_debt), 'g') : '')).join('') + base(Y(0)); } },
   ];
   const n1 = v => v.toFixed(1), txt = (x, y, s) => `<text x="${n1(x)}" y="${n1(y)}" class="kx-top">${s}</text>`, base = y => `<line x1="0" x2="100%" y1="${n1(y)}" y2="${n1(y)}" class="kx-g z"/>`;
   // a bar from the line to y1, its far end rounded unless something sits on it
@@ -465,6 +454,12 @@
     put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">Against its ${than().toLowerCase()}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
     hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
+  // Where today's price stands against fair value, for the dial on the Overview: 0 far too expensive, 5 very cheap
+  function worth() {
+    const p = price(), a = p && !isEtf() && S.compare && S.compare.fair && S.compare.fair.answer; if (!a || !a.sure) return null;
+    const u = a.value / p - 1, E = [-0.6, -0.25, -0.1, 0.1, 0.25, 0.9], i = Math.max(0, Math.min(4, E.findIndex(x => u < x) - 1)), k = u >= 0.9 ? 4 : i;
+    return { at: k + Math.max(0, Math.min(0.99, (u - E[k]) / (E[k + 1] - E[k]))), word: ['Expensive', 'Slightly expensive', 'Fairly priced', 'Slightly cheap', 'Cheap'][k] };
+  }
   const pm = v => v >= 100 ? cx.money(Math.round(v)).replace(/\.\d+$/, '') : cx.money(v).replace(/\.00$/, '');
   // What a share is worth in several opinions, on a scale in dollars. Each is a soft hill that peaks at its price and is as
   // wide as its own range; the outline adds them up, so it is tall where they agree. Green above today's price, red below.
@@ -716,7 +711,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();

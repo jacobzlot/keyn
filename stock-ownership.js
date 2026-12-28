@@ -312,11 +312,10 @@
   const FINRA = d => Date.now() - Date.parse(d) > 21 * 864e5 ? `https://cdn.finra.org/equity/otcmarket/biweekly/shrt${d.replace(/-/g, '')}.csv` : null;
   function shorts() {
     const x = state.S.extras || {}, si = x.short_interest, st = (state.S.prof && state.S.prof.stats) || {}, pc = x.put_call, etf = state.S.stock && state.S.stock.is_etf, now = si ? si.current_pct : fin(st.short_pct_float) ? st.short_pct_float * 100 : null, on = fin(now) && !etf;
-    show('sh-top', on); shortCard(on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
+    show('sh-top', on); if (!on) { ['sh-why', 'sh-all'].forEach(i => show(i, false)); return; }
     const h = ((si && si.history) || []).filter(r => fin(r.pct)), k = step(now, LEVEL), rel = si && h.length > 5 ? si.rel_pct : null, kr = fin(rel) ? step(rel, [-25, -8, 8, 25, Infinity]) : -1, days = (si && si.days) ?? st.short_ratio, p = priceNow(), oi = pc && (pc.oi_ratio ?? pc.vol_ratio);
     const HEAVY = ['Barely', 'Lightly', 'Moderately', 'Heavily', 'Very heavily'];
     put($('sh-head'), topline('How heavily is it bet against?', HEAVY[k], ANTI[k], si ? when(si.as_of) : ''));
-    put($('ov-short-h'), `<div class="kf-h"><h3 class="kf-t"><a href="#short" data-goto="short">Short interest</a></h3><b class="${ANTI[k]}">${HEAVY[k]} bet against</b></div>`);
     const ds = h.map(r => r.days).filter(fin), da = ds.length > 5 ? ds.reduce((a, v) => a + v, 0) / ds.length : null, peers = (si && si.peers) || {}, cap = (state.S.live && state.S.live.marketCap) ?? (state.S.stock && state.S.stock.quote && state.S.stock.quote.market_cap);
     const usd = si && p ? si.shares * p : null, part = usd && cap ? usd / cap * 100 : null, HOW = ['Very low', 'Low', 'Moderate', 'High', 'Very high'];
     const peaks = [
@@ -325,7 +324,7 @@
       usd && { l: 'Bet against it', v: cx.big(usd), n: part ?? now, at: LEVEL, z: 40, w: HOW, tip: 'What the shares sold short are worth at today’s price. The height is how large that is next to the whole company.', say: [`${count(si.shares)} shares sold short`, part && `${pc2(part)} of what the company is worth`] },
       fin(days) && { l: 'Days to buy back', v: days.toFixed(1), n: days, at: [2, 4, 7, 10, Infinity], z: 15, w: HOW, tip: 'How many days of normal trading it would take short sellers to buy back everything they sold.', say: [`${days.toFixed(1)} days of normal trading`, da && `${da.toFixed(1)} on average this past year`] },
       fin(oi) && { l: 'Put to call ratio', v: oi.toFixed(2), n: oi, at: [0.4, 0.6, 0.9, 1.3, Infinity], z: 2, w: ['Expects a rise', 'Leans to a rise', 'Balanced', 'Leans to a fall', 'Expects a fall'], tip: 'Options that pay off if the price falls, for every one that pays off if it rises. Around 0.7 is usual for a stock.', say: [`${Math.round(oi * 100)} bets on a fall for every 100 on a rise`, 'Around 70 is usual'] }].filter(Boolean);
-    chart('short', 'sh-chart', b => ridge(b, peaks)); chart('overview', 'ov-short-c', b => ridge(b, peaks, true));
+    chart('short', 'sh-chart', b => ridge(b, peaks));
 
     const old = m => h.find(r => Date.parse(r.date) > Date.now() - m * 30.4 * 864e5), y = h[0], q = old(3.6), was = kr >= 0 ? [['Now', now, 'v'], q && ['3 months ago', q.pct, 'g'], y && Date.now() - Date.parse(y.date) > 300 * 864e5 && ['A year ago', y.pct, 'g'], ['Year’s average', si.avg_pct, 'g']].filter(Boolean) : [], wm = Math.max(...was.map(w => w[1]));
     const pm = Math.max(now, peers.group || 0, peers.all || 0), gap = peers.group ? now / peers.group : peers.all ? now / peers.all : null, kg = step(gap, [0.5, 0.8, 1.25, 2, Infinity]), kd = fin(days) ? step(days, [2, 4, 7, 10, Infinity]) : -1;
@@ -342,29 +341,20 @@
       <table class="sk-table ow-t ow-s"><thead><tr><th>Date</th><th>Sold short</th><th>Change</th><th class="pg-om">Shares</th><th>Days to buy back</th></tr></thead><tbody>${list.map((r, i) => { const b = rows[i + 1], c = b && b.shares ? r.shares / b.shares - 1 : null; return `<tr${K.src(FINRA(r.date))}><td>${K.from(FINRA(r.date), `<b>${when(r.date)}</b>`, 'Open FINRA’s report for every stock (a large text file)')}</td><td><b>${pc2(r.pct)}</b></td><td class="${!fin(c) || Math.abs(c) < 0.0005 ? '' : c > 0 ? 'dn' : 'up'}">${fin(c) ? spct(c, 1) : NA}</td><td class="pg-om">${count(r.shares)}</td><td>${fin(r.days) ? r.days.toFixed(1) : NA}</td></tr>`; }).join('')}</tbody></table>${rows.length > 6 ? `<button type="button" class="sk-read-more">${shAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
     $('sh-all').onclick = e => { if (e.target.closest('button')) { shAll = !shAll; shorts(); } };
   }
-  // The same picture on the Overview, beside sales and profit. Its place is kept while the figures load
-  function shortCard(on) {
-    const S = state.S, wait = !on && !S.extras && !!S.stock && !S.stock.is_etf;
-    show('ov-short', on || wait); if (wait) put($('ov-short-h'), '<div class="kf-h"><h3 class="kf-t">Short interest</h3></div>');
-    show('ov-two', !!((on || wait) || !$('ov-trend').hidden));
-  }
   function squeeze(p, d) {   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
     const on = Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
     return { on, tn: 'na', words: ['Unlikely', 'Not very likely', 'Possible', 'Primed for one'] };
   }
   // Every figure is a peak in one range: the higher and redder it stands, the more heavily the stock is bet against.
   // Heights follow the five levels the words and colours use, so peaks of different figures can be compared
-  // fill: the box has a height of its own, which the picture and the words under it take up
   let ridges = 0;
-  function ridge(box, list, fill) {
-    box._again = () => ridge(box, list, fill);
-    if (fill && !box._ro) (box._ro = new ResizeObserver(() => box.offsetParent && box._again())).observe(box);   // the chart beside it can come later and set another height
-    const id = box._rid || (box._rid = 'sh' + ++ridges), W = Math.round(box.clientWidth), n = list.length, key = W + (fill ? `x${box.clientHeight}` : '') + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
+  function ridge(box, list) {
+    box._again = () => ridge(box, list);
+    const id = box._rid || (box._rid = 'sh' + ++ridges), W = Math.round(box.clientWidth), n = list.length, key = W + JSON.stringify(list); if (W < 80 || box._key === key) return; box._key = key;
     const sm = W < 620, T = sm ? 54 : 46, cw = W / n, X = i => cw * (i + 0.5), kn = list.map(q => step(q.n, q.at)), tone = i => ANTI[kn[i]];
     const high = list.map((q, i) => { const lo = kn[i] ? q.at[kn[i] - 1] : q.a || 0, hi = fin(q.at[kn[i]]) ? q.at[kn[i]] : q.z; return Math.max(0.09, (kn[i] + Math.max(0, Math.min(1, (q.n - lo) / (hi - lo)))) / 5); });
     const words = `<div class="sh-k" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${list.map((q, i) => `<div><p><span class="sk-dotted"${cx.tipAttr(q.tip)}>${q.l}</span></p><b class="${tone(i)}">${q.w[kn[i]]}</b></div>`).join('')}</div>`, top = Math.max(0.45, ...high);
     let tall = sm ? 175 : 258; box.classList.toggle('tight', cw < 88);
-    if (fill) { box.innerHTML = words; tall = Math.max(90, box.clientHeight - box.firstChild.offsetHeight - parseFloat(getComputedStyle(box.firstChild).marginTop) - T - 2) / top; }
     const B = Math.round(T + top * tall), H = B + 2;   // one scale for every stock, without empty space above a low range
     // soft peaks that run into each other and come down to the ground at both ends
     const s = cw * 0.36, end = x => { const u = Math.max(0, 1 - Math.min(x, W - x) / (cw * 0.5)); return (1 - u * u) ** 2 / Math.exp(-0.9 * (u * cw * 0.5 / s) ** 2); }, raw = x => high.reduce((a, v, i) => a + v * Math.exp(-0.9 * ((x - X(i)) / s) ** 2), 0) * end(x);
