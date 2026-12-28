@@ -548,15 +548,28 @@
     $('bz-mix').style.setProperty('--n', it.length);
     chart('business', 'bz-stream', box => K.split(box, { rows: it, H: $('bz-mix').querySelector('.kmx-l').offsetHeight, shade: i => shade(i, it.length) }));
   }
-  // Each of the hundred bars is 1% of sales. The parts come from the server without overlap, in the order they are drawn
+  // Who the named share of sales comes from, as the end of "44% of sales come from ..."
+  const lower = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+  function buyersAre(parts) {
+    const [p] = parts, n = parts.reduce((a, x) => a + (x.n || NaN), 0);
+    if (parts.length > 1) return n ? `${n} customers` : 'their major customers';
+    if (p.n === 1) return /^Largest /.test(p.name) ? `their ${lower(p.name)}` : /^US government$/.test(p.name) ? `the ${p.name}` : p.name;
+    return /largest|^Major /.test(p.name) ? `their ${lower(p.name)}` : lower(p.name);
+  }
+  // One sentence, one bar. The parts come from the server without overlap, in the order they are drawn
   function customers() {
     const b = S.biz; if (!b) return;
     const c = b.buyers, parts = (c && c.parts) || [];
     show('sk-biz-cust', !!(c && (parts.length || b.form))); if (!c) return;
-    const rest = 100 - parts.reduce((a, p) => a + p.pct, 0), n = Math.max(2, parts.length);
-    const all = [...parts.map((p, i) => ({ ...p, bg: shade(i, n) })), ...(rest ? [{ name: parts.length ? 'Everyone else' : `No customer buys ${pct(c.none || 0.1)} or more`, pct: rest, bg: parts.length ? '' : 'var(--k-vs, #c4b0f5)' }] : [])];
-    put($('sk-biz-cust-body'), `<div class="kc100" role="img" aria-label="${all.map(p => `${esc(p.name)} ${p.pct}%`).join(', ')}">${all.map((p, i) => `<i data-i="${i}"${p.bg ? ` style="background:${p.bg}"` : ''}></i>`.repeat(p.pct)).join('')}</div>
-      <div class="kc100-l">${all.map((p, i) => `<span data-i="${i}"><i${p.bg ? ` style="background:${p.bg}"` : ' class="rest"'}></i><b>${parts.length ? p.pct + '%' : 'All'}</b><em>${esc(p.name)}</em></span>`).join('')}</div>`);
+    if (!parts.length) { put($('sk-biz-cust-body'), `<p class="kbc-h"><span>No customer buys ${pct(c.none || 0.1)} or more of what they sell</span></p>`); return; }
+    // kinds of customer ("Channel partners", "Direct customers") can cover all sales: then the biggest kind is the answer
+    const kinds = parts.every(p => p.n == null), lead = kinds ? parts.slice(0, 1) : parts;
+    const sum = l => l.reduce((a, p) => a + p.pct, 0), rest = 100 - sum(parts), n = Math.max(2, parts.length);
+    const all = [...parts.map((p, i) => ({ ...p, bg: shade(i, n) })), ...(rest > 0 ? [{ name: 'Everyone else', pct: rest }] : [])];
+    const fill = p => p.bg ? `background:${p.bg}` : '';
+    put($('sk-biz-cust-body'), `<p class="kbc-h"><b>${sum(lead)}%</b><span>of sales come from ${esc(buyersAre(lead))}</span></p>
+      <div class="kbc-b" aria-hidden="true">${all.map((p, i) => `<i data-i="${i}" style="flex-grow:${p.pct};${fill(p)}"></i>`).join('')}</div>
+      ${parts.length > 1 ? `<ul class="kbc-l">${all.map((p, i) => `<li data-i="${i}"><i style="${fill(p)}"></i>${esc(p.name)}<b>${p.pct}%</b></li>`).join('')}</ul>` : ''}`);
   }
 
   const VT = ['bad', 'ok', 'good'];
@@ -705,7 +718,7 @@
       });
       // pointing at a line lights up its stream or its bars
       document.addEventListener('pointerover', e => {
-        const r = e.target.closest('.kmx-r,.kmx-s g[data-i],.kc100-l [data-i],.kc100 [data-i]'), box = r && r.closest('.kmx,.kbc');
+        const r = e.target.closest('.kmx-r,.kmx-s g[data-i],.kbc [data-i]'), box = r && r.closest('.kmx,.kbc');
         if (hot && hot !== box) { hot.removeAttribute('data-hot'); hot.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); hot = null; }
         if (!box) return;
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
