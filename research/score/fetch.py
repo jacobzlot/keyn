@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -49,8 +50,21 @@ IFRS = {
     "CashFlowsFromUsedInOperatingActivities": "NetCashProvidedByUsedInOperatingActivities",
     "ResearchAndDevelopmentExpense": "ResearchAndDevelopmentExpense",
     "AdjustedWeightedAverageShares": "WeightedAverageNumberOfDilutedSharesOutstanding",
-    "WeightedAverageShares": "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageShares": "WeightedAverageNumberOfDilutedSharesOutstanding", "RevenueFromContractsWithCustomers": "Revenues",
 }
+# second choices: only for the periods the first lacks (Exelon's profit, Suncor's under IFRS)
+ALSO = {
+    "NetIncomeLossAvailableToCommonStockholdersBasic": "NetIncomeLoss", "ProfitLoss": "NetIncomeLoss",
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": "StockholdersEquity",
+}
+# companies under a new parent, which files under its own number from then on: the number their history is under
+BEFORE = {
+    2115436: 34088,      # Exxon Mobil, 2026
+    2134688: 96021,      # Sysco, 2026
+    2161815: 1001085,    # Brookfield Corporation, 2026
+    2155396: 1406234,    # Brookfield Infrastructure Partners, 2026
+}
+ANNUAL_FORMS = ("10-K", "10-KT", "20-F", "40-F", "10-K/A", "20-F/A", "40-F/A")
 # currencies foreign companies report in, for the exchange rates (fx)
 CURRENCIES = ("EUR GBP JPY CNY HKD CAD AUD NZD CHF SEK NOK DKK KRW INR BRL MXN TWD ILS ZAR ARS CLP COP PEN TRY SGD RUB PHP IDR "
               "THB MYR PLN HUF CZK AED SAR KZT VND").split()
@@ -261,6 +275,92 @@ def main_currency(d):
     return max((u for u in n if (new - date.fromisoformat(last[u])).days <= 100), key=n.get)
 
 
+def parse_filing(xml, filed, form):
+    """A filing's own XBRL figures (whole company only) in the shape of SEC's companyfacts."""
+    root = ET.fromstring(xml)
+    X = "{http://www.xbrl.org/2003/instance}"
+    when, unit, out = {}, {}, {}
+    for c in root.iter(X + "context"):
+        if c.find(f".//{X}segment") is None and c.find(f".//{X}scenario") is None:
+            p = c.find(X + "period")
+            when[c.get("id")] = tuple((p.findtext(X + k) or "").strip()[:10] or None for k in ("startDate", "endDate", "instant"))
+    for u in root.iter(X + "unit"):
+        m = u.findtext(X + "measure")
+        if m:
+            unit[u.get("id")] = m.strip().split(":")[-1]
+    for e in root:
+        ns = next((n for n in ("us-gaap", "ifrs-full", "dei") if f"/{n}" in str(e.tag).split("}")[0]), None)
+        w, u = when.get(e.get("contextRef")), unit.get(e.get("unitRef"))
+        if not ns or not w or not u:
+            continue
+        try:
+            val = float(e.text)
+        except (TypeError, ValueError):
+            continue
+        r = {"end": w[1] or w[2], "val": val, "filed": filed, "form": form, "fy": None, "fp": "FY"}
+        if w[0]:
+            r["start"] = w[0]
+        out.setdefault(ns, {}).setdefault(e.tag.split("}")[1], {"units": {}})["units"].setdefault(u, []).append(r)
+    return out
+
+
+def add_facts(d, more):
+    """companyfacts d with the periods of `more` it lacks."""
+    for ns, names in more.items():
+        for n, c in names.items():
+            units = d.setdefault("facts", {}).setdefault(ns, {}).setdefault(n, {"units": {}})["units"]
+            for u, rs in c.get("units", {}).items():
+                old = units.setdefault(u, [])
+                have = {(r.get("start"), r["end"]) for r in old}
+                old += [r for r in rs if (r.get("start"), r["end"]) not in have]
+    return d
+
+
+def last_profit(d):
+    """The last day of the newest period with a profit in SEC's figures."""
+    F = d.get("facts") or {}
+    names = [("us-gaap", "NetIncomeLoss"), *(("us-gaap", n) for n, k in ALSO.items() if k == "NetIncomeLoss"),
+             *(("ifrs-full", n) for n, k in IFRS.items() if k == "NetIncomeLoss")]
+    return max((r["end"] for ns, n in names for rs in ((F.get(ns) or {}).get(n) or {}).get("units", {}).values() for r in rs), default="")
+
+
+def newer_filings(cik, d):
+    """SEC's companyfacts leaves out some annual reports for a year or more (Toyota's, TSMC's): when its newest profit is
+    old, the figures come from the reports themselves."""
+    last = last_profit(d)
+    if last >= str(date.fromordinal(date.today().toordinal() - 400)):
+        return d
+    r = sec_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").json()["filings"]["recent"]
+    new = [i for i in range(len(r["form"])) if r["form"][i] in ANNUAL_FORMS and r["isXBRL"][i] and r["reportDate"][i] > last]
+    for i in new[:3]:
+        folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{r['accessionNumber'][i].replace('-', '')}"
+        names = [x["name"] for x in sec_get(folder + "/index.json").json()["directory"]["item"]]
+        inst = [n for n in names if n.endswith("_htm.xml")] or \
+               [n for n in names if re.fullmatch(r"[\w.-]+-\d{8}\.xml", n)]
+        for n in inst[:1]:
+            add_facts(d, parse_filing(sec_get(f"{folder}/{n}", timeout=120).content, r["filingDate"][i], r["form"][i]))
+    return d
+
+
+def company(cik):
+    """SEC's figures of a company, whole: with its years under an earlier number and the reports companyfacts lacks."""
+    def get(c):
+        try:
+            return sec_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{c:010d}.json").json()
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return {}
+            raise
+    d = get(cik)
+    if cik in BEFORE:
+        add_facts(d, get(BEFORE[cik]).get("facts") or {})
+    try:
+        return newer_filings(cik, d)
+    except Exception as e:      # what companyfacts has is still good
+        log(f"facts: newer filings of {cik}: {type(e).__name__}: {str(e)[:100]}")
+        return d
+
+
 def extract_facts(d):
     """SEC companyfacts JSON → the concept subset the panel uses, all in the company's own currency (_ccy, if not dollars)."""
     out, ccy = {}, main_currency(d)
@@ -275,17 +375,18 @@ def extract_facts(d):
         for n in names:
             if x := rows(((d.get("facts") or {}).get(ns) or {}).get(n)):
                 out[n] = x
-    ifrs = (d.get("facts") or {}).get("ifrs-full") or {}
-    for n, key in IFRS.items():
-        if key not in out and (x := rows(ifrs.get(n))):
-            out[key] = x
+    for ns, names in (("us-gaap", ALSO), ("ifrs-full", IFRS)):
+        for n, key in names.items():
+            if x := rows(((d.get("facts") or {}).get(ns) or {}).get(n)):
+                have = {(r[0], r[1]) for r in out.get(key, [])}
+                out[key] = out.get(key, []) + [r for r in x if (r[0], r[1]) not in have]
     if ccy != "USD":
         out["_ccy"] = ccy
     out["_annual"], out["_v"] = annual_rows(d), ANNUAL_V
     return out
 
 
-ANNUAL_V = 3   # bump when what is kept changes, so refresh.py downloads every company again once
+ANNUAL_V = 4   # bump when what is kept changes, so refresh.py downloads every company again once
 
 
 def annual_rows(d):
@@ -303,14 +404,8 @@ def facts():
         p = path("facts", f"{cik}.json.gz")
         if os.path.exists(p):
             return
-        try:
-            d = sec_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json").json()
-        except requests.HTTPError as e:
-            if e.response is not None and e.response.status_code == 404:
-                save(p, {})
-                return
-            raise
-        save(p, extract_facts(d))
+        d = company(cik)
+        save(p, extract_facts(d) if d else {})
     ciks = sorted({t["cik"] for t in _tick()})
     if os.environ.get("REFETCH_EMPTY"):  # re-download companies saved without any income data
         for cik in ciks:
