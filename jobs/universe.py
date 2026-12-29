@@ -12,6 +12,7 @@ Symbols are stored in Yahoo form (BRK.B -> BRK-B).
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+from jobs import renumbered
 from jobs.common import get, log, sec_get
 from jobs.sic import sector_for
 
@@ -132,6 +133,9 @@ def run(conn, sic_limit=8000):
     log(f"universe: {len(listings)} listings, {len(ciks)} SEC tickers")
 
     rows = [(s, v["name"], v["exchange"], v["is_etf"], ciks.get(s)) for s, v in listings.items()]
+    moved = renumbered.changed(conn, {s: ciks.get(s) for s in listings})
+    if moved:
+        log(f"universe: {moved} tickers under a new SEC number")
     with conn.cursor() as cur:
         cur.executemany("""
             INSERT INTO tickers (symbol, name, exchange, is_etf, cik, active, updated_at)

@@ -2773,6 +2773,12 @@ def _submissions(name):
     return r.json()
 
 
+def _cik_before(cik):
+    """The SEC number the company filed under before a new parent took its place (jobs/renumbered.py), or None."""
+    r = _safe(_db_rows, "SELECT before FROM cik_before WHERE cik = %s AND ok", (cik,))
+    return int(r[0]["before"]) if r else None
+
+
 def _load_filings(sym):
     t = _db_rows("SELECT cik FROM tickers WHERE symbol = %s", (sym,))
     if not t or not t[0]["cik"]:
@@ -2781,7 +2787,13 @@ def _load_filings(sym):
     d = _submissions(f"CIK{int(cik):010d}.json")
     if d is None:
         return None
-    return {"symbol": sym, "filings": _filing_rows((d.get("filings") or {}).get("recent") or {}, cik),
+    rows = _filing_rows((d.get("filings") or {}).get("recent") or {}, cik)
+    old = _cik_before(cik)
+    if old and len(rows) < FILINGS_MAX:
+        have = {r["url"].split("/")[-2] for r in rows}   # filed under both numbers at once
+        past = _filing_rows(((_submissions(f"CIK{old:010d}.json") or {}).get("filings") or {}).get("recent") or {}, old)
+        rows = sorted(rows + [r for r in past if r["url"].split("/")[-2] not in have], key=lambda r: r["filed"], reverse=True)[:FILINGS_MAX]
+    return {"symbol": sym, "filings": rows,
             "all_url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={int(cik):010d}"}
 
 
@@ -2806,10 +2818,16 @@ def _load_reports(sym):
     if not t or not t[0]["cik"]:
         return None
     cik = t[0]["cik"]
-    f = (_submissions(f"CIK{int(cik):010d}.json") or {}).get("filings") or {}
     since = (datetime.date.today() - datetime.timedelta(days=366 * 10 + 120)).isoformat()
-    older = [x["name"] for x in f.get("files") or [] if (x.get("filingTo") or "") >= since][:3]   # a big company's list comes in parts
-    return earnings_history.reports([f.get("recent") or {}] + [_safe(_submissions, n) or {} for n in older], cik, since)
+    out = {"filings": [], "releases": []}
+    for c in filter(None, (cik, _cik_before(cik))):
+        f = (_submissions(f"CIK{int(c):010d}.json") or {}).get("filings") or {}
+        older = [x["name"] for x in f.get("files") or [] if (x.get("filingTo") or "") >= since][:3]   # a big company's list comes in parts
+        got = earnings_history.reports([f.get("recent") or {}] + [_safe(_submissions, n) or {} for n in older], c, since)
+        for k in out:
+            have = {r["url"].split("/")[-2] for r in out[k]}
+            out[k] = sorted(out[k] + [r for r in got[k] if r["url"].split("/")[-2] not in have], key=lambda r: r["filed"], reverse=True)
+    return out
 
 
 @app.route("/api/stock/<sym>/reports")

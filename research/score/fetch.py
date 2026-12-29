@@ -27,6 +27,7 @@ from datetime import date
 import requests
 
 from jobs.common import log, sec_get
+from jobs.renumbered import add_facts
 
 DATA = os.environ.get("SCORE_DATA", "/var/tmp/keyn_research")
 START = 1230768000  # 2009-01-01
@@ -305,18 +306,6 @@ def parse_filing(xml, filed, form):
             r["start"] = w[0]
         out.setdefault(ns, {}).setdefault(e.tag.split("}")[1], {"units": {}})["units"].setdefault(u, []).append(r)
     return out
-
-
-def add_facts(d, more):
-    """companyfacts d with the periods of `more` it lacks."""
-    for ns, names in more.items():
-        for n, c in names.items():
-            units = d.setdefault("facts", {}).setdefault(ns, {}).setdefault(n, {"units": {}})["units"]
-            for u, rs in c.get("units", {}).items():
-                old = units.setdefault(u, [])
-                have = {(r.get("start"), r["end"]) for r in old}
-                old += [r for r in rs if (r.get("start"), r["end"]) not in have]
-    return d
 
 
 def known_until(d):

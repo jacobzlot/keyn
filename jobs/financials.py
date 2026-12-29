@@ -15,7 +15,7 @@ from datetime import date, timedelta
 
 import requests
 
-from jobs import sec_index
+from jobs import renumbered, sec_index
 from jobs.common import log, sec_get
 
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
@@ -641,13 +641,24 @@ def save(conn, cik, periods, fund, history=()):
     conn.commit()
 
 
-def fetch(cik):
+def _company(cik):
+    """SEC's figures of everything filed under a number."""
     try:
-        return cik, sec_get(FACTS_URL.format(cik), timeout=60).json(), None
+        return sec_get(FACTS_URL.format(cik), timeout=60).json()
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
-            return cik, {}, None  # company files no XBRL (e.g. many foreign issuers)
-        return cik, None, e
+            return {}  # company files no XBRL (e.g. many foreign issuers)
+        raise
+
+
+def fetch(cik):
+    try:
+        facts, old = _company(cik), renumbered.before(cik)
+        if old:   # its years under an earlier number
+            past = _company(old)
+            if renumbered.same_books(facts, past):
+                renumbered.add_facts(facts, past.get("facts") or {})
+        return cik, facts, None
     except Exception as e:
         return cik, None, e
 
