@@ -231,7 +231,7 @@ def api_earnings():
 # ── Stock ideas ─────────────────────────────────────────────────────────────
 # key: (columns it reads, test, sort, best first). A test only sees rows where every column has a value.
 IDEAS = {
-    "keyn": (("keyn", "keyn_pts"), lambda r: r["keyn"] >= 8, "keyn_pts", True),
+    "keyn": (("keyn",), lambda r: r["keyn"] >= 8, "keyn", True),
     "street": (("wall_street", "analysts", "upside"),
                lambda r: r["wall_street"] >= 4.5 and r["analysts"] >= 10 and 0 < r["upside"] <= 2, "upside", True),
     "dividend": (("div_yield", "div_years", "payout"),

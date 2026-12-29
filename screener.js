@@ -102,8 +102,9 @@
   }
   function applyState(state) {   // the edits a link carries
     if (state) {
-      if (Array.isArray(state.f)) cur.filters = state.f.filter(f => f && METRICS[f.k]).map(SCR.upgrade);
+      if (Array.isArray(state.f)) cur.filters = state.f.filter(Boolean).map(SCR.upgrade).filter((f, i, a) => METRICS[f.k] && a.findIndex(x => x.k === f.k) === i);
       if (Array.isArray(state.c)) cur.cols = state.c.filter(k => METRICS[k]);
+      if (state.o === 'keyn_pts') state.o = 'keyn';
       if (state.o && (METRICS[state.o] || state.o === 'symbol')) { cur.sort = state.o; cur.dir = state.d === 'asc' ? 'asc' : 'desc'; }
       if (state.n) cur.name = String(state.n).slice(0, 60);
     }
