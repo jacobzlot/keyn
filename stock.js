@@ -1346,7 +1346,7 @@
     });
     $('sk-biz-geo').hidden = false;
     const top = zones.find(z => !z.unmapped && z.name !== 'Rest of world');
-    if (top) { biz.top_zone = top.share; if (window.KeynViews) KeynViews.render(); }   // Business quality names the same share as the map
+    if (top) { biz.top_zone = top.share; biz.zones = zones; if (window.KeynViews) KeynViews.render(); }   // Business quality names the same share as the map
     updateTabs();
   }
 

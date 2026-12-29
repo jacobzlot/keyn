@@ -3842,6 +3842,7 @@ def _load_business(sym):
         "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
         "buyers": customer_split.split(facts.get("customers")), "mix": mix, "scorecard": score,
+        "years": business_score.years(hist),
         "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
         "partial": partial,
     }
