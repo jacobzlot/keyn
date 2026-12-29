@@ -80,6 +80,7 @@
       const r = FIN_BY[key.slice(4)]; if (!r) return null;
       return metricCard(M(r[5]).key ? M(r[5]) : null, r[0], r[3], r[4]);
     }
+    if (key.startsWith('biz:')) return bizCard(key.slice(4));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -575,31 +576,44 @@
   const VT = ['bad', 'ok', 'good'];
 
   // ── Business: quality ───────────────────────────────────────────────────
-  // Six answers, each as one small picture of the figure behind it (the edges on the Moat page look the same)
+  // Six answers in one shape, from the strongest on the left to the weakest on the right.
+  // The figures behind an answer show when it is pointed at (bizCard)
+  const ASKS = [
+    ['recession', 'Recession resistance', 'How well it holds up when the economy doesn’t.'],
+    ['predictable', 'Predictability', 'How smoothly its sales grow.'],
+    ['recurring', 'Recurring revenue', 'Sales that repeat without a new sale: subscriptions, rent, fees and signed orders.'],
+    ['diversified', 'Diversification', 'How little rests on one customer, product or place.'],
+    ['capital', 'Capital needs', 'What it has to put into equipment to keep selling. Less is better.'],
+    ['cash', 'Cash conversion', 'How much of its profit turns into real cash.'],
+  ];
+  const answers = () => { const by = Object.fromEntries(((S.biz && S.biz.scorecard) || []).map(c => [c.key, c])); return ASKS.filter(([k]) => by[k] && by[k].grade != null).map(([k, name, say]) => ({ ...by[k], name, say })).sort((a, b) => b.grade - a.grade); };
+  function bizCard(key) {
+    const c = answers().find(x => x.key === key); if (!c) return null;
+    const cents = v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}¢`, f = key === 'capital' ? cents : small, sea = ((S.biz.scorecard || []).find(x => x.key === 'seasonal') || {}), peak = key === 'predictable' && sea.grade === 0 && (sea.rows || []).find(r => /peak/i.test(r[0]));
+    const sales = (c.rows || []).filter(r => /sales/i.test(r[0])), crash = (c.rows || []).filter(r => / vs /.test(r[1])).slice(-1), rest = (c.rows || []).filter(r => /net debt|runway/i.test(r[0]));
+    const rows = c.pair ? [[cx.SYM, f(c.pair.me)], ...(c.pair.them == null ? [] : [[c.pair.them_name || 'Industry', f(c.pair.them)]])]
+      : key === 'recession' ? [...sales, ...crash.map(([l, v]) => [`Stock in ${l.slice(0, 4)}`, v.replace(/ vs S&P (.*)/, ' (S&P $1)')]), ...rest.map(([l, v]) => [l, v === 'Net cash' ? 'None' : v])]
+      : (c.rows || []).map(([l, v]) => [l.replace('Business segments', 'Lines of business'), l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).concat(peak ? [['Busiest around', peak[1]]] : []);
+    return { html: `<b class="kp-t">${c.name}</b><p>${c.say}</p>${c.pair ? `<span class="kp-s">${esc(c.pair.name)}</span>` : ''}<dl class="kp-l${c.pair ? ' in' : ''}">${rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` };
+  }
   function quality() {
-    const by = Object.fromEntries(((S.biz && S.biz.scorecard) || []).map(c => [c.key, c])), out = [];
-    const num = t => { const m = /[−-]?[\d.]+/.exec(t || ''); return m ? parseFloat(m[0].replace('−', '-')) : null; };
-    const row = (c, re) => (c.rows || []).find(r => re.test(r[0])), lbl = t => `<span class="kf-n">${esc(t)}</span>`;
-    const bar = (l, w, v, c = 'v') => `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${c}" style="width:${Math.max(1.5, Math.min(100, w)).toFixed(1)}%"></i></span><b>${esc(v)}</b></div>`;
-    const share = (w, v, d) => `<div class="kb-share"><i style="width:${Math.max(1, Math.min(100, w)).toFixed(1)}%"></i></div><div class="kb-two"><b>${esc(v)}</b><span>${esc(d)}</span></div>`;
-    const add = (c, title, body) => { if (c && body) out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(c.tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(3, c.grade == null ? -1 : c.grade, c.grade == null ? 'na' : VT[c.grade], c.grade == null ? 'No data' : c.label, (c.labels || [])[0], (c.labels || [])[2])}</div>`); };
-    const rec = by.recession, pre = by.predictable, rep = by.recurring, div = by.diversified, cap = by.capital, cash = by.cash, sea = by.seasonal;
-    if (rec) {
-      const s = (rec.rows || []).filter(r => /sales in/i.test(r[0])), debt = row(rec, /net debt/i), run = row(rec, /runway/i), crash = (rec.rows || []).map(r => [r[0], /^([−+-]?\d+)% vs/.exec(r[1])]).filter(r => r[1]);
-      add(rec, 'Recession resistance', s.length ? lbl(/industry/i.test(s[0][0]) ? 'Its industry’s sales in past recessions' : 'Sales in past recessions') + s.map(r => bar(/industry/i.test(r[0]) ? 'Industry' : r[0].replace(/sales in /i, ''), Math.abs(num(r[1])) * 2, r[1], num(r[1]) < 0 ? 'neg' : 'v')).join('') + (s.length < 2 && debt ? `<div class="kb-two"><span>${/cash/i.test(debt[1]) ? 'More cash than debt' : `Debt ${esc(debt[1])}`}</span></div>` : '')
-        : crash.length ? lbl('Stock in past crashes') + crash.slice(-2).map(r => bar(r[0], Math.abs(num(r[1][1])), r[1][1] + '%', num(r[1][1]) < 0 ? 'neg' : 'v')).join('') : run ? lbl('Cash runway') + share(num(run[1]) * 10, run[1], 'at the current pace') : debt ? lbl('Net debt') + `<div class="kb-two"><b>${esc(debt[1])}</b></div>` : '');
-    }
-    if (pre) {
-      const g = pre.growth || [], fell = row(pre, /sales fell/i), mx = Math.max(...g.map(Math.abs), 0.01), top = Math.min(mx, 0.6), peak = sea && sea.grade === 0 && row(sea, /peak/i), unit = fell && /quarter/i.test(fell[0]) ? 'quarter' : 'year', m = fell && /(\d+) of (\d+)/.exec(fell[1]);
-      const lo = g.some(x => x < 0), hi = g.some(x => x > 0), z = lo && hi ? 62 : lo ? 0 : 100;   // where zero sits
-      add(pre, 'Predictability', m && (g.length ? lbl(`Sales growth each ${unit}`) + `<div class="kb-gr" style="--z:${z}%">${g.map(x => { const h = Math.max(4, Math.min(1, Math.abs(x) / top) * (x < 0 ? 100 - z : z)); return `<span><i class="${x < 0 ? 'dn' : ''}" style="top:${(x < 0 ? z : z - h).toFixed(1)}%;height:${h.toFixed(1)}%"></i></span>`; }).join('')}</div>` : lbl(`Sales by ${unit}`)) + `<div class="kb-two"><b>${+m[1] ? `Fell in ${m[1]} of ${m[2]}` : `Grew all ${m[2]}`}</b><span>${unit}s${peak ? `, busiest around ${esc(peak[1])}` : ''}</span></div>`);
-    }
-    if (rep) { const r = (rep.rows || [])[0]; add(rep, 'Recurring revenue', rep.pair ? lbl(rep.pair.name) + pair(rep.pair) : r ? lbl(r[0]) + `<div class="kb-two"><b>${esc(r[1])}</b></div>` : ''); }
-    if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => [l, l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
-    if (cap && cap.pair) add(cap, 'Capital needs', lbl(cap.pair.name) + pair(cap.pair, v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}¢`));
-    if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
-    show('sk-biz-score', out.length > 0);
-    put($('sk-biz-grid'), out.join('')); $('sk-biz-grid').className = 'kv-grid n' + (out.length % 3 === 0 ? 3 : out.length % 4 === 0 ? 4 : out.length > 3 ? 3 : out.length);
+    const list = answers(), n = list.length, up = list.filter(c => c.grade === 2).length, dn = list.filter(c => c.grade === 0).length, some = (k, w) => `${k || 'no'} ${w}${k === 1 ? '' : 's'}`;
+    show('sk-biz-score', n > 2); if (n < 3) return;   // one or two answers don't describe a business
+    put($('sk-biz-sum'), !up && !dn ? 'Nothing stands out, good or bad' : `${some(up, 'strength')}, ${some(dn, 'weak spot')}`.replace(/^n/, 'N'));
+    chart('business', 'sk-biz-grid', box => plateaus(box, list));
+  }
+  function plateaus(box, list) {
+    const phone = innerWidth < 760, n = list.length, per = !phone ? n : n === 4 ? 2 : 3, top = phone ? 88 : 184, W = Math.round(box.clientWidth); if (W < 80) return;
+    const X = i => Math.round(i * W / per), soft = Math.min(44, W / per * 0.2), f = v => v.toFixed(1);
+    const part = l => {
+      const at = [0.2, 0.56, 1].map(k => k * top), H = Math.round(at[Math.max(...l.map(c => c.grade))]) + 4, y = c => f(H - at[c.grade]), end = X(l.length);   // no higher than its best answer
+      const line = l.map((c, i) => (i ? `C${X(i)},${y(l[i - 1])} ${X(i)},${y(c)} ${f(X(i) + soft)},${y(c)}` : `M0,${y(c)}`) + `H${i < l.length - 1 ? f(X(i + 1) - soft) : end}`).join('');
+      return `<div class="kbq-r" style="grid-template-columns:${l.map((_, i) => X(i + 1) - X(i) + 'px').join(' ')}">${l.map((c, i) => `<div class="kbq-c ${VT[c.grade]}" data-m="biz:${c.key}" tabindex="0"><i data-at style="top:${y(c)}px"></i>
+        <svg width="${X(i + 1) - X(i)}" height="${H}" viewBox="${X(i)} 0 ${X(i + 1) - X(i)} ${H}" aria-hidden="true"><defs><linearGradient id="bq-${c.key}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(c)}" y2="${H}"><stop offset="0" stop-opacity=".26"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><path d="${line}L${end},${H}L0,${H}Z" fill="url(#bq-${c.key})"/><path d="${line}" class="l"/></svg>
+        <div><span>${c.name}</span><b>${esc(c.label)}</b></div></div>`).join('')}</div>`;
+    };
+    const h = Array.from({ length: Math.ceil(n / per) }, (_, k) => part(list.slice(k * per, k * per + per))).join('');
+    if (box._h !== h) { box._h = h; box.innerHTML = h; }
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────
