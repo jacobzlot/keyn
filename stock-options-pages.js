@@ -70,7 +70,7 @@
   O.VIEWS.finder = function () {
     if (!F.hi) wish();
     const inp = (id, v, l) => `<span class="op-num"><i>$</i><input class="op-in" id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${typeof v === 'number' ? tidy(v) : v}" aria-label="${l}"></span>`;
-    put($('op-find'), topline('What do you expect?', '', '', O.dayBox()) + `
+    put($('op-find'), topline('What you expect', '', '', O.dayBox()) + `
       <div class="fr-top">${O.chips('wish', Object.entries(WISH).map(([k, [, , l]]) => [k, l]), F.key, 'What you expect')}<div class="op-between">Between ${inp('op-fl', F.lo, 'Lowest price')} and ${inp('op-fh', F.hi, 'Highest price')}</div></div>
       <div class="kf-c" id="op-aim"></div>
       <div class="op-sec">${topline('What pays best')}
@@ -146,7 +146,7 @@
     const c = days.find(d => d.exp === O.opt.exp) || O.opt, iv = mean(c), h = O.real(), hv = h && h[h.length - 1][1], ratio = iv && hv ? iv / hv : null, at = ratio ? O.lately(ratio) : 2, say = !ratio ? '' : at > 2 ? 'Options look dear, which favors strategies that sell them.' : at < 2 ? 'Options look cheap, which favors strategies that buy them.' : 'Options look neither dear nor cheap.';
     const s = smile(c), sk = O.skew(c), skew = sk && sk.low - sk.high, share = h && iv ? h.filter(x => x[1] < iv).length / h.length : null;
     const st = (l, v, tip, d = '') => `<div class="kv-s"><span class="kv-sl sk-dotted"${cx.tipAttr(tip)}>${l}</span><b>${v}${d ? ` <small>${d}</small>` : ''}</b></div>`;
-    put($('op-vol'), topline('How much movement is priced in?', ratio ? O.LATELY[at] : '', '', O.dayBox()) + (say ? `<p class="kv-sub">${say}</p>` : '') + `
+    put($('op-vol'), topline(ratio ? O.LATELY[at] : 'Expected swings', '', 'ok', O.dayBox()) + (say ? `<p class="kv-sub">${say}</p>` : '') + `
       <div class="kv-stats">${iv ? st(`Priced in until ${O.brief(c)}`, pct(iv), 'Implied volatility: the yearly swing that option prices point to.', `±${pct(iv / Math.sqrt(252), 1)} a day`) : ''}${hv ? st('Really moved, past 30 days', pct(hv), 'The yearly swing of the daily closes over the last 21 trading days.', `±${pct(hv / Math.sqrt(252), 1)} a day`) : ''}${share == null ? '' : st('Days it moved less', pct(share), 'How often over the past year the price moved less than what is priced in now.', 'of the past year')}${skew != null ? st('Costs more to bet on', Math.abs(skew) < 0.02 ? 'Neither' : skew > 0 ? 'A fall' : 'A rise', 'Options that gain in a fall against options that gain in an equally big rise.', Math.abs(skew) < 0.02 ? '' : `+${Math.round(Math.abs(skew) * 100)} points`) : ''}</div>
       ${h ? '<div class="kv-panel"><h3 class="kf-t">What it really did</h3><div class="kf-c" id="op-v-h"></div></div>' : ''}
       <div class="kv-grid${h ? ' op-rule' : ''}"><div><div class="kf-h"><h3 class="kf-t"><span class="sk-dotted"${cx.tipAttr('Where the line is higher, options cost more for the same distance.')}>By strike</span></h3><span class="kf-w">${day(c.exp * 1000, full)}</span></div><div class="kf-c" id="op-v-k"></div></div>
@@ -181,7 +181,7 @@
     if (!everyDay('op-act')) return;
     const w = A.what, p = O.opt.p, every = days.flatMap(d => ['call', 'put'].flatMap(t => d.ks.map(k => ({ d, t, k, x: d.leg(t, k) })).filter(q => q.x))), n = x => (x && x[w]) || 0, sum = f => every.reduce((a, q) => a + (f(q) ? n(q.x) : 0), 0), C = sum(q => q.t === 'call'), P = sum(q => q.t === 'put'), T = C + P, u = C / T;
     const top = every.filter(q => n(q.x) > 0).sort((a, b) => n(b.x) - n(a.x)).slice(0, A.more ? 30 : 8), key = (c, l, v) => `<span class="kf-k"><span class="kf-n"><i class="ksw ${c}"></i>${l}</span><b>${K.short(v)}</b><em>${pct(v / T)}</em></span>`;
-    put($('op-act'), topline('What do people bet on?', !T ? '' : u > 0.55 ? 'More on a rise' : u < 0.45 ? 'More on a fall' : 'Evenly split', !T ? '' : u > 0.55 ? 'good' : u < 0.45 ? 'bad' : '', O.sw('what', Object.entries(WHAT), w, 'What to count')) + (T ? `
+    put($('op-act'), topline(!T ? 'What people bet on' : `People bet on *${u > 0.55 ? 'a rise more than a fall' : u < 0.45 ? 'a fall more than a rise' : 'both ways equally'}*`, '', !T ? '' : u > 0.55 ? 'good' : u < 0.45 ? 'bad' : '', O.sw('what', Object.entries(WHAT), w, 'What to count')) + (T ? `
       <div class="op-kr"><div class="kf-r">${key('gd', 'Calls, a rise', C)}${key('r', 'Puts, a fall', P)}</div>${O.sort('aby', [['price', 'By share price'], ['day', 'By expiry day']], A.by, 'Split by')}</div><div id="op-bars" class="kf-c"></div>
       <div class="op-sec">${topline('By price and day', '', '', '<span class="op-keys"><i class="ksw gd"></i>More calls<i class="ksw r"></i>More puts</span>')}<div id="op-heat"></div></div>
       <div class="op-sec">${topline('Biggest bets')}<div class="op-row b head"><span>Contract</span><span>Expires</span><span></span><span>Contracts</span><span><span class="sk-dotted"${cx.tipAttr('Contracts traded in the last day next to those that were open before it. Above 1× there are new bets, not old ones changing hands.')}>Against open</span></span></div>

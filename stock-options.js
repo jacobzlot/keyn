@@ -73,7 +73,7 @@
   const LOOKS = { up: 'A rise', flat: 'Little movement', down: 'A fall', move: 'A big move' };
   // one question: its bars, then the answer on a scale
   const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
-  const block = (title, tip, bars, words, on, tones, a, b) => `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${bars}</div>${K.meter(5, on, tones[on], words[on], a, b)}</div>`;
+  const block = (says, tip, bars, on, tones, a, b) => `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(says[on], tones[on])}</span></h3><div class="kb-m">${bars}</div>${K.meter(5, on, tones[on], '', a, b)}</div>`;
   const step = (v, l) => l.filter(x => v > x).length, OK = ['ok', 'ok', 'ok', 'ok', 'ok'];
   // how much the price really moved: the yearly swing of the last 21 trading days, for every day of the past year
   function real() {
@@ -81,17 +81,17 @@
     for (let i = Math.max(n, r.length - 252); i <= r.length; i++) { const s = r.slice(i - n, i), m = s.reduce((a, b) => a + b, 0) / n; out.push([h[i][0], Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1) * 252)]); }
     return out;
   }
-  const LATELY = ['Far less than lately', 'Less than lately', 'As much as lately', 'More than lately', 'Far more than lately'], lately = r => step(r, [0.55, 0.8, 1.25, 1.8]);
+  const LATELY = ['far smaller', 'smaller', 'the usual', 'bigger', 'far bigger'].map(x => `Options expect *${x} swings*`), lately = r => step(r, [0.55, 0.8, 1.25, 1.8]);
   function behind() {
     const pc = state.S.extras && state.S.extras.put_call, c = pc && pc.call_oi, q = pc && pc.put_oi, up = c / (c + q), h = real(), hv = h && h[h.length - 1][1], iv = window.KeynOpt.mean(opt), sk = window.KeynOpt.skew(opt), out = [];
-    if (c > 0 && q > 0) out.push(block('What do people bet on?', 'Open options over the next six expiry days. A call gains when the price rises, a put when it falls. Some are bought as insurance.', bar('A rise (calls)', up, 'good', pct(up)) + bar('A fall (puts)', 1 - up, 'bad', pct(1 - up)), ['A fall', 'More on a fall', 'Evenly split', 'More on a rise', 'A rise'], step(up, [0.35, 0.45, 0.55, 0.65]), ['worst', 'bad', 'ok', 'good', 'best'], 'A fall', 'A rise'));
-    if (iv && hv) out.push(block('How much movement is priced in?', 'The yearly swing that option prices point to, next to how much the price swung over the last 21 trading days.', bar('Priced in', iv / Math.max(iv, hv), 'v', pct(iv)) + bar('Past 30 days', hv / Math.max(iv, hv), 'g', pct(hv)), LATELY, lately(iv / hv), OK, 'Less', 'More'));
-    if (sk) { const top = Math.max(sk.low, sk.high), d = sk.low - sk.high; out.push(block('Which bet costs more?', 'The swing priced into options that gain in a fall, and into options that gain in an equally big rise.', bar('A rise', sk.high / top, 'g', pct(sk.high)) + bar('A fall', sk.low / top, 'g', pct(sk.low)), ['A rise', 'A rise, slightly', 'Both the same', 'A fall, slightly', 'A fall'], step(d, [-0.08, -0.02, 0.02, 0.08]), OK, 'A rise', 'A fall')); }
+    if (c > 0 && q > 0) out.push(block(['a fall', 'a fall more than a rise', 'both ways equally', 'a rise more than a fall', 'a rise'].map(x => `People bet on *${x}*`), 'Open options over the next six expiry days. A call gains when the price rises, a put when it falls. Some are bought as insurance.', bar('A rise (calls)', up, 'good', pct(up)) + bar('A fall (puts)', 1 - up, 'bad', pct(1 - up)), step(up, [0.35, 0.45, 0.55, 0.65]), ['worst', 'bad', 'ok', 'good', 'best'], 'A fall', 'A rise'));
+    if (iv && hv) out.push(block(LATELY, 'The yearly swing that option prices point to, next to how much the price swung over the last 21 trading days.', bar('Priced in', iv / Math.max(iv, hv), 'v', pct(iv)) + bar('Past 30 days', hv / Math.max(iv, hv), 'g', pct(hv)), lately(iv / hv), OK, 'Less', 'More'));
+    if (sk) { const top = Math.max(sk.low, sk.high), d = sk.low - sk.high; out.push(block(['Betting on *a rise* costs more', 'Betting on *a rise* costs a bit more', 'Both bets cost *the same*', 'Betting on *a fall* costs a bit more', 'Betting on *a fall* costs more'], 'The swing priced into options that gain in a fall, and into options that gain in an equally big rise.', bar('A rise', sk.high / top, 'g', pct(sk.high)) + bar('A fall', sk.low / top, 'g', pct(sk.low)), step(d, [-0.08, -0.02, 0.02, 0.08]), OK, 'A rise', 'A fall')); }
     return out;
   }
   VIEWS.options = function () {
     const m = opt.move, S = window.KeynStrategies, b = behind(), cards = [['bull-call-spread', 'If it rises'], ['bear-put-spread', 'If it falls'], ['short-iron-condor', 'If it stays put'], ['long-straddle', 'If it moves a lot']].map(([id, l]) => [S.BY[id], l, S.place(S.BY[id], opt)]).filter(x => x[2]);
-    put($('pg-options'), topline('How far could it move?', fin(m) ? `±${pct(m, m < 0.1 ? 1 : 0)}` : '', '', dayBox()) + `<div class="kf-c" id="op-cone"></div>
+    put($('pg-options'), topline(fin(m) ? `It could move *±${pct(m, m < 0.1 ? 1 : 0)}*` : 'How far it could move', '', 'v', dayBox()) + `<div class="kf-c" id="op-cone"></div>
       ${b.length ? `<div class="op-sec">${topline('Behind the range')}<div class="kv-grid n${b.length}">${b.join('')}</div></div>` : ''}
       ${cards.length ? `<div class="op-sec">${topline('Strategies', '', '', '<a href="#strategies" data-goto="strategies">All strategies</a>')}<div class="op-cards">${cards.map(([x, l, legs]) => card(x, legs, l)).join('')}</div></div>` : ''}`);
     cone();

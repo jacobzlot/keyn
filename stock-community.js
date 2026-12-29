@@ -45,7 +45,7 @@
     const el = $('rc-ratings');
     if (rtFail) return put(el, '<div class="pg-load">Ratings aren’t available right now.</div>');
     const n = rt.members, v = verdict(rt), mine = rt.mine, today = mine && Date.now() - new Date(mine.createdAt) < DAY;
-    put(el, topline('What do members think?', v && v.w, v && (TONE[v.k] || 'ok'), n ? `<button type="button" class="cm-btn" data-rate${today ? ' disabled title="You can rate it again tomorrow"' : ''}>${mine ? 'Update your rating' : `Rate ${esc(sym())}`}</button>` : '')
+    put(el, topline(!v ? 'What members think' : v.k ? `Members say *${v.w}*` : 'Members are *split*', '', v && (TONE[v.k] || 'ok'), n ? `<button type="button" class="cm-btn" data-rate${today ? ' disabled title="You can rate it again tomorrow"' : ''}>${mine ? 'Update your rating' : `Rate ${esc(sym())}`}</button>` : '')
       + `<div class="rc"><div class="rc-l"><div class="rc-ring">${ring(rt, v)}</div><div class="rc-k">${KINDS.map(k => `<span class="${k}"><b>${rt.counts[k]}</b>${WORD[k]}</span>`).join('')}</div></div><div class="rc-c" id="rc-chart"></div></div>`);
     if (px && px.length > 1) chart('calls', 'rc-chart', pins);
     calls();

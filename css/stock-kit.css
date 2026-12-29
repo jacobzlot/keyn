@@ -147,6 +147,8 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .kv-word { font-size: var(--fs-32); font-weight: 700; letter-spacing: -.025em; line-height: 1.1; color: var(--k-mid); }
 .kv-word::before { content: ''; display: inline-block; width: 1px; height: .8em; margin-right: 16px; background: #d0d5dd; vertical-align: -.06em; }
 .kv-word.good { color: var(--k-good); } .kv-word.best { color: var(--k-best); } .kv-word.ok { color: var(--k-ok-ink); } .kv-word.worst { color: var(--k-worst); } .kv-word.bad { color: var(--k-bad); }
+.kv-said { font-weight: inherit; color: var(--k-mid); } .kv-said.good { color: var(--k-good); } .kv-said.best { color: var(--k-best); } .kv-said.ok { color: var(--k-ok-ink); } .kv-said.worst { color: var(--k-worst); } .kv-said.bad { color: var(--k-bad); } .kv-said.v { color: var(--accent); }
+.kv-of { font-size: 20px; font-weight: 600; letter-spacing: -.01em; color: var(--k-mute); } .kv-of i { font-style: normal; font-weight: 500; }
 .kv-sub { margin: -12px 0 20px; font-size: 14px; color: var(--k-mute); }
 .kv-sw { display: inline-flex; margin-left: auto; padding: 3px; border-radius: 10px; background: #f2f4f7; }
 .kv-sw button { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font: 600 13.5px/1 inherit; font-family: inherit; color: var(--k-mute); cursor: pointer; transition: color .15s, background .15s; }
