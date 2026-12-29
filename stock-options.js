@@ -91,7 +91,7 @@
   }
   VIEWS.options = function () {
     const m = opt.move, S = window.KeynStrategies, b = behind(), cards = [['bull-call-spread', 'If it rises'], ['bear-put-spread', 'If it falls'], ['short-iron-condor', 'If it stays put'], ['long-straddle', 'If it moves a lot']].map(([id, l]) => [S.BY[id], l, S.place(S.BY[id], opt)]).filter(x => x[2]);
-    put($('pg-options'), topline(fin(m) ? `It could move *±${pct(m, m < 0.1 ? 1 : 0)}*` : 'How far it could move', '', 'v', dayBox()) + `<div class="kf-c" id="op-cone"></div>
+    put($('pg-options'), topline(fin(m) ? `${cx.SYM} could move *±${pct(m, m < 0.1 ? 1 : 0)}*` : `How far ${cx.SYM} could move`, '', 'v', dayBox()) + `<div class="kf-c" id="op-cone"></div>
       ${b.length ? `<div class="op-sec">${topline('Behind the range')}<div class="kv-grid n${b.length}">${b.join('')}</div></div>` : ''}
       ${cards.length ? `<div class="op-sec">${topline('Strategies', '', '', '<a href="#strategies" data-goto="strategies">All strategies</a>')}<div class="op-cards">${cards.map(([x, l, legs]) => card(x, legs, l)).join('')}</div></div>` : ''}`);
     cone();

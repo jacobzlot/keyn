@@ -1444,7 +1444,7 @@
     const d = phaseData;
     if (!d) return;
     // the name as a sentence; the two without a phase (phase_score.py) say so
-    $('sk-ph-name').innerHTML = KeynKit.said({ Startup: 'The business is *a startup*', Hypergrowth: 'The business is *in hypergrowth*', 'Too new to tell': 'It is *too new to tell* its phase', Unclear: 'Its phase is *unclear*' }[d.name] || `The business is *${d.name.toLowerCase()}*`, 'v');
+    $('sk-ph-name').innerHTML = KeynKit.said({ Startup: 'The business is *a startup*', Hypergrowth: 'The business is *in hypergrowth*', 'Too new to tell': 'The phase is *too early to tell*', Unclear: 'The phase is *unclear*' }[d.name] || `The business is *${d.name.toLowerCase()}*`, 'v');
     $('sk-ph-desc').textContent = d.desc;
     $('sk-ph-fy').textContent = `FY${d.fy}`;
     renderPhaseChart(d);

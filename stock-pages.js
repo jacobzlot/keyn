@@ -64,7 +64,7 @@
     const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
       tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
     const sp = spread(tg.map(f => f.target));
-    if (some) put($('pg-forecast'), topline(on < 0 ? `Wall Street rates it *${say[1]}*` : `Wall Street expects *${MOVES[on]}*`, '', T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
+    if (some) put($('pg-forecast'), topline(on < 0 ? `Wall Street says *${say[1]}*` : `Wall Street expects *${MOVES[on]}*`, '', T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
       stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Range', `${px(c.target_low)} to ${px(c.target_high)}`, 'The lowest and the highest target.') : '',
       sp ? stat('Agreement', `<span style="color:var(--k-${AGREE[sp.on][1]})">${AGREE[sp.on][0]}</span>`, `How close the targets are to each other. A typical one is ${pct(sp.off)} from the average.`) : '',
       top && top.n > 1 ? stat('Best-scored firms', cx.money(top.target) + chg(up(top.target)), `The average of ${top.n} firms with a K score of ${fc.top_k} or more. It ranks firms from 0 to 100 on how their past calls did against the S&P 500.`) : '']));
@@ -101,7 +101,7 @@
     const add = (title, tip, body, on, tn, a, b) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(title[on], tn)}</span></h3><div class="kb-m">${body}</div>${K.meter(title.length, on, tn, '', a, b)}</div>`);
     if (total > 1 && say) {
       const old = (c.trend || []).filter(t => /^-\d+m$/.test(t.period)).map(t => ({ m: -parseInt(t.period, 10), b: (t.strongBuy || 0) + (t.buy || 0), all: (t.strongBuy || 0) + (t.buy || 0) + (t.hold || 0) + (t.sell || 0) + (t.strongSell || 0) })).filter(t => t.all > 1).sort((x, y) => y.m - x.m)[0];
-      add(WORDS.map(x => `Analysts rate it *${x}*`), 'What analysts tell their clients to do with the stock. The verdict is the average of all of them.', lbl(`${total} analysts`) + Object.keys(RATE).map(k => bar(RATE[k][0], n[k] / total, RATE[k][1], n[k])).join('')
+      add(WORDS.map(x => `Analysts say *${x}*`), 'What analysts tell their clients to do with the stock. The verdict is the average of all of them.', lbl(`${total} analysts`) + Object.keys(RATE).map(k => bar(RATE[k][0], n[k] / total, RATE[k][1], n[k])).join('')
         + (old && total > 4 ? `<p class="fm-n">${pct(n.buy / total)} say buy, ${pct(n.buy / total) === pct(old.b / old.all) ? 'the same as' : `against ${pct(old.b / old.all)}`} ${old.m === 1 ? 'a month' : `${old.m} months`} ago.</p>` : ''), say[2] - 1, T5[say[2] - 1], 'Sell', 'Buy');
     }
     if (sp) {
@@ -120,7 +120,7 @@
     const y = hist[0], ago = y && (Date.now() - Date.parse(y.d)) / 864e5;
     if (y && y.t && y.p && p && ago > 350 && ago < 380) {
       const v = y.t / p - 1, i = step(v, [-0.25, -0.1, 0.1, 0.25, Infinity]), top = Math.max(y.t, y.p, p);
-      add(['far too low', 'too low', 'about right', 'too high', 'far too high'].map(x => `Last year they were *${x}*`), `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['bad', 'ok', 'good', 'ok', 'bad'][i], 'Too low', 'Too high');
+      add(['far too low', 'too low', 'about right', 'too high', 'far too high'].map(x => `Last year’s targets were *${x}*`), `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['bad', 'ok', 'good', 'ok', 'bad'][i], 'Too low', 'Too high');
     }
     put($('pg-fc-grid'), out.join('')); $('pg-fc-grid').className = 'kv-grid n' + (out.length || 1); show('pg-fc-why', out.length > 0);
   }
@@ -235,7 +235,7 @@
     const d = S.score, k = (S.ratings && S.ratings.keyn) || null, ok = !!(d && d.s && d.sec && d.weights), b = (d && d.backtest) || {};
     show('sk-score', ok); show('kr-more', ok); if (!ok) { show('kr-time', false); return show('kr-why', false); }
     const on = label(d.s), r = k && k.rank;
-    put($('kr-top'), topline(`Keyn rates it *${WORDS[on]}*`, '', T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
+    put($('kr-top'), topline(`Keyn says *${WORDS[on]}*`, '', T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
     const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
     chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
     put($('kr-rank'), [fin(d.n) ? `Better than <b>${Math.max(1, Math.min(99, Math.round(d.n / 10)))}%</b> of US stocks` : '', r ? `<b>#${r.n}</b> of ${r.of} in ${esc(r.sector)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(''));
@@ -358,7 +358,7 @@
     // what $10,000 became in this stock's group, in a test on past data. The groups between the two Strong ones were tested
     // with other scores than the labels have now (no b.groups): there, how often this score beat its peers
     const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers];
-    const DID = ['Stocks rated this did *far worse* than most', 'Stocks rated this did *worse* than most', 'Stocks rated this did *about average*', 'Stocks rated this did *better* than most', 'Stocks rated this did *far better* than most'];
+    const DID = ['This rating did *far worse* than most', 'This rating did *worse* than most', 'This rating did *about average*', 'This rating did *better* than most', 'This rating did *far better* than most'];
     const oc = (b.outcomes || {}).by_score, won = oc && oc[d.s] && oc[d.s].beat_peers;
     if (!b.groups && on % 4 && fin(won)) {
       const at = step(won, [0.44, 0.485, 0.5151, 0.55, Infinity]);
@@ -427,7 +427,7 @@
     const n = rec.length, miss = rec.filter(x => x.miss).length;
     show('mg-eps', known && n > 1);
     if (known && n > 1) {
-      put($('mg-eps-top'), topline(miss ? `It missed earnings *${miss} of ${n} times*` : 'It has *not missed* earnings', '', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
+      put($('mg-eps-top'), topline(miss ? `Earnings missed *${miss} of ${n} times*` : 'Earnings have *not missed*', '', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
       const TOP = 0.5, eps = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
       chart('management', 'mg-eps-chart', b => K.figure(b, { title: `Last ${n} quarters`, tip: 'Earnings per share each quarter, above or below what analysts expected.', when: i => at(i).l,
         read: i => [{ k: 'Reported', v: eps(at(i).a), d: spct(at(i).s, 1), dc: at(i).miss ? 'dn' : 'up' }, { k: 'Expected', v: eps(at(i).e) }],
@@ -437,7 +437,7 @@
     const sh = shareRun(); show('mg-shares', sh.length > 2);
     if (sh.length > 2) {
       const last = sh.slice(-6), a = Math.pow(last[last.length - 1].shares / last[0].shares, 1 / (last.length - 1)) - 1;   // a year, over the last five
-      put($('mg-shares-top'), topline(a < 0.005 ? 'It is *not diluting* you' : a < 0.03 ? 'It is *slightly diluting* you' : 'It is *diluting* you', '', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
+      put($('mg-shares-top'), topline(a < 0.005 ? 'Shareholders are *not being diluted*' : a < 0.03 ? 'Shareholders are *slightly diluted*' : 'Shareholders are *being diluted*', '', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
       chart('management', 'mg-shares-chart', b => sharesFig(b, sh, 'Number of shares'));
     }
     show('mg-two', (known && n > 1) || sh.length > 2); $('mg-two-g').className = 'kv-grid' + (known && n > 1 && sh.length > 2 ? '' : ' n1');
