@@ -37,7 +37,6 @@
   const stat = (l, v, tip, c = '') => v == null || v === '' || v === NA ? '' : `<div class="kv-s"><span class="kv-sl">${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span>` : l}</span><b class="${c}">${v}</b></div>`;
   const stats = list => { const h = list.filter(Boolean); return h.length ? `<div class="kv-stats n${h.length}">${h.join('')}</div>` : ''; };
   const switcher = (cur, list, attr) => `<span class="kv-sw" role="group">${list.map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${k === cur}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</span>`;
-  const info = (tip, rows) => `<span class="sk-pop-wrap"><button type="button" class="sk-info" aria-label="Details">i</button><span class="sk-pop">${tip ? `<span class="sk-pop-tip">${esc(tip)}</span>` : ''}${(rows || []).map(([k, v]) => `<span class="sk-biz-ev"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</span></span>`;
 
   // ── The card behind every metric ────────────────────────────────────────
   // What it is, where this company sits on its industry's hill, and what is normal
@@ -82,6 +81,7 @@
     }
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
+    if (key.startsWith('ph:')) return phaseCard(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -642,12 +642,17 @@
     put($('sk-biz-grid'), list.map(({ c }) => `<div class="kbq-c"><h3><span data-m="biz:${c.key}" tabindex="0">${c.name}</span><b class="${VT[c.grade]}">${esc(c.label)}</b></h3><p id="bq-${c.key}-k"></p><div id="bq-${c.key}"></div></div>`).join(''));
     list.forEach(({ c, g }) => chart('business', 'bq-' + c.key, box => graph(box, $(`bq-${c.key}-k`), g, c.name)));
   }
+  // A grid of them: the name (its card opens on pointing), the answer, the key and the graph
+  function graphs(page, id, pre, l) {
+    put($(id), l.map(x => `<div class="kbq-c"><h3><span data-m="${pre}:${x.key}" tabindex="0">${esc(x.name)}</span><b class="${x.tone}">${esc(x.word)}</b></h3><p id="${pre}-${x.key}-k"></p><div id="${pre}-${x.key}-g"></div></div>`).join(''));
+    $(id).className = `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
+  }
   function graph(box, key, g, name) {
     const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;
     if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
-    const legend = g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, g.fmt(end(s.v)))).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
+    const legend = g.steps ? dot('v', PHASES[end(g.steps) - 1]) : g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, fin(s.v[n - 1]) ? g.fmt(s.v[n - 1]) : '')).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
     const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
     let s = '', tell = () => '', every = g.spread || g.own || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
     if (g.items[0].stack) {   // whole columns: all of a year's sales, its parts from the bottom up
@@ -659,6 +664,12 @@
       }).join('');
       tell = (i, j) => { const it = g.items[i], p = it.stack[j], sum = it.stack.reduce((a, x) => a + x.v, 0);
         return it.none ? told('', [['', '', it.none]]) : 'them' in it ? told(it.l, [['v', cx.SYM, g.whole(it.stack[0].v)], ...(fin(it.them) ? [['dash', 'Industry', g.whole(it.them)]] : [])]) : p ? told('', [['', p.n, g.whole(p.v)]]) : told('', [['', 'Everyone else', g.whole(Math.max(0, 1 - sum))]]); };
+    } else if (g.steps) {   // a lane for each phase it has been in, the latest phase on top
+      const seen = [...new Set(g.steps.filter(fin))].sort((a, b) => b - a), h = Math.min(56, (B - 10) / seen.length), top = (B + 4 - h * seen.length) / 2, on = end(g.steps), runs = [];
+      g.steps.forEach((p, i) => { const r = runs[runs.length - 1]; if (!p) runs.push(null); else if (r && r.p === p) r.b = i; else runs.push({ p, a: i, b: i }); });
+      s = seen.map((p, k) => { const y = top + k * h, mine = runs.filter(r => r && r.p === p), big = mine.reduce((a, r) => r.b - r.a > a.b - a.a ? r : a), t = PHASES[p - 1], room = (big.b - big.a + 1) * w - 4 > t.length * 7 + 10;
+        return `<line x1="0" x2="${W}" y1="${f(y + h / 2)}" y2="${f(y + h / 2)}" class="z"/>` + mine.map(r => `<rect x="${f(r.a * w + 2)}" y="${f(y + 4)}" width="${f((r.b - r.a + 1) * w - 4)}" height="${f(h - 8)}" rx="6" class="${p === on ? 'v' : 'l'}"/>`).join('') + (room ? `<text x="${f((big.a + big.b + 1) / 2 * w)}" y="${f(y + h / 2 + 4.5)}" class="in${p === on ? ' w' : ''}">${t}</text>` : ''); }).join('');
+      tell = i => told(g.items[i].t, [[g.steps[i] === on ? 'v' : 'l', '', g.steps[i] ? PHASES[g.steps[i] - 1] : 'Unclear']]);
     } else {
       const T = g.over ? 58 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
       let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (hi === lo) hi = 1;
@@ -674,7 +685,7 @@
           return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>`; }).join('')}</g>`).join('');
         if (g.halves) s += g.halves.map(h => h.at.length ? `<line x1="${f(X(h.at[0]) - w / 2 + 3)}" x2="${f(X(h.at[h.at.length - 1]) + w / 2 - 3)}" y1="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" y2="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" class="ref"/>` : '').join('');
         if (g.over) { const o = g.over.v, ok = o.filter(fin), a = Math.max(-1, Math.min(...ok)), b = Math.max(...ok), y = x => 44 - (b > a ? (Math.max(a, x) - a) / (b - a) : 0.5) * 36, p = o.map((x, i) => fin(x) ? [X(i), y(x)] : null).filter(Boolean); s += `<path d="${K.curve(p)}" class="l ln"/>`; }
-        tell = i => told(g.items[i].t || g.items[i].l, [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
+        tell = i => told(g.items[i].t || g.items[i].l, [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', g.over.say || 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
       }
     }
     const lx = i => g.lines ? 5 + (n > 1 ? i / (n - 1) : 0.5) * (W - 10) : X(i); if (g.lines) every = Math.max(1, Math.ceil(34 / (W / n)));
@@ -748,10 +759,8 @@
     const lv = LEVELS.indexOf(d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
     if (lv >= 0) chart('moat', 'mt-hill', b => widening(b, LEVELS, lv, 'v', `${cx.SYM}: ${LEVELS[lv]}, ${d.score.toFixed(1)} out of 10`));
-    const block = (key, name, word, tone) => `<div class="kbq-c"><h3><span data-m="mt:${key}" tabindex="0">${esc(name)}</span><b class="${tone}">${word}</b></h3><p id="mt-${key}-k"></p><div id="mt-${key}-g"></div></div>`;
-    const grid = (id, l) => { put($(id), l.map(x => block(x.key, x.name, x.word, x.tone)).join('')); $(id).className = `kbq n${l.length % 2 ? 3 : 4}`; l.forEach(x => chart('moat', `mt-${x.key}-g`, b => graph(b, $(`mt-${x.key}-k`), x.g, x.name))); };
     const src = (d.sources || []).filter(s => s.pair && s.pair.me != null && EDGES[s.key]).map(s => ({ key: s.key, name: s.title, word: s.verdict == null ? 'No data' : VERD[s.verdict], tone: VT[s.verdict] || '', g: EDGES[s.key](s) })).filter(x => x.g.items.length > (x.g.lines ? 1 : 0));
-    show('mt-src-card', src.length > 0); if (src.length) grid('mt-src', src);
+    show('mt-src-card', src.length > 0); if (src.length) graphs('moat', 'mt-src', 'mt', src);
     // returns against the industry: the shaded gap is the moat
     const ser = (d.series || []), known = ser.filter(r => fin(r.ret)), items = ser.map(r => ({ l: 'FY' + String(r.fy).slice(-2), t: 'Fiscal ' + r.fy })), n = ser.length - 1, clip = v => fin(v) ? Math.max(-1, Math.min(2, v)) : null;
     show('mt-ret', known.length > 1);
@@ -763,7 +772,7 @@
     show('mt-dir', nums.length > 0);
     if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
-      grid('mt-dir-body', nums.map(x => ({ key: x.key, name: MOVES[x.key][0], word: ['Shrinking', 'Steady', 'Growing'][x.move + 1], tone: VT[x.move + 1], g: lead(x) })));
+      graphs('moat', 'mt-dir-body', 'mt', nums.map(x => ({ key: x.key, name: MOVES[x.key][0], word: ['Shrinking', 'Steady', 'Growing'][x.move + 1], tone: VT[x.move + 1], g: lead(x) })));
     }
     const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
     show('mt-two', known.length > 1 || peers.length > 1); $('mt-two-g').className = 'kv-grid' + (known.length > 1 && peers.length > 1 ? '' : ' n1');
@@ -775,36 +784,47 @@
   const short = s => (s || '').replace(/\s*\(.*$/, '').replace(/\s+(American Depositary|Common Stock|Ordinary Shares).*$/i, '').replace(/\s+-\s+Class .*$/i, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
 
   // ── Business: Phase > How we know ───────────────────────────────────────
-  // One row per question: the yearly figures as a small curve, then the answer on a four-step scale
+  // What the phase was read from, each as one graph of the yearly figures with its answer beside the name (drawn by graph())
+  const PHASES = ['Startup', 'Hypergrowth', 'Self-funding', 'Scaling profits', 'Mature', 'Declining'];
+  function proofs() {
+    const d = S.phase; if (!d) return [];
+    const now = d.now || {}, rows = d.series || [], cur = d.currency || 'USD', m = v => money(v, cur), n = rows.length - 1, last = rows[n] || {}, back = rows[Math.max(0, n - 3)] || {}, ago = Math.min(3, n), years = `${ago} year${ago === 1 ? '' : 's'}`, out = [];   // against 3 years earlier, or its first year
+    const has = k => rows.filter(r => fin(r[k])).length > 1, from = k => rows.slice(Math.max(0, rows.findIndex(r => fin(r[k])))), idx = (t, v) => t.findIndex(x => v < x), at = r => ({ l: yr(r.fy), t: r.fy });
+    const bars = (name, k, over) => { const ys = from(k); return { items: ys.map(r => ({ ...at(r), bars: [{ n: name, v: r[k], c: 'v' }] })), fmt: m, over: over && ys.filter(r => fin(r[over.k])).length > 1 ? { n: over.n, say: over.n, v: ys.map(r => r[over.k]), fmt: over.fmt } : null }; };
+    const add = (key, name, say, words, on, g, card) => out.push({ key, name, say, word: words[on], tone: /^N/.test(words[on]) ? '' : ['bad', 'ok', 'good', 'good'][on], g, card: card.filter(x => x[1] != null) });
+    const was = (k, f) => ago && fin(back[k]) ? f(back[k]) : null, STEP = [0, 0.08, 0.2, Infinity];
+    if (fin(now.g)) add('growth', 'Growth', 'Is it still growing fast?', ['Shrinking', 'Slow', 'Steady', 'Fast'], idx([0, 0.07, 0.15, Infinity], now.g),
+      has('revenue') ? bars('Sales', 'revenue', { n: 'Growth', k: 'growth', fmt: spct }) : { items: [{}], word: ['Profit growth a year', spct(now.g)] }, [[`Growth a year, last ${years}`, spct(now.g)], ['Latest year', fin(last.growth) ? spct(last.growth) : null]]);
+    if (fin(now.om)) add('profit', 'Profit', d.financial ? 'How much of its sales is left as profit?' : 'How much of its sales is left as operating profit?', ['Losing money', 'Thin', 'Healthy', 'High'], idx(STEP, now.om),
+      has('profit') ? bars('Profit', 'profit', { n: 'Margin', k: 'margin', fmt: pct }) : { items: [{}], word: ['Margin', pct(now.om)] }, [['Margin', pct(now.om)], [`${years} earlier`, was('margin', pct)]]);
+    if (!d.financial && fin(now.fcf)) {
+      const ys = from('ocf');
+      add('cash', 'Cash', 'Does it bring in more cash than it spends? The gap between the lines is its free cash flow.', ['Burning cash', 'Thin', 'Healthy', 'High'], idx(STEP, now.fcf),
+        has('ocf') ? { items: ys.map(at), lines: [{ n: 'Cash earned', v: ys.map(r => r.ocf), c: 'v' }, { n: 'Spent on equipment', v: ys.map(r => r.capex), c: 'g' }].filter(l => l.v.some(fin)), fmt: m } : { items: [{}], word: ['Free cash flow', `${pct(now.fcf)} of sales`] },
+        [['Free cash flow', fin(last.ocf) ? m(last.ocf - (last.capex || 0)) : null], ['Share of sales', pct(now.fcf)], [`${years} earlier`, was('fcf', pct)]]);
+    }
+    if (rows.some(r => r.buybacks != null || r.dividends != null || r.shares != null)) {
+      const bb = rows.slice(-3).reduce((t, r) => t + (r.buybacks || 0), 0), ch = ago && last.shares && back.shares ? last.shares / back.shares - 1 : null, sh = v => money(v, 'USD').replace('$', '');
+      add('buybacks', 'Buybacks', 'Money spent on its own shares. They only help when the number of shares falls.', ['None', 'Less than it issues', 'Holding steady', 'Shares falling'], bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3,
+        rows.some(r => r.buybacks) && has('buybacks') ? bars('Spent', 'buybacks', { n: 'Shares', k: 'shares', fmt: sh }) : has('shares') ? { items: from('shares').map(at), lines: [{ n: 'Shares', v: from('shares').map(r => r.shares), c: 'v' }], fmt: sh } : { items: [{}], word: ['Spent on buybacks', bb > 0 ? m(bb) : 'None'] },
+        [['Spent, last 3 years', bb > 0 ? m(bb) : 'None'], [`Number of shares, ${years}`, ch == null ? null : spct(ch, 1)]]);
+      const dn = last.dividends || 0, was3 = ago && back.dividends || 0, r = dn && was3 ? dn / was3 - 1 : null;
+      add('dividends', 'Dividends', 'Cash paid out to shareholders each year.', ['None', 'Cut', 'Steady', 'Growing'], !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2,
+        rows.some(x => x.dividends) && has('dividends') ? bars('Paid', 'dividends') : { items: [{}], word: ['Dividends', dn ? m(dn) : 'None'] },
+        [['Latest year', dn ? m(dn) : 'None'], [`${years} earlier`, was3 ? m(was3) : null], [`Paid out, with buybacks, share of ${d.financial ? 'profit' : 'free cash flow'}`, fin(now.payout) ? pct(now.payout) : null]]);
+    }
+    const past = (d.timeline || []).filter(t => !rows.length || t.fy >= rows[0].fy);
+    if (d.phase && past.filter(t => t.phase).length > 1) {
+      let i = past.length - 1; while (i > 0 && past[i - 1].phase === d.phase) i--;
+      out.push({ key: 'past', name: 'Past phases', say: 'The phase its figures pointed to at the end of each year.', word: i ? `Since ${yr(past[i].fy)}` : 'No change', tone: '', g: { items: past.map(at), steps: past.map(t => t.phase) }, card: [...past].reverse().slice(0, 6).map(t => [t.fy, t.phase ? PHASES[t.phase - 1] : 'Unclear']) });
+    }
+    return out;
+  }
+  const phaseCard = key => { const p = proofs().find(x => x.key === key); return p && { html: `<b class="kp-t">${p.name}</b><p>${p.say}</p><dl class="kp-l">${p.card.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` }; };
   function phase() {
     const d = S.phase; if (!d) return;
-    const now = d.now || {}, rows = d.series || [], out = [], idx = (t, v) => t.findIndex(x => v < x), cur = d.currency || 'USD', T4 = ['bad', 'ok', 'good', 'best'];
-    const back = rows.length >= 4 ? rows[rows.length - 4] : null, ev = Object.fromEntries((d.evidence || []).map(([k, v, n]) => [k, [v, n]]));
-    const add = (q, key, f, words, on, tn, tip, name) => out.push({ q, key, f, words, on, tn: tn || T4[on], tip, name });
-    const m = v => money(v, cur), p = v => pct(v);
-    if ((ev['Sales growth'] || ev['Profit growth']) && fin(now.g)) { const what = ev['Profit growth'] ? 'Profit' : 'Sales'; add('Is it still growing fast?', 'growth', v => spct(v), ['Shrinking', 'Slow', 'Steady', 'Fast'], idx([0, 0.07, 0.15, Infinity], now.g), '', `${what} growth each year.`, `${what} growth`); }
-    if (fin(now.om)) add('Is it profitable?', 'margin', p, ['Losing money', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.om), '', `${d.financial ? 'Profit' : 'Operating profit'} as a share of sales.`, d.financial ? 'Profit margin' : 'Operating margin');
-    if (!d.financial && fin(now.fcf)) add('Does it make more cash than it spends?', 'fcf', p, ['Burning cash', 'Thin', 'Healthy', 'High'], idx([0, 0.08, 0.2, Infinity], now.fcf), '', 'Free cash flow as a share of sales.', 'Free cash flow margin');
-    if (rows.some(r => r.buybacks != null || r.dividends != null || r.shares != null)) {
-      const bb = rows.slice(-3).reduce((a, r) => a + (r.buybacks || 0), 0), sh = rows.map(r => r.shares), a = sh[sh.length - 1], b = sh.length >= 4 ? sh[sh.length - 4] : null, ch = a && b ? a / b - 1 : null;
-      const on = bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3;
-      add('Is it buying back stock?', 'buybacks', m, ['No', 'Less than it issues', 'Holding steady', 'Shares falling'], on, on === 0 ? 'na' : T4[on], `Money spent on its own shares each year.${ch == null ? '' : ` The number of shares went ${ch < 0 ? 'down' : 'up'} ${pct(Math.abs(ch), 1)} in 3 years.`}`, 'Buybacks');
-      const last = rows[rows.length - 1], dn = last.dividends || 0, dt = back ? back.dividends || 0 : 0, r = dn && dt ? dn / dt - 1 : null, o2 = !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2;
-      add('Does it pay a dividend?', 'dividends', m, ['No', 'Cut', 'Steady', 'Growing'], o2, ['na', 'bad', 'good', 'best'][o2], 'Dividends paid each year.', 'Dividends');
-    }
-    show('sk-ph-proof', out.length > 0);
-    put($('sk-ph-grid'), out.map((t, i) => `<div class="kq"><div class="kq-q">${esc(t.q)} ${info(t.tip, rows.slice(-6).reverse().filter(r => r[t.key] != null).map(r => ['Fiscal ' + r.fy, t.f(r[t.key])]))}</div><div class="kq-c" id="ph-c${i}"></div>${K.meter(4, t.on, t.tn, t.words[t.on], t.words[0], t.words[3])}</div>`).join(''));
-    out.forEach((t, i) => chart('phase', 'ph-c' + i, b => tiny(b, rows.slice(-8), t)));
+    const l = proofs(); show('sk-ph-proof', l.length > 0); if (l.length) graphs('phase', 'sk-ph-grid', 'ph', l);
     cx.lockNote($('sk-ph-grid'), 'sk-ph-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Based on the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
-  }
-  function tiny(box, rows, t) {
-    const v = rows.map(r => r[t.key]), some = v.some(x => fin(x) && x !== 0);
-    if (!some || v.filter(fin).length < 2) return put(box, '');
-    box._h = null; box.innerHTML = '<div class="kq-g"></div><div class="kq-r"></div>';
-    const n = v.length - 1, rd = box.lastChild, say = i => { const k = i == null ? n : i; rd.innerHTML = `<b>${fin(v[k]) ? t.f(v[k]) : NA}</b><span>FY${String(rows[k].fy).slice(-2)}</span>`; };
-    say(null);
-    const vs = v.filter(fin), cap = t.key === 'growth' ? Math.min(Math.max(...vs), 3) : undefined;   // one huge year must not flatten the rest
-    K.lines(box.firstChild, { items: rows.map(() => ({ l: '' })), series: [{ v, look: 'main' }], ends: false, H: 74, hi: cap, label: t.name + ' by year', pick: say });
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────

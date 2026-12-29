@@ -9,6 +9,12 @@ def year(fy, **k):
 
 
 class CashUse(unittest.TestCase):
+    def test_sales_profit_and_shares(self):
+        rows = phase_score.series([year(2021, shares_diluted=2.0), year(2022, shares_diluted=2100.0),
+                                   year(2023, shares_diluted=2000.0, revenue=200.0, operating_income=50.0, net_income=30.0)], False)
+        self.assertEqual([r["shares"] for r in rows], [None, 2100.0, 2000.0])   # the first year was filed in millions
+        self.assertEqual((rows[-1]["revenue"], rows[-1]["profit"], rows[-1]["margin"]), (200.0, 50.0, 0.25))
+
     def test_debt_change_is_from_one_year_end_to_the_next(self):
         rows = phase_score.series([year(2021, total_debt=50.0), year(2022, total_debt=30.0), year(2023, total_debt=45.0)], False)
         self.assertEqual([r["debt_change"] for r in rows], [None, -20.0, 15.0])
