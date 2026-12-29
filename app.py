@@ -3888,7 +3888,7 @@ def _load_phase(sym):
         return None
     cik = t[0]["cik"]
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
-    cur = _db_rows("SELECT currency FROM business_facts WHERE cik = %s", (cik,))
+    cur = _db_rows("SELECT currency, form FROM business_facts WHERE cik = %s", (cik,))
     currency = (cur[0]["currency"] if cur else None) or "USD"
     if currency == "USD":   # the financials table is in dollars. By the day the year ended: some years are labelled twice
         debt = {r["period_end"]: r["total_debt"] for r in _db_rows(
@@ -3905,6 +3905,9 @@ def _load_phase(sym):
             now = q[0]["shares_out"] if q else None
         rows = forecast.restate([{"period_end": r["period_end"], "shares_out": r["shares_diluted"]} for r in hist], sp, now)
         hist = [dict(r, shares_diluted=n["shares_out"]) for r, n in zip(hist, rows)]
+    if cur and (cur[0]["form"] or "").startswith(("20-F", "40-F")):
+        hist = [dict(r, shares_diluted=n) for r, n in zip(hist, phase_score.level_splits(
+            [r["shares_diluted"] for r in hist], [r.get("net_income") for r in hist]))]
     out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
     if out:
         # some foreign companies (Alibaba) file dollar figures next to their own: the history is then in dollars, like

@@ -17,6 +17,14 @@ class CashUse(unittest.TestCase):
         self.assertEqual(w([117e6, 196e6, 2400e6]), [117e6, 196e6, 2400e6])          # real growth stays
         self.assertEqual(w([None, 5.0]), [None, 5.0])
 
+    def test_splits_of_shares_listed_abroad(self):
+        f = phase_score.level_splits
+        self.assertEqual(f([2995.0, 2919.0, None, 13995.0, 13976.0], [1] * 5), [14975.0, 14595.0, None, 13995.0, 13976.0])   # Toyota
+        self.assertEqual(f([25380.0, 25374.0, 2537.0], [1] * 3), [2538.0, 2537.4, 2537.0])   # Mizuho, ten into one
+        self.assertEqual(f([600.0, 100.0, 602.0], [-1, 1, 1]), [600.0, 600.0, 602.0])        # one year alone is off
+        self.assertEqual(f([100.0, 300.0], [-1, 1]), [100.0, 300.0])     # new shares sold by a company losing money
+        self.assertEqual(f([100.0, 170.0], [1, 1]), [100.0, 170.0])      # a merger
+
     def test_sales_profit_and_shares(self):
         rows = phase_score.series([year(2021), year(2022, shares_diluted=2100.0),
                                    year(2023, shares_diluted=2000.0, revenue=200.0, operating_income=50.0, net_income=30.0, rnd=20.0)], False)

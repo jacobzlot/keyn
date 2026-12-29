@@ -152,6 +152,29 @@ def whole_shares(counts):
     return [one(c) for c in counts]
 
 
+def level_splits(counts, profits):
+    """Yearly share counts of a company listed abroad, oldest first, on its newest shares. Known splits are those of its
+    US shares (ADRs); one of its own shares shows only as a count that becomes 3, 5 or 10 times the year before's (or a
+    tenth) while it earns a profit. A company that sells that many new shares is losing money."""
+    out = list(counts)
+    k, after = 1, None      # what the years before a split are multiplied by; the year after
+    for i in range(len(out) - 1, -1, -1):
+        if not out[i]:
+            continue
+        out[i] *= k
+        if after is not None:
+            q = out[after] / out[i]
+            n = round(max(q, 1 / q))
+            if n >= 3 and abs(max(q, 1 / q) / n - 1) <= 0.05 and (profits[i] or 0) > 0 and (profits[after] or 0) > 0:
+                f = n if q > 1 else 1 / n
+                out[i] *= f
+                before = next((c * k for c in reversed(out[:i]) if c), None)
+                if not (before and 2 / 3 < before / out[after] < 1.5):   # else that one year alone is off
+                    k *= f
+        after = i
+    return out
+
+
 def series(hist, financial=False, n=10):
     """Per-year figures for the proof charts (newest n years)."""
     out = []
