@@ -39,6 +39,7 @@ CONCEPTS = {
         "Assets", "StockholdersEquity", "NetCashProvidedByUsedInOperatingActivities",
         "LongTermDebt", "LongTermDebtNoncurrent", "CommonStockSharesOutstanding",
         "WeightedAverageNumberOfDilutedSharesOutstanding", "ResearchAndDevelopmentExpense",
+        "RevenuesNetOfInterestExpense", "RegulatedAndUnregulatedOperatingRevenue",
     ],
     "dei": ["EntityCommonStockSharesOutstanding"],
 }
@@ -56,6 +57,8 @@ IFRS = {
 ALSO = {
     "NetIncomeLossAvailableToCommonStockholdersBasic": "NetIncomeLoss", "ProfitLoss": "NetIncomeLoss",
     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": "StockholdersEquity",
+    "PartnersCapital": "StockholdersEquity", "PartnersCapitalIncludingPortionAttributableToNoncontrollingInterest": "StockholdersEquity",
+    "MembersEquity": "StockholdersEquity",
 }
 # companies under a new parent, which files under its own number from then on: the number their history is under
 BEFORE = {
@@ -316,19 +319,24 @@ def add_facts(d, more):
     return d
 
 
-def last_profit(d):
-    """The last day of the newest period with a profit in SEC's figures."""
-    F = d.get("facts") or {}
-    names = [("us-gaap", "NetIncomeLoss"), *(("us-gaap", n) for n, k in ALSO.items() if k == "NetIncomeLoss"),
-             *(("ifrs-full", n) for n, k in IFRS.items() if k == "NetIncomeLoss")]
-    return max((r["end"] for ns, n in names for rs in ((F.get(ns) or {}).get(n) or {}).get("units", {}).values() for r in rs), default="")
+def known_until(d):
+    """The end of the newest twelve months with a profit and of the newest balance sheet with equity: ("", "") for none."""
+    from research.score.build import annuals, instants, quarters, ttm_series
+    F, _ = pick(d)
+    ni = F.get("NetIncomeLoss", [])
+    return (str(max((e for e, _, _ in ttm_series(quarters(ni), annuals(ni))), default="")),
+            str(max((e for e, _, _ in instants(F.get("StockholdersEquity", []))), default="")))
+
+
+def current(end):
+    return end >= str(date.fromordinal(date.today().toordinal() - 400))
 
 
 def newer_filings(cik, d):
-    """SEC's companyfacts leaves out some annual reports for a year or more (Toyota's, TSMC's): when its newest profit is
-    old, the figures come from the reports themselves."""
-    last = last_profit(d)
-    if last >= str(date.fromordinal(date.today().toordinal() - 400)):
+    """SEC's companyfacts leaves out some annual reports, for a year or more (Toyota's, TSMC's) or for good (Tanger's): without
+    twelve recent months of profit in it, the figures come from the reports themselves."""
+    last = known_until(d)[0]
+    if current(last):
         return d
     r = sec_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").json()["filings"]["recent"]
     new = [i for i in range(len(r["form"])) if r["form"][i] in ANNUAL_FORMS and r["isXBRL"][i] and r["reportDate"][i] > last]
@@ -361,8 +369,52 @@ def company(cik):
         return d
 
 
-def extract_facts(d):
-    """SEC companyfacts JSON → the concept subset the panel uses, all in the company's own currency (_ccy, if not dollars)."""
+# Yahoo's names → SEC's, for companies whose reports have no figures a program can read (ICICI Bank) or are too new (IPOs)
+YAHOO_FLOW = {
+    "OperatingRevenue": "Revenues", "CostOfRevenue": "CostOfRevenue", "GrossProfit": "GrossProfit", "OperatingIncome": "OperatingIncomeLoss",
+    "NetIncomeCommonStockholders": "NetIncomeLoss", "OperatingCashFlow": "NetCashProvidedByUsedInOperatingActivities",
+    "CapitalExpenditure": "PaymentsToAcquirePropertyPlantAndEquipment", "InterestExpense": "InterestExpense",
+    "TaxProvision": "IncomeTaxExpenseBenefit", "DepreciationAndAmortization": "DepreciationDepletionAndAmortization",
+    "ResearchAndDevelopment": "ResearchAndDevelopmentExpense",
+}
+YAHOO_STOCK = {
+    "TotalAssets": "Assets", "CurrentAssets": "AssetsCurrent", "TotalLiabilitiesNetMinorityInterest": "Liabilities",
+    "CurrentLiabilities": "LiabilitiesCurrent", "StockholdersEquity": "StockholdersEquity",
+    "CashAndCashEquivalents": "CashAndCashEquivalentsAtCarryingValue", "TotalDebt": "DebtLongtermAndShorttermCombinedAmount",
+    "LongTermDebt": "LongTermDebtNoncurrent",
+}
+YAHOO_FACTS = "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
+
+
+def from_yahoo(tick):
+    """Yahoo's yearly and quarterly statements in the shape of SEC's companyfacts. It doesn't say when they came out: a year is
+    taken as known 120 days after it ended, a quarter 60."""
+    types = [p + n for p in ("annual", "quarterly") for n in (*YAHOO_FLOW, *YAHOO_STOCK)]
+    r = yahoo(YAHOO_FACTS + tick, {"type": ",".join(types), "period1": START, "period2": int(time.time())})
+    out = {}
+    for x in ((r or {}).get("timeseries") or {}).get("result") or []:
+        kind = (x.get("meta", {}).get("type") or [""])[0]
+        year, name = kind.startswith("annual"), re.sub("^(annual|quarterly)", "", kind)
+        gaap = YAHOO_FLOW.get(name) or YAHOO_STOCK.get(name)
+        for v in x.get(kind) or []:
+            if not gaap or not v or (v.get("reportedValue") or {}).get("raw") is None:
+                continue
+            end = date.fromisoformat(v["asOfDate"])
+            row = {"end": str(end), "val": abs(v["reportedValue"]["raw"]) if name == "CapitalExpenditure" else v["reportedValue"]["raw"],
+                   "filed": str(min(date.today(), date.fromordinal(end.toordinal() + (120 if year else 60)))),
+                   "form": "10-K" if year else "10-Q", "fy": None, "fp": "FY" if year else None}
+            if name in YAHOO_FLOW:
+                row["start"] = str(date.fromordinal(end.toordinal() - (364 if year else 90)))
+            out.setdefault(gaap, {"units": {}})["units"].setdefault(v.get("currencyCode") or "USD", []).append(row)
+    return {"us-gaap": out} if out else {}
+
+
+# the revenue line of companies that report no total (Novartis, Sanofi); only then, as others split their total by these
+IFRS_SALES = ("RevenueFromSaleOfGoods", "RevenueFromRenderingOfServices")
+
+
+def pick(d):
+    """SEC companyfacts JSON → (the concept subset the panel uses, all in the company's own currency, and that currency)."""
     out, ccy = {}, main_currency(d)
 
     def rows(c):
@@ -380,31 +432,102 @@ def extract_facts(d):
             if x := rows(((d.get("facts") or {}).get(ns) or {}).get(n)):
                 have = {(r[0], r[1]) for r in out.get(key, [])}
                 out[key] = out.get(key, []) + [r for r in x if (r[0], r[1]) not in have]
+    if "ifrs-full" in (d.get("facts") or {}) and not any(out.get(n) for n in CONCEPTS["us-gaap"] if "Revenue" in n and "Cost" not in n):
+        if x := next((x for n in IFRS_SALES if (x := rows(d["facts"]["ifrs-full"].get(n)))), None):
+            out["Revenues"] = x
+    return out, ccy
+
+
+def extract_facts(d):
+    """What is kept of a company: its figures (pick), their currency (_ccy, if not dollars) and its yearly history."""
+    out, ccy = pick(d)
     if ccy != "USD":
         out["_ccy"] = ccy
     out["_annual"], out["_v"] = annual_rows(d), ANNUAL_V
     return out
 
 
-ANNUAL_V = 4   # bump when what is kept changes, so refresh.py downloads every company again once
+ANNUAL_V = 6   # bump when what is kept changes, so refresh.py downloads every company again once
+
+
+# IFRS names → the US-GAAP ones the yearly history reads, in order of preference
+IFRS_YEAR = [
+    ("Revenue", "Revenues"), ("RevenueFromContractsWithCustomers", "Revenues"), ("CostOfSales", "CostOfRevenue"), ("GrossProfit", "GrossProfit"),
+    ("ProfitLossFromOperatingActivities", "OperatingIncomeLoss"), ("ProfitLossAttributableToOwnersOfParent", "NetIncomeLoss"),
+    ("ProfitLoss", "ProfitLoss"), ("DepreciationAndAmortisationExpense", "DepreciationDepletionAndAmortization"),
+    ("AdjustmentsForDepreciationAndAmortisationExpense", "DepreciationDepletionAndAmortization"),
+    ("InterestExpense", "InterestExpense"), ("FinanceCosts", "InterestExpense"), ("IncomeTaxExpenseContinuingOperations", "IncomeTaxExpenseBenefit"),
+    ("CashFlowsFromUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivities"),
+    ("PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PaymentsToAcquirePropertyPlantAndEquipment"),
+    ("PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+     "PaymentsToAcquirePropertyPlantAndEquipment"),
+    ("PaymentsToAcquireOrRedeemEntitysShares", "PaymentsForRepurchaseOfCommonStock"),
+    ("DividendsPaidClassifiedAsFinancingActivities", "PaymentsOfDividends"),
+    ("DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", "PaymentsOfDividends"),
+    ("ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpense"),
+    ("AdjustedWeightedAverageShares", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+    ("WeightedAverageShares", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+    ("Assets", "Assets"), ("CurrentAssets", "AssetsCurrent"), ("Liabilities", "Liabilities"), ("CurrentLiabilities", "LiabilitiesCurrent"),
+    ("EquityAttributableToOwnersOfParent", "StockholdersEquity"), ("Equity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+    ("CashAndCashEquivalents", "CashAndCashEquivalentsAtCarryingValue"), ("Goodwill", "Goodwill"),
+    ("IntangibleAssetsOtherThanGoodwill", "IntangibleAssetsNetExcludingGoodwill"), ("Inventories", "InventoryNet"),
+    ("PropertyPlantAndEquipment", "PropertyPlantAndEquipmentNet"), ("RetainedEarnings", "RetainedEarningsAccumulatedDeficit"),
+    ("Borrowings", "DebtLongtermAndShorttermCombinedAmount"), ("LongtermBorrowings", "LongTermDebtNoncurrent"),
+    ("NoncurrentPortionOfNoncurrentBorrowings", "LongTermDebtNoncurrent"),
+    ("CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings", "DebtCurrent"), ("CurrentPortionOfLongtermBorrowings", "LongTermDebtCurrent"),
+    ("ShorttermBorrowings", "ShortTermBorrowings"), ("DepositsFromCustomers", "Deposits"),
+]
+
+
+def as_gaap(d, ccy):
+    """A foreign company's figures under US-GAAP names, its currency standing in for the dollar, as the yearly history reads them."""
+    F, out = d.get("facts") or {}, {}
+    foreign = F.get("ifrs-full") or {}
+    sales = [] if {"Revenue", "RevenueFromContractsWithCustomers"} & set(foreign) else [(n, "Revenues") for n in IFRS_SALES if n in foreign][:1]
+    to = {ccy: "USD", f"{ccy}/shares": "USD/shares", "shares": "shares"}
+    for ns, names in (("us-gaap", [(n, n) for n in F.get("us-gaap") or {}]), ("ifrs-full", IFRS_YEAR + sales)):
+        more = {}
+        for n, key in names:
+            units = ((F.get(ns) or {}).get(n) or {}).get("units") or {}
+            add_facts(more, {"x": {key: {"units": {to[u]: rs for u, rs in units.items() if u in to}}}})
+        add_facts(out, {"us-gaap": (more.get("facts") or {}).get("x") or {}})
+    return {"facts": {"us-gaap": {n: c for n, c in ((out.get("facts") or {}).get("us-gaap") or {}).items() if any(c["units"].values())}}}
 
 
 def annual_rows(d):
-    """Yearly history for the Health, Risk and Capital Allocation inputs (as research.verdicts.extract)."""
+    """Yearly history for the Health, Risk and Capital Allocation inputs (as research.verdicts.extract), in the company's own
+    currency (ccy, if not dollars)."""
     from research.verdicts.extract import rows
     try:
-        rs = rows(d)
+        ccy = main_currency(d)
+        rs = rows(d if ccy == "USD" and "ifrs-full" not in (d.get("facts") or {}) else as_gaap(d, ccy))
+        if "ifrs-full" in (d.get("facts") or {}):
+            for r in rs:       # Brookfield reports only its own borrowings, not its businesses': no interest to tell by, and tiny
+                owed = (r.get("total_assets") or 0) - (r.get("equity") or 0)
+                if r.get("interest_expense") is None and 0 < (r.get("total_debt") or 0) < 0.1 * owed:
+                    r["total_debt"] = r["long_debt"] = None
+        if ccy != "USD":
+            rs = [{**r, "ccy": ccy} for r in rs]
     except Exception:
         return []
     return [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()} for r in rs]
 
 
 def facts():
+    sic = load(path("sic.json.gz")) if os.path.exists(path("sic.json.gz")) else {}
+    first = {t["cik"]: t["ticker"] for t in reversed(_tick())}
+
     def one(cik):
         p = path("facts", f"{cik}.json.gz")
         if os.path.exists(p):
             return
         d = company(cik)
+        # funds (no industry) and blank-check companies (6770) have no business to have figures of
+        if str((sic.get(str(cik)) or [""])[0] or "") not in ("", "0", "6770") and not all(map(current, known_until(d))):
+            try:
+                add_facts(d, from_yahoo(first[cik]))
+            except Exception as e:
+                log(f"facts: Yahoo's {first[cik]}: {type(e).__name__}: {str(e)[:100]}")
         save(p, extract_facts(d) if d else {})
     ciks = sorted({t["cik"] for t in _tick()})
     if os.environ.get("REFETCH_EMPTY"):  # re-download companies saved without any income data
@@ -551,7 +674,8 @@ def shortint():
         "limit": 5000, "fields": ["settlementDate"],
         "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": "AAPL"}],
         "dateRangeFilters": [{"fieldName": "settlementDate", "startDate": "2009-01-01", "endDate": "2030-01-01"}]})})
-    want = {t["ticker"].replace("-", ".") for t in _tick()}
+    names = {t["ticker"] for t in _tick()}
+    want = {n.replace("-", ""): n for n in sorted(names, key=lambda n: "-" not in n) if "-" not in n or n.replace("-", "") not in names}   # BRK-B: BRKB
 
     def one(d):
         p = path("shortint", d + ".json.gz")
@@ -565,7 +689,7 @@ def shortint():
             for x in rows:
                 sym = x.get("symbolCode")
                 if sym in want and x.get("currentShortPositionQuantity") is not None:
-                    v = out.setdefault(sym.replace(".", "-"), [0.0, 0.0])
+                    v = out.setdefault(want[sym], [0.0, 0.0])
                     v[0] += float(x["currentShortPositionQuantity"])
                     v[1] += float(x.get("averageDailyVolumeQuantity") or 0)
             if len(rows) < 5000:
@@ -573,6 +697,20 @@ def shortint():
             off += 5000
         save(p, out)
     _pool(one, dates, 4, "shortint")
+    # share classes were looked up under a name FINRA doesn't use: once, their history goes into the files already there
+    late = {}
+    for sym, n in want.items():
+        if "-" in n and n not in load(path("shortint", dates[-13] + ".json.gz")):
+            for x in _finra({"limit": 5000, "fields": ["settlementDate", "currentShortPositionQuantity", "averageDailyVolumeQuantity"],
+                             "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": sym}]}):
+                if x.get("currentShortPositionQuantity") is not None:
+                    v = late.setdefault(x["settlementDate"], {}).setdefault(n, [0.0, 0.0])
+                    v[0] += float(x["currentShortPositionQuantity"])
+                    v[1] += float(x.get("averageDailyVolumeQuantity") or 0)
+    for d, more in late.items():
+        p = path("shortint", d + ".json.gz")
+        if os.path.exists(p):
+            save(p, {**more, **load(p)})
 
 
 # ── SEC fails-to-deliver: CUSIP → ticker map ─────────────────────────────────

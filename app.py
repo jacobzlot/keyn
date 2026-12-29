@@ -3348,7 +3348,7 @@ def _finra_short_reports(sym):
     """[(date, shares sold short, average daily volume)] from FINRA's reports, two a month, newest first."""
     start = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
     body = {"limit": 60,
-            "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": sym}],
+            "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": sym.replace("-", "")}],   # BRK-B: BRKB
             "dateRangeFilters": [{"fieldName": "settlementDate", "startDate": start,
                                   "endDate": (datetime.date.today() + datetime.timedelta(days=1)).isoformat()}]}
     r = http.post(FINRA_SI_URL, json=body, timeout=10,

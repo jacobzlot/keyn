@@ -6,6 +6,8 @@ import pytest
 import screener_data
 
 pytest.importorskip("pandas")   # the site itself runs without it
+import numpy as np
+import pandas as pd
 from research.score import build, compare, fetch, history
 
 D = date
@@ -130,7 +132,8 @@ def test_a_report_sec_has_not_added_yet(monkeypatch):
     assert [r[1:4] for r in out["NetIncomeLoss"]] == [["2024-03-31", 4, "2024-06-20"], ["2026-03-31", 3848e9, "2026-06-10"]]
     assert out["_ccy"] == "JPY" and out["StockholdersEquity"][0][2] == 9 and out["EntityCommonStockSharesOutstanding"][0][2] == 13
     assert "Revenues" not in out and len(asked) == 3                       # one report, not the one it had
-    fresh = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [fact(str(date.today()), 1)]}}}}}
+    fresh = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [
+        fact(str(date.today()), 1) | {"start": str(date.fromordinal(date.today().toordinal() - 364))}]}}}}}
     assert fetch.newer_filings(1, fresh) is fresh and len(asked) == 3
 
 
@@ -154,3 +157,120 @@ def test_years_under_an_earlier_number(monkeypatch):
             return f("2025-12-31", 1) if "0000034088" in self.url else f(today, 2)
     monkeypatch.setattr(fetch, "sec_get", lambda url, **kw: R(url))
     assert sorted(r[2] for r in fetch.extract_facts(fetch.company(2115436))["NetIncomeLoss"]) == [1, 2]
+
+
+def test_counts_filed_in_thousands_or_ordinary_shares():
+    k = D(2026, 1, 1)
+    u = lambda rows, now, abroad=False: [round(n, 1) for _, n, _ in build.same_units([(D(y, 1, 1), n, k) for y, n in rows], now, abroad)]
+    # Hub Group: millions, then the same in thousands
+    assert u([(2021, 67e6), (2023, 63e3), (2025, 60e3)], 61e6) == [67e6, 63e6, 60e6]
+    # Honda: one share here stood for one ordinary share, since 2023 for three
+    assert u([(2022, 1700), (2023, 1690), (2024, 4900), (2025, 3900)], 1300, True) == [1700, 1690, 1633.3, 1300]
+    # Toyota: always ten
+    assert u([(2020, 14000), (2025, 13000)], 1300, True) == [1400, 1300]
+    # Berkshire counts in A shares, 1,500 B shares each: not thousands. Ares: one share class of several
+    assert u([(2024, 1.44e6), (2025, 1.44e6)], 2.16e9) == [1.44e6, 1.44e6]
+    assert u([(2018, 98e6), (2019, 103e6)], 332e6) == [98e6, 103e6]
+
+
+def test_yearly_figures_of_a_foreign_company():
+    y = lambda v: {"units": {"JPY": [{"start": "2025-04-01", "end": "2026-03-31", "val": v, "filed": "2026-06-10", "form": "20-F", "fy": 2025, "fp": "FY"}]}}
+    e = lambda v: {"units": {"JPY": [{"end": "2026-03-31", "val": v, "filed": "2026-06-10", "form": "20-F", "fy": 2025, "fp": "FY"}]}}
+    d = {"facts": {"ifrs-full": {
+        "Revenue": y(1000), "ProfitLossAttributableToOwnersOfParent": y(80), "CashFlowsFromUsedInOperatingActivities": y(150),
+        "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities": y(50), "ProfitLossFromOperatingActivities": y(120),
+        "DepreciationAndAmortisationExpense": y(40), "FinanceCosts": y(10), "Assets": e(2000), "CurrentAssets": e(600), "CurrentLiabilities": e(400),
+        "CashAndCashEquivalents": e(300), "EquityAttributableToOwnersOfParent": e(900), "Borrowings": e(500)}}}
+    r, = fetch.annual_rows(d)
+    assert (r["ccy"], r["revenue"], r["net_income"], r["free_cash_flow"], r["ebitda"]) == ("JPY", 1000, 80, 100, 160)
+    assert (r["current_assets"], r["current_liabilities"], r["cash"], r["total_debt"], r["filed"]) == (600, 400, 300, 500, "2026-06-10")
+
+
+def test_a_us_company_reads_as_before():
+    d = {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": [fact("2025-12-31", 5, "10-K") | {"start": "2025-01-01", "fp": "FY"}]}}}}}
+    r, = fetch.annual_rows(d)
+    assert r["net_income"] == 5 and "ccy" not in r
+
+
+def test_yahoo_figures_stand_in(monkeypatch):
+    v = lambda end, x: {"asOfDate": end, "currencyCode": "INR", "reportedValue": {"raw": x}}
+    res = [{"meta": {"type": ["annualNetIncomeCommonStockholders"]}, "annualNetIncomeCommonStockholders": [v("2025-03-31", 510), None, v("2026-03-31", 542)]},
+           {"meta": {"type": ["annualStockholdersEquity"]}, "annualStockholdersEquity": [v("2026-03-31", 3000)]},
+           {"meta": {"type": ["annualCapitalExpenditure"]}, "annualCapitalExpenditure": [v("2026-03-31", -20)]},
+           {"meta": {"type": ["quarterlyTotalAssets"]}}]
+    monkeypatch.setattr(fetch, "yahoo", lambda url, p, **kw: {"timeseries": {"result": res}})
+    d = fetch.add_facts({}, fetch.from_yahoo("IBN"))
+    out = fetch.extract_facts(d)
+    assert out["_ccy"] == "INR" and [r[2] for r in out["NetIncomeLoss"]] == [510, 542]
+    assert out["NetIncomeLoss"][1][3] == "2026-07-29"                     # taken as known 120 days after the year
+    assert d["facts"]["us-gaap"]["PaymentsToAcquirePropertyPlantAndEquipment"]["units"]["INR"][0]["val"] == 20
+    assert fetch.known_until(d) == ("2026-03-31", "2026-03-31")
+
+
+def test_short_interest_of_share_classes(monkeypatch, tmp_path):
+    monkeypatch.setattr(fetch, "path", lambda *p: str(tmp_path.joinpath(*p)))
+    (tmp_path / "shortint").mkdir()
+    monkeypatch.setattr(fetch, "_tick", lambda: [{"ticker": t} for t in ("AAPL", "BRK-B", "ABC", "AB-C")])
+    days = [f"2026-{m:02d}-15" for m in range(1, 13)] + ["2026-12-31"]
+    for d in days[:-1]:
+        fetch.save(str(tmp_path / "shortint" / f"{d}.json.gz"), {"AAPL": [5, 1]})       # from before the fix
+    row = lambda s, n, d: {"symbolCode": s, "settlementDate": d, "currentShortPositionQuantity": n, "averageDailyVolumeQuantity": 2}
+
+    def finra(b):
+        f = b["compareFilters"][0]
+        if f["fieldName"] == "settlementDate":
+            return [row("AAPL", 6, ""), row("BRKB", 17, ""), row("ABC", 1, "")]
+        return [{"settlementDate": d} for d in days] if f["fieldValue"] == "AAPL" else [row("BRKB", 16, d) for d in days]
+    monkeypatch.setattr(fetch, "_finra", finra)
+    fetch.shortint()
+    got = lambda d: fetch.load(str(tmp_path / "shortint" / f"{d}.json.gz"))
+    assert got(days[0]) == {"AAPL": [5, 1], "BRK-B": [16, 2]}
+    assert got(days[-1]) == {"AAPL": [6, 2], "BRK-B": [17, 2], "ABC": [1, 2]}
+
+
+def test_only_a_company_living_on_deposits_is_a_bank():
+    from research.verdicts.extract import rows
+    y = {"units": {"USD": [fact("2025-12-31", 5, "10-K") | {"start": "2025-01-01", "fp": "FY"}]}}
+    at = lambda v: {"units": {"USD": [fact("2025-12-31", v, "10-K") | {"fp": "FY"}]}}
+    bank = lambda dep: rows({"facts": {"us-gaap": {"NetIncomeLoss": y, "Assets": at(1000), "Deposits": at(dep)}}})[0]["bank"]
+    assert bank(700) and not bank(4)
+
+
+def test_sales_of_a_company_without_a_total():
+    y = lambda v: {"units": {"USD": [fact("2025-12-31", v, "20-F") | {"start": "2025-01-01", "fp": "FY"}]}}
+    f = {"ProfitLoss": y(5), "RevenueFromSaleOfGoods": y(50), "RevenueFromRenderingOfServices": y(3)}
+    out = fetch.extract_facts({"facts": {"ifrs-full": f}})
+    assert out["Revenues"][0][2] == 50 and out["_annual"][0]["revenue"] == 50
+    out = fetch.extract_facts({"facts": {"ifrs-full": {**f, "Revenue": y(60)}}})
+    assert out["Revenues"][0][2] == 60 and out["_annual"][0]["revenue"] == 60
+
+
+def test_months_without_a_share_count_are_still_rated(monkeypatch, tmp_path):
+    """The counts stop in 2020 and come back in 2024; quarterly profits, which are no share counts, go on throughout."""
+    p = lambda *a: str(tmp_path.joinpath(*a))
+    monkeypatch.setattr(build, "path", p)
+    for d in ("prices", "facts"):
+        (tmp_path / d).mkdir()
+    ts = [int(t.timestamp()) for t in pd.bdate_range("2017-01-02", "2026-12-24", tz="UTC") + pd.Timedelta(hours=15)]
+    px = [20 + np.sin(i / 50) for i in range(len(ts))]
+    prices = {"t": ts, "c": px, "a": px, "v": [1e6] * len(ts), "type": "EQUITY"}
+    fetch.save(p("prices", "XX.json.gz"), prices), fetch.save(p("prices", "SPY.json.gz"), prices)
+    monkeypatch.setattr(build, "_SPY", {})
+    q = pd.period_range("2017Q1", "2026Q3", freq="Q")
+    known = lambda e: str((e + pd.Timedelta(days=30)).date())
+    fetch.save(p("facts", "1.json.gz"), {
+        "NetIncomeLoss": [[str(x.start_time.date()), str(x.end_time.date()), 9e6 + i, known(x.end_time), "10-Q"] for i, x in enumerate(q)],
+        "EntityCommonStockSharesOutstanding": [[None, str(x.end_time.date()), n, known(x.end_time), "10-Q"]
+                                               for x in q for n in [100e6 if x.year <= 2020 else 120e6] if x.year <= 2020 or x.year >= 2024]})
+    r = build._build_one("XX", {"cik": 1, "shares": 121e6})
+    rows = [x for x in (r if isinstance(r, list) else r.to_dict("records")) if x["elig"]]
+    year = lambda y: [x["mcap"] / x["price"] for x in rows if x["date"].year == y]
+    assert [len(year(y)) for y in range(2019, 2026)] == [12] * 7
+    assert all(100e6 <= n <= 120e6 for n in year(2022))                      # a line between the two, not the 9 million of profit
+
+
+def test_debt_that_covers_only_part_of_a_group_is_left_out():
+    y = {"units": {"USD": [fact("2025-12-31", 5, "20-F") | {"start": "2025-01-01", "fp": "FY"}]}}
+    at = lambda v: {"units": {"USD": [fact("2025-12-31", v, "20-F") | {"fp": "FY"}]}}
+    debt = lambda v: fetch.annual_rows({"facts": {"ifrs-full": {"ProfitLoss": y, "Assets": at(500), "Equity": at(150), "Borrowings": at(v)}}})[0]["total_debt"]
+    assert debt(14) is None and debt(200) == 200

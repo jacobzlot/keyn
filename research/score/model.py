@@ -46,7 +46,7 @@ def verdict_inputs(df, cy):
     v = verdict_scores(m)
     f = pd.DataFrame(index=df.index)
     f[["health_score", "risk_score", "mgmt_score"]] = v
-    mc = df["mcap"].where(df["mcap"] > 0)
+    mc = df["mcap"].where(df["mcap"] > 0) * pd.to_numeric(m["fx"], errors="coerce")   # in the currency of the yearly figures
     f["profit_years"] = m["profit_years"]
     f["fcf_yield"] = m["fcf"] / mc
     f["fcf_margin"] = m["fcf"] / m["revenue"].where(m["revenue"] > 0)
@@ -144,6 +144,7 @@ def load_model():
 
 # ── live verdict inputs: annual history saved with each company's SEC facts (fetch.py) ──
 def annual_from_facts(ciks):
+    from research.score.build import fx_rate
     rows = []
     for cik in ciks:
         p = path("facts", f"{int(cik)}.json.gz")
@@ -151,7 +152,8 @@ def annual_from_facts(ciks):
             continue
         with gzip.open(p, "rt") as fh:
             for r in json.load(fh).get("_annual") or []:
-                rows.append({**r, "cik": int(cik)})
+                fx = fx_rate(r["ccy"], date.fromisoformat(r["filed"] or r["period_end"])) if r.get("ccy") else 1
+                rows.append({**r, "cik": int(cik), "fx": fx or float("nan")})
     an = pd.DataFrame(rows)
     if an.empty:
         return an
