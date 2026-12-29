@@ -148,6 +148,7 @@ def series(hist, financial=False, n=10):
         out.append({"fy": r["fiscal_year"], "growth": g, "revenue": r.get("revenue"), "profit": r.get(earned), "margin": _margin(r, earned),
                     "fcf": None if financial else (lambda f: f / r["revenue"] if f is not None and r.get("revenue") else None)(_fcf(r, False)),
                     "returned": _returned(r),
+                    "rnd": None if financial else r.get("rnd"),
                     "buybacks": abs(r["buybacks"]) if r.get("buybacks") is not None else None,
                     "dividends": abs(r["dividends_paid"]) if r.get("dividends_paid") is not None else None,
                     "shares": s if (s := r.get("shares_diluted")) and usual / 50 < s < usual * 50 else None,

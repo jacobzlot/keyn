@@ -652,8 +652,9 @@
     if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
-    const legend = g.steps ? dot('v', PHASES[end(g.steps) - 1]) : g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, fin(s.v[n - 1]) ? g.fmt(s.v[n - 1]) : '')).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
     const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
+    const splitOf = it => it.known && it.all > 0 ? g.split.map(([c, l, k]) => [c, l, `${g.fmt(it[k])} · ${pct(it[k] / it.all)}`]) : [['', '', 'No figures']];
+    const legend = g.split ? told('', splitOf(g.items[n - 1])) : g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, fin(s.v[n - 1]) ? g.fmt(s.v[n - 1]) : '')).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
     let s = '', tell = () => '', every = g.spread || g.own || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
     if (g.items[0].stack) {   // whole columns: all of a year's sales, its parts from the bottom up
       const bw = Math.min(92, w * 0.62), h = B - 16;
@@ -664,12 +665,11 @@
       }).join('');
       tell = (i, j) => { const it = g.items[i], p = it.stack[j], sum = it.stack.reduce((a, x) => a + x.v, 0);
         return it.none ? told('', [['', '', it.none]]) : 'them' in it ? told(it.l, [['v', cx.SYM, g.whole(it.stack[0].v)], ...(fin(it.them) ? [['dash', 'Industry', g.whole(it.them)]] : [])]) : p ? told('', [['', p.n, g.whole(p.v)]]) : told('', [['', 'Everyone else', g.whole(Math.max(0, 1 - sum))]]); };
-    } else if (g.steps) {   // a lane for each phase it has been in, the latest phase on top
-      const seen = [...new Set(g.steps.filter(fin))].sort((a, b) => b - a), h = Math.min(56, (B - 10) / seen.length), top = (B + 4 - h * seen.length) / 2, on = end(g.steps), runs = [];
-      g.steps.forEach((p, i) => { const r = runs[runs.length - 1]; if (!p) runs.push(null); else if (r && r.p === p) r.b = i; else runs.push({ p, a: i, b: i }); });
-      s = seen.map((p, k) => { const y = top + k * h, mine = runs.filter(r => r && r.p === p), big = mine.reduce((a, r) => r.b - r.a > a.b - a.a ? r : a), t = PHASES[p - 1], room = (big.b - big.a + 1) * w - 4 > t.length * 7 + 10;
-        return `<line x1="0" x2="${W}" y1="${f(y + h / 2)}" y2="${f(y + h / 2)}" class="z"/>` + mine.map(r => `<rect x="${f(r.a * w + 2)}" y="${f(y + 4)}" width="${f((r.b - r.a + 1) * w - 4)}" height="${f(h - 8)}" rx="6" class="${p === on ? 'v' : 'l'}"/>`).join('') + (room ? `<text x="${f((big.a + big.b + 1) / 2 * w)}" y="${f(y + h / 2 + 4.5)}" class="in${p === on ? ' w' : ''}">${t}</text>` : ''); }).join('');
-      tell = i => told(g.items[i].t, [[g.steps[i] === on ? 'v' : 'l', '', g.steps[i] ? PHASES[g.steps[i] - 1] : 'Unclear']]);
+    } else if (g.split) {   // a whole column a year, split in two
+      const bw = Math.min(34, w * 0.66), h = B - 12;
+      s = g.items.map((it, i) => { if (!(it.known && it.all > 0)) return ''; const x = f(X(i) - bw / 2), y = B - it[g.split[0][2]] / it.all * h, gap = y > 13 && y < B - 1 ? 1 : 0, box1 = (a, b, c) => b - a < 0.6 ? '' : `<rect x="${x}" y="${f(a)}" width="${f(bw)}" height="${f(b - a)}" class="${c}"/>`;
+        return `<g data-i="${i}"><clipPath id="bq${box.id}${i}"><rect x="${x}" y="12" width="${f(bw)}" height="${f(h)}" rx="5"/></clipPath><g clip-path="url(#bq${box.id}${i})">${box1(12, y - gap, g.split[1][0])}${box1(y + gap, B, g.split[0][0])}</g></g>`; }).join('');
+      tell = i => told(g.items[i].t, splitOf(g.items[i]));
     } else {
       const T = g.over ? 58 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
       let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (hi === lo) hi = 1;
@@ -785,7 +785,6 @@
 
   // ── Business: Phase > How we know ───────────────────────────────────────
   // What the phase was read from, each as one graph of the yearly figures with its answer beside the name (drawn by graph())
-  const PHASES = ['Startup', 'Hypergrowth', 'Self-funding', 'Scaling profits', 'Mature', 'Declining'];
   function proofs() {
     const d = S.phase; if (!d) return [];
     const now = d.now || {}, rows = d.series || [], cur = d.currency || 'USD', m = v => money(v, cur), n = rows.length - 1, last = rows[n] || {}, back = rows[Math.max(0, n - 3)] || {}, ago = Math.min(3, n), years = `${ago} year${ago === 1 ? '' : 's'}`, out = [];   // against 3 years earlier, or its first year
@@ -813,10 +812,14 @@
         rows.some(x => x.dividends) && has('dividends') ? bars('Paid', 'dividends') : { items: [{}], word: ['Dividends', dn ? m(dn) : 'None'] },
         [['Latest year', dn ? m(dn) : 'None'], [`${years} earlier`, was3 ? m(was3) : null], [`Paid out, with buybacks, share of ${d.financial ? 'profit' : 'free cash flow'}`, fin(now.payout) ? pct(now.payout) : null]]);
     }
-    const past = (d.timeline || []).filter(t => !rows.length || t.fy >= rows[0].fy);
-    if (d.phase && past.filter(t => t.phase).length > 1) {
-      let i = past.length - 1; while (i > 0 && past[i - 1].phase === d.phase) i--;
-      out.push({ key: 'past', name: 'Past phases', say: 'The phase its figures pointed to at the end of each year.', word: i ? `Since ${yr(past[i].fy)}` : 'No change', tone: '', g: { items: past.map(at), steps: past.map(t => t.phase) }, card: [...past].reverse().slice(0, 6).map(t => [t.fy, t.phase ? PHASES[t.phase - 1] : 'Unclear']) });
+    // a young company puts everything back in, a mature one pays most of it out. Of a bank: its profit, paid out or kept
+    const use = rows.map(r => { const out = (r.buybacks || 0) + (r.dividends || 0), into = d.financial ? Math.max(0, (r.profit || 0) - out) : (r.rnd || 0) + (r.capex || 0); return { ...at(r), out, into, all: out + into, known: d.financial ? fin(r.profit) : fin(r.rnd) || fin(r.capex) }; });
+    const ys = use.slice(Math.max(0, use.findIndex(u => u.known && u.all > 0))), u3 = ys.slice(-3).filter(u => u.known), sum = k => u3.reduce((t, u) => t + u[k], 0);
+    if (ys.filter(u => u.known && u.all > 0).length > 1 && sum('all') > 0) {
+      const share = sum('out') / sum('all'), inn = d.financial ? 'Kept' : 'Reinvested';
+      out.push({ key: 'use', name: d.financial ? 'Keep or pay out' : 'Reinvest or pay out', say: d.financial ? 'How much of its profit it keeps to grow, and how much it pays out in dividends and buybacks. Mature companies pay out most of it.' : 'What it puts back into the business, in research and equipment, against what it pays out in dividends and buybacks. Young companies put it all back in; mature ones pay most of it out.',
+        word: share < 1 / 3 ? (d.financial ? 'Mostly kept' : 'Mostly reinvests') : share > 2 / 3 ? 'Mostly pays out' : 'Does both', tone: '', g: { items: ys, split: [['v', inn, 'into'], ['l', 'Paid out', 'out']], fmt: m },
+        card: [[`${inn}, last ${u3.length} years`, m(sum('into'))], [`Paid out, last ${u3.length} years`, m(sum('out'))], ...(d.financial ? [] : [['Research, latest year', fin(last.rnd) ? m(last.rnd) : null], ['Equipment, latest year', fin(last.capex) ? m(last.capex) : null]])].filter(x => x[1] != null) });
     }
     return out;
   }
