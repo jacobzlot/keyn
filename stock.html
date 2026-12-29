@@ -320,12 +320,8 @@
 
       <!-- ══ FINANCIALS: summary -->
       <div class="sk-tab" data-tab="summary" hidden>
-        <section class="sk-card" id="sk-ov-fin" hidden>
-          <div id="fs-top"></div>
-          <div class="kv-panel" id="fs-sales"></div>
-          <div class="kv-panel" id="fs-flow"></div>
-          <div class="kv-grid" id="fs-three"><div id="fs-margin"></div><div id="fs-fcf"></div><div id="fs-debt"></div></div>
-        </section>
+        <section class="sk-card" id="sk-ov-fin" hidden><div id="fs-top"></div><div class="fs"><div><div class="fs-head" id="fs-head"></div><div class="fs-chart" id="fs-chart"></div></div><div class="fs-list" id="fs-list" role="group" aria-label="What the chart shows"></div></div></section>
+        <section class="sk-card" id="fs-rank" hidden><div id="fs-rank-top"></div><div class="kv-grid" id="fs-rank-g"></div></section>
       </div>
 
       <!-- ══ FINANCIALS: statements -->
@@ -509,6 +505,7 @@
 <script src="stock-kit.js"></script>
 <script src="stock-views.js"></script>
 <script src="stock-pages.js"></script>
+<script src="stock-summary.js"></script>
 <script src="stock-ownership.js"></script>
 <script src="options-math.js"></script>
 <script src="options-strategies.js"></script>
