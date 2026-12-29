@@ -15,7 +15,6 @@
   const $ = id => document.getElementById(id);
   const fin = v => v != null && isFinite(v);
   const NA = '–';
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   let cx = null, esc = String, S = {};
 
@@ -24,7 +23,7 @@
   const cls = v => !fin(v) || Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'dn';
   const row = (sec, key) => { const x = S.sections && (S.sections.sections || []).find(s => s.key === sec); return (x && x.rows.find(r => r.key === key)) || {}; };
   const priceNow = () => (S.live && S.live.price) ?? (S.stock && S.stock.quote && S.stock.quote.price);
-  const K = window.KeynKit, { topline, stat, stats, shareRun, sharesFig } = window.KeynViews.parts;
+  const K = window.KeynKit, { topline, stat, stats, shareRun, graphs, shade, closes } = window.KeynViews.parts;
   // set markup only when it changed, so a data refresh never resets a scroll or an open tooltip
   function put(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
   function show(id, on) { const el = $(id); if (el && el.hidden === !!on) el.hidden = !on; }
@@ -391,10 +390,10 @@
   let ld = null, ldReq = null, ldFail = false;
   function loadLeaders() {
     if (ldReq) return;
-    ldFail = false;
+    ldFail = false; loadRun();
     ldReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/leaders`).then(j => { ld = j; }).catch(() => { ldFail = true; ldReq = null; }).then(() => { S = cx.get(); management(); draw('management'); });
   }
-  const person = s => (s || '').replace(/\s+/g, ' ').replace(/^(Mr|Ms|Mrs|Dr|Prof|Sir)\.?\s/, '').trim();
+  const person = s => (s || '').replace(/\s+/g, ' ').replace(/^(Mr|Ms|Mrs|Dr|Prof|Sir)\.?\s/, '').replace(/(,? (Ph\.?\s?D|J\.?D|M\.?D|M\.?B\.?A|B\.?Sc?|M\.?Sc?|B\.?A|C\.?P\.?A|C\.?F\.?A|LL\.?[BM]|LCA|Esq)\.?,?)+$/, '').trim();   // titles and degrees go
   // SEC forms put the surname first: "TETER TIMOTHY S." is Timothy S. Teter. Firms and two-word surnames stay as filed
   const filed = s => {
     const w = (s || '').trim().split(/\s+/).map(x => x === x.toUpperCase() && !/^(LLC|LP|II|III|IV)$/.test(x) ? x[0] + x.slice(1).toLowerCase() : x), tail = /^(jr|sr|ii|iii|iv)\.?$/i.test(w[w.length - 1]) ? w.pop() : '';
@@ -403,83 +402,118 @@
   };
   const both = (l, f) => l.length && l.every(x => x != null) ? l.map(f).join(' and ') : null;
   const isCeo = o => /\bCEO\b|chief executive/i.test(o.title || '') && !/(CEO|chief executive( officer)?) of (?!the (company|board))/i.test(o.title);
+  // The stock and the S&P 500 by week, over their whole lives, for how the stock did under the chief executive
+  let run = null, runReq = null;
+  function loadRun() {
+    if (runReq || cx.isOther) return;
+    const get = s => cx.getJSON(`/api/chart?symbol=${encodeURIComponent(s)}&interval=1wk&range=max`).then(closes);
+    runReq = Promise.all([get(cx.SYM), get('^GSPC')]).then(([me, spx]) => { run = { me, spx }; management(); }).catch(() => { runReq = null; });
+  }
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const rise = v => v >= 9 ? `${Math.round(1 + v).toLocaleString('en-US')}×` : spct(v);   // ten times and more reads better than +900%
+  // From the day they took over, or from the first price after it: how far the stock and the S&P 500 have moved by the end of each month
+  function under(from) {
+    if (!run || !from || run.me.length < 2) return null;
+    const t0 = Math.max(Date.parse(from), run.me[0][0]), at = (l, t) => { let v = null; for (const x of l) { if (x[0] > t) break; v = x[1]; } return v; }, t1 = run.me[run.me.length - 1][0];
+    const a = at(run.me, t0) || run.me[0][1], b = at(run.spx, t0); if (!a || !b || t1 - t0 < 150 * 864e5) return null;
+    const ends = [t0]; for (let d = new Date(t0), i = 1; ; i++) { const e = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i, 0, 23); if (e >= t1) break; if (e > t0 + 14 * 864e5) ends.push(e); } ends.push(t1);
+    const pts = ends.map(t => ({ d: new Date(t), me: at(run.me, t) / a - 1 || 0, spx: at(run.spx, t) / b - 1 || 0 })), last = pts[pts.length - 1], log = Math.max(...pts.map(p => p.me), ...pts.map(p => p.spx)) > 9, up = v => log ? Math.log(1 + Math.max(-0.99, v)) : v, gap = (1 + last.me) / (1 + last.spx) - 1, ipo = run.me[0][0] > Date.parse(from) + 45 * 864e5;
+    return { last, gap, ipo, t0, log, g: { dates: true, items: pts.map((p, i) => ({ l: i && p.d.getUTCMonth() === (ends.length > 30 ? 0 : p.d.getUTCMonth()) ? ends.length > 30 ? `’${String(p.d.getUTCFullYear()).slice(2)}` : MONTHS[p.d.getUTCMonth()] : '', t: `${MONTHS[p.d.getUTCMonth()]} ${p.d.getUTCFullYear()}` })),
+      lines: [{ n: cx.SYM, v: pts.map(p => up(p.me)), c: 'v' }, { n: 'S&P 500', v: pts.map(p => up(p.spx)), c: 'g' }], fmt: v => rise(log ? Math.exp(v) - 1 : v) } };
+  }
+  let cards = {};
   function management() {
     const ppl = ((S.prof && S.prof.profile && S.prof.profile.officers) || []).filter(o => o.name).sort((a, b) => isCeo(b) - isCeo(a)), known = !!ld || ldFail;
     const own = S.prof && S.prof.stats && S.prof.stats.insiders_pct;
     // the chief executive
-    const ceos = ld && ld.ceos.length ? ld.ceos : ppl.filter(isCeo).slice(0, 1).map(o => ({ ...o, name: person(o.name) }));
+    const ceos = ld && ld.ceos.length ? ld.ceos : ppl.filter(isCeo).slice(0, 1).map(o => ({ ...o, name: person(o.name) })), yrs = ceos.map(c => c.since || null), one = yrs.length > 0 && yrs.every(y => y === yrs[0]) && yrs[0], last = ceos.length > 1 ? 'them' : ceos.length ? ceos[0].name.replace(/,? (Jr|Sr|II|III|IV)\.?$/i, '').split(' ').pop() : '';
     show('mg-ceo', known && ceos.length > 0);
     if (known && ceos.length) {
-      const by = ((ld && ld.founders) || []).slice(0, 3), f = ld && ld.founder, now = new Date().getFullYear(), yrs = ceos.map(c => c.since || null);
-      const made = by.length ? `Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : '', one = yrs.length === 1 && yrs[0], n = one ? now - one : 0;
-      const role = ceos.length > 1 ? 'Chief executives' : /chair/i.test(ceos[0].title || '') ? 'Chief executive and chair' : 'Chief executive';
-      put($('mg-ceo'), `<div class="mg-c"><div class="mg-c-id"><span class="mg-c-p">${ceos.slice(0, 2).map(c => face(c.name)).join('')}</span><div><h2>${esc(ceos.map(c => c.name).join(' and '))}</h2><p>${role}</p></div>
-        ${f == null ? '' : `<div class="mg-c-f">${f ? '<b>Founder still in charge</b>' : `<span>The founder isn’t in charge</span>${made ? `<small>${made}</small>` : ''}`}</div>`}</div>${stats([
-        stat('In charge since', both(yrs, y => y) && both(yrs, y => y) + (n > 0 ? `<small>${n} year${n === 1 ? '' : 's'}</small>` : '')),
+      const by = ((ld && ld.founders) || []).slice(0, 3), n = one ? new Date().getFullYear() - one : 0;
+      const note = ld && ld.founder && by.length < 2 ? '' : by.length ? `Founded by ${esc(by.join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : '';
+      put($('mg-ceo'), topline(`${cx.SYM} is run by ${ld && ld.founder ? 'the founder, ' : ''}*${ceos.map(c => c.name).join(' and ')}*`, '', 'v', note) + stats([
+        stat('In charge since', (one || both(yrs, y => y)) && (one || both(yrs, y => y)) + (n > 0 ? `<small>${n} year${n === 1 ? '' : 's'}</small>` : '')),
         stat('Age', both(ceos.map(c => c.age || null), a => a)),
         stat('Pay last year', both(ceos.map(c => c.pay || null), p => cx.pay(p)), 'Salary, bonus and other pay in the latest yearly report. Stock awards are often not counted.'),
-        stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')])}</div>`);
+        stat('Held by insiders', fin(own) ? pct(own, own < 0.1 ? 1 : 0) : null, 'The share of the company its executives and directors own.')]));
     }
-    // reported against expected
+    // what happened under them. Columns from before their time are lighter
+    const from = one ? ceos[0].began || `${one}-01-01` : null, exact = from && (!/-01-01$/.test(from) || new Date().getFullYear() - one >= 3), early = l => l.some(x => x.old) && l.some(x => !x.old), l = [];
+    cards = {};
     const rec = (ld ? ld.eps.map(x => ({ l: x.l, e: x.e, a: x.a }))
       : ((S.prof && S.prof.earnings && S.prof.earnings.history) || []).map(x => { const m = /^(\d)Q(\d{4})$/.exec(x.quarter || ''); return { l: m ? `Q${m[1]} ${m[2]}` : x.quarter || '', e: x.estimate, a: x.actual }; }))
-      .filter(x => fin(x.a) && fin(x.e)).map(x => ({ ...x, miss: Math.round(x.a * 100) < Math.round(x.e * 100), s: x.e ? (x.a - x.e) / Math.abs(x.e) : 0 }));
-    const n = rec.length, miss = rec.filter(x => x.miss).length;
-    show('mg-eps', known && n > 1);
+      .filter(x => fin(x.a) && fin(x.e)).map(x => { const m = /^Q(\d) (\d{4})$/.exec(x.l); return { ...x, miss: Math.round(x.a * 100) < Math.round(x.e * 100), s: x.e ? (x.a - x.e) / Math.abs(x.e) : 0, y: m && +m[2], old: !!(from && m && Date.UTC(+m[2], m[1] * 3, 0) < Date.parse(from)) }; });
+    const n = rec.length, miss = rec.filter(x => x.miss).length, eps = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock));
     if (known && n > 1) {
-      put($('mg-eps-top'), topline(miss ? `Earnings missed *${miss} of ${n} times*` : 'Earnings have *not missed*', '', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
-      const TOP = 0.5, eps = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
-      chart('management', 'mg-eps-chart', b => K.figure(b, { title: `Last ${n} quarters`, tip: 'Earnings per share each quarter, above or below what analysts expected.', when: i => at(i).l,
-        read: i => [{ k: 'Reported', v: eps(at(i).a), d: spct(at(i).s, 1), dc: at(i).miss ? 'dn' : 'up' }, { k: 'Expected', v: eps(at(i).e) }],
-        draw: (box, pick) => K.cols(box, { items: rec, series: [{ v: rec.map(x => Math.max(-TOP, Math.min(TOP, x.s))), look: 'solid' }], axis: v => spct(v, Math.abs(v * 100 % 1) > 0.01 && Math.abs(v * 100 % 1) < 0.99 ? 1 : 0), top: n <= 8 ? i => spct(rec[i].s) : null, H: 210, label: 'Reported earnings against expected, by quarter', pick }) }));
+      const dim = early(rec), now = rec[n - 1], q = x => { const m = /^Q(\d) (\d{4})$/.exec(x.l); return m ? m[2] * 4 + +m[1] - 1 : null; }, all = [];
+      rec.forEach((x, i) => { const a = i && q(rec[i - 1]), b = q(x); if (a && b && b - a < 6) for (let k = a + 1; k < b; k++) all.push({ l: `Q${k % 4 + 1} ${Math.floor(k / 4)}`, y: Math.floor(k / 4), none: true }); all.push(x); });   // a quarter without a forecast keeps its place
+      l.push({ key: 'eps', name: 'Earnings against forecasts', word: miss ? `Missed ${miss} of ${n}` : 'Never missed', tone: miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? '' : 'bad',
+        g: { cap: 0.5, fmt: v => spct(v, 1), key: [['v', 'Latest quarter', spct(now.s, 1)], ...(dim ? [['l', `Before ${last}`, '']] : [])],
+          items: all.map((x, i) => ({ l: all.length <= 8 ? x.l.replace(/ 20/, ' ’') : i && x.y === all[i - 1].y ? '' : x.y ? `’${String(x.y).slice(2)}` : '', t: x.l, bars: [{ n: '', v: x.s, c: x.old && dim ? 'l' : 'v' }], told: x.none ? [['', '', 'No forecast on file']] : [['', 'Reported', eps(x.a)], ['', 'Expected', eps(x.e)], ['', '', spct(x.s, 1) || '0%']] })), dates: all.length > 8 } });
+      cards.eps = ['How far reported earnings per share came in above or below what analysts expected, each quarter.', [['Met or beat', `${n - miss} of ${n}`], ['Missed', `${miss} of ${n}`], ['Latest, reported', eps(now.a)], ['Latest, expected', eps(now.e)]]];
     }
-    // share count
-    const sh = shareRun(); show('mg-shares', sh.length > 2);
+    const u = exact ? under(from) : null;
+    if (u) {
+      const w = `${MONTHS[new Date(u.t0).getUTCMonth()]} ${new Date(u.t0).getUTCFullYear()}`, s = /-01-01$/.test(from) && !u.ipo ? String(one) : w;
+      l.push({ key: 'run', name: `The stock since ${s}`, word: Math.abs(u.gap) < 0.05 ? 'Level' : u.gap > 0 ? 'Beat the market' : 'Behind the market', tone: Math.abs(u.gap) < 0.05 ? '' : u.gap > 0 ? 'good' : 'bad', g: u.g });
+      cards.run = [`How the stock price has moved ${u.ipo ? 'since it started trading, with the same person in charge' : `since ${last === 'them' ? 'they' : last} took over`}, against the S&P 500. Dividends are not counted.${u.log ? ' Each step up the graph is the same growth in percent.' : ''}`, [[cx.SYM, rise(u.last.me)], ['S&P 500', rise(u.last.spx)]]];
+    }
+    const sh = shareRun();
     if (sh.length > 2) {
-      const last = sh.slice(-6), a = Math.pow(last[last.length - 1].shares / last[0].shares, 1 / (last.length - 1)) - 1;   // a year, over the last five
-      put($('mg-shares-top'), topline(a < 0.005 ? 'Shareholders are *not being diluted*' : a < 0.03 ? 'Shareholders are *slightly diluted*' : 'Shareholders are *being diluted*', '', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
-      chart('management', 'mg-shares-chart', b => sharesFig(b, sh, 'Number of shares'));
+      const five = sh.slice(-4), a = Math.pow(five[five.length - 1].shares / five[0].shares, 1 / (five.length - 1)) - 1, ys = sh.slice(1).map((x, i) => ({ fy: x.fy, c: x.shares / sh[i].shares - 1, v: x.shares, old: !!(one && x.fy < one) })), dim = early(ys), end = ys[ys.length - 1];   // a year, over the last three
+      l.push({ key: 'shares', name: 'Change in share count', word: a < -0.005 ? 'Falling' : a < 0.005 ? 'Steady' : a < 0.03 ? 'Slowly rising' : 'Rising', tone: a < 0.005 ? 'good' : a < 0.03 ? '' : 'bad',
+        g: { cap: 0.5, fmt: v => spct(v, 1), key: [['v', 'Latest year', spct(end.c, 1) || '0%'], ['ln', 'Shares', K.short(end.v)], ...(dim ? [['l', `Before ${last}`, '']] : [])],
+          over: { n: 'Shares', v: ys.map(x => x.v), fmt: K.short }, items: ys.map(x => ({ l: `’${String(x.fy).slice(2)}`, t: x.fy, bars: [{ n: '', v: x.c, c: x.old && dim ? 'l' : 'v' }], told: [['', 'Change', spct(x.c, 1)], ['ln', 'Shares', K.short(x.v)]] })) } });
+      cards.shares = ['New shares make each one worth a smaller part of the company. Buybacks do the opposite.', [[`Fiscal ${sh[0].fy}`, K.short(sh[0].shares)], [`Fiscal ${end.fy}`, K.short(end.v)], ['Change a year, last ' + (five.length - 1) + ' years', spct(a, 1)]]];
     }
-    show('mg-two', (known && n > 1) || sh.length > 2); $('mg-two-g').className = 'kv-grid' + (known && n > 1 && sh.length > 2 ? '' : ' n1');
+    l.forEach(x => cards[x.key].unshift(x.name));
+    show('mg-rec', known && l.length > 0); if (known && l.length) graphs('management', 'mg-rec-g', 'mg', l);
     cashUse();
     show('pg-people', ppl.length > 0);
-    if (ppl.length) team(ppl.map(o => ({ ...o, show: (ceos.find(c => c.filed === o.name) || {}).name || person(o.name) })));
+    if (ppl.length) team(ppl.map(o => { const c = ceos.find(c => c.filed === o.name); return { ...o, show: c ? c.name : person(o.name), head: ld && ld.ceos.length ? !!c : isCeo(o) }; }));
   }
-  // Each year's cash from the business and what it went to. A bar taller than the line: the rest came from savings or new debt
+  const mgCard = key => { const c = cards[key]; return c ? { html: `<b class="kp-t">${esc(c[0])}</b><p>${esc(c[1])}</p><dl class="kp-l">${c[2].map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` } : null; };
+  // Each year's cash from the business and what it went to
   function cashUse() {
     const ser = (S.phase && S.phase.series) || []; let from = ser.length; while (from && fin(ser[from - 1].ocf)) from--;   // up to a year without figures
     const rows = ser.slice(from), on = rows.length > 2; show('mg-cash', on); if (!on) return;
-    const USE = [['Into the business', '#3b1478', 'capex'], ['Dividends', 'var(--k-v)', 'dividends'], ['Buybacks', '#b692f6', 'buybacks'], ['Paying down debt', '#8d97a8', 'debt_change']];
+    const USE = [['Into the business', shade(0, 3), 'capex'], ['Dividends', shade(1, 3), 'dividends'], ['Buybacks', shade(2, 3), 'buybacks'], ['Paying down debt', '#98a2b3', 'debt_change'], ['Saved or other', '#e4e7ec']];
     // over several years: debt taken on in one and paid back in the next cancels out, and so do savings
-    const split = l => { const add = k => l.reduce((a, x) => a + (x[k] || 0), 0), made = add('ocf'), use = USE.map(u => Math.max(0, u[2] === 'debt_change' ? -add(u[2]) : add(u[2]))); return { made, use: [...use, Math.max(0, made - use.reduce((a, v) => a + v, 0))] }; };
-    const names = [...USE, ['Saved or other', '#dde1e8']], each = rows.map(x => split([x])), seen = names.map((_, j) => each.some(e => e.use[j] > 0)), cash = v => K.money(v, (S.phase && S.phase.currency) || 'USD');
+    const split = l => { const add = k => l.reduce((a, x) => a + (x[k] || 0), 0), made = add('ocf'), use = USE.slice(0, 4).map(u => Math.max(0, u[2] === 'debt_change' ? -add(u[2]) : add(u[2]))); return { made, use: [...use, Math.max(0, made - use.reduce((a, v) => a + v, 0))] }; };
+    const each = rows.map(x => split([x])), most = Math.max(...each.map(e => e.use.reduce((a, v) => a + v, 0))), seen = USE.map((_, j) => each.some(e => e.use[j] > most * 0.01)), cash = v => K.money(v, (S.phase && S.phase.currency) || 'USD');
     // the answer: where most of it went over the last five years
     const last = rows.slice(-5), five = split(last), tot = five.use.reduce((a, v) => a + v, 0), rank = five.use.map((v, j) => [v / tot, j]).sort((a, b) => b[0] - a[0]), WORD = ['the business', 'dividends', 'buybacks', 'paying down debt', 'savings'];
-    const word = five.made <= 0 ? 'The business *uses up cash*' : rank[0][0] >= 0.5 ? `The cash goes mostly to *${WORD[rank[0][1]]}*` : `The cash goes to *${WORD[rank[0][1]]} and ${WORD[rank[1][1]]}*`;
-    put($('mg-cash-top'), topline(word, '', five.made <= 0 ? 'bad' : 'ok'));
-    const items = rows.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy }));
-    chart('management', 'mg-cash-chart', b => K.figure(b, { title: 'Where each year’s cash went', tip: 'The cash the business made each year and what it was used for. Saved or other is what was left: savings, buying other companies and other investments. When a bar is taller than its line, the rest came from savings or new debt.',
-      when: i => i == null ? `Last ${last.length} years` : items[i].t,
-      read: i => { const e = i == null ? five : each[i]; return [{ k: 'Cash made', sw: 'ln', v: cash(e.made), c: e.made < 0 ? 'dn' : '' }, ...names.map(([k, sc], j) => seen[j] && { k, sw: 'x', sc, v: cash(e.use[j]), d: e.made > 0 ? pct(e.use[j] / e.made) : '' })]; },
-      draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: names.map(([, fill], j) => ({ v: each.map(e => e.use[j]), look: 'own', fill })).filter((_, j) => seen[j]), mark: each.map(e => e.made), axis: cash, top: i => cash(each[i].use.reduce((a, v) => a + v, 0)).replace(/ [A-Z]{3}$/, ''),   // the scale names the currency
-        H: 300, pick,
-        label: `Where the cash went. ${rows.map((x, i) => `${items[i].t}: made ${cash(x.ocf)}, ${names.map(([k], j) => each[i].use[j] > 0 && `${k.toLowerCase()} ${cash(each[i].use[j])}`).filter(Boolean).join(', ')}`).join('. ')}` }) }));
+    put($('mg-cash-top'), topline(five.made <= 0 ? 'The business *uses up cash*' : rank[0][0] >= 0.5 ? `The cash goes mostly to *${WORD[rank[0][1]]}*` : `The cash goes to *${WORD[rank[0][1]]} and ${WORD[rank[1][1]]}*`, '', five.made <= 0 ? 'bad' : 'v'));
+    const dash = each.some(e => e.made > 0 && e.use.reduce((a, v) => a + v, 0) > e.made * 1.02);
+    const say = (e, t) => `<span><em>${e.made < 0 ? '<i class="burn"></i>' : dash ? '<i class="dash"></i>' : ''}${t}</em><b>${cash(e.made)}<small>cash ${e.made < 0 ? 'used up' : 'made'}</small></b></span>` + USE.map(([k, c], j) => seen[j] ? `<span><em><i style="background:${c}"></i>${k}</em><b>${cash(e.use[j])}${e.made > 0 && e.use[j] ? `<small>${pct(e.use[j] / e.made)}</small>` : ''}</b></span>` : '').join('');
+    chart('management', 'mg-cash-chart', box => {
+      const W = Math.round(box.clientWidth), H = W < 600 ? 220 : 280, n = rows.length, w = W / n, bw = Math.min(64, w * 0.56), T = 24, B = H - (rows.some(x => x.ocf < 0) ? 48 : 26), f = v => v.toFixed(1); if (W < 80) return;
+      const hi = Math.max(...each.map(e => Math.max(e.made, e.use.reduce((a, v) => a + v, 0)))), lo = Math.min(0, ...each.map(e => e.made)), Y = v => T + (hi - v) / (hi - lo || 1) * (B - T), key = $('mg-cash-k'), rest = say(five, `Last ${last.length} years`), lab = v => cash(v).replace(/ [A-Z]{3}$/, '');
+      const cols = each.map((e, i) => {
+        const x = (i + 0.5) * w - bw / 2, sum = e.use.reduce((a, v) => a + v, 0); let a = 0;
+        const parts = e.use.map((v, j) => { const y0 = Y(a), y1 = Y(a += v), gap = a > v ? 1.5 : 0; return y0 - gap - y1 < 0.6 ? '' : `<rect x="${f(x)}" y="${f(y1)}" width="${f(bw)}" height="${f(y0 - gap - y1)}" fill="${USE[j][1]}"/>`; }).join('');
+        const neg = e.made < 0 ? `<rect x="${f(x)}" y="${f(Y(0) + 1.5)}" width="${f(bw)}" height="${f(Math.max(2, Y(e.made) - Y(0) - 1.5))}" rx="5" class="neg"/>` : '', over = e.made > 0 && sum > e.made * 1.02 ? `<line x1="${f(x - 5)}" x2="${f(x + bw + 5)}" y1="${f(Y(e.made))}" y2="${f(Y(e.made))}" class="ref"/>` : '';
+        return `<g data-i="${i}"><clipPath id="mgc${i}"><path d="M${f(x)},${f(Y(0))}V${f(Y(sum) + 6)}q0,-6 6,-6h${f(bw - 12)}q6,0 6,6V${f(Y(0))}Z"/></clipPath><g clip-path="url(#mgc${i})">${parts}</g>${neg}${over}${w > 58 ? `<text x="${f((i + 0.5) * w)}" y="${f(e.made < 0 ? Y(e.made) + 15 : Y(sum) - 8)}" class="in">${lab(e.made < 0 ? e.made : sum)}</text>` : ''}</g>`;
+      }).join('');
+      box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Where the cash went. ${rows.map((x, i) => `Fiscal ${x.fy}: made ${cash(x.ocf)}, ${USE.map(([k], j) => each[i].use[j] > 0 && `${k.toLowerCase()} ${cash(each[i].use[j])}`).filter(Boolean).join(', ')}`).join('. ')}`)}"><line x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}" class="z"/>${cols}${rows.map((x, i) => `<text x="${f((i + 0.5) * w)}" y="${H - 5}">’${String(x.fy).slice(2)}</text>`).join('')}</svg>`;
+      key.innerHTML = rest;
+      const svg = box.firstChild, go = e => { const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left) / w))); svg.classList.add('on'); key.innerHTML = say(each[i], `Fiscal ${rows[i].fy}`); svg.querySelectorAll('[data-i]').forEach(c => c.classList.toggle('cur', +c.dataset.i === i)); };
+      svg.onpointermove = go; svg.onpointerdown = go; svg.onpointerleave = svg.onpointercancel = () => { svg.classList.remove('on'); key.innerHTML = rest; svg.querySelectorAll('.cur').forEach(c => c.classList.remove('cur')); };
+    });
   }
   const face = name => { const w = name.replace(/,.*$/, '').replace(/\b(Jr|Sr|II|III|IV|Ph\.?D|J\.?D|M\.?B\.?A|CPA|LCA)\b\.?/g, '').trim().split(/\s+/); return `<span class="mg-f" aria-hidden="true">${esc((w[0] || '')[0] || '')}${w.length > 1 ? esc(w[w.length - 1][0]) : ''}</span>`; };
 
   // The team as a tree: the chief executive, then one branch for each part of the company with its most senior person first.
   // Companies don't publish who reports to whom, so people are placed by their job title
-  const BRANCH = [['Finance', /financ|\bcfo\b|account|controller|treasur|investor relations/i], ['Legal and people', /legal|counsel|secretary|\bpeople\b|human|\bchro\b|compliance|government|public affairs|administrative/i],
-    ['Business and operations', /\bcoo\b|operat|\bpresident\b|\bceo of\b|chief executive|manufactur|supply|construction/i], ['Products and technology', /\bct?io\b|\bcto\b|technolog|engineer|product|design|scien|research|information|software|hardware|medical|digital|\bdata\b/i],
-    ['Sales and marketing', /sales|marketing|\bc[mr]o\b|commercial|customer|consumer|retail|revenue|brand|communications|merchandis/i]];
-  const ORDER = [2, 3, 4, 0, 1], bare = t => (t || '').replace(/(senior |executive |corporate )?vice president|\b[es]?vp\b/gi, ' ');
-  const branch = o => { const t = /retail|sales/i.test(o.title || '') && !/\bc[a-z]o\b|chief/i.test(o.title) ? 4 : BRANCH.findIndex(b => b[1].test(bare(o.title))); return t < 0 ? 2 : t; };
+  const BRANCH = [['Finance', /financ|\bcfo\b|account|controller|treasur|investor relations/i], ['Legal & HR', /legal|counsel|secretary|\bpeople\b|human|\bchro\b|compliance|government|public affairs|administrative/i],
+    ['Operations', /\bcoo\b|operat|\bpresident\b|\bceo of\b|chief executive|manufactur|supply|construction|facilit/i], ['Products', /\bct?io\b|\bcto\b|technolog|engineer|product|design|scien|research|information|software|hardware|medical|digital|\bdata\b/i],
+    ['Sales', /sales|marketing|\bc[mr]o\b|commercial|customer|consumer|retail|revenue|brand|communications|merchandis/i]];
+  const ORDER = [2, 3, 4, 0, 1, -1], bare = t => (t || '').replace(/(senior |executive |corporate )?vice president|\b[es]?vp\b/gi, ' ');
+  const branch = o => { const t = /emerit/i.test(o.title || '') ? -1 : /retail|sales/i.test(o.title || '') && !/\bc[a-z]o\b|chief/i.test(o.title) ? 4 : BRANCH.findIndex(b => b[1].test(bare(o.title))); return t; };
   const rank = o => { const t = o.title || ''; return /chief accounting|principal accounting/i.test(t) ? 2 : /\bchief\b|\bc[a-z]o\b/i.test(t) ? 5 : /\bpresident\b/i.test(bare(t)) ? 5 : /general counsel/i.test(t) ? 4 : /executive (vice president|vp)|\bevp\b/i.test(t) ? 3.5 : /senior (vice president|vp)|\bsvp\b/i.test(t) ? 3 : /vice president|\bvp\b|head/i.test(t) ? 1.5 : 1; };
-  const HUE = ['#0e9384', '#e58a00', '#2f6bdc', '#7a2fe6', '#d63fa8'];   // a colour for each part of the company, in the order of BRANCH
   function team(ppl) {
-    const top = ppl.filter(isCeo), chair = ppl.filter(o => !isCeo(o) && /chair/i.test(o.title || '') && !/vice.chair/i.test(o.title)), rest = ppl.filter(o => !top.includes(o) && !chair.includes(o));
-    const groups = ORDER.map(i => ({ l: BRANCH[i][0], c: HUE[i], p: rest.filter(o => branch(o) === i).sort((a, b) => rank(b) - rank(a) || (b.pay || 0) - (a.pay || 0)) })).filter(g => g.p.length);
-    put($('pg-people-key'), groups.map(g => `<span style="--c:${g.c}"><i></i>${g.l}</span>`).join(''));
+    const top = ppl.filter(o => o.head), chair = ppl.filter(o => !o.head && /chair/i.test(o.title || '') && !/vice.chair|emerit/i.test(o.title)), rest = ppl.filter(o => !top.includes(o) && !chair.includes(o));
+    const groups = ORDER.map(i => ({ l: i < 0 ? 'Other' : BRANCH[i][0], p: rest.filter(o => branch(o) === i).sort((a, b) => rank(b) - rank(a) || (b.pay || 0) - (a.pay || 0)) })).filter(g => g.p.length);
     chart('management', 'pg-people-tree', box => tree(box, chair, top, groups));
   }
   // The tree: whoever leads the company at the top, limbs flowing down from there, and a face at the end of each. With room, people
@@ -488,35 +522,35 @@
   function tree(box, chair, top, groups) {
     const W = Math.round(box.clientWidth), all = groups.flatMap((g, i) => g.p.map(o => ({ o, g, i }))), n = all.length, key = W + JSON.stringify([chair, top, all.map(q => q.o)]); if (W < 80 || box._key === key) return; box._key = key;
     const f1 = v => v.toFixed(1), one = W / n >= 168, step = one ? Math.min(250, W / n) : W / (n + 1), wide = W >= 620 && (one || step >= 78), root = !chair.length && !top.length;
-    const text = o => `<div><b>${esc(o.show)}</b>${o.title ? `<span title="${esc(o.title)}">${esc(o.title)}</span>` : ''}${o.age || o.pay ? `<small>${[o.age && `Age ${o.age}`, o.pay && `${cx.pay(o.pay)} last year`].filter(Boolean).map(t => `<i>${t}</i>`).join('')}</small>` : ''}</div>`;
+    const text = (o, more = true) => `<div><b>${esc(o.show)}</b>${o.title ? `<span title="${esc(o.title)}">${esc(o.title)}</span>` : ''}${more && (o.age || o.pay) ? `<small>${[o.age && `Age ${o.age}`, o.pay && `${cx.pay(o.pay)} last year`].filter(Boolean).map(t => `<i>${t}</i>`).join('')}</small>` : ''}</div>`;
     // the leaders stand side by side, the chief executive in the middle
     const heads = root ? [{ o: { show: cx.SYM }, ceo: true }] : top.map(o => ({ o, ceo: true })); chair.forEach((o, i) => heads[top.length ? i % 2 ? 'push' : 'unshift' : 'push']({ o, ceo: !top.length }));
     const gap = Math.min(290, W / heads.length), lead = heads.filter(h => h.ceo), mid = heads.reduce((a, h, i) => a + (h.ceo ? i : 0), 0) / lead.length;
     const x0 = Math.max(gap / 2, Math.min(W - gap * (heads.length - 0.5), W / 2 - mid * gap)), hx = i => x0 + i * gap, rx = x0 + mid * gap;
     const cols = wide ? 1 : Math.max(1, Math.floor(W / 310)), per = Math.ceil(n / cols), cw = W / cols, stem = i => cw * Math.floor(i / per) + 9;
     box.className = `tr ${wide ? '' : 'vine'}`;
-    box.innerHTML = `<svg aria-hidden="true"></svg>${heads.map((h, i) => `<div class="tr-h${h.ceo ? ' ceo' : ''}" style="left:${f1(hx(i))}px;width:${f1(gap - 16)}px">${root ? '' : text(h.o)}${root ? `<span class="mg-f" style="font-size:22px">${esc(cx.SYM)}</span>` : face(h.o.show)}</div>`).join('')}${all.map((q, i) => `<div class="tr-p" data-i="${i}" style="--c:${q.g.c};width:${f1(wide ? (one ? step - 16 : step * 2 - 20) : cw - 58)}px">${face(q.o.show)}${text(q.o)}</div>`).join('')}`;
-    const hs = [...box.querySelectorAll('.tr-h')], ps = [...box.querySelectorAll('.tr-p')], svg = box.firstChild, R = hs.map(e => e.querySelector('.mg-f').offsetHeight / 2), big = Math.max(...R);
+    box.innerHTML = `<svg aria-hidden="true"></svg>${heads.map((h, i) => `<div class="tr-h${h.ceo ? ' ceo' : ''}" style="left:${f1(hx(i))}px;width:${f1(gap - 16)}px">${root ? '' : text(h.o, !h.ceo)}${root ? `<span class="mg-f" style="font-size:22px">${esc(cx.SYM)}</span>` : face(h.o.show)}</div>`).join('')}${all.map((q, i) => `<div class="tr-p" data-i="${i}" style="width:${f1(wide ? (one ? step - 16 : step * 2 - 20) : cw - 58)}px">${face(q.o.show)}${text(q.o)}</div>`).join('')}${groups.map(g => `<span class="tr-g">${esc(g.l)}</span>`).join('')}`;
+    const hs = [...box.querySelectorAll('.tr-h')], ps = [...box.querySelectorAll('.tr-p')], gs = [...box.querySelectorAll('.tr-g')], svg = box.firstChild, R = hs.map(e => e.querySelector('.mg-f').offsetHeight / 2), big = Math.max(...R);
     const hy = Math.max(...hs.map((e, i) => e.offsetHeight - R[i])); hs.forEach((e, i) => { e.style.top = `${f1(hy + R[i] - e.offsetHeight)}px`; });   // faces on one line, their words above
-    const y0 = hy, size = ps.map(e => e.offsetHeight), face0 = n ? ps[0].querySelector('.mg-f').offsetHeight : 0; let H = hy + big, limbs = '', defs = '';
+    const y0 = hy, size = ps.map(e => e.offsetHeight), face0 = n ? ps[0].querySelector('.mg-f').offsetHeight : 0; let H = hy + big, limbs = '';
     const link = heads.length > 1 ? `<path class="ln" d="M${f1(hx(0))},${f1(hy)}H${f1(hx(heads.length - 1))}"/>` : '';
     if (wide && n) {
       const X = i => W / 2 + (i - (n - 1) / 2) * step, low = i => !one && i % 2 === 1, hub = hy + big + 56 + Math.max(...groups.map((_, k) => { const m = all.map((q, i) => i).filter(i => all[i].i === k); return Math.abs(m.reduce((a, i) => a + X(i), 0) / m.length - rx); })) * 0.11, r1 = hub + (one ? 66 : 76), r2 = r1 + Math.max(0, ...size.filter((_, i) => !low(i))) + 30;
       ps.forEach((e, i) => { const y = low(i) ? r2 : r1; e.style.left = `${f1(X(i))}px`; e.style.top = `${f1(y)}px`; H = Math.max(H, y + size[i]); });
       groups.forEach((g, k) => {
         const mine = all.map((q, i) => i).filter(i => all[i].i === k), gx = mine.reduce((a, i) => a + X(i), 0) / mine.length, s0 = hy + big * 0.9, h = hub - s0;
-        defs += `<linearGradient id="tr${k}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(hy + big * 0.8)}" x2="0" y2="${f1(hub)}"><stop offset="0" stop-color="#7a2fe6"/>${g.c === HUE[1] ? '<stop offset=".5" stop-color="#e0559a"/>' : ''}<stop offset="1" stop-color="${g.c}"/></linearGradient>`;
-        limbs += `<path class="lb" data-g="${mine.join(' ')}" pathLength="1" style="stroke:url(#tr${k});stroke-width:${(2.5 + mine.length * 1.3).toFixed(1)}" d="M${f1(rx)},${f1(y0)}V${f1(hy + big * 0.9)}C${f1(rx)},${f1(s0 + h * 0.72)} ${f1(gx + 0.01)},${f1(s0 + h * 0.22)} ${f1(gx + 0.01)},${f1(hub)}"/>`
-          + mine.map(i => `<path class="tw" data-g="${i}" pathLength="1" style="stroke:${g.c}" d="M${f1(gx)},${f1(hub - 1)}C${f1(gx)},${f1(hub + (r1 - hub) * 0.62)} ${f1(X(i))},${f1(hub + (r1 - hub) * 0.3)} ${f1(X(i))},${f1(r1)}${low(i) ? `V${f1(r2 + 3)}` : 'v3'}"/>`).join('');
+        gs[k].style.left = `${f1(gx)}px`; gs[k].style.top = `${f1(hub - 4)}px`;
+        limbs += `<path class="lb" data-g="${mine.join(' ')}" pathLength="1" style="stroke-width:${(2 + mine.length * 0.9).toFixed(1)}" d="M${f1(rx)},${f1(y0)}V${f1(hy + big * 0.9)}C${f1(rx)},${f1(s0 + h * 0.72)} ${f1(gx + 0.01)},${f1(s0 + h * 0.22)} ${f1(gx + 0.01)},${f1(hub)}"/>`
+          + mine.map(i => `<path class="tw" data-g="${i}" pathLength="1" d="M${f1(gx)},${f1(hub - 1)}C${f1(gx)},${f1(hub + (r1 - hub) * 0.62)} ${f1(X(i))},${f1(hub + (r1 - hub) * 0.3)} ${f1(X(i))},${f1(r1)}${low(i) ? `V${f1(r2 + 3)}` : 'v3'}"/>`).join('');
       });
     } else if (n) {
       const y1 = hy + big + 44, at = []; let y = y1;
-      ps.forEach((e, i) => { if (i % per === 0) y = y1; e.style.left = `${f1(stem(i) + 38)}px`; e.style.top = `${f1(y)}px`; at[i] = y + face0 / 2; y += size[i] + 22; H = Math.max(H, y - 22); });
+      ps.forEach((e, i) => { if (i % per === 0) y = y1; if (!i || all[i].i !== all[i - 1].i) { const t = gs[all[i].i]; t.style.left = `${f1(stem(i) + 38)}px`; t.style.top = `${f1(y)}px`; y += 30; } e.style.left = `${f1(stem(i) + 38)}px`; e.style.top = `${f1(y)}px`; at[i] = y + face0 / 2; y += size[i] + 22; H = Math.max(H, y - 22); });
       for (let c = 0; c < cols; c++) { const a = c * per, z = Math.min(n, a + per) - 1; if (z < a) break; const s = stem(a), top0 = hy + big * 0.9;
         limbs += `<path class="lb st" pathLength="1" d="M${f1(rx)},${f1(y0)}V${f1(top0)}C${f1(rx)},${f1(top0 + 34)} ${f1(s)},${f1(top0 + 6)} ${f1(s)},${f1(top0 + 46)}V${f1(at[z] - 20)}"/>`; }
-      ps.forEach((_, i) => { const s = stem(i); limbs += `<path class="tw" data-g="${i}" pathLength="1" style="stroke:${all[i].g.c}" d="M${f1(s)},${f1(at[i] - 24)}C${f1(s)},${f1(at[i] - 4)} ${f1(s + 12)},${f1(at[i])} ${f1(s + 42)},${f1(at[i])}"/>`; });
+      ps.forEach((_, i) => { const s = stem(i); limbs += `<path class="tw" data-g="${i}" pathLength="1" d="M${f1(s)},${f1(at[i] - 24)}C${f1(s)},${f1(at[i] - 4)} ${f1(s + 12)},${f1(at[i])} ${f1(s + 42)},${f1(at[i])}"/>`; });
     }
-    H = Math.ceil(H); box.style.height = H + 'px'; svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = `<defs>${defs}</defs>${link}${limbs}`;
+    H = Math.ceil(H); box.style.height = H + 'px'; svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = `${link}${limbs}`;
     // pointing at someone follows their limb up to the top
     const lit = i => { box.classList.toggle('hot', i != null); ps.forEach((e, k) => e.classList.toggle('on', k === i)); svg.querySelectorAll('[data-g]').forEach(e => e.classList.toggle('on', i != null && e.dataset.g.split(' ').includes(String(i)))); };
     ps.forEach((e, i) => { e.onpointerenter = ev => { if (ev.pointerType === 'mouse') lit(i); }; e.onpointerleave = () => lit(null); });
@@ -594,6 +628,7 @@
   }
   function draw(page) { Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) fn(b); }); }
   window.KeynPages = {
+    card: k => mgCard(k),
     init(c) { cx = c; esc = c.esc; },
     render, draw, seasonal,
     // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js)

@@ -82,6 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return phaseCard(key.slice(3));
+    if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -649,13 +650,13 @@
     $(id).className = `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
   }
   function graph(box, key, g, name) {
-    const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;
+    const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;   // g.key and an item's told replace what the line above the graph says
     if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
     const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
     const splitOf = it => it.known && it.all > 0 ? g.split.map(([c, l, k]) => [c, l, `${g.fmt(it[k])} · ${pct(it[k] / it.all)}`]) : [['', '', 'No figures']];
-    const legend = g.split ? told('', splitOf(g.items[n - 1])) : g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, fin(s.v[n - 1]) ? g.fmt(s.v[n - 1]) : '')).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
+    const legend = g.key ? told('', g.key) : g.split ? told('', splitOf(g.items[n - 1])) : g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, fin(s.v[n - 1]) ? g.fmt(s.v[n - 1]) : '')).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
     let s = '', tell = () => '', every = g.spread || g.own || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
     if (g.items[0].stack) {   // whole columns: all of a year's sales, its parts from the bottom up
       const bw = Math.min(92, w * 0.62), h = B - 16;
@@ -678,7 +679,7 @@
       if (g.lines) {
         const P = g.lines.map(l => l.v.map((x, i) => fin(x) ? [n > 1 ? 5 + i / (n - 1) * (W - 10) : W / 2, Y(x)] : null).filter(Boolean)), d = P.map(p => K.curve(p)), last = P[0][P[0].length - 1];
         s = `<defs><clipPath id="${id}"><rect x="0" y="4" width="${W}" height="${B - 2}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${B}"><stop offset="0" stop-opacity=".22"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/><g clip-path="url(#${id})">${P[0].length > 1 ? `<path d="${d[0]}L${f(last[0])},${z}L${f(P[0][0][0])},${z}Z" fill="url(#${id}g)"/>` : ''}${fin(g.ref) ? `<line x1="0" x2="${W}" y1="${f(Y(g.ref))}" y2="${f(Y(g.ref))}" class="ref"/>` : ''}${d.map((p, i) => `<path d="${p}" class="l ${g.lines[i].c}"/>`).reverse().join('')}</g>`;
-        tell = i => told(g.items[i].t, [...g.lines.filter(l => fin(l.v[i])).map(l => [l.c, g.lines.length > 1 ? l.n : '', g.fmt(l.v[i])]), ...(fin(g.ref) ? [['dash', 'Industry', g.fmt(g.ref)]] : [])]);
+        tell = i => told(g.items[i].t, g.items[i].told || [...g.lines.filter(l => fin(l.v[i])).map(l => [l.c, g.lines.length > 1 ? l.n : '', g.fmt(l.v[i])]), ...(fin(g.ref) ? [['dash', 'Industry', g.fmt(g.ref)]] : [])]);
       } else {
         const most = Math.max(...g.items.map(x => x.bars.length)), bw = Math.min(g.spread ? 30 : 34, w * 0.66 / most), gap = most > 1 ? 3 : 0;
         s = `<line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/>` + g.items.map((it, i) => `<g data-i="${i}">${it.bars.map((b, j) => {
@@ -686,11 +687,12 @@
           return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>`; }).join('')}</g>`).join('');
         if (g.halves) s += g.halves.map(h => h.at.length ? `<line x1="${f(X(h.at[0]) - w / 2 + 3)}" x2="${f(X(h.at[h.at.length - 1]) + w / 2 - 3)}" y1="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" y2="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" class="ref"/>` : '').join('');
         if (g.over) { const o = g.over.v, ok = o.filter(fin), a = Math.max(-1, Math.min(...ok)), b = Math.max(...ok), y = x => 44 - (b > a ? (Math.max(a, x) - a) / (b - a) : 0.5) * 36, p = o.map((x, i) => fin(x) ? [X(i), y(x)] : null).filter(Boolean); s += `<path d="${K.curve(p)}" class="l ln"/>`; }
-        tell = i => told(g.items[i].t || g.items[i].l, [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', g.over.say || 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
+        tell = i => told(g.items[i].t || g.items[i].l, g.items[i].told || [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', g.over.say || 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
       }
     }
     const lx = i => g.lines ? 5 + (n > 1 ? i / (n - 1) : 0.5) * (W - 10) : X(i); if (g.lines) every = Math.max(1, Math.ceil(34 / (W / n)));
-    s += g.items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f(lx(i))}" y="${H - 5}" ${g.lines && (i === 0 || i === n - 1) ? `style="text-anchor:${i ? 'end' : 'start'}"` : ''}>${esc(it.l)}</text>`).join('');
+    if (g.dates) { const at = g.items.map((it, i) => it.l ? i : -1).filter(i => i >= 0), k = Math.ceil(at.length * 38 / W); at.forEach((i, j) => { if (j % k || lx(i) < 12 || lx(i) > W - 12) return; s += `<text x="${f(lx(i))}" y="${H - 5}">${esc(g.items[i].l)}</text>`; }); }   // points closer than a year: only the years are named
+    else s += g.items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f(lx(i))}" y="${H - 5}" ${g.lines && (i === 0 || i === n - 1) ? `style="text-anchor:${i ? 'end' : 'start'}"` : ''}>${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}">${s}<line class="cross" y1="4" y2="${B}"/></svg>`; key.innerHTML = legend;
     const svg = box.firstChild, cross = svg.lastChild; let was = '';
     const go = e => {
@@ -860,7 +862,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();

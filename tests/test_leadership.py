@@ -44,16 +44,16 @@ class Since(unittest.TestCase):
              {"n": "Colette Kress", "s": "2026-11-12", "e": "2026-11-23"}]
 
     def test_a_gap_of_days_is_no_gap(self):
-        self.assertEqual(L.since("Mr. Jen-Hsun Huang", self.HUANG, 62, DAY), 1993)
+        self.assertEqual(L.began("Mr. Jen-Hsun Huang", self.HUANG, 62, DAY)[:4], "1993")
 
     def test_a_return_counts_from_the_return(self):
         iger = [{"n": "Bob Iger", "s": "2005-10-01", "e": "2020-02-25"}, {"n": "Bob Iger", "s": "2022-11-20", "e": None}]
-        self.assertEqual(L.since("Mr. Robert A. Iger", iger, 74, DAY), 2022)
+        self.assertEqual(L.began("Mr. Robert A. Iger", iger, 74, DAY)[:4], "2022")
 
     def test_dates_that_cannot_be_right(self):
-        self.assertIsNone(L.since("Tim Cook", [{"n": "Tim Cook", "s": "2011-08-24", "e": "2026-08-31"}], 65, DAY))   # gone, says Wikidata
-        self.assertIsNone(L.since("Ann Lee", [{"n": "Ann Lee", "s": "1980-01-01", "e": None}], 50, DAY))   # four years old
-        self.assertIsNone(L.since("John Ternus", [{"n": "Tim Cook", "s": "2011-08-24", "e": None}], 51, DAY))
+        self.assertIsNone(L.began("Tim Cook", [{"n": "Tim Cook", "s": "2011-08-24", "e": "2026-08-31"}], 65, DAY))   # gone, says Wikidata
+        self.assertIsNone(L.began("Ann Lee", [{"n": "Ann Lee", "s": "1980-01-01", "e": None}], 50, DAY))   # four years old
+        self.assertIsNone(L.began("John Ternus", [{"n": "Tim Cook", "s": "2011-08-24", "e": None}], 51, DAY))
 
 
 class Read(unittest.TestCase):
@@ -67,6 +67,14 @@ class Read(unittest.TestCase):
         self.assertIs(self.read("CEO", ["Ann Lee"])["founder"], False)
         self.assertIs(self.read("CEO", [], 1799)["founder"], False)
         self.assertIsNone(self.read("CEO", [])["founder"])   # not known: say nothing
+
+    def test_the_day_they_started(self):
+        read = lambda sym, name, ceos: L.read(sym, [{"name": name, "title": "CEO", "age": 60}], {"founders": [], "ceos": ceos}, None)["ceos"][0]
+        c = read("X", "Mr. Satya Nadella", [{"n": "Satya Nadella", "s": "2014-02-04", "e": None}])
+        self.assertEqual((c["since"], c["began"]), (2014, "2014-02-04"))
+        dimon = [{"n": "Jamie Dimon", "s": "2004-01-01", "e": None}]
+        self.assertEqual(read("JPM", "Mr. James Dimon", dimon)["began"], "2005-12-31")   # ours over Wikidata's
+        self.assertIsNone(read("JPM", "Ms. Ann Lee", dimon)["since"])   # and only for that person
 
     def test_wikidata_rows(self):
         t = {("founder", "cik"): [{"key": "0000000007", "name": "A B"}], ("founder", "ticker"): [{"key": "brk/b", "name": "A B"}, {"key": "ZZZ", "name": "Q"}],
