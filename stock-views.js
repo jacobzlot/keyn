@@ -700,6 +700,7 @@
     };
     const out = () => { was = ''; svg.classList.remove('on'); key.innerHTML = legend; svg.querySelectorAll('.cur,.off').forEach(c => c.classList.remove('cur', 'off')); };
     svg.onpointermove = go; svg.onpointerdown = go; svg.onpointerleave = out; svg.onpointercancel = out;
+    if (g.go) { svg.style.cursor = 'pointer'; svg.onclick = e => g.go(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left) / w)))); }
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────
@@ -720,8 +721,8 @@
       return { items: top.map(x => ({ l: x.n, bars: [{ n: '', v: x.v, c: x.me ? 'v' : 'g' }] })), fmt: small, own: 'Share of industry sales', me: s.share };
     },
   };
-  function against(n, k) {
-    const ys = S.moat.series.filter(r => fin(r[k])), ind = ys.map(r => r[k + '_ind']);
+  function against(n, k, them = k + '_ind') {
+    const ys = S.moat.series.filter(r => fin(r[k])), ind = ys.map(r => r[them]);
     return { items: ys.map(r => ({ l: yr(r.fy), t: r.fy })), lines: [{ n, v: ys.map(r => r[k]), c: 'v' }, { n: 'Industry', v: ind, c: 'g' }].filter(l => l.v.some(fin)), fmt: small, cap: 1 };
   }
   // Which way it is going: the last 3 years beside the 3 before, a bar a year
@@ -736,7 +737,24 @@
     return { items: years.map(r => ({ l: yr(r.fy), t: r.fy, bars: [{ n: '', v: r.v, c: late(r) ? 'v' : 'l' }] })), fmt: f, cap: sh ? 0 : 1,
       halves: [['l', sh ? '3 years ago' : '3 years before', then], ['v', sh ? 'Now' : 'Last 3 years', now]].map(([c, n, v]) => ({ c, n, v, at: sh ? [] : years.map((r, i) => late(r) === (c === 'v') ? i : -1).filter(i => i >= 0) })) };
   }
+  // What the edges add up to: its returns against its industry's, and its moat beside its closest rivals'
+  function results() {
+    const d = S.moat, ret = against(cx.SYM, 'ret', 'ind'), r = ret.items.length ? d.series.filter(x => fin(x.ret)).pop() : null, gap = r && fin(r.ind) ? r.ret - r.ind : null, out = [];
+    const peers = (d.peers || []).filter(p => fin(p.score)), me = peers.find(p => p.self);
+    ret.cap = 2;
+    if (ret.items.length > 1) out.push({ key: 'earn', name: d.financial ? 'Profit on the owners’ money' : 'Profit on the money invested', word: gap == null ? '' : gap >= 0.03 ? 'Ahead' : gap <= -0.03 ? 'Behind' : 'Level', tone: gap == null ? '' : VT[gap <= -0.03 ? 0 : gap >= 0.03 && r.ret > 0 ? 2 : 1], g: ret });
+    if (me && peers.length > 1) out.push({ key: 'rivals', name: 'Against its closest rivals', word: `#${1 + peers.filter(p => p.score > me.score).length} of ${peers.length}`, tone: '',
+      g: { items: peers.map(p => ({ l: p.symbol, t: short(p.name) || p.symbol, bars: [{ n: p.level === 'None' ? 'No moat' : p.level, v: p.score, c: p.self ? 'v' : 'g' }] })), fmt: v => v.toFixed(1), own: 'Moat score', me: me.score,
+        go: i => { if (!peers[i].self) location.href = `stock.html?s=${encodeURIComponent(peers[i].symbol)}#moat`; } } });
+    return out;
+  }
   function moatCard(key) {
+    if (key === 'earn' || key === 'rivals') {
+      const d = S.moat, x = d && results().find(z => z.key === key); if (!x) return null;
+      const say = key === 'earn' ? `${d.measure}: yearly profit as a share of ${d.financial ? 'the owners’ money' : 'all the money put into the business'}. The gap to the industry is what the moat earns.` : 'The moat score, out of 10, of the companies it competes with most. Click one to open its page.';
+      const l = key === 'earn' ? x.g.lines.map(z => [z.n, z.v.filter(fin).length ? small(z.v.filter(fin).pop()) : 'n/a']) : x.g.items.map(z => [z.t, z.bars[0].v.toFixed(1)]);
+      return { html: `<b class="kp-t">${esc(x.name)}</b><p>${esc(say)}</p><dl class="kp-l">${l.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` };
+    }
     const s = ((S.moat || {}).sources || []).find(x => x.key === key), m = moves().find(x => x.key === key), row = ([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`;
     if (m) { const f = key === 'share' ? small : pts, [t, say, rule] = MOVES[key]; return { html: `<b class="kp-t">${t}</b><p>${say} ${rule}</p><dl class="kp-l">${[[key === 'share' ? '3 years ago' : 'Average, 3 years before', f(m.then)], [key === 'share' ? 'Now' : 'Average, last 3 years', f(m.now)]].map(row).join('')}</dl>` }; }
     if (!s) return null;
@@ -760,28 +778,16 @@
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
     if (lv >= 0) chart('moat', 'mt-hill', b => widening(b, LEVELS, lv, 'v', `${cx.SYM}: ${LEVELS[lv]}, ${d.score.toFixed(1)} out of 10`));
     const src = (d.sources || []).filter(s => s.pair && s.pair.me != null && EDGES[s.key]).map(s => ({ key: s.key, name: s.title, word: s.verdict == null ? 'No data' : VERD[s.verdict], tone: VT[s.verdict] || '', g: EDGES[s.key](s) })).filter(x => x.g.items.length > (x.g.lines ? 1 : 0));
-    show('mt-src-card', src.length > 0); if (src.length) graphs('moat', 'mt-src', 'mt', src);
-    // returns against the industry: the shaded gap is the moat
-    const ser = (d.series || []), known = ser.filter(r => fin(r.ret)), items = ser.map(r => ({ l: 'FY' + String(r.fy).slice(-2), t: 'Fiscal ' + r.fy })), n = ser.length - 1, clip = v => fin(v) ? Math.max(-1, Math.min(2, v)) : null;
-    show('mt-ret', known.length > 1);
-    if (known.length > 1) { const pp = v => pct(v); chart('moat', 'mt-ret', b => K.figure(b, { title: d.financial ? 'Profit on the owners’ money' : 'Profit on the money invested', tip: `${d.measure}: ${d.financial ? 'yearly profit as a share of the owners’ money.' : 'yearly profit as a share of all the money put into the business.'} The shaded gap is what the moat earns.`,
-        read: i => { const r = ser[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: pp(r.ret) }, { k: 'Industry', sw: 'g', v: pp(r.ind) }]; }, when: i => items[i == null ? n : i].t,
-        draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 260, label: `${d.measure} by year, against the industry`, pick }) })); }
-    cx.lockNote($('mt-two-g'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
+    src.push(...results()); show('mt-src-card', src.length > 0); if (src.length) graphs('moat', 'mt-src', 'mt', src);
+    cx.lockNote($('mt-src'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
     const dn = d.direction, nums = moves();
     show('mt-dir', nums.length > 0);
     if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
       graphs('moat', 'mt-dir-body', 'mt', nums.map(x => ({ key: x.key, name: MOVES[x.key][0], word: ['Shrinking', 'Steady', 'Growing'][x.move + 1], tone: VT[x.move + 1], g: lead(x) })));
     }
-    const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
-    show('mt-two', known.length > 1 || peers.length > 1); $('mt-two-g').className = 'kv-grid' + (known.length > 1 && peers.length > 1 ? '' : ' n1');
-    if (peers.length > 1) { const me = Math.max(0, peers.findIndex(p => p.self)); chart('moat', 'mt-peers', b => K.figure(b, { title: 'Against its closest rivals',
-        read: i => { const p = peers[i == null ? me : i]; return [{ k: p.symbol, sw: p.self ? 'v' : 'g', v: p.score.toFixed(1), d: p.level === 'None' ? 'No moat' : p.level }]; }, when: i => short((peers[i == null ? me : i] || {}).name),
-        draw: (box, pick) => { K.cols(box, { items: peers.map(p => ({ l: p.symbol })), series: [{ v: peers.map(p => p.self ? p.score : null), look: 'solid' }, { v: peers.map(p => p.self ? null : p.score), look: 'grey' }].map(s => s), axis: v => String(v), top: i => peers[i].score.toFixed(1), H: 260, label: 'Moat score of the closest rivals', pick });
-          const svg = box.querySelector('svg'); if (svg) { svg.style.cursor = 'pointer'; svg.onclick = e => { const x = Math.floor((e.clientX - svg.getBoundingClientRect().left) / ((svg.clientWidth - (svg.clientWidth < 460 ? 42 : 52)) / peers.length)), p = peers[x]; if (p && !p.self) location.href = `stock.html?s=${encodeURIComponent(p.symbol)}#moat`; }; } } })); }
   }
-  const short = s => (s || '').replace(/\s*\(.*$/, '').replace(/\s+(American Depositary|Common Stock|Ordinary Shares).*$/i, '').replace(/\s+-\s+Class .*$/i, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
+  const short = s => (s || '').replace(/\s*\(.*$/, '').replace(/\s+(American Depositary|Common Stock|Ordinary Shares).*$/i, '').replace(/\s+-$/, '').replace(/\s+-\s+Class .*$/i, '').replace(/,? (Inc\.?|Corporation|Corp\.?|Incorporated|Ltd\.?|plc|N\.V\.|S\.A\.)$/i, '');
 
   // ── Business: Phase > How we know ───────────────────────────────────────
   // What the phase was read from, each as one graph of the yearly figures with its answer beside the name (drawn by graph())
