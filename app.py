@@ -1620,8 +1620,9 @@ def api_score(sym):
     st = d and d["stocks"].get(sym)
     if not st:
         return jsonify({"error": "no score"}), 404
-    out = {k: v for k, v in d.items() if k not in ("stocks", "base", "past")}
-    out.update(st)
+    # only the 1–10 rating is public: the points behind it, and what they can be worked out from, stay here
+    out = {k: v for k, v in d.items() if k not in ("stocks", "base", "base_as_of", "past", "points")}
+    out.update({k: v for k, v in st.items() if k not in ("n", "nr", "p", "c", "g")})
     if (d.get("past") or {}).get(sym):
         out["h"] = d["past"][sym]   # past ratings (research/score/history.py)
     return json_response(out, 3600)
@@ -2274,9 +2275,6 @@ def _load_ratings(sym):
     if st and st.get("s"):
         lab = screener_data.keyn_label(st["s"])
         out["keyn"] = {"score": st["s"], "label": lab, "as_of": d.get("as_of")}
-        if st.get("n") is not None:   # v4: the 0–1000 points behind the rating, and the day's reading they move toward
-            out["keyn"]["points"] = int(round(st["n"]))
-            out["keyn"]["reading"] = st.get("nr")
         try:
             bt, grp = _keyn_backtest(), KEYN_GROUP[lab]
             # without "groups" the file was made when Hold was 4 to 7 and Buy 8: only the Strong labels still mean the same

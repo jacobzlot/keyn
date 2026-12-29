@@ -45,7 +45,6 @@
     net_rev:       ['Net Estimate Revisions', 'Keyn Formulas', 'pct', 'Analysts raising this year’s EPS estimate minus those cutting it in 30 days, as a share of all analysts.', 'desc'],
 
     keyn:          ['Keyn Rating', 'Ratings', 'keyn', 'Our 1–10 rating from sections of data points scored against peers: valuation, profitability, momentum, capital allocation, financial health, growth and analysts’ estimate revisions. Top and bottom 2% score 10 or 1.', 'desc'],
-    keyn_pts:      ['Keyn Points', 'Ratings', 'n', 'The 0–1,000 score behind the Keyn Rating. It carries over from day to day and moves with news, not a quiet day’s noise. 980+ is a 10, 930+ a 9, 830+ an 8; under 170 is a Sell.', 'desc'],
     technical:     ['Technical Rating', 'Ratings', 'five', 'Trend, momentum and nearness to the 52-week high compared with the S&P 500, on a 1–5 scale.', 'desc'],
     wall_street:   ['Wall Street Rating', 'Ratings', 'five', 'Average brokerage analyst rating, on a 1–5 scale.', 'desc'],
     analysts:      ['Analysts', 'Analysts & Earnings', 'n', 'Number of analysts covering the stock.', 'desc'],
@@ -555,7 +554,7 @@
   }
 
   // Short column headers for the table
-  const SHORT = { keyn: 'Keyn', keyn_pts: 'Keyn Pts', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
+  const SHORT = { keyn: 'Keyn', technical: 'Technical', wall_street: 'Wall St.', valuation: 'Valuation', growth: 'Growth',
                   profitability: 'Profit', momentum: 'Momentum', revisions: 'Revisions', change_pct: 'Today',
                   moat_level: 'Moat', moat: 'Moat Score', market_cap: 'Mkt Cap', avg_volume: 'Avg Vol', rel_volume: 'Rel Vol',
                   inst_pct: 'Inst. Own', ins_net: 'Insider Net', ins_buyers: 'Insider Buys', earnings_at: 'Earnings',
@@ -780,7 +779,9 @@
   // Labels renamed since a screen or link was saved
   const RENAMED = { val_view: { 'Undervalued': 'Cheap', 'Slightly undervalued': 'Slightly cheap', 'Fairly valued': 'In line',
                                 'Slightly overvalued': 'Slightly expensive', 'Overvalued': 'Expensive' } };
-  const upgrade = f => (RENAMED[f.k] && Array.isArray(f.in) ? { ...f, in: f.in.map(v => RENAMED[f.k][v] || v) } : f);
+  // The points behind the rating are no longer shown: a screen saved with them goes by the rating they stood for
+  const POINTS = [[0, 'Strong Sell'], [70, 'Sell'], [335, 'Hold'], [665, 'Buy'], [930, 'Strong Buy']];
+  const upgrade = f => (f.k === 'keyn_pts' ? { k: 'keyn', in: POINTS.filter(([lo], i) => (f.max == null || lo <= f.max) && (f.min == null || !POINTS[i + 1] || POINTS[i + 1][0] > f.min)).map(p => p[1]) } : RENAMED[f.k] && Array.isArray(f.in) ? { ...f, in: f.in.map(v => RENAMED[f.k][v] || v) } : f);
 
   function active(f) {
     const kind = kindOf(f.k);
@@ -795,7 +796,7 @@
     const k = screen.sort || 'market_cap', sg = screen.dir === 'asc' ? 1 : -1;
     const order = TAGS[k] ? Object.fromEntries(TAGS[k].map(([v], i) => [v, -i])) : k === 'cap' ? { mega: 5, large: 4, mid: 3, small: 2, micro: 1, nano: 0 } : null;
     const txt = !order && (['symbol', 'name'].includes(k) || kindOf(k) === 'set');
-    const tie = { keyn: 'keyn_pts', wall_street: 'analysts' }[k] || 'market_cap';
+    const tie = { wall_street: 'analysts' }[k] || 'market_cap';
     out.sort((a, b) => {
       const x = order && a[k] != null ? order[a[k]] : a[k], y = order && b[k] != null ? order[b[k]] : b[k];
       if (x == null || y == null) return (x == null) - (y == null);
@@ -993,7 +994,7 @@
     S('all', 'Start here', 'grid', 'All stocks', 'Every US-listed stock we cover, biggest first. Add filters and columns to make it yours.',
       [], ['price', 'change_pct', 'market_cap', 'sector', 'keyn', 'val_view', 'growth_view', 'profitable', 'health', 'moat_level', 'risk'], 'market_cap'),
     S('top-keyn', 'Ratings', 'star', 'Top Keyn rated', 'Stocks with a Keyn rating of 9 or 10, our strongest call to beat the S&P 500.',
-      [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'keyn_pts', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
+      [{ k: 'keyn', in: ['Strong Buy'] }], [...BASE, 'keyn', 'technical', 'wall_street', 'valuation', 'growth', 'profitability', 'momentum'], 'keyn'),
     S('all-agree', 'Ratings', 'check', 'Everyone agrees', 'Buy or better from Keyn, the technicals and Wall Street at once.',
       [{ k: 'keyn', in: R_BUY }, { k: 'technical', in: R_BUY }, { k: 'wall_street', in: R_BUY }, { k: 'analysts', min: 3 }],
       [...BASE, 'keyn', 'technical', 'wall_street', 'analysts', 'upside'], 'keyn'),
@@ -1132,10 +1133,10 @@
   function saveLocal(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch (e) { return false; } }
   function clean(s) {   // keep only known columns and well-formed filters
     const cols = (s.cols || []).filter(k => METRICS[k]);
-    const filters = (s.filters || []).filter(f => f && METRICS[f.k]).map(upgrade);
+    const filters = (s.filters || []).filter(Boolean).map(upgrade).filter((f, i, a) => METRICS[f.k] && a.findIndex(x => x.k === f.k) === i);
     return { id: s.id, group: 'Mine', icon: 'user', name: String(s.name || 'My screen').slice(0, 60),
              desc: String(s.desc || '').slice(0, 200), cols, filters,
-             sort: METRICS[s.sort] || s.sort === 'symbol' ? s.sort : 'market_cap', dir: s.dir === 'asc' ? 'asc' : 'desc',
+             sort: METRICS[s.sort] || s.sort === 'symbol' ? s.sort : s.sort === 'keyn_pts' ? 'keyn' : 'market_cap', dir: s.dir === 'asc' ? 'asc' : 'desc',
              updated: s.updated || Date.now(), alerts: !!s.alerts, new: s.new || 0 };
   }
   const mine = () => acct.mode === 'server' ? acct.list : acct.mode === 'pending' ? [] : localMine();

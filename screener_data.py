@@ -547,7 +547,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     more = screener_more.load(q)
 
     keys = ["symbol", "name", "sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
-            "phase", "keyn", "keyn_pts", "fail_risk", "technical", "wall_street", "analysts", "upside",
+            "phase", "keyn", "fail_risk", "technical", "wall_street", "analysts", "upside",
             "moat", "moat_level", "moat_dir", "pricing", "cost_adv", "lockin", "scale_adv",
             "predictability", "recession", "top_customer",
             *[n.lower() for n, _ in grade_keys],
@@ -609,7 +609,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         row = {
             "symbol": sym, "name": b["name"], "sector": b["sector"], "industry": b["industry"],
             "exchange": b["exchange"], "cap": _cap(cap), "market_cap": cap, "ev": ev, "shares_out": so,
-            "keyn": st.get("s"), "keyn_pts": round(st["n"]) if st.get("n") is not None else None, "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
+            "keyn": st.get("s"), "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
             "upside": tgt / p - 1 if tgt else None,
             "moat": m.get("score"), "moat_level": m.get("level") if m.get("score") is not None else None,
@@ -715,6 +715,15 @@ LETTERS = ["F", "D-", "D", "D+", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A
 RENAMED = {"val_view": {"Undervalued": "Cheap", "Slightly undervalued": "Slightly cheap", "Fairly valued": "In line",
                         "Slightly overvalued": "Slightly expensive", "Overvalued": "Expensive"}}
 
+# The points behind the rating are no longer a column: a filter saved on them goes by the rating they stood for
+POINTS = ((0, "Strong Sell"), (70, "Sell"), (335, "Hold"), (665, "Buy"), (930, "Strong Buy"))
+
+
+def _points_filter(f):
+    lo, hi = f.get("min"), f.get("max")
+    return {"k": "keyn", "in": [w for i, (a, w) in enumerate(POINTS) if (hi is None or a <= hi)
+                                and (lo is None or i + 1 == len(POINTS) or POINTS[i + 1][0] > lo)]}
+
 
 def kind_of(k, col, f=None):
     """set | rating | grade | date | num, like kindOf(): text, size and label columns (their values
@@ -787,6 +796,8 @@ def matches(filters, table, now=None):
     Filters on columns the table doesn't have are left out, as the screener does."""
     cols, fs = table["cols"], []
     for f in filters or []:
+        if isinstance(f, dict) and f.get("k") == "keyn_pts":
+            f = _points_filter(f)
         if not isinstance(f, dict) or f.get("k") not in cols or f["k"] in ("symbol", "name"):
             continue
         if f["k"] in RENAMED and isinstance(f.get("in"), list):

@@ -237,7 +237,7 @@
     put($('kr-top'), topline(`Keyn says *${WORDS[on]}*`, '', T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
     const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
     chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
-    put($('kr-rank'), [fin(d.n) ? `Better than <b>${Math.max(1, Math.min(99, Math.round(d.n / 10)))}%</b> of US stocks` : '', r ? `<b>#${r.n}</b> of ${r.of} in ${esc(r.sector)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(''));
+    put($('kr-rank'), r ? `<span><b>#${r.n}</b> of ${r.of} in ${esc(r.sector)}</span>` : '');
     put($('kr-facts'), [...parts].sort((x, y) => y.v - x.v).map(p => `<li data-f="${p.i}"><b>${p.l}</b><em style="color:var(--k-${INK[band(p.v)]})">${p.w[band(p.v)]}</em>${p.f ? `<span>${p.f}</span>` : ''}</li>`).join(''));
     // a petal and its line in the list light up together
     const hero = $('kr-hero');
