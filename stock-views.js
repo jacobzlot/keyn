@@ -548,7 +548,7 @@
     put($('bz-mix-top'), `<div class="kv-top"><h2 class="sk-card-title">Where the money comes from</h2>${ax.length > 1 ? switcher(axis, ax, 'axis') : ''}</div>`);
     put($('bz-mix'), `<div class="kmx-tot"><span>Sales, FY${esc(m.fiscal_end.slice(0, 4))}</span><b>${money(tot, cur)}</b></div><div class="kmx-s" id="bz-stream"></div><div class="kmx-l${it.some(y => fin(y.growth)) ? '' : ' ng'}">${it.map((x, i) => `<div class="kmx-r" data-i="${i}"><span class="kmx-n" title="${esc(x.label)}">${esc(x.label)}</span><b>${x.share < 0.005 ? '<1' : Math.round(x.share * 100)}%</b><span class="kmx-v">${money(x.value, cur)}</span>${it.some(y => fin(y.growth)) ? `<em class="${Math.abs(x.growth) < 0.005 ? '' : dir(x.growth)}">${fin(x.growth) ? spct(x.growth) : ''}</em>` : ''}</div>`).join('')}</div>`);
     $('bz-mix').style.setProperty('--n', it.length);
-    chart('business', 'bz-stream', box => K.split(box, { rows: it, H: $('bz-mix').querySelector('.kmx-l').offsetHeight, shade: i => shade(i, it.length) }));
+    chart('about', 'bz-stream', box => K.split(box, { rows: it, H: $('bz-mix').querySelector('.kmx-l').offsetHeight, shade: i => shade(i, it.length) }));
   }
   // Who the named share of sales comes from, as the end of "44% of sales come from ..."
   const lower = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
@@ -640,7 +640,7 @@
     show('sk-biz-score', n > 1); if (n < 2) return;
     $('sk-biz-grid').className = `kbq n${n === 4 ? 4 : 3}`;
     put($('sk-biz-grid'), list.map(({ c }) => `<div class="kbq-c"><h3><span data-m="biz:${c.key}" tabindex="0">${c.name}</span><b class="${VT[c.grade]}">${esc(c.label)}</b></h3><p id="bq-${c.key}-k"></p><div id="bq-${c.key}"></div></div>`).join(''));
-    list.forEach(({ c, g }) => chart('business', 'bq-' + c.key, box => graph(box, $(`bq-${c.key}-k`), g, c.name)));
+    list.forEach(({ c, g }) => chart('about', 'bq-' + c.key, box => graph(box, $(`bq-${c.key}-k`), g, c.name)));
   }
   // A grid of them: the name (its card opens on pointing), the answer, the key and the graph
   function graphs(page, id, pre, l) {
@@ -841,7 +841,7 @@
       document.addEventListener('click', e => {
         const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]'), o = e.target.closest('[data-ovp]');
         if (o) { ovp = o.dataset.ovp; pin = null; books(); }
-        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('summary'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('business'); }
+        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('summary'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('about'); }
         else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
         if (p || a || l || o) { const k = p ? 'period' : a ? 'axis' : o ? 'ovp' : 'line', q = (p || a || l || o).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
       });

@@ -115,7 +115,7 @@
     overview: [['overview']],
     trades: [['trades']],
     holdings: [['holdings', 'Holdings']],
-    business: [['business', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
+    business: [['business', 'All'], ['about', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
     financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
     growth: [['growth']],
     valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
@@ -125,9 +125,9 @@
     news: [['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
-  // A page made of other pages, one under the other: the Financials tab opens on all of them, its menu shows one at a time.
+  // A page made of other pages, one under the other: Business and Financials open on all of them, their menus show one at a time.
   // Community opens on the ratings with the analysis under them.
-  const PARTS = { financials: NAV.financials.slice(1).map(([p]) => p), community: ['calls', 'analysis'] };
+  const PARTS = { business: NAV.business.slice(1).map(([p]) => p), financials: NAV.financials.slice(1).map(([p]) => p), community: ['calls', 'analysis'] };
   const partsOf = p => PARTS[p] || [p];
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
