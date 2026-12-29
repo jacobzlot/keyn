@@ -3987,6 +3987,13 @@ def _load_moat(sym):
     if out is None or out.get("score") is None:
         return out
     out["compare"] = label
+    for s in out["sources"]:
+        if s.get("top"):   # the biggest sellers by ticker, the main one of each
+            names = {r["cik"]: r["symbol"] for r in _db_rows(
+                "SELECT DISTINCT ON (t.cik) t.cik, t.symbol FROM tickers t LEFT JOIN quotes q USING (symbol) "
+                "WHERE t.active AND NOT t.is_etf AND t.cik = ANY(%s) ORDER BY t.cik, q.market_cap DESC NULLS LAST, t.symbol",
+                ([c for c, _ in s["top"]],))}
+            s["top"] = [{"symbol": sym if c == cik else names[c], "share": v} for c, v in s["top"] if c == cik or c in names]
     group, scores = None, []
     for g, key, val in ((_nice_industry(ind), "industry", ind), (f"the {sec} sector", "sector", sec)):
         scores = [r["score"] for c, r in allm["res"].items()

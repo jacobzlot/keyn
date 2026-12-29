@@ -30,6 +30,16 @@ def edges(companies):
 
 
 class Pairs(unittest.TestCase):
+    def test_figures_behind_the_graphs(self):
+        cos = {i: company(100 * i) for i in range(1, 11)}
+        meta = {k: {"industry": "Tools", "sector": "Industrials", "currency": "USD"} for k in cos}
+        r = moat_score.score_all(cos, meta)[0][10]
+        self.assertEqual({(round(x["gm_ind"], 6), round(x["om_ind"], 6)) for x in r["series"]}, {(0.5, 0.2)})
+        scale = next(s for s in r["sources"] if s["key"] == "scale")
+        self.assertEqual([c for c, _ in scale["top"]], [10, 9, 8, 7, 6, 5])
+        self.assertAlmostEqual(scale["top"][0][1], scale["share"])
+        self.assertAlmostEqual(scale["top"][1][1], 9 / 55)
+
     def test_signed_ahead_against_those_that_report_it(self):
         e = edges({**{i: company(100, rpo=10 * i) for i in range(1, 6)}, **{i: company(100) for i in range(6, 11)}})
         self.assertAlmostEqual(e[5]["lockin"]["me"], 0.5)
