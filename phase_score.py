@@ -137,20 +137,21 @@ def stage(t):
 
 def series(hist, financial=False, n=10):
     """Per-year figures for the proof charts (newest n years)."""
-    out = []
+    out, counts = [], sorted(r["shares_diluted"] for r in hist[-n:] if r.get("shares_diluted"))
+    usual = counts[len(counts) // 2] if counts else 0   # a year filed in thousands or millions of shares is left out
     for i, r in enumerate(hist):
         prev = hist[i - 1] if i else None
         g = None
         if prev and prev.get("revenue") and r.get("revenue") and prev["revenue"] > 0:
             g = r["revenue"] / prev["revenue"] - 1
-        out.append({"fy": r["fiscal_year"], "growth": g,
-                    "margin": _margin(r, "net_income" if financial else "operating_income")
-                    if (financial or r.get("operating_income") is not None) else _margin(r, "net_income"),
+        earned = "net_income" if financial or r.get("operating_income") is None else "operating_income"
+        out.append({"fy": r["fiscal_year"], "growth": g, "revenue": r.get("revenue"), "profit": r.get(earned), "margin": _margin(r, earned),
                     "fcf": None if financial else (lambda f: f / r["revenue"] if f is not None and r.get("revenue") else None)(_fcf(r, False)),
                     "returned": _returned(r),
+                    "rnd": None if financial else r.get("rnd"),
                     "buybacks": abs(r["buybacks"]) if r.get("buybacks") is not None else None,
                     "dividends": abs(r["dividends_paid"]) if r.get("dividends_paid") is not None else None,
-                    "shares": r.get("shares_diluted"),
+                    "shares": s if (s := r.get("shares_diluted")) and usual / 50 < s < usual * 50 else None,
                     "ocf": None if financial else r.get("op_cash_flow"),
                     "capex": abs(r["capex"]) if not financial and r.get("capex") is not None else None,
                     "debt_change": None if financial else _debt_change(prev, r)})
