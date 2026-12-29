@@ -29,6 +29,7 @@ def test_sec_confirms_the_pair():
     assert R.took_over(record("Navigator Gas plc", "4412"), record("Navigator Holdings Ltd.", "4412"))
     assert not R.took_over(record("Navigator Gas plc", "4412"), record("Navigator Bank", "6022"))
     assert not R.took_over(record("Viva Biotech"), record("Old Mining Co"))       # the ticker went to another company
+    assert not R.took_over(record("ExxonMobil Holdings Corp", forms=["8-K12B"]), record("SYSCO CORP", "5140"))
     assert not R.took_over({}, {})
 
 
@@ -69,5 +70,5 @@ def test_filing_lists_of_both_numbers(monkeypatch):
     monkeypatch.setattr(app, "_submissions", lambda name: lists[name])
     monkeypatch.setattr(app, "_db_rows", lambda sql, args: [{"cik": 2}] if "tickers" in sql else [{"before": 1}])
     got = app._load_filings("X")["filings"]
-    assert [(f["form"], f["url"].split("/")[7]) for f in got] == [("10-Q", "2"), ("8-K", "2"), ("10-K", "1")]
+    assert [(f["form"], f["url"].split("/")[6]) for f in got] == [("10-Q", "2"), ("8-K", "2"), ("10-K", "1")]
     assert [f["form"] for f in app._load_reports("X")["filings"]] == ["10-Q", "10-K"]

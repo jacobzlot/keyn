@@ -63,12 +63,12 @@ def same_books(new, old):
 
 
 def took_over(new, old):
-    """Whether SEC's records (submissions JSON) show `new` as the company `old` was: it filed as its successor (8-K12B,
-    8-K12G3), or has its trade and the first word of its name."""
-    if any(f.startswith("8-K12") for f in ((new.get("filings") or {}).get("recent") or {}).get("form") or []):
-        return True
+    """Whether SEC's records (submissions JSON) show `new` as the company `old` was: the same trade and first word of the
+    name, or one of the two when it filed as a successor (8-K12B, 8-K12G3)."""
     word = lambda d: re.sub(r"^the ", "", (d.get("name") or "").lower()).split(" ")[0].strip(",.")
-    return bool(word(new)) and word(new) == word(old) and bool(new.get("sic")) and new.get("sic") == old.get("sic")
+    alike = (bool(word(new)) and word(new) == word(old)) + (bool(new.get("sic")) and new.get("sic") == old.get("sic"))
+    forms = ((new.get("filings") or {}).get("recent") or {}).get("form") or []
+    return alike >= (1 if any(f.startswith("8-K12") for f in forms) else 2)
 
 
 def _record(cik):
