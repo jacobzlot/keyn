@@ -116,6 +116,52 @@
     return { list: out, title: say && `<div class="kv-top"><h2 class="sk-card-title">Analysts expect ${say[0]}<b class="kv-said ${say[2]}">${say[1]}</b>${say[3] ? `${say[3]}<b class="kv-said ${say[5]}">${say[4]}</b>` : ''}</h2></div>` };
   }
 
+  // ── One chart and a list (second design) ────────────────────────────────
+  let sel = 'sales';
+  function lines(d, year) {   // everything the list can put on the chart, in one shape
+    const l = d.rows, n = l.length - 1, cash = v => K.money(v, d.cur), out = [], all = [...l, ...expected(per, d)], last = l[n], back = per === 'A' ? 1 : 4, b = l[n - back], g = (state.S.stock.fundamentals || {}).revenue_growth, gs = fin(g) ? g : last.g, W = ['Falling', 'Flat', 'Growing', 'Growing fast'], C = ['bad', '', 'good', 'good'], AT = [-0.03, 0.03, 0.2, Infinity];
+    const from = all.findIndex(x => !x.est && x.t === last.t);
+    out.push({ key: 'sales', name: 'Sales', word: fin(gs) ? W[step(gs, AT)] : '', tone: fin(gs) ? C[step(gs, AT)] : '', fmt: cash, pts: all.map(x => ({ l: x.l, t: x.t, more: x.est ? x.lo && x.hi ? `between ${cash(x.lo)} and ${cash(x.hi)}` : '' : fin(x.g) ? `${spct(x.g)} in a year` : '' })), lines: [{ v: all.map(x => x.sales), c: 'v' }], fan: from < all.length - 1 ? { from, lo: all.map(x => x.lo), hi: all.map(x => x.hi) } : null });
+    if (l.filter(x => fin(x.profit)).length > 1) { const c = b && b.profit > 0 && fin(last.profit) ? last.profit / b.profit - 1 : null, k = !fin(last.profit) ? null : last.profit < 0 ? 'Losing money' : fin(c) ? W[step(c, AT)] : 'Profitable';
+      out.push({ key: 'profit', name: 'Profit', word: k || '', tone: last.profit < 0 ? 'bad' : fin(c) ? C[step(c, AT)] : 'good', fmt: cash, pts: l.map((x, i) => { const q = l[i - back]; return { l: x.l, t: x.t, more: q && q.profit > 0 && fin(x.profit) && x.profit > 0 ? `${spct(x.profit / q.profit - 1)} in a year` : '' }; }), lines: [{ v: l.map(x => x.profit), c: 'v' }] }); }
+    const full = t => { const x = l.find(y => y.t === t); return x ? x.l : ''; }, put2 = x => { const g = x.g, bars = g.items[0].bars; out.push({ key: x.key, name: { eps: 'Earnings forecast' }[x.key] || x.name, word: x.word, tone: x.tone, fmt: g.fmt, say: x.key === 'keep' ? q => q <= -1 ? 'Below −100%' : g.fmt(q) : null, ref: g.ref, fan: g.fan, pts: g.items.map(it => ({ l: x.key === 'eps' ? '20' + it.l.slice(1) : full(it.t), t: x.key === 'eps' ? it.t.replace('FY', 'Fiscal 20') : it.t, more: x.key === 'eps' && it.told[1] ? 'between ' + it.told[1][2] : x.key === 'cash' ? it.told[1][2] + ' of sales' : '' })), lines: g.lines || bars.map((q, j) => ({ n: q.n, v: g.items.map(it => it.bars[j].v), c: j ? 'g' : 'v' })) }); };
+    finances(l, d.cur).forEach(put2); const nx = next(year.rows[year.rows.length - 1], year.cur).list.find(x => x.key === 'eps'); if (nx) put2(nx);
+    return out;
+  }
+  function big(box, head, x) {
+    const W = Math.round(box.clientWidth), phone = W < 600, H = phone ? 250 : 372; if (W < 80) return;
+    const n = x.pts.length, A = phone ? 0 : 58, T = 14, B = H - 32, R = W - A, cut = x.fan ? x.fan.from : n - 1, v = [...x.lines.flatMap(l => l.v), x.ref, ...(x.fan ? [...x.fan.lo, ...x.fan.hi] : [])].filter(fin), top = Math.max(0, ...v), low = Math.min(0, ...v), hi = top + (top - low) * 0.04 || 1, X = i => 6 + (n > 1 ? i / (n - 1) : 0.5) * (R - 12), Y = q => T + (hi - q) / (hi - low) * (B - T), z = f1(Y(0));
+    const P = x.lines.map(l => l.v.map((q, i) => fin(q) ? [X(i), Y(q), i] : null).filter(Boolean)), past = P[0].filter(q => q[2] <= cut), end = past[past.length - 1], ahead = x.fan ? P[0].filter(q => q[2] >= cut) : [], at = (k, q) => fin(x.fan[k][q[2]]) ? Y(x.fan[k][q[2]]) : q[1], pt = l => l.map(q => `${f1(q[0])},${f1(q[1])}`).join('L');
+    const every = Math.max(1, Math.ceil((Math.max(...x.pts.map(q => q.l.length)) * 7 + 16) / (R / n))), grid = K.ticks(low, hi, 4);
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${x.name}. ${x.pts.map((q, i) => fin(x.lines[0].v[i]) ? `${q.t}: ${x.fmt(x.lines[0].v[i])}` : '').filter(Boolean).join(', ')}`)}"><defs><linearGradient id="fsg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${low < 0 && top <= 0 ? B : T}" y2="${low < 0 && top <= 0 ? T : B}"><stop offset="0" stop-opacity=".24"/><stop offset="1" stop-opacity=".01"/></linearGradient></defs>
+      ${grid.map(q => `<line x1="0" x2="${R}" y1="${f1(Y(q))}" y2="${f1(Y(q))}" class="${q ? 'gr' : 'z'}"/>${phone ? '' : `<text x="${W}" y="${f1(Y(q) + 4)}" class="ax">${esc(x.fmt(q))}</text>`}`).join('')}
+      <path d="${K.curve(past)}L${f1(end[0])},${z}L${f1(past[0][0])},${z}Z" fill="url(#fsg)"/>${fin(x.ref) ? `<line x1="0" x2="${R}" y1="${f1(Y(x.ref))}" y2="${f1(Y(x.ref))}" class="ref"/>` : ''}
+      ${ahead.length > 1 ? `<path d="M${pt([ahead[0], ...ahead.slice(1).map(q => [q[0], at('hi', q)]), ...ahead.slice(1).map(q => [q[0], at('lo', q)]).reverse()])}Z" class="fan"/><path d="M${pt(ahead)}" class="l next"/>` : ''}
+      ${P.slice(1).map(l => `<path d="${K.curve(l)}" class="l g"/>`).join('')}<path d="${K.curve(past)}" class="l"/>
+      ${x.pts.map((q, i) => (cut - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 6}" style="text-anchor:${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(q.l)}</text>`).join('')}<line class="cr" y1="${T}" y2="${B}"/>${x.lines.map((l, j) => `<circle r="5" class="dt ${j ? 'g' : ''}"/>`).join('')}</svg>`;
+    const svg = box.firstChild, cr = svg.querySelector('.cr'), dots = [...svg.querySelectorAll('.dt')];
+    const say = i => { const q = x.pts[i], many = x.lines.length > 1; put(head, `<span class="n">${x.name}<i>${esc(q.t)}</i></span><span class="v">${x.lines.map((l, j) => fin(l.v[i]) ? `<b>${esc((x.say || x.fmt)(l.v[i]))}</b>${many ? `<small><i class="${j ? 'g' : ''}"></i>${esc(l.n)}</small>` : ''}` : '').join('')}${q.more ? `<small>${esc(q.more)}</small>` : ''}${fin(x.ref) ? `<small><i class="dash"></i>${than()} ${esc(x.fmt(x.ref))}</small>` : ''}</span>`);
+      dots.forEach((c, j) => { const y = x.lines[j].v[i]; c.style.display = fin(y) ? '' : 'none'; if (fin(y)) { c.setAttribute('cx', f1(X(i))); c.setAttribute('cy', f1(Y(y))); } }); cr.setAttribute('x1', f1(X(i))); cr.setAttribute('x2', f1(X(i))); };
+    const rest = () => { svg.classList.remove('on'); say(end[2]); }; rest();
+    svg.onpointermove = svg.onpointerdown = e => { svg.classList.add('on'); say(Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left - 6) / (R - 12) * (n - 1))))); }; svg.onpointerleave = svg.onpointercancel = rest;
+  }
+  const spark = x => { const v = x.lines[0].v.slice(0, x.fan && x.fan.from > 1 ? x.fan.from + 1 : undefined), p = v.map((q, i) => [i, q]).filter(q => fin(q[1])), a = Math.min(...p.map(q => q[1])), b = Math.max(...p.map(q => q[1])), m = v.length - 1 || 1; return p.length < 2 ? '<span></span>' : `<svg width="72" height="26" viewBox="0 0 72 26" aria-hidden="true"><path d="${K.curve(p.map(([i, q]) => [2 + i / m * 68, b > a ? 23 - (q - a) / (b - a) * 20 : 13]))}"/></svg>`; };
+  function summary2() {
+    const S = state.S, no = !S.stock || S.stock.is_etf, year = no ? { rows: [] } : rowsOf('A'), quarter = no ? { rows: [] } : rowsOf('Q'), both = year.rows.length > 1 && quarter.rows.length > 1; if (per === 'A' && year.rows.length < 2 && quarter.rows.length > 1) per = 'Q'; else if (per === 'Q' && quarter.rows.length < 2) per = 'A';
+    const d = per === 'A' ? year : quarter, on = d.rows.length > 1; show('sk-ov-fin', on); show('fs-fin', false); if (!on) return show('fs-next', false);
+    put($('fs-top'), doing(d.rows, year.rows) + (both ? `<span class="kv-sw" role="group">${[['A', 'Yearly'], ['Q', 'Quarterly']].map(([k, l]) => `<button type="button" data-fsp="${k}" aria-pressed="${k === per}" class="${k === per ? 'on' : ''}">${l}</button>`).join('')}</span>` : '') + '</div>');
+    const l = lines(d, year); if (!l.some(x => x.key === sel)) sel = l[0].key; const x = l.find(y => y.key === sel); $('fs-pic-k').hidden = true;
+    if (!$('fs2-c')) { $('fs-pic').className = 'fs2'; $('fs-pic').innerHTML = '<div><div class="fs2-h" id="fs2-h"></div><div class="fs2-c" id="fs2-c"></div></div><div class="fs2-l" id="fs2-l" role="group" aria-label="What the chart shows"></div>'; }
+    put($('fs2-l'), l.map(y => `<button type="button" data-fsl="${y.key}" aria-pressed="${y.key === sel}" class="${y.key === sel ? 'on' : ''}"><span>${esc(y.name)}</span>${spark(y)}<b class="${y.tone}">${esc(y.word)}</b></button>`).join(''));
+    chart('summary', 'fs2-c', b => big(b, $('fs2-h'), x));
+    const hs = (isBank() ? ['rev_growth', 'net_margin', 'roe', 'eps_growth'] : ['rev_growth', fin(metric('op_margin').value) ? 'op_margin' : 'net_margin', fin(metric('roic').value) ? 'roic' : 'roe', 'debt_ebitda']).map(metric).filter(m => m.spread && fin(m.value) && fin(m.rank)), kind = S.compare && S.compare.kind === 'sector' ? 'sector' : 'industry';
+    show('fs-next', hs.length > 2); if (hs.length < 3) return; const a = hs.reduce((q, m) => q + m.rank, 0) / hs.length, i = step(a, [40, 60, Infinity]);
+    put($('fs-next-top'), topline([`The business is *behind* most of its ${kind}`, `The business is *average* for its ${kind}`, `The business is *ahead* of most of its ${kind}`][i], '', ['bad', 'ok', 'good'][i]));
+    $('fs-next-g').className = 'kv-grid n' + hs.length; put($('fs-next-g'), hs.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="fs2-${m.key}"></div></div>`).join(''));
+    hs.forEach(m => chart('summary', 'fs2-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(), fmt: v => K.val(v, m.fmt), tone: K.tone(m), H: 170, label: m.name })));
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-fsl]'); if (!b) return; sel = b.dataset.fsl; render(); if (e.detail === 0) document.querySelector(`[data-fsl="${sel}"]`).focus(); });
+
   // ── The page ────────────────────────────────────────────────────────────
   function summary() {
     const S = state.S, no = !S.stock || S.stock.is_etf, year = no ? { rows: [] } : rowsOf('A'), quarter = no ? { rows: [] } : rowsOf('Q'), both = year.rows.length > 1 && quarter.rows.length > 1; if (per === 'A' && year.rows.length < 2 && quarter.rows.length > 1) per = 'Q'; else if (per === 'Q' && quarter.rows.length < 2) per = 'A';
@@ -128,7 +174,8 @@
     show('fs-next', nx.list.length > 0); if (nx.list.length) { put($('fs-next-top'), nx.title || topline('What analysts expect')); graphs('summary', 'fs-next-g', 'fs', nx.list); }
     [...l, ...nx.list].forEach(x => { cards[x.key] = x.card; });
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-fsp]'); if (!b) return; per = b.dataset.fsp; summary(); window.KeynViews.draw('summary'); window.KeynPages.draw('summary'); if (e.detail === 0) document.querySelector(`[data-fsp="${per}"]`).focus(); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-fsp]'); if (!b) return; per = b.dataset.fsp; render(); window.KeynViews.draw('summary'); window.KeynPages.draw('summary'); if (e.detail === 0) document.querySelector(`[data-fsp="${per}"]`).focus(); });
   window.KeynSummary = { card: k => { const c = cards[k]; return c && { html: `<b class="kp-t">${esc(c[0])}</b><p>${esc(c[1])}</p><dl class="kp-l">${c[2].map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` }; } };
-  add([summary], {});
+  const render = () => /[?&]fs=2/.test(location.search) ? summary2() : summary();
+  add([render], {});
 })();
