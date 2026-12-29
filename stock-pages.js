@@ -45,7 +45,7 @@
   const tint = v => cls(Math.abs(v) < 0.005 ? 0 : v);   // what reads as 0% gets no colour
   const px = v => cx.money(v).replace(/\.00$/, ''), step = (v, t) => t.findIndex(x => v < x);
   // what an average target says about the next 12 months, by how far it is from today's price
-  const MOVE_AT = [-0.25, -0.1, 0.1, 0.25, Infinity], MOVES = ['A big drop', 'A drop', 'Little change', 'A rise', 'A big rise'];
+  const MOVE_AT = [-0.25, -0.1, 0.1, 0.25, Infinity], MOVES = ['a big drop', 'a drop', 'little change', 'a rise', 'a big rise'];
   function loadForecast() {
     if (fcReq || !(S.stock && S.stock.analysts)) return;
     fcFail = false;
@@ -64,7 +64,7 @@
     const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
       tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
     const sp = spread(tg.map(f => f.target));
-    if (some) put($('pg-forecast'), topline('What does Wall Street expect?', on < 0 ? say[1] : MOVES[on], T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
+    if (some) put($('pg-forecast'), topline(on < 0 ? `Wall Street rates it *${say[1]}*` : `Wall Street expects *${MOVES[on]}*`, '', T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
       stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Range', `${px(c.target_low)} to ${px(c.target_high)}`, 'The lowest and the highest target.') : '',
       sp ? stat('Agreement', `<span style="color:var(--k-${AGREE[sp.on][1]})">${AGREE[sp.on][0]}</span>`, `How close the targets are to each other. A typical one is ${pct(sp.off)} from the average.`) : '',
       top && top.n > 1 ? stat('Best-scored firms', cx.money(top.target) + chg(up(top.target)), `The average of ${top.n} firms with a K score of ${fc.top_k} or more. It ranks firms from 0 to 100 on how their past calls did against the S&P 500.`) : '']));
@@ -98,29 +98,29 @@
   function why(c, n, total, say, p, hist, tg, sp) {
     const out = [], lbl = t => `<span class="kf-n">${esc(t)}</span>`;
     const bar = (l, w, k, v) => `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${k}" style="width:${w ? Math.max(1.5, Math.min(100, w * 100)).toFixed(1) : 0}%"></i></span><b>${v}</b></div>`;
-    const add = (title, tip, body, on, tn, words, a, b) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(words.length, on, tn, words[on], a, b)}</div>`);
+    const add = (title, tip, body, on, tn, a, b) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(title[on], tn)}</span></h3><div class="kb-m">${body}</div>${K.meter(title.length, on, tn, '', a, b)}</div>`);
     if (total > 1 && say) {
       const old = (c.trend || []).filter(t => /^-\d+m$/.test(t.period)).map(t => ({ m: -parseInt(t.period, 10), b: (t.strongBuy || 0) + (t.buy || 0), all: (t.strongBuy || 0) + (t.buy || 0) + (t.hold || 0) + (t.sell || 0) + (t.strongSell || 0) })).filter(t => t.all > 1).sort((x, y) => y.m - x.m)[0];
-      add('Is it a buy?', 'What analysts tell their clients to do with the stock. The verdict is the average of all of them.', lbl(`${total} analysts`) + Object.keys(RATE).map(k => bar(RATE[k][0], n[k] / total, RATE[k][1], n[k])).join('')
-        + (old && total > 4 ? `<p class="fm-n">${pct(n.buy / total)} say buy, ${pct(n.buy / total) === pct(old.b / old.all) ? 'the same as' : `against ${pct(old.b / old.all)}`} ${old.m === 1 ? 'a month' : `${old.m} months`} ago.</p>` : ''), say[2] - 1, T5[say[2] - 1], ['Strong Sell', 'Sell', 'Hold', 'Buy', 'Strong Buy'], 'Sell', 'Buy');
+      add(WORDS.map(x => `Analysts rate it *${x}*`), 'What analysts tell their clients to do with the stock. The verdict is the average of all of them.', lbl(`${total} analysts`) + Object.keys(RATE).map(k => bar(RATE[k][0], n[k] / total, RATE[k][1], n[k])).join('')
+        + (old && total > 4 ? `<p class="fm-n">${pct(n.buy / total)} say buy, ${pct(n.buy / total) === pct(old.b / old.all) ? 'the same as' : `against ${pct(old.b / old.all)}`} ${old.m === 1 ? 'a month' : `${old.m} months`} ago.</p>` : ''), say[2] - 1, T5[say[2] - 1], 'Sell', 'Buy');
     }
     if (sp) {
       // the track is the average with 60% either side for every stock, so a wide band means a wide spread
       const at = v => Math.max(0, Math.min(100, 50 + (v / sp.avg - 1) / 1.2 * 100)).toFixed(1), band = (a, b, k) => `<i class="${k}" style="left:${at(a)}%;right:${(100 - at(b)).toFixed(1)}%"></i>`, hi = tg.filter(f => f.target > p).length, lo = tg.length - hi, min = c.target_low || sp.lo, max = c.target_high || sp.hi;
-      add('Do they agree?', 'How far apart the targets are. The darker band is the middle half of them, the mark is the average. The further apart, the less any one target means.', `<div class="ex-g">${lbl('Lowest to highest target')}<div class="ex-t">${band(min, max, '')}${band(sp.q1, sp.q3, 'mid')}<u></u></div><div class="ex-e"><span><b>${px(min)}</b></span><span><b>${px(max)}</b></span></div></div>
-        <div class="ex-g">${lbl(`${sp.n} firms against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div><p class="fm-n">A typical target is ${pct(sp.off)} from the average.</p>`, sp.on, AGREE[sp.on][2], AGREE.map(x => x[0] + ' agreement'), 'Far apart', 'Close');
+      add(['Their targets are *far apart*', 'Their targets are *somewhat apart*', 'Their targets are *close*'], 'How far apart the targets are. The darker band is the middle half of them, the mark is the average. The further apart, the less any one target means.', `<div class="ex-g">${lbl('Lowest to highest target')}<div class="ex-t">${band(min, max, '')}${band(sp.q1, sp.q3, 'mid')}<u></u></div><div class="ex-e"><span><b>${px(min)}</b></span><span><b>${px(max)}</b></span></div></div>
+        <div class="ex-g">${lbl(`${sp.n} firms against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div><p class="fm-n">A typical target is ${pct(sp.off)} from the average.</p>`, sp.on, AGREE[sp.on][2], 'Far apart', 'Close');
     }
     const rv = (fc && fc.revisions) || [], r = rv.find(x => x.days === 90);
     if (r) {
       const i = step(r.change, [-0.1, -0.02, 0.02, 0.1, Infinity]), top = Math.max(0.1, ...rv.map(x => Math.abs(x.change))), same = r.n - r.up - r.down;
-      add('Are they raising their targets?', 'The same firms’ targets now and then. The verdict is from the past 3 months.', `<div class="ex-g">${lbl('Average change')}${rv.map(x => bar(x.days === 90 ? 'Past 3 months' : 'Past year', Math.abs(x.change) / top, Math.abs(x.change) < 0.005 ? 'g' : x.change < 0 ? 'neg' : 'gd', spct(x.change))).join('')}</div>
-        <div class="ex-g">${lbl(`${r.n} firms, past 3 months`)}<div class="ex-ud" aria-hidden="true">${r.up ? `<i class="good" style="flex:${r.up}"></i>` : ''}${same ? `<i class="same" style="flex:${same}"></i>` : ''}${r.down ? `<i class="bad" style="flex:${r.down}"></i>` : ''}</div><div class="ex-e"><span><b>${r.up}</b> raised</span>${same ? `<span><b>${same}</b> unchanged</span>` : ''}<span><b>${r.down}</b> cut</span></div></div>`, i, T5[i], ['Cutting fast', 'Cutting', 'Holding steady', 'Raising', 'Raising fast'], 'Cutting', 'Raising');
+      add(['Their targets are *falling fast*', 'Their targets are *falling*', 'Their targets are *holding steady*', 'Their targets are *rising*', 'Their targets are *rising fast*'], 'The same firms’ targets now and then. The verdict is from the past 3 months.', `<div class="ex-g">${lbl('Average change')}${rv.map(x => bar(x.days === 90 ? 'Past 3 months' : 'Past year', Math.abs(x.change) / top, Math.abs(x.change) < 0.005 ? 'g' : x.change < 0 ? 'neg' : 'gd', spct(x.change))).join('')}</div>
+        <div class="ex-g">${lbl(`${r.n} firms, past 3 months`)}<div class="ex-ud" aria-hidden="true">${r.up ? `<i class="good" style="flex:${r.up}"></i>` : ''}${same ? `<i class="same" style="flex:${same}"></i>` : ''}${r.down ? `<i class="bad" style="flex:${r.down}"></i>` : ''}</div><div class="ex-e"><span><b>${r.up}</b> raised</span>${same ? `<span><b>${same}</b> unchanged</span>` : ''}<span><b>${r.down}</b> cut</span></div></div>`, i, T5[i], 'Cutting', 'Raising');
     }
     // a target is for 12 months, so last year's can be checked against today's price
     const y = hist[0], ago = y && (Date.now() - Date.parse(y.d)) / 864e5;
     if (y && y.t && y.p && p && ago > 350 && ago < 380) {
       const v = y.t / p - 1, i = step(v, [-0.25, -0.1, 0.1, 0.25, Infinity]), top = Math.max(y.t, y.p, p);
-      add('Were they right last year?', `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['bad', 'ok', 'good', 'ok', 'bad'][i], ['Far too low', 'Too low', 'About right', 'Too high', 'Far too high'], 'Too low', 'Too high');
+      add(['far too low', 'too low', 'about right', 'too high', 'far too high'].map(x => `Last year they were *${x}*`), `The average target of ${y.n} firms a year ago was for about now. One year is a small test, so take it as a hint.`, lbl(`Average target, ${y.n} firms`) + bar('Price a year ago', y.p / top, 'g', cx.money(y.p)) + bar('They expected', y.t / top, 'v', cx.money(y.t)) + bar('Price today', p / top, 'g', cx.money(p)), i, ['bad', 'ok', 'good', 'ok', 'bad'][i], 'Too low', 'Too high');
     }
     put($('pg-fc-grid'), out.join('')); $('pg-fc-grid').className = 'kv-grid n' + (out.length || 1); show('pg-fc-why', out.length > 0);
   }
@@ -235,7 +235,7 @@
     const d = S.score, k = (S.ratings && S.ratings.keyn) || null, ok = !!(d && d.s && d.sec && d.weights), b = (d && d.backtest) || {};
     show('sk-score', ok); show('kr-more', ok); if (!ok) { show('kr-time', false); return show('kr-why', false); }
     const on = label(d.s), r = k && k.rank;
-    put($('kr-top'), topline('What does Keyn think?', WORDS[on], T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
+    put($('kr-top'), topline(`Keyn rates it *${WORDS[on]}*`, '', T5[on], `Updated ${cx.date(d.as_of)}${d.cov < 0.5 ? ', limited data' : ''} <a class="sk-ranklink" href="screener.html?sort=keyn">View rankings</a>`));
     const parts = FACTORS.map(([n, l, key, words, facts], i) => ({ i, l, v: d.sec[n], w: words, f: fin(d.sec[n]) ? fact(key, d.sec[n], facts, n === 'Momentum' || n === 'Estimate Revisions') : '' })).filter(p => fin(p.v));
     chart('score', 'kr-bloom', box => bloom(box, parts, d.s, on));
     put($('kr-rank'), [fin(d.n) ? `Better than <b>${Math.max(1, Math.min(99, Math.round(d.n / 10)))}%</b> of US stocks` : '', r ? `<b>#${r.n}</b> of ${r.of} in ${esc(r.sector)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join(''));
@@ -297,7 +297,7 @@
     const ok = pts.length >= 26; show('kr-time', ok); if (!ok) return;
     const l = pts[pts.length - 1]; l.s = d.s;
     const was = pts.find(q => q.s && q.d >= l.d - 366) || l;   // a year ago, or the first rating of a newer listing
-    put($('kr-time-top'), topline('How has the rating changed?', !was.s ? '' : was.s === d.s ? 'Stayed the same' : d.s > was.s ? 'Increased' : 'Decreased', !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
+    put($('kr-time-top'), topline(!was.s ? 'The rating over time' : was.s === d.s ? 'The rating has *stayed the same*' : d.s > was.s ? 'The rating has *gone up*' : 'The rating has *gone down*', '', !was.s || was.s === d.s ? 'ok' : d.s > was.s ? 'good' : 'bad'));
     put($('kr-key'), T5.map((t, i) => pts.some(q => q.s && label(q.s) === i) ? `<span class="${t}"><i></i>${WORDS[i]}</span>` : '').join('') + (pts.some(q => !q.s) ? '<span class="none"><i></i>Not rated</span>' : ''));
     chart('score', 'kr-course', box => tinted(box, pts));
   }
@@ -339,11 +339,11 @@
   function behind(d, k, on, b) {
     const out = [], lbl = t => `<span class="kf-n">${t}</span>`, T3 = ['bad', 'ok', 'good'];
     const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
-    const add = (title, tip, body, n, at, tn, word, x, y) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(n, at, tn, word, x, y)}</div>`);
+    const add = (title, tip, body, n, at, tn, x, y) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(title, tn)}</span></h3><div class="kb-m">${body}</div>${K.meter(n, at, tn, '', x, y)}</div>`);
     const R = S.ratings || {}, others = [['Keyn', on], ['Wall Street', R.wall_street && WORDS.indexOf(R.wall_street.label)], ['Price trend', R.technical && WORDS.indexOf(R.technical.label)]].filter(x => fin(x[1]) && x[1] >= 0);
     if (others.length > 1) {
       const v = others.map(x => x[1]), gap = Math.max(...v) - Math.min(...v), at = gap <= 1 ? 2 : gap === 2 ? 1 : 0;
-      add('Do others agree?', 'Keyn’s rating next to the average of Wall Street’s analysts, and what the price alone says.', others.map(([l, i]) => bar(l, (i + 1) / 5, T5[i], WORDS[i])).join(''), 3, at, T3[at], ['They disagree', 'Partly', 'They agree'][at], 'Disagree', 'Agree');
+      add(`Other ratings *${['disagree', 'partly agree', 'agree'][at]}*`, 'Keyn’s rating next to the average of Wall Street’s analysts, and what the price alone says.', others.map(([l, i]) => bar(l, (i + 1) / 5, T5[i], WORDS[i])).join(''), 3, at, T3[at], 'Disagree', 'Agree');
     }
     // each sign counts +1, 0 or −1
     const q = d.k || {}, cap = (S.live && S.live.marketCap) ?? (S.stock && S.stock.quote && S.stock.quote.market_cap), signs = [], sign = (l, s, v, tip) => signs.push({ l, s, v, tip });
@@ -353,20 +353,21 @@
     if (q.news && fin(q.news.p)) sign('News', q.news.p >= 0.7 ? 1 : q.news.p <= 0.3 ? -1 : 0, q.news.p >= 0.7 ? 'Positive' : q.news.p <= 0.3 ? 'Negative' : 'Neutral', 'The tone of the past 30 days of news, compared with the 6 months before. It doesn’t count toward the rating.');
     if (signs.length > 1) {
       const m = signs.reduce((a, x) => a + x.s, 0) / signs.length, at = step(m, [-0.6, -0.3, 0.3001, 0.6, Infinity]);
-      add('What are the latest signs?', 'What has happened around the stock lately. Not all of it counts toward the rating.', signs.map(x => `<div class="kb-r plain"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${x.l}</span><b class="${x.s > 0 ? 'up' : x.s < 0 ? 'dn' : 'na'}">${x.v}</b></div>`).join(''), 5, at, T5[at], ['Negative', 'Mostly negative', 'Mixed', 'Mostly positive', 'Positive'][at], 'Negative', 'Positive');
+      add(`The latest signs are *${['negative', 'mostly negative', 'mixed', 'mostly positive', 'positive'][at]}*`, 'What has happened around the stock lately. Not all of it counts toward the rating.', signs.map(x => `<div class="kb-r plain"><span class="sk-dotted"${cx.tipAttr(x.tip)}>${x.l}</span><b class="${x.s > 0 ? 'up' : x.s < 0 ? 'dn' : 'na'}">${x.v}</b></div>`).join(''), 5, at, T5[at], 'Negative', 'Positive');
     }
     // what $10,000 became in this stock's group, in a test on past data. The groups between the two Strong ones were tested
     // with other scores than the labels have now (no b.groups): there, how often this score beat its peers
     const pf = b.portfolios, G = ['Strong Sell', 'Sell or worse', 'Hold', 'Buy or better', 'Strong Buy'][on], st = (pf && pf.stats) || {}, mine = st[G], every = pf && st[pf.peers];
+    const DID = ['Stocks rated this did *far worse* than most', 'Stocks rated this did *worse* than most', 'Stocks rated this did *about average*', 'Stocks rated this did *better* than most', 'Stocks rated this did *far better* than most'];
     const oc = (b.outcomes || {}).by_score, won = oc && oc[d.s] && oc[d.s].beat_peers;
     if (!b.groups && on % 4 && fin(won)) {
       const at = step(won, [0.44, 0.485, 0.5151, 0.55, Infinity]);
-      add('Have past ratings worked?', `How often stocks rated ${d.s} did better over the next 12 months than the typical US stock worth $300M or more, ${b.period}. This is a test on past data, not live results.`,
-        lbl('Beat the typical stock within a year') + bar(`Stocks rated ${d.s}`, won, T5[on], pct(won, 0)) + bar('All stocks', 0.5, 'g', '50%'), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
+      add(DID[at], `How often stocks rated ${d.s} did better over the next 12 months than the typical US stock worth $300M or more, ${b.period}. This is a test on past data, not live results.`,
+        lbl('Beat the typical stock within a year') + bar(`Stocks rated ${d.s}`, won, T5[on], pct(won, 0)) + bar('All stocks', 0.5, 'g', '50%'), 5, at, T5[at], 'Behind', 'Ahead');
     } else if (mine && every) {
       const at = step(mine.vs_peers_yr, [-0.05, -0.005, 0.005, 0.05, Infinity]), w = Math.max(mine.total, every.total) + 1, usd = x => `$${(Math.round((x.total + 1) * 100) * 100).toLocaleString('en-US')}`;
-      add('Have past ratings worked?', `What $10,000 became in stocks rated ${G}, ${b.period}, after trading costs. The verdict compares them with owning every US stock worth $300M or more in equal amounts. This is a test on past data, not live results.`,
-        lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], ['Far behind the average', 'Behind the average', 'Average', 'Ahead of the average', 'Far ahead of the average'][at], 'Behind', 'Ahead');
+      add(DID[at], `What $10,000 became in stocks rated ${G}, ${b.period}, after trading costs. The verdict compares them with owning every US stock worth $300M or more in equal amounts. This is a test on past data, not live results.`,
+        lbl(`What $10,000 became, ${b.period}`) + [[G, mine, T5[on]], ['All stocks', every, 'g']].map(([l, x, c]) => bar(l, (x.total + 1) / w, c, usd(x))).join(''), 5, at, T5[at], 'Behind', 'Ahead');
     }
     const me = ((b.by_score_tier || {})[d.z] || {})[d.s];
     const h = oc && oc[d.s] && oc[d.s].halved, all = b.outcomes && b.outcomes.All && b.outcomes.All.halved;
@@ -374,8 +375,8 @@
       // by the worst 1 in 10 for its size where there are enough of them, else by how often its rating lost half; a company
       // more likely to fail than most is never low risk
       const bad = me && me.n >= 100 ? -me.p10 : null, at = Math.min({ 'Very high': 0, High: 1, Elevated: 2 }[d.f] ?? 3, 3 - (bad != null ? step(bad, [0.3, 0.4, 0.6, Infinity]) : step(h, [0.035, 0.12, 0.18, Infinity]))), w = Math.max(h, all) * 1.15, fail = k && k.failure && k.failure.level;
-      add('How badly can it go?', 'How often stocks with this rating lost half their value within 12 months, in the same test on past data. The verdict also counts the company’s size and how likely it is to fail.',
-        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (fail && fail !== 'Low' ? `<p class="fm-n">The risk of the company failing is ${fail.toLowerCase()}.</p>` : ''), 4, at, ['worst', 'bad', 'ok', 'good'][at], ['Very high risk', 'High risk', 'Medium risk', 'Low risk'][at], 'High', 'Low');
+      add(`The risk of a big loss is *${['very high', 'high', 'medium', 'low'][at]}*`, 'How often stocks with this rating lost half their value within 12 months, in the same test on past data. The verdict also counts the company’s size and how likely it is to fail.',
+        lbl('Lost half within a year') + bar(`Stocks rated ${d.s}`, h / w, h > all ? 'bad' : 'v', pct(h, 1)) + bar('All stocks', all / w, 'g', pct(all, 1)) + (fail && fail !== 'Low' ? `<p class="fm-n">The risk of the company failing is ${fail.toLowerCase()}.</p>` : ''), 4, at, ['worst', 'bad', 'ok', 'good'][at], 'High', 'Low');
     }
     const hold = (pf && pf.hold) || {};
     put($('kr-how'), `Keyn compares each company with others in its sector on seven factors, or with all stocks for momentum and profit estimates, and ranks the results from 1 to 10. Only the best and worst 2% of stocks get a 10 or a 1. Ratings are updated every night and move gradually, so one quiet day can’t change them.${pf ? `
@@ -426,7 +427,7 @@
     const n = rec.length, miss = rec.filter(x => x.miss).length;
     show('mg-eps', known && n > 1);
     if (known && n > 1) {
-      put($('mg-eps-top'), topline('Do they miss earnings?', miss ? `${miss} of ${n}` : 'Never', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
+      put($('mg-eps-top'), topline(miss ? `It missed earnings *${miss} of ${n} times*` : 'It has *not missed* earnings', '', miss / n <= 0.15 ? 'good' : miss / n <= 0.35 ? 'ok' : 'bad'));
       const TOP = 0.5, eps = v => K.perShare(v, cx.homeCur() || K.epsCur(S.stock)), at = i => rec[i == null ? n - 1 : i];
       chart('management', 'mg-eps-chart', b => K.figure(b, { title: `Last ${n} quarters`, tip: 'Earnings per share each quarter, above or below what analysts expected.', when: i => at(i).l,
         read: i => [{ k: 'Reported', v: eps(at(i).a), d: spct(at(i).s, 1), dc: at(i).miss ? 'dn' : 'up' }, { k: 'Expected', v: eps(at(i).e) }],
@@ -436,7 +437,7 @@
     const sh = shareRun(); show('mg-shares', sh.length > 2);
     if (sh.length > 2) {
       const last = sh.slice(-6), a = Math.pow(last[last.length - 1].shares / last[0].shares, 1 / (last.length - 1)) - 1;   // a year, over the last five
-      put($('mg-shares-top'), topline('Are they diluting you?', a < 0.005 ? 'No' : a < 0.03 ? 'Slightly' : 'Yes', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
+      put($('mg-shares-top'), topline(a < 0.005 ? 'It is *not diluting* you' : a < 0.03 ? 'It is *slightly diluting* you' : 'It is *diluting* you', '', a < 0.005 ? 'good' : a < 0.03 ? 'ok' : 'bad'));
       chart('management', 'mg-shares-chart', b => sharesFig(b, sh, 'Number of shares'));
     }
     show('mg-two', (known && n > 1) || sh.length > 2); $('mg-two-g').className = 'kv-grid' + (known && n > 1 && sh.length > 2 ? '' : ' n1');
@@ -453,9 +454,9 @@
     const split = l => { const add = k => l.reduce((a, x) => a + (x[k] || 0), 0), made = add('ocf'), use = USE.map(u => Math.max(0, u[2] === 'debt_change' ? -add(u[2]) : add(u[2]))); return { made, use: [...use, Math.max(0, made - use.reduce((a, v) => a + v, 0))] }; };
     const names = [...USE, ['Saved or other', '#dde1e8']], each = rows.map(x => split([x])), seen = names.map((_, j) => each.some(e => e.use[j] > 0)), cash = v => K.money(v, (S.phase && S.phase.currency) || 'USD');
     // the answer: where most of it went over the last five years
-    const last = rows.slice(-5), five = split(last), tot = five.use.reduce((a, v) => a + v, 0), rank = five.use.map((v, j) => [v / tot, j]).sort((a, b) => b[0] - a[0]), WORD = ['Investing', 'Dividends', 'Buybacks', 'Paying down debt', 'Saving it'];
-    const word = five.made <= 0 ? 'Spends more than it makes' : rank[0][0] >= 0.5 ? (rank[0][1] === 4 ? 'Mostly saving it' : `Mostly ${WORD[rank[0][1]].toLowerCase()}`) : `${WORD[rank[0][1]]} and ${WORD[rank[1][1]].toLowerCase()}`;
-    put($('mg-cash-top'), topline('What do they do with the cash?', word, five.made <= 0 ? 'bad' : ''));
+    const last = rows.slice(-5), five = split(last), tot = five.use.reduce((a, v) => a + v, 0), rank = five.use.map((v, j) => [v / tot, j]).sort((a, b) => b[0] - a[0]), WORD = ['the business', 'dividends', 'buybacks', 'paying down debt', 'savings'];
+    const word = five.made <= 0 ? 'The business *uses up cash*' : rank[0][0] >= 0.5 ? `The cash goes mostly to *${WORD[rank[0][1]]}*` : `The cash goes to *${WORD[rank[0][1]]} and ${WORD[rank[1][1]]}*`;
+    put($('mg-cash-top'), topline(word, '', five.made <= 0 ? 'bad' : 'ok'));
     const items = rows.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy }));
     chart('management', 'mg-cash-chart', b => K.figure(b, { title: 'Where each year’s cash went', tip: 'The cash the business made each year and what it was used for. Saved or other is what was left: savings, buying other companies and other investments. When a bar is taller than its line, the rest came from savings or new debt.',
       when: i => i == null ? `Last ${last.length} years` : items[i].t,

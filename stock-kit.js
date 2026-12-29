@@ -350,7 +350,9 @@
 
   // ── Small parts ─────────────────────────────────────────────────────────
   // A verdict on a short scale: word above, one lit step, the two ends named
-  const meter = (n, on, tn, word, a, b) => `<div class="km"><b class="km-w ${tn}">${esc(word)}</b><span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
+  // A title that says the answer: 'The moat is *growing*', the part between the stars in the answer's colour
+  const said = (t, tn = '') => esc(t).replace(/\*(.+?)\*/, `<b class="kv-said ${tn}">$1</b>`);
+  const meter = (n, on, tn, word, a, b) => `<div class="km">${word ? `<b class="km-w ${tn}">${esc(word)}</b>` : ''}<span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
   // Worst on the left, best on the right
   const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.better == null ? `Higher than ${m.rank}%` : `Better than ${m.rank}%`} of its industry"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
   // Five stretches from worst to best on a half circle, the answer's own one lit, and a hand on it. at: 0 to 5, a stretch each
@@ -368,7 +370,7 @@
   // ── A titled chart with headline numbers that follow the pointer ────────
   // read(i): [{ k: name, sw: swatch class, v: value, d: small print, c: class }], when(i): period; i null = latest
   // The period stands on the title's line: beside the numbers, a wide one (-111%) would push it down and move the chart.
-  function figure(host, { title, right = '', read, when, draw, tip }) {
+  function figure(host, { title, tn, right = '', read, when, draw, tip }) {
     if (!host._fig) {
       host.classList.add('kf');
       host.innerHTML = `<div class="kf-h"><h3 class="kf-t"></h3><div class="kf-o"></div></div><div class="kf-r"></div><div class="kf-c"></div>`;
@@ -376,7 +378,7 @@
     }
     const q = s => host.querySelector(s), put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
     const above = when && title && !right, day = i => `<span class="kf-w">${esc(when(i))}</span>`;
-    if (!above) put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${esc(title)}</span>` : esc(title || '')); q('.kf-h').hidden = !title && !right;
+    if (!above) put(q('.kf-o'), right); put(q('.kf-t'), tip ? `<span class="sk-dotted" data-tip="${esc(tip)}" tabindex="0">${said(title, tn)}</span>` : said(title || '', tn)); q('.kf-h').hidden = !title && !right;
     const paint = i => {
       put(q('.kf-r'), read ? `${read(i).filter(Boolean).map(r => `<span class="kf-k"><span class="kf-n">${r.sw ? `<i class="ksw ${r.sw}"${r.sc ? ` style="background:${r.sc}"` : ''}></i>` : ''}${esc(r.k)}</span><b class="${r.c || ''}">${r.v}</b>${r.d ? `<em class="${r.dc || ''}">${r.d}</em>` : ''}</span>`).join('')}${when && !above ? day(i) : ''}` : '');
       if (above) put(q('.kf-o'), day(i));
@@ -484,5 +486,5 @@
     document.documentElement.addEventListener('pointerleave', hide);
   })();
 
-  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, dial, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
+  window.KeynKit = { flow, src, from, fin, NA, esc, short, money, epsCur, perShare, pct, spct, mult, val, dir, tone, TONE_WORD, SIGN, ticks, curve, track, cols, dots, cards, race, place, lines, split, income, hill, dial, said, meter, rail, figure, card, closeCard: close, tapCard: el => { if (touch && el) open(el); } };
 })();
