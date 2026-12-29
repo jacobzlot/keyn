@@ -7,7 +7,7 @@ panel and write data/score.json. Run by .github/workflows/score-refresh.yml.
 Steps (each skips work that is already current):
   tickers     weekly (SEC list of NYSE/Nasdaq stocks); new companies get prices, facts, SIC
   shares, fx  today's share counts (the site's own quotes) and exchange rates, for market values SEC's figures can't give
-  prices      new daily bars appended per stock (full re-download after a split)
+  prices      new daily bars appended per stock, finished trading days only (full re-download after a split)
   facts       SEC XBRL facts re-downloaded for companies that filed a 10-K/10-Q/20-F/40-F since the last run
   analysts    upgrade/downgrade history re-downloaded for covered stocks (all stocks on Sundays)
   insiders    new SEC quarterly Form 4 data set, when one is published, plus daily Form 4
@@ -21,7 +21,7 @@ full backtest (rating_backtest.py) and do not change here.
 """
 import os
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 from jobs import sec_index
 from jobs.common import log
@@ -44,8 +44,32 @@ def tickers(st):
     fetch.sic()  # only companies not seen before
 
 
+def merge(P, ts, close, adj, vol, now=None):
+    """Brings one stock's stored bars up to date with freshly downloaded ones, finished days only. Days in both take the new
+    figures, so a bar stored before its day was over is put right. Older adjusted closes are rescaled on the first day in both:
+    the last one may be such a bar, or miss a dividend."""
+    keep = [i for i, x in enumerate(P["t"]) if fetch.finished(x, now)]
+    if len(keep) < len(P["t"]):
+        for k in "tcav":
+            P[k] = [P[k][i] for i in keep]
+    new = {fetch.bar_day(x): i for i, x in enumerate(ts) if close[i] is not None and fetch.finished(x, now)}
+    old = {fetch.bar_day(x): j for j, x in enumerate(P["t"]) if x >= ts[0] - 86400}
+    first = next((d for d in sorted(new) if d in old and adj[new[d]] and P["a"][old[d]]), None)
+    f = adj[new[first]] / P["a"][old[first]] if first else 1
+    if abs(f - 1) > 1e-6:
+        P["a"] = [a * f if a else a for a in P["a"]]
+    last = fetch.bar_day(P["t"][-1]) if P["t"] else None
+    for d in sorted(new):
+        i = new[d]
+        if d in old:
+            j = old[d]
+            P["c"][j], P["a"][j], P["v"][j] = close[i], adj[i], vol[i]
+        elif last is None or d > last:
+            P["t"].append(ts[i]); P["c"].append(close[i]); P["a"].append(adj[i]); P["v"].append(vol[i])
+
+
 def prices():
-    """Append bars after each stock's last stored day. Yahoo's adjusted closes are rescaled on the
+    """Append bars after each stock's last stored day. Yahoo's adjusted closes are rescaled on an
     overlapping day, so a dividend paid since the last run adjusts the older history too."""
     redo = []
 
@@ -69,22 +93,7 @@ def prices():
             return
         q = res["indicators"]["quote"][0]
         adj = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or q["close"]
-        ts = res["timestamp"]
-        day = lambda x: datetime.fromtimestamp(x, timezone.utc).date()
-        old = {day(x): i for i, x in enumerate(P["t"][-10:], len(P["t"]) - 10)}
-        f = None
-        for i, x in enumerate(ts):
-            j = old.get(day(x))
-            if j is not None and adj[i] and P["a"][j]:
-                f = adj[i] / P["a"][j]
-        if f and abs(f - 1) > 1e-6:
-            P["a"] = [a * f if a else a for a in P["a"]]
-        lastday = day(last)
-        if day(ts[-1]) == lastday and q["close"][-1] is not None:  # today's bar was partial last run
-            P["c"][-1], P["a"][-1], P["v"][-1] = q["close"][-1], adj[-1], q["volume"][-1]
-        for i, x in enumerate(ts):
-            if day(x) > lastday and q["close"][i] is not None:
-                P["t"].append(x); P["c"].append(q["close"][i]); P["a"].append(adj[i]); P["v"].append(q["volume"][i])
+        merge(P, res["timestamp"], q["close"], adj, q["volume"])
         save(p, P)
 
     fetch._pool(one, fetch._tick() + [{"ticker": "SPY"}], 6, "prices update")

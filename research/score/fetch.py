@@ -22,7 +22,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -166,6 +167,20 @@ def yahoo(url, params, crumb=False, tries=6):
     raise RuntimeError(f"yahoo gave up: {url}")
 
 
+NY = ZoneInfo("America/New_York")
+
+
+def bar_day(t):
+    return datetime.fromtimestamp(t, NY).date()
+
+
+def finished(t, now=None):
+    """True once the trading day of a bar is over (from 5 pm in New York, when its closing price has settled). GitHub can start
+    the nightly run hours late, with the market open: the day so far is not a day's price or volume."""
+    now = now or datetime.now(NY)
+    return bar_day(t) < now.date() or (bar_day(t) == now.date() and now.hour >= 17)
+
+
 def prices():
     def one(t):
         p = path("prices", t["ticker"] + ".json.gz")
@@ -180,9 +195,12 @@ def prices():
             return
         q = res["indicators"]["quote"][0]
         adj = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or q["close"]
+        n = sum(finished(x) for x in res["timestamp"])   # bars come oldest first
+        if not n:
+            return  # its first day of trading: not saved, so the next run looks again
         splits = [[int(v["date"]), v["numerator"] / v["denominator"]]
                   for v in ((res.get("events") or {}).get("splits") or {}).values() if v.get("denominator")]
-        save(p, {"t": res["timestamp"], "c": q["close"], "a": adj, "v": q["volume"],
+        save(p, {"t": res["timestamp"][:n], "c": q["close"][:n], "a": adj[:n], "v": q["volume"][:n],
                  "splits": sorted(splits), "type": res["meta"].get("instrumentType")})
     items = _tick() + [{"ticker": "SPY"}]
     _pool(one, items, 6, "prices")
