@@ -40,6 +40,16 @@ FOUNDERS = {
     "VRTX": "Joshua Boger", "WDC": "Alvin Phillips",
 }
 
+# the day chief executives of large companies started, where Wikidata has none or a wrong one. Only used while the same
+# person is in charge. January 2 for January 1, which Wikidata uses for "some time that year"
+STARTS = {
+    "AAPL": {"John Ternus": "2026-09-01"}, "AVGO": {"Hock Tan": "2006-03-31"}, "BAC": {"Brian Moynihan": "2010-01-02"},
+    "BRK-B": {"Greg Abel": "2026-01-02"}, "WMT": {"John Furner": "2026-02-01"},
+    "COST": {"Ron Vachris": "2024-01-02"}, "INTC": {"Lip-Bu Tan": "2025-03-18"}, "JPM": {"Jamie Dimon": "2005-12-31"},
+    "KO": {"Henrique Braun": "2026-03-31"}, "NFLX": {"Greg Peters": "2023-01-13"}, "PG": {"Shailesh Jejurikar": "2026-01-02"},
+    "ORCL": {"Mike Sicilia": "2025-09-22", "Clay Magouyrk": "2025-09-22"}, "T": {"John Stankey": "2020-07-01"},
+}
+
 CEO_RE = re.compile(r"\bC\.?E\.?O\b|chief executive", re.I)
 # "CEO of Consumer Banking", "Deputy CEO", "Assistant to the CEO": not the one in charge
 PART_RE = re.compile(r"(?:\bCEO\b|chief executive(?: officer)?),? (?:of|for|-|–) (?!the (?:company|board))|"
@@ -113,8 +123,9 @@ def chiefs(officers):
     return co[:2] if len(co) > 1 else all_[:1]
 
 
-def since(name, stints, age=None, today=None):
-    """The year this person got the job, from [{"n", "s", "e"}]. Two stints less than a year apart are one."""
+def began(name, stints, age=None, today=None):
+    """The day this person got the job, from [{"n", "s", "e"}]. Two stints less than a year apart are one.
+    Wikidata gives January 1 when it only knows the year."""
     today = today or date.today()
     mine = sorted(((x["s"], x.get("e") or "") for x in stints or [] if x.get("s") and same(name, x["n"])), reverse=True)
     if not mine or (mine[0][1] and mine[0][1] < today.isoformat()[:10]):
@@ -125,7 +136,7 @@ def since(name, stints, age=None, today=None):
             break
         start = min(start, s)
     y = int(start[:4])
-    return y if start <= today.isoformat()[:10] and (not age or y - (today.year - age) >= 16) else None
+    return start if start <= today.isoformat()[:10] and (not age or y - (today.year - age) >= 16) else None
 
 
 def is_founder(chief, founders, founded=None, today=None):
@@ -147,9 +158,11 @@ def read(sym, officers, leaders, founded):
     names = leaders.get("founders") or [x for x in FOUNDERS.get(sym, "").split(", ") if x]
     # the name people know them by, where Wikidata has it: Jensen Huang, not Jen-Hsun Huang
     known = names + [x["n"] for x in leaders.get("ceos") or []]
-    ceos = [{"name": next((k for k in known if same(o["name"], k)), tidy(o["name"])), "filed": o["name"], "title": o.get("title"), "age": o.get("age"), "pay": o.get("pay"),
-             "since": since(o["name"], leaders.get("ceos"), o.get("age")), "founder": is_founder(o, names, founded)}
-            for o in chiefs(officers)]
+    ceos = []
+    for o in chiefs(officers):
+        day = next((d for n, d in STARTS.get(sym, {}).items() if same(o["name"], n)), None) or began(o["name"], leaders.get("ceos"), o.get("age"))
+        ceos.append({"name": next((k for k in known if same(o["name"], k)), tidy(o["name"])), "filed": o["name"], "title": o.get("title"), "age": o.get("age"), "pay": o.get("pay"),
+                     "since": int(day[:4]) if day else None, "began": day, "founder": is_founder(o, names, founded)})
     f = [c["founder"] for c in ceos]
     return {"ceos": ceos, "founders": names[:4], "founded": founded,
             "founder": True if True in f else False if f and None not in f else None}
