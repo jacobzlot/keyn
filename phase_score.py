@@ -6,6 +6,7 @@ Six phases: 1 Startup, 2 Hypergrowth, 3 Self-funding, 4 Scaling profits,
 also gives the "how it got here" timeline.
 """
 import re
+import statistics
 
 PHASES = {
     1: ("Startup", "Building the product. Little or no revenue yet."),
@@ -135,10 +136,25 @@ def stage(t):
     return "Early" if t < 0.34 else "Late" if t > 0.66 else "Mid"
 
 
+def whole_shares(counts):
+    """Yearly share counts, all in single shares: some years are filed in thousands or millions of shares (McDonald's)."""
+    have = [c for c in counts if c and c > 0]
+    if len(have) < 2:
+        return list(counts)
+    top = max(have)
+    big = [c for c in have if c > top / 300]
+    ref = top if len(big) > 1 or len(have) == 2 else statistics.median(c for c in have if c != top)   # one alone up there is the wrong one
+
+    def one(c):
+        if not c or c <= 0 or ref / 300 < c < ref * 300:
+            return c
+        return next((c * f for f in (1e3, 1e6, 1e-3, 1e-6) if ref / 5 < c * f < ref * 5), None)
+    return [one(c) for c in counts]
+
+
 def series(hist, financial=False, n=10):
     """Per-year figures for the proof charts (newest n years)."""
-    out, counts = [], sorted(r["shares_diluted"] for r in hist[-n:] if r.get("shares_diluted"))
-    usual = counts[len(counts) // 2] if counts else 0   # a year filed in thousands or millions of shares is left out
+    out = []
     for i, r in enumerate(hist):
         prev = hist[i - 1] if i else None
         g = None
@@ -151,7 +167,7 @@ def series(hist, financial=False, n=10):
                     "rnd": None if financial else r.get("rnd"),
                     "buybacks": abs(r["buybacks"]) if r.get("buybacks") is not None else None,
                     "dividends": abs(r["dividends_paid"]) if r.get("dividends_paid") is not None else None,
-                    "shares": s if (s := r.get("shares_diluted")) and usual / 50 < s < usual * 50 else None,
+                    "shares": r.get("shares_diluted"),
                     "ocf": None if financial else r.get("op_cash_flow"),
                     "capex": abs(r["capex"]) if not financial and r.get("capex") is not None else None,
                     "debt_change": None if financial else _debt_change(prev, r)})
