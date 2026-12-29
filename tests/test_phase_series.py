@@ -9,10 +9,18 @@ def year(fy, **k):
 
 
 class CashUse(unittest.TestCase):
+    def test_share_counts_filed_in_millions(self):
+        w = phase_score.whole_shares
+        self.assertEqual(w([765e6, 750e6, 751.8, None, 717.8]), [765e6, 750e6, 751.8e6, None, 717.8e6])   # McDonald's
+        self.assertEqual(w([1.45e6, 1441e6, 1429e6]), [1450e6, 1441e6, 1429e6])      # Royal Bank: thousands
+        self.assertEqual(w([700e6, 710e9, 720e6]), [700e6, 710e6, 720e6])            # one year too big
+        self.assertEqual(w([117e6, 196e6, 2400e6]), [117e6, 196e6, 2400e6])          # real growth stays
+        self.assertEqual(w([None, 5.0]), [None, 5.0])
+
     def test_sales_profit_and_shares(self):
-        rows = phase_score.series([year(2021, shares_diluted=2.0), year(2022, shares_diluted=2100.0),
+        rows = phase_score.series([year(2021), year(2022, shares_diluted=2100.0),
                                    year(2023, shares_diluted=2000.0, revenue=200.0, operating_income=50.0, net_income=30.0, rnd=20.0)], False)
-        self.assertEqual([r["shares"] for r in rows], [None, 2100.0, 2000.0])   # the first year was filed in millions
+        self.assertEqual([r["shares"] for r in rows], [None, 2100.0, 2000.0])
         self.assertEqual((rows[-1]["revenue"], rows[-1]["profit"], rows[-1]["margin"]), (200.0, 50.0, 0.25))
         self.assertEqual([r["rnd"] for r in rows], [None, None, 20.0])
 

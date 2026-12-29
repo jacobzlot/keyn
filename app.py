@@ -3894,11 +3894,16 @@ def _load_phase(sym):
         debt = {r["period_end"]: r["total_debt"] for r in _db_rows(
             "SELECT period_end, total_debt FROM financials WHERE cik = %s AND period_type = 'A'", (cik,))}
         hist = [dict(r, total_debt=debt.get(r["period_end"])) for r in hist]
+    hist = [dict(r, shares_diluted=n) for r, n in zip(hist, phase_score.whole_shares([r.get("shares_diluted") for r in hist]))]
     sp = _splits(sym)
     if sp:   # yearly reports from before a split count the old shares
-        q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
-        rows = forecast.restate([{"period_end": r["period_end"], "shares_out": r.get("shares_diluted")} for r in hist], sp,
-                                q[0]["shares_out"] if q else None)
+        # measured against the newest report's own count: the market's can be in ADRs, each worth several shares
+        last = next((r for r in reversed(hist) if r["shares_diluted"]), None)
+        now = last["shares_diluted"] if last and all(d <= last["period_end"] for d, _ in sp) else None
+        if now is None:
+            q = _db_rows("SELECT shares_out FROM quotes WHERE symbol = %s", (sym,))
+            now = q[0]["shares_out"] if q else None
+        rows = forecast.restate([{"period_end": r["period_end"], "shares_out": r["shares_diluted"]} for r in hist], sp, now)
         hist = [dict(r, shares_diluted=n["shares_out"]) for r, n in zip(hist, rows)]
     out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
     if out:
