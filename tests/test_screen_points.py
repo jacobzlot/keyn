@@ -19,3 +19,10 @@ def test_the_score_answer_has_no_points():
     r = app.app.test_client().get("/api/score/" + sym).get_json()
     assert r["s"] == d["stocks"][sym]["s"] and r["sec"] and r["weights"]
     assert not {"n", "nr", "p", "c", "g", "points", "base"} & set(r)
+
+
+def test_how_the_rating_is_made_is_not_served():
+    import app
+    c = app.app.test_client()
+    assert [c.get(p).status_code for p in ("/docs/metrics/spec.js", "/docs/metrics/build.js", "/docs/../docs/metrics/spec.js", "/research/score/export.py")] == [404] * 4
+    assert c.get("/screener-lib.js").status_code == 200

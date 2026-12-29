@@ -518,6 +518,7 @@ DEFAULT_REGION = "us"
 STATIC_EXT = {".html", ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".gif",
               ".webp", ".ico", ".woff", ".woff2", ".ttf", ".map"}
 BLOCKED    = {"app.py", "requirements.txt", "Procfile"}
+PRIVATE_DIRS = {"docs", "research", "jobs", "tests"}   # how the ratings are made: never served, whatever the file type
 
 
 # Every deploy stamps the pages' own scripts and stylesheets with a new version
@@ -563,7 +564,7 @@ def static_files(path):
     if path in RETIRED:
         return redirect(RETIRED[path], 301)
     parts = path.split("/")
-    if (any(p.startswith(".") for p in parts) or path in BLOCKED
+    if (any(p.startswith(".") for p in parts) or path in BLOCKED or parts[0] in PRIVATE_DIRS
             or os.path.splitext(path)[1].lower() not in STATIC_EXT):
         abort(404)
     if path.endswith(".html"):
