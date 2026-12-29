@@ -311,6 +311,13 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kbq .l:is(.v, .g, .ln) { fill: none; stroke: var(--k-v); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .kbq .l.g { stroke: #aeb6c4; } .kbq .l.ln { stroke: var(--k-ok); stroke-width: 2; } .kbq .ref { stroke: var(--k-ok); stroke-width: 1.5; stroke-dasharray: 4 4; }
 .kbq .cross { stroke: var(--k-mute); stroke-dasharray: 2 3; opacity: 0; } .kbq svg.on .cross[x1] { opacity: 1; } .kbq svg [data-i], .kbq svg [data-j] { transition: opacity .12s; } .kbq svg.on [data-i]:not(.cur) { opacity: .3; } .kbq .off { opacity: .3; }
 .kbq-w { display: flex; flex-direction: column; justify-content: center; font-size: 14px; color: var(--k-mute); } .kbq-w b { margin-top: 4px; font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--k-ink); }
+.kbq svg .fan { fill: var(--k-v); opacity: .13; } .kbq .l.next { stroke-dasharray: 2 6; } .kbq p i.fan { background: #dccbfb; } .kbq path.r { fill: var(--k-bad); } .kbq p i.r { background: var(--k-bad); }
+/* Financials > Summary: sales, the profit inside them and the sales expected */
+.fs-k { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 22px; min-height: 22px; margin: 0 0 18px; font-size: 14px; line-height: 22px; color: var(--k-mute); } .fs-k b { font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; } .fs-k .x { margin-left: auto; }
+.fs-k i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 3px; background: var(--k-v); } .fs-k i.s { background: #d9c8fa; } .fs-k i.r { background: var(--k-bad); } .fs-k i.e { background: rgba(var(--accent-rgb), .08); box-shadow: inset 0 0 0 1.5px #b692f6; }
+@media (max-width: 640px) { .fs-k { min-height: 78px; align-content: flex-start; } .fs-k .x { margin-left: 0; } }
+.fs-pic svg { display: block; overflow: visible; touch-action: pan-y; } .fs-pic text { font-size: 13px; text-anchor: middle; fill: var(--k-mute); } .fs-pic .g { font-size: 13px; font-weight: 600; fill: var(--k-mid); font-variant-numeric: tabular-nums; } .fs-pic .z { stroke: var(--k-line); }
+.fs-pic .s { fill: #e2d5fb; } .fs-pic .p { fill: var(--k-v); } .fs-pic .r { fill: var(--k-bad); } .fs-pic .e { fill: rgba(var(--accent-rgb), .05); stroke: #b692f6; stroke-width: 1.5; stroke-dasharray: 5 4; } .fs-pic g { transition: opacity .12s; } .fs-pic .on [data-i]:not(.cur) { opacity: .4; }
 @media (max-width: 1100px) { .kbq, .kbq.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 44px; } }
 @media (max-width: 640px) { .kbq, .kbq.n4 { grid-template-columns: minmax(0, 1fr); gap: 44px; } }
 

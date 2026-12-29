@@ -3,7 +3,7 @@
  *
  *   Overview                          what is left of each sale, period by period
  *   Business                          revenue lines, customers; Moat; Phase > How we know
- *   Financials                        Summary, Statements, Ratios, Earnings, Dividends & buybacks, Risk
+ *   Financials                        Statements, Ratios, Earnings, Dividends & buybacks, Risk
  *   Growth, Valuation > Fair value
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, open(page) when a page opens,
@@ -83,6 +83,7 @@
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return phaseCard(key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
+    if (key.startsWith('fs:')) return window.KeynSummary.card(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -154,55 +155,8 @@
   const gdir = g => Math.abs(g) < 0.005 ? '' : dir(g);   // "0%" is neither up nor down
   const gtxt = g => !fin(g) ? '' : Math.abs(g) >= 10 ? '' : spct(g);
 
-  function salesFig(host, rows, p, H, picked) {
-    K.figure(host, { title: 'Sales and profit',
-      read: i => { const r = rows[i == null ? rows.length - 1 : i], kept = r.revenue > 0 && fin(r.net_income) ? r.net_income / r.revenue : null; return [{ k: 'Sales', sw: 'vs', v: cash(r.revenue), d: gtxt(r.g), dc: gdir(r.g) }, fin(r.net_income) ? { k: r.net_income < 0 ? 'Loss' : 'Profit', sw: r.net_income < 0 ? 'r' : 'v', v: cash(r.net_income), d: fin(kept) ? `${pct(kept)} of sales` : '' } : null]; },
-      when: i => rows[i == null ? rows.length - 1 : i].t,
-      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.revenue), look: 'soft' }, { v: rows.map(r => r.net_income), look: 'solid' }], axis: v => cash(v), top: i => gtxt(rows[i].g), H, label: 'Sales and profit by period', pick: i => { pick(i); if (picked) picked(i); } }) });
-  }
-
-  // ── Financials: Summary ─────────────────────────────────────────────────
-  function summary() {
-    const rows = withGrowth(period, period === 'A' ? 6 : 8), has = !isEtf() && rows.length > 1;
-    show('sk-ov-fin', has); if (!has) return;
-    put($('fs-top'), `<div class="kv-top"><h2 class="sk-card-title">Financials</h2>${switcher(period, [['Q', 'Quarterly'], ['A', 'Yearly']], 'period')}</div>`);
-    const last = rows.length - 1, bank = isBank();
-    let shown = -1;
-    show('fs-flow', !apart(rows[last]));
-    const flow = i => { const k = i == null ? last : i, r = rows[k], b = $('fs-flow'); if (!b || !b.offsetParent || shown === k || apart(r)) return; shown = k; flowFig(b, r); };
-    chart('summary', 'fs-sales', b => salesFig(b, rows, period, 280, flow));
-    chart('summary', 'fs-flow', () => { shown = -1; flow(null); });
-    const mg = marginFig(rows, 210), debt = debtFig(rows, 210);
-    show('fs-margin', !!mg); if (mg) chart('summary', 'fs-margin', mg);
-    const fcf = !bank && rows.filter(r => fin(r.free_cash_flow)).length > 1;
-    show('fs-fcf', fcf);
-    if (fcf) chart('summary', 'fs-fcf', b => K.figure(b, { title: 'Free cash flow', tip: FIN_BY.free_cash_flow[3],
-      read: i => { const r = rows[i == null ? last : i]; return [{ k: r.t, v: cash(r.free_cash_flow), d: r.revenue > 0 && fin(r.free_cash_flow) ? `${pct(r.free_cash_flow / r.revenue)} of sales` : '' }]; },
-      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.free_cash_flow), look: 'soft' }], axis: v => cash(v), H: 210, label: 'Free cash flow by period', pick }) }));
-    show('fs-debt', !!debt); if (debt) chart('summary', 'fs-debt', debt);
-    const n = [mg, fcf, debt].filter(Boolean).length; $('fs-three').className = 'kv-grid n' + n; $('fs-three').hidden = !n;
-  }
-
   // profit or loss from something other than sales (a bitcoin holding) says nothing about a sale
   const apart = r => !(r.revenue > 0) || Math.max(Math.abs(r.net_income || 0), Math.abs(r.operating_income || 0)) > 3 * r.revenue;
-  function flowFig(b, r) {
-    K.figure(b, { title: 'What is left of each sale', right: `<span class="kf-w">${esc(r.t)}</span>`, draw: box => { if (!K.income(box, { rev: r.revenue, gp: r.gross_profit, oi: r.operating_income, ni: r.net_income, fmt: v => cash(v), label: `From ${cash(r.revenue)} of sales to ${cash(r.net_income)} of profit` })) put(box, ''); else box._h = null; } });
-  }
-  function marginFig(rows, H) {   // null when there is nothing to draw
-    const last = rows.length - 1, mm = v => pct(v);
-    const mg = [['Gross', 'gross_profit', 'thin'], ['Operating', 'operating_income', 'main'], ['Net', 'net_income', 'grey']].map(([name, k, look]) => ({ name, look, v: rows.map(r => r.revenue > 0 && fin(r[k]) ? r[k] / r.revenue : null) })).filter(s => s.v.filter(fin).length > 1 && !(Math.abs(s.v[last]) > 3));
-    if (!mg.length) return null;
-    const lead = mg.find(s => s.look === 'main') || mg[mg.length - 1], ord = [lead, ...mg.filter(s => s !== lead)], every = mg.flatMap(s => s.v).filter(fin), cap = Math.max(...every), low = Math.max(-1, Math.min(0, ...every));
-    return b => K.figure(b, { title: 'Margins', tip: 'The share of each sale left after the cost of the product (gross), after running the business (operating), and after everything (net).',
-      read: i => mg.map(s => ({ k: s.name, sw: s === lead ? 'v' : s.look === 'thin' ? 'vl' : 'g', v: mm(s.v[i == null ? last : i]) })), when: i => rows[i == null ? last : i].t,
-      draw: (box, pick) => K.lines(box, { items: rows, series: ord.map(s => ({ ...s, look: s === lead ? 'main' : s.look })), axis: mm, fmt: mm, ends: false, H, lo: low, hi: cap, label: 'Margins by period', pick }) });
-  }
-  function debtFig(rows, H) {
-    const last = rows.length - 1; if (isBank() || rows.filter(r => fin(r.cash) || fin(r.total_debt)).length < 2) return null;
-    return b => K.figure(b, { title: 'Cash and debt',
-      read: i => { const r = rows[i == null ? last : i]; return [{ k: 'Cash', sw: 'v', v: cash(r.cash) }, { k: 'Debt', sw: 'g', v: cash(r.total_debt) }]; }, when: i => rows[i == null ? last : i].t,
-      draw: (box, pick) => K.cols(box, { items: rows, series: [{ v: rows.map(r => r.cash), look: 'solid' }, { v: rows.map(r => fin(r.total_debt) ? -Math.abs(r.total_debt) : null), look: 'grey' }], axis: v => cash(Math.abs(v)), H, label: 'Cash above the line and debt below it, by period', pick }) });
-  }
 
   // ── Financials: Statements ──────────────────────────────────────────────
   let line = 'revenue', finAll = false;
@@ -674,11 +628,13 @@
       tell = i => told(g.items[i].t, splitOf(g.items[i]));
     } else {
       const T = g.over ? 58 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
-      let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (hi === lo) hi = 1;
+      if (g.fan) v.push(...g.fan.lo.concat(g.fan.hi).filter(fin)); let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (g.min && hi - lo < g.min) { hi += g.min / 2; lo -= g.min / 2; } if (hi === lo) hi = 1;
       const Y = x => T + (hi - x) / (hi - lo) * (B - T), z = f(Y(0)), id = 'bqc' + box.id;
       if (g.lines) {
-        const P = g.lines.map(l => l.v.map((x, i) => fin(x) ? [n > 1 ? 5 + i / (n - 1) * (W - 10) : W / 2, Y(x)] : null).filter(Boolean)), d = P.map(p => K.curve(p)), last = P[0][P[0].length - 1];
-        s = `<defs><clipPath id="${id}"><rect x="0" y="4" width="${W}" height="${B - 2}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${B}"><stop offset="0" stop-opacity=".22"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/><g clip-path="url(#${id})">${P[0].length > 1 ? `<path d="${d[0]}L${f(last[0])},${z}L${f(P[0][0][0])},${z}Z" fill="url(#${id}g)"/>` : ''}${fin(g.ref) ? `<line x1="0" x2="${W}" y1="${f(Y(g.ref))}" y2="${f(Y(g.ref))}" class="ref"/>` : ''}${d.map((p, i) => `<path d="${p}" class="l ${g.lines[i].c}"/>`).reverse().join('')}</g>`;
+        // forecasts: a dashed line on, and around it everything between the lowest and the highest
+        const fan = (p, F) => { const e = p.slice(1), at = (k, i) => fin(F[k][F.from + 1 + i]) ? Y(F[k][F.from + 1 + i]) : e[i][1], pt = q => q.map(([x, y]) => `${f(x)},${f(y)}`); return `<path d="M${pt([p[0], ...e.map((q, i) => [q[0], at('hi', i)]), ...e.map((q, i) => [q[0], at('lo', i)]).reverse()]).join('L')}Z" class="fan"/><path d="M${pt(p).join('L')}" class="l v next"/>`; };
+        const P = g.lines.map(l => l.v.map((x, i) => fin(x) ? [n > 1 ? 5 + i / (n - 1) * (W - 10) : W / 2, Y(x)] : null).filter(Boolean)), F = g.fan, past = F ? P[0].slice(0, F.from + 1) : P[0], d = P.map((p, i) => K.curve(i ? p : past)), last = past[past.length - 1];
+        s = `<defs><clipPath id="${id}"><rect x="0" y="4" width="${W}" height="${B - 2}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${B}"><stop offset="0" stop-opacity=".22"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/><g clip-path="url(#${id})">${past.length > 1 ? `<path d="${d[0]}L${f(last[0])},${z}L${f(P[0][0][0])},${z}Z" fill="url(#${id}g)"/>` : ''}${F ? fan(P[0].slice(F.from), F) : ''}${fin(g.ref) ? `<line x1="0" x2="${W}" y1="${f(Y(g.ref))}" y2="${f(Y(g.ref))}" class="ref"/>` : ''}${d.map((p, i) => `<path d="${p}" class="l ${g.lines[i].c}"/>`).reverse().join('')}</g>`;
         tell = i => told(g.items[i].t, g.items[i].told || [...g.lines.filter(l => fin(l.v[i])).map(l => [l.c, g.lines.length > 1 ? l.n : '', g.fmt(l.v[i])]), ...(fin(g.ref) ? [['dash', 'Industry', g.fmt(g.ref)]] : [])]);
       } else {
         const most = Math.max(...g.items.map(x => x.bars.length)), bw = Math.min(g.spread ? 30 : 34, w * 0.66 / most), gap = most > 1 ? 3 : 0;
@@ -690,7 +646,7 @@
         tell = i => told(g.items[i].t || g.items[i].l, g.items[i].told || [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', g.over.say || 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
       }
     }
-    const lx = i => g.lines ? 5 + (n > 1 ? i / (n - 1) : 0.5) * (W - 10) : X(i); if (g.lines) every = Math.max(1, Math.ceil(34 / (W / n)));
+    const lx = i => g.lines ? 5 + (n > 1 ? i / (n - 1) : 0.5) * (W - 10) : X(i); if (g.lines) every = Math.max(1, Math.ceil(Math.max(34, Math.max(...g.items.map(x => x.l.length)) * 6.6 + 14) / (W / n)));
     if (g.dates) { const at = g.items.map((it, i) => it.l ? i : -1).filter(i => i >= 0), k = Math.ceil(at.length * 38 / W); at.forEach((i, j) => { if (j % k || lx(i) < 12 || lx(i) > W - 12) return; s += `<text x="${f(lx(i))}" y="${H - 5}">${esc(g.items[i].l)}</text>`; }); }   // points closer than a year: only the years are named
     else s += g.items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f(lx(i))}" y="${H - 5}" ${g.lines && (i === 0 || i === n - 1) ? `style="text-anchor:${i ? 'end' : 'start'}"` : ''}>${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}">${s}<line class="cross" y1="4" y2="${B}"/></svg>`; key.innerHTML = legend;
@@ -840,7 +796,7 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [overview, mix, customers, quality, moat, phase, summary, statements, ratios, earnings, dividends, risk, growth, valuation];
+  const PAGES = [overview, mix, customers, quality, moat, phase, statements, ratios, earnings, dividends, risk, growth, valuation];
   function sync() { S = cx.get(); if (S.compare !== cmpSeen) { cmpSeen = S.compare; byKey = {}; ((S.compare && S.compare.groups) || []).forEach(g => g.rows.forEach(m => { byKey[m.key] = m; })); } }
   function render() { if (!cx) return; sync(); (cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
   function draw(page) { if (!cx) return; Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) try { fn(b); } catch (e) { console.error('[stock-views]', id, e); } }); }
@@ -850,7 +806,7 @@
       document.addEventListener('click', e => {
         const p = e.target.closest('[data-period]'), a = e.target.closest('[data-axis]'), l = e.target.closest('[data-line]'), f = e.target.closest('[data-finall]'), o = e.target.closest('[data-ovp]');
         if (o) { ovp = o.dataset.ovp; pin = null; books(); }
-        if (p) { period = p.dataset.period; finAll = false; summary(); statements(); draw('summary'); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('about'); }
+        if (p) { period = p.dataset.period; finAll = false; statements(); draw('statements'); } else if (a) { axis = a.dataset.axis; mix(); draw('about'); }
         else if (l) { line = l.dataset.line; statements(); draw('statements'); if (!e.target.closest('td:not(:first-child)')) K.tapCard(document.querySelector(`[data-m="fin:${line}"]`)); } else if (f) { finAll = !finAll; statements(); draw('statements'); }
         if (p || a || l || o) { const k = p ? 'period' : a ? 'axis' : o ? 'ovp' : 'line', q = (p || a || l || o).dataset[k], b = [...document.querySelectorAll(`[data-${k}="${q}"]`)].find(x => x.offsetParent); if (b && e.detail === 0) (b.querySelector('button') || b).focus(); }   // the keyboard stays on what it pressed
       });
@@ -862,7 +818,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();
