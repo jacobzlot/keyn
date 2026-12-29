@@ -402,7 +402,7 @@
     const cap = v => Math.max(-1, Math.min(3, v)), cmp = (id, title, c) => { show(id, c.length > 1); if (c.length < 2) return;
       chart('growth', id, b => K.figure(b, { title, read: i => { const r = c[i || 0]; return [{ k: cx.SYM, sw: 'v', v: spct(r.m.value), c: '' }, { k: than(r.m), sw: 'g', v: spct(r.m.median) }]; }, when: i => ({ '3 years': 'A year, over 3 years', '5 years': 'A year, over 5 years', Expected: 'Expected this fiscal year' }[c[i || 0].l] || c[i || 0].l),
         draw: (box, pick) => K.cols(box, { items: c, mode: 'side', series: [{ v: c.map(x => cap(x.m.value)), look: 'solid' }, { v: c.map(x => cap(x.m.median)), look: 'grey' }], axis: v => pct(v), top: i => spct(c[i].m.value), H: 230, label: title, pick }) })); };
-    cmp('gr-revvs', `Sales growth against its ${than().toLowerCase()}`, sv); cmp('gr-epsvs', `Earnings growth against its ${than().toLowerCase()}`, ev);
+    cmp('gr-revvs', `Sales growth against the ${than().toLowerCase()}`, sv); cmp('gr-epsvs', `Earnings growth against the ${than().toLowerCase()}`, ev);
     [['gr-a', ['gr-rev', 'gr-eps']], ['gr-b', ['gr-revvs', 'gr-epsvs']]].forEach(([id, k]) => { const n = k.filter(x => !$(x).hidden).length; $(id).className = 'kv-grid n' + n; $(id).hidden = !n; });
   }
 
@@ -453,7 +453,7 @@
     const how = [...methods(w.filter(x => x.group !== 'street'), p), ...behind(f, a, p)];
     show('vl-how', how.length > 0); put($('vl-m'), how.join('')); $('vl-m').className = 'kv-grid n' + Math.max(3, how.length);
     show('vl-hills', hills.length > 0);
-    put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">Against its ${than().toLowerCase()}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
+    put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">Against the ${than().toLowerCase()}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
     hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
   // Where today's price stands against fair value, for the dial on the Overview: 0 far too expensive, 5 very cheap
@@ -527,10 +527,10 @@
     const roe = n && n.what === 'roe', dv = n && n.what === 'dividend', cmp = n ? (fin(n.expect) ? n.expect : n.past) : null;
     if (n && fin(cmp)) { const need = fin(n.need) ? n.need : n.over ? 0.6 : -0.2, d = need - cmp, e = roe ? 0.015 : 0.03;
       add(['high', 'about right', 'low'].map(x => `The ${roe ? 'return' : 'growth'} priced in is *${x}*`), roe ? 'The return on equity it would have to keep earning for today’s price to be fair.' : dv ? 'How fast its dividend would have to grow at first for today’s price to be fair.' : 'How fast its free cash would have to grow for the next 5 years, slowing after that, for today’s price to be fair.',
-        lbl(roe ? 'Return on equity' : dv ? 'Dividend growth a year' : 'Growth a year') + bars([['Today’s price needs', need, 'v', fin(n.need) ? '' : n.over ? 'Over 60%' : 'Below −20%'], [roe ? 'Earned in the past year' : 'Analysts expect, sales', n.expect, 'g'], [roe ? 'Average, 5 years' : dv ? 'Past years' : 'Past 3 years, sales', n.past, 'g']]), d > e ? 0 : d < -e ? 2 : 1, ['bad', 'ok', 'good'], ['More', '', 'Less']); }
+        lbl(roe ? 'Return on equity' : dv ? 'Dividend growth a year' : 'Growth a year') + bars([['Today’s price needs', need, 'v', fin(n.need) ? '' : n.over ? 'Over 60%' : 'Below −20%'], [roe ? 'Earned in the past year' : 'Analysts expect, sales', n.expect, 'g'], [roe ? 'Average, 5 years' : dv ? 'Past years' : 'Past 3 years, sales', n.past, 'g']]), d > e ? 0 : d < -e ? 2 : 1, ['bad', 'ok', 'good'], ['High', '', 'Low']); }
     if (c) { const d = c.ret - c.cost, bank = c.what === 'roe';
       add(['below', 'right at', 'above', 'far above'].map(x => `Returns are *${x}* what’s needed`), bank ? 'Return on equity against the return its owners ask for. Only a bank or insurer that earns more is worth more than its book value.' : 'Return on invested capital against WACC, the return its owners and lenders ask for. Growth only adds value when it earns more.',
-        lbl('A year, for every $100 in the business') + bars([['It earns', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'Its owners ask for' : 'Its money costs (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'worst' : 'bad', 'ok', 'good', 'best'], ['Less', 'About even', 'More', 'Far more']); }
+        lbl('A year, for every $100 in the business') + bars([['Earned', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'What owners ask for' : 'Cost of money (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'worst' : 'bad', 'ok', 'good', 'best'], ['Below', '', '', 'Far above']); }
     if (a && a.n > 1 && out.length < 2) { const w = f.models.filter(x => x.fits && x.group !== 'street'), hi = w.filter(x => x.value >= p).length, lo = w.length - hi, ls = w.map(x => Math.log(x.value)), mid = ls.reduce((x, y) => x + y, 0) / ls.length, s = 1.34 * Math.sqrt(ls.reduce((x, y) => x + (y - mid) ** 2, 0) / ls.length), at = v => Math.max(0, Math.min(100, 50 + (v / a.value - 1) * 62.5));
       add(['The methods are *far apart*', 'The methods are *somewhat apart*', 'The methods *agree*'], 'The further apart they are, the less any one answer means.', `<div class="ex-g">${lbl(`${w.length} methods against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div>
         <div class="ex-g"><div class="ex-r"><span>Fair value</span><b>${pm(a.value)}</b><span class="ex-t"><i style="left:${at(a.low).toFixed(1)}%;right:${(100 - at(a.high)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>From <b>${pm(a.low)}</b></span><span>To <b>${pm(a.high)}</b></span></span></div></div>`, s > 0.6 ? 0 : s > 0.3 ? 1 : 2, ['bad', 'ok', 'good'], ['Far apart', 'Some spread', 'Close']); }
@@ -744,7 +744,7 @@
     const peers = (d.peers || []).filter(p => fin(p.score)), me = peers.find(p => p.self);
     ret.cap = 2;
     if (ret.items.length > 1) out.push({ key: 'earn', name: d.financial ? 'Profit on the owners’ money' : 'Profit on the money invested', word: gap == null ? '' : gap >= 0.03 ? 'Ahead' : gap <= -0.03 ? 'Behind' : 'Level', tone: gap == null ? '' : VT[gap <= -0.03 ? 0 : gap >= 0.03 && r.ret > 0 ? 2 : 1], g: ret });
-    if (me && peers.length > 1) out.push({ key: 'rivals', name: 'Against its closest rivals', word: `#${1 + peers.filter(p => p.score > me.score).length} of ${peers.length}`, tone: '',
+    if (me && peers.length > 1) out.push({ key: 'rivals', name: 'Against the closest rivals', word: `#${1 + peers.filter(p => p.score > me.score).length} of ${peers.length}`, tone: '',
       g: { items: peers.map(p => ({ l: p.symbol, t: short(p.name) || p.symbol, bars: [{ n: p.level === 'None' ? 'No moat' : p.level, v: p.score, c: p.self ? 'v' : 'g' }] })), fmt: v => v.toFixed(1), own: 'Moat score', me: me.score,
         go: i => { if (!peers[i].self) location.href = `stock.html?s=${encodeURIComponent(peers[i].symbol)}#moat`; } } });
     return out;
