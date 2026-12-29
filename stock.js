@@ -75,6 +75,7 @@
 
   // ── State ─────────────────────────────────────────────────────────────────
   let stock = null;          // /api/stock payload (null if not in DB)
+  let stockIn = false;       // it came, or failed: only then is it known whether this is a fund
   let live = null;           // /api/stock/<sym>/live (price, day range, extended hours)
   let prof = null;           // /api/stock/<sym>/profile (about, earnings, extra stats)
   let newsItems = null;      // /api/stock/<sym>/news
@@ -261,7 +262,7 @@
     if (window.KeynFund) KeynFund.render();
     if (tabsFinal) applyTabs(); else markMenus();
     const want = location.hash.slice(1);
-    if (!hashDone && want && want !== tab && resolve(want)) goTo(want, false);
+    if (!hashDone && want && want !== tab && resolve(want) && (stockIn || !NOT_FUNDS.has(TAB_OF[resolve(want)]))) goTo(want, false);
   }
   function goTo(name, scroll = true) {
     const p = resolve(name);
@@ -366,8 +367,9 @@
   async function loadStock(livePromise) {
     try {
       stock = await getJSON(`/api/stock/${encodeURIComponent(SYM)}`);
+      stockIn = true;
     } catch (e) {
-      stock = null;
+      stock = null; stockIn = true;
       await livePromise;
       renderHeader();
       renderQuick();
@@ -388,7 +390,7 @@
     renderHeader();
     renderQuick();
     renderEstimates();
-    if (stock.is_etf) $('sk-biz-about').hidden = true;
+    if (stock.is_etf) { $('sk-biz-about').hidden = true; if (NOT_FUNDS.has(TAB_OF[tab])) showTab('overview', false); }   // opened before it was known to be a fund
     renderPeers();
     if (prof) renderRelated();   // the profile came first: drop what Similar companies now shows
     renderAbout();
