@@ -80,6 +80,7 @@
       const r = FIN_BY[key.slice(4)]; if (!r) return null;
       return metricCard(M(r[5]).key ? M(r[5]) : null, r[0], r[3], r[4]);
     }
+    if (key.startsWith('biz:')) return bizCard(key.slice(4));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -575,31 +576,117 @@
   const VT = ['bad', 'ok', 'good'];
 
   // ── Business: quality ───────────────────────────────────────────────────
-  // Six answers, each as one small picture of the figure behind it (the edges on the Moat page look the same)
+  // Six answers, each as one graph of the figures behind it. Violet is the company, grey what it is measured against.
+  // Above a graph stands what its colours mean, with the latest figures; pointing at it puts that year's there. The title explains the answer (bizCard)
+  const ASKS = [
+    ['recession', 'Recession resistance', 'How well it holds up when the economy doesn’t.'],
+    ['predictable', 'Predictability', 'How smoothly its sales and margins move.'],
+    ['recurring', 'Recurring revenue', 'Sales that repeat without a new sale: subscriptions, rent, fees and signed orders.'],
+    ['diversified', 'Diversification', 'How little rests on one customer, product or place.'],
+    ['capital', 'Capital needs', 'What it has to put into equipment to keep selling. Less is better.'],
+    ['cash', 'Cash conversion', 'How much of its profit turns into real cash.'],
+  ];
+  const cents = v => Math.abs(v) >= 0.995 ? K.perShare(v) : `${v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.0995 ? 1 : 0)}¢`;
+  const answers = () => { const by = Object.fromEntries(((S.biz && S.biz.scorecard) || []).map(c => [c.key, c])); return ASKS.filter(([k]) => by[k] && by[k].grade != null).map(([k, name, say]) => ({ ...by[k], name, say })); };
+  function bizCard(key) {
+    const c = answers().find(x => x.key === key); if (!c) return null;
+    const sea = (S.biz.scorecard || []).find(x => x.key === 'seasonal') || {}, peak = key === 'predictable' && sea.grade === 0 && (sea.rows || []).find(r => /peak/i.test(r[0]));
+    const rows = key === 'capital' && c.pair ? [[cx.SYM, cents(c.pair.me)], ...(c.pair.them == null ? [] : [['Industry', cents(c.pair.them)]])]
+      : (c.rows || []).map(([l, v]) => [l.replace('Business segments', 'Lines of business').replace('2022 selloff', '2022 crash'), l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v === 'Net cash' ? 'None' : v.replace(/ vs S&P (.*)/, ' (S&P $1)')]).concat(peak ? [['Busiest around', peak[1]]] : []);
+    return { html: `<b class="kp-t">${c.name}</b><p>${c.say}</p>${key === 'capital' && c.pair ? '<span class="kp-s">Equipment spending for every $1 of sales, last 3 years</span>' : ''}<dl class="kp-l${key === 'capital' ? ' in' : ''}">${rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` };
+  }
+  const yr = fy => `’${String(fy).slice(2)}`;
+  // What each graph draws: bars side by side, whole columns split into parts, or lines over the years
+  const GRAPHS = {
+    recession(c) {
+      const at = {}, num = t => { const m = /[+−-]?[\d,.]+(?=%)/.exec(t); return m ? parseFloat(m[0].replace('−', '-').replace(',', '')) / 100 : null; };
+      const put = (k, bar) => { if (fin(bar.v)) (at[k] = at[k] || []).push(bar); };
+      (c.rows || []).forEach(([l, v]) => {
+        const y = (/20(08|20|22)/.exec(l) || [])[0];
+        if (/^Industry sales/.test(l)) put('Past recessions', { n: 'Sales in its industry', v: num(v), c: 'd' });
+        else if (y && /^Sales/.test(l)) put(y, { n: 'Sales', v: num(v), c: 'v' });
+        else if (y && / vs S&P /.test(v)) { const [a, b] = v.split(' vs S&P '); put(y, { n: 'Stock', v: num(a), c: 'l' }); put(y, { n: 'S&P 500', v: num(b), c: 'g' }); }
+      });
+      return { items: Object.entries(at).sort(([a], [b]) => a.localeCompare(b)).map(([l, bars]) => ({ l, bars })), fmt: spct, cap: 1, spread: true };
+    },
+    predictable(c) {
+      const ys = S.biz.years || [], q = (c.rows || []).some(r => /^Quarters/.test(r[0]));
+      if (q) return { items: (c.growth || []).map((v, i) => ({ l: c.ends ? new Date(c.ends[i] + 'T12:00').toLocaleDateString('en-US', { month: 'short' }) + ' ’' + c.ends[i].slice(2, 4) : '', bars: [{ n: 'Sales growth', v, c: 'v' }] })), fmt: spct, cap: 1 };
+      const om = ys.map(y => y.margin), some = om.filter(fin).length > 2;
+      return { items: ys.map(y => ({ l: yr(y.fy), t: y.fy, bars: [{ n: 'Sales growth', v: y.growth, c: 'v' }] })), fmt: spct, cap: 1, over: some ? { n: 'Operating margin', v: om, fmt: pct } : null };
+    },
+    recurring(c) {
+      const L = { share: 'Subscriptions', deferred_revenue: 'Paid in advance', rpo: 'Signed orders' };
+      const p = Object.keys(L).map(k => (c.pairs || []).find(x => x.key === k)).filter(Boolean);
+      return { items: p.map(x => ({ l: L[x.key], stack: [{ n: cx.SYM, v: x.me }], them: x.them })), whole: x => x > 1 ? `${x.toFixed(1)}×` : pct(x), say: 'Share of a year’s sales', word: !p.length && (c.rows || [])[0] };
+    },
+    diversified() {
+      const m = S.biz.mix || {}, b = S.biz.buyers, part = (l, it) => it && it.length ? { l, stack: it.map(x => ({ n: x.label || x.name, v: x.share })) } : null, line = m.product || m.segment;
+      const who = b && (b.parts || []).length ? b.parts.map(x => ({ name: x.name, share: x.pct / 100 })) : null;
+      return { items: [who ? part('Customers', who) : b && b.none ? { l: 'Customers', stack: [], none: `No customer above ${pct(b.none)}`, few: ['None', `over ${pct(b.none)}`] } : null, part('Products', line && line.items), part('Places', S.biz.zones || (m.geo && m.geo.items))].filter(Boolean), whole: v => v < 0.005 ? '<1%' : pct(v), say: 'Share of sales' };
+    },
+    capital(c) {
+      const ys = (S.biz.years || []).filter(y => fin(y.capex));
+      return { items: ys.map(y => ({ l: yr(y.fy), t: y.fy })), lines: [{ n: 'Equipment per $1 of sales', v: ys.map(y => y.capex), c: 'v' }], ref: c.pair && fin(c.pair.them) ? c.pair.them : null, fmt: cents, cap: 1 };
+    },
+    cash() {
+      const ys = (S.biz.years || []).filter(y => fin(y.cash) || fin(y.profit)), cur = S.biz.currency || 'USD';
+      return { items: ys.map(y => ({ l: yr(y.fy), t: y.fy })), lines: [{ n: 'Cash', v: ys.map(y => y.cash), c: 'v' }, { n: 'Profit', v: ys.map(y => y.profit), c: 'g' }].filter(s => s.v.some(fin)), fmt: v => money(v, cur) };
+    },
+  };
   function quality() {
-    const by = Object.fromEntries(((S.biz && S.biz.scorecard) || []).map(c => [c.key, c])), out = [];
-    const num = t => { const m = /[−-]?[\d.]+/.exec(t || ''); return m ? parseFloat(m[0].replace('−', '-')) : null; };
-    const row = (c, re) => (c.rows || []).find(r => re.test(r[0])), lbl = t => `<span class="kf-n">${esc(t)}</span>`;
-    const bar = (l, w, v, c = 'v') => `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${c}" style="width:${Math.max(1.5, Math.min(100, w)).toFixed(1)}%"></i></span><b>${esc(v)}</b></div>`;
-    const share = (w, v, d) => `<div class="kb-share"><i style="width:${Math.max(1, Math.min(100, w)).toFixed(1)}%"></i></div><div class="kb-two"><b>${esc(v)}</b><span>${esc(d)}</span></div>`;
-    const add = (c, title, body) => { if (c && body) out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(c.tip)}>${title}</span></h3><div class="kb-m">${body}</div>${K.meter(3, c.grade == null ? -1 : c.grade, c.grade == null ? 'na' : VT[c.grade], c.grade == null ? 'No data' : c.label, (c.labels || [])[0], (c.labels || [])[2])}</div>`); };
-    const rec = by.recession, pre = by.predictable, rep = by.recurring, div = by.diversified, cap = by.capital, cash = by.cash, sea = by.seasonal;
-    if (rec) {
-      const s = (rec.rows || []).filter(r => /sales in/i.test(r[0])), debt = row(rec, /net debt/i), run = row(rec, /runway/i), crash = (rec.rows || []).map(r => [r[0], /^([−+-]?\d+)% vs/.exec(r[1])]).filter(r => r[1]);
-      add(rec, 'Recession resistance', s.length ? lbl(/industry/i.test(s[0][0]) ? 'Its industry’s sales in past recessions' : 'Sales in past recessions') + s.map(r => bar(/industry/i.test(r[0]) ? 'Industry' : r[0].replace(/sales in /i, ''), Math.abs(num(r[1])) * 2, r[1], num(r[1]) < 0 ? 'neg' : 'v')).join('') + (s.length < 2 && debt ? `<div class="kb-two"><span>${/cash/i.test(debt[1]) ? 'More cash than debt' : `Debt ${esc(debt[1])}`}</span></div>` : '')
-        : crash.length ? lbl('Stock in past crashes') + crash.slice(-2).map(r => bar(r[0], Math.abs(num(r[1][1])), r[1][1] + '%', num(r[1][1]) < 0 ? 'neg' : 'v')).join('') : run ? lbl('Cash runway') + share(num(run[1]) * 10, run[1], 'at the current pace') : debt ? lbl('Net debt') + `<div class="kb-two"><b>${esc(debt[1])}</b></div>` : '');
+    const list = answers().map(c => ({ c, g: GRAPHS[c.key](c) })).filter(({ g }) => g.word || g.items.length > (g.lines ? 1 : 0)), n = list.length;
+    show('sk-biz-score', n > 1); if (n < 2) return;
+    $('sk-biz-grid').className = `kbq n${n === 4 ? 4 : 3}`;
+    put($('sk-biz-grid'), list.map(({ c }) => `<div class="kbq-c"><h3><span data-m="biz:${c.key}" tabindex="0">${c.name}</span><b class="${VT[c.grade]}">${esc(c.label)}</b></h3><p id="bq-${c.key}-k"></p><div id="bq-${c.key}"></div></div>`).join(''));
+    list.forEach(({ c, g }) => chart('business', 'bq-' + c.key, box => graph(box, $(`bq-${c.key}-k`), g, c.name)));
+  }
+  function graph(box, key, g, name) {
+    const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;
+    if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
+    const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
+    const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
+    const legend = g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, g.fmt(end(s.v)))).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '');
+    const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
+    let s = '', tell = () => '', every = g.spread || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
+    if (g.items[0].stack) {   // whole columns: all of a year's sales, its parts from the bottom up
+      const bw = Math.min(92, w * 0.62), h = B - 16;
+      s = g.items.map((it, i) => {
+        const x = X(i) - bw / 2, y = v => B - Math.min(1, v) * h; let a = 0;
+        const parts = it.stack.map((p, j) => { const y0 = y(a), y1 = y(a += p.v), gap = j ? 1.5 : 0; return y0 - gap - y1 < 0.6 ? '' : `<rect x="${f(x)}" y="${f(y1)}" width="${f(bw)}" height="${f(y0 - gap - y1)}" style="fill:${it.stack.length > 1 ? shade(j, it.stack.length) : 'var(--k-v)'}" data-j="${j}"/>`; }).join('');
+        return `<g data-i="${i}"><clipPath id="bq${box.id}${i}"><rect x="${f(x)}" y="${f(B - h)}" width="${f(bw)}" height="${f(h)}" rx="8"/></clipPath><g clip-path="url(#bq${box.id}${i})"><rect x="${f(x)}" y="${f(B - h)}" width="${f(bw)}" height="${f(h)}" class="all" data-j="-1"/>${parts}</g>${it.few ? it.few.map((t, j) => `<text x="${f(X(i))}" y="${f(B - h / 2 - 3 + j * 16)}" class="in">${t}</text>`).join('') : Math.min(1, it.stack[0].v) * h > 18 ? `<text x="${f(X(i))}" y="${f(y(Math.min(1, it.stack[0].v) / 2) + 5)}" class="in w">${g.whole(it.stack[0].v)}</text>` : it.stack.length > 1 ? '' : `<text x="${f(X(i))}" y="${f(y(it.stack[0].v) - 8)}" class="in">${g.whole(it.stack[0].v)}</text>`}${fin(it.them) ? `<line x1="${f(x - 6)}" x2="${f(x + bw + 6)}" y1="${f(y(it.them))}" y2="${f(y(it.them))}" class="ref"/>` : ''}</g>`;
+      }).join('');
+      tell = (i, j) => { const it = g.items[i], p = it.stack[j], sum = it.stack.reduce((a, x) => a + x.v, 0);
+        return it.none ? told('', [['', '', it.none]]) : 'them' in it ? told(it.l, [['v', cx.SYM, g.whole(it.stack[0].v)], ...(fin(it.them) ? [['dash', 'Industry', g.whole(it.them)]] : [])]) : p ? told('', [['', p.n, g.whole(p.v)]]) : told('', [['', 'Everyone else', g.whole(Math.max(0, 1 - sum))]]); };
+    } else {
+      const T = g.over ? 58 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
+      let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (hi === lo) hi = 1;
+      const Y = x => T + (hi - x) / (hi - lo) * (B - T), z = f(Y(0)), id = 'bqc' + box.id;
+      if (g.lines) {
+        const P = g.lines.map(l => l.v.map((x, i) => fin(x) ? [n > 1 ? 5 + i / (n - 1) * (W - 10) : W / 2, Y(x)] : null).filter(Boolean)), d = P.map(p => K.curve(p)), last = P[0][P[0].length - 1];
+        s = `<defs><clipPath id="${id}"><rect x="0" y="4" width="${W}" height="${B - 2}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${B}"><stop offset="0" stop-opacity=".22"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/><g clip-path="url(#${id})">${P[0].length > 1 ? `<path d="${d[0]}L${f(last[0])},${z}L${f(P[0][0][0])},${z}Z" fill="url(#${id}g)"/>` : ''}${fin(g.ref) ? `<line x1="0" x2="${W}" y1="${f(Y(g.ref))}" y2="${f(Y(g.ref))}" class="ref"/>` : ''}${d.map((p, i) => `<path d="${p}" class="l ${g.lines[i].c}"/>`).reverse().join('')}</g>`;
+        tell = i => told(g.items[i].t, [...g.lines.filter(l => fin(l.v[i])).map(l => [l.c, g.lines.length > 1 ? l.n : '', g.fmt(l.v[i])]), ...(fin(g.ref) ? [['dash', 'Industry', g.fmt(g.ref)]] : [])]);
+      } else {
+        const most = Math.max(...g.items.map(x => x.bars.length)), bw = Math.min(g.spread ? 30 : 34, w * 0.66 / most), gap = most > 1 ? 3 : 0;
+        s = `<line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/>` + g.items.map((it, i) => `<g data-i="${i}">${it.bars.map((b, j) => {
+          if (!fin(b.v)) return ''; const k = it.bars.length, x = X(i) - (bw * k + gap * (k - 1)) / 2 + j * (bw + gap), y0 = Y(0), y1 = Y(Math.max(-cap, Math.min(cap, b.v))), h = Math.max(2, Math.abs(y1 - y0)), r = Math.min(5, bw / 3, h), up = b.v >= 0, e = up ? y0 - h : y0 + h, q = up ? r : -r;
+          return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>`; }).join('')}</g>`).join('');
+        if (g.over) { const o = g.over.v, ok = o.filter(fin), a = Math.max(-1, Math.min(...ok)), b = Math.max(...ok), y = x => 44 - (b > a ? (Math.max(a, x) - a) / (b - a) : 0.5) * 36, p = o.map((x, i) => fin(x) ? [X(i), y(x)] : null).filter(Boolean); s += `<path d="${K.curve(p)}" class="l ln"/>`; }
+        tell = i => told(g.items[i].t || g.items[i].l, [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
+      }
     }
-    if (pre) {
-      const g = pre.growth || [], fell = row(pre, /sales fell/i), mx = Math.max(...g.map(Math.abs), 0.01), top = Math.min(mx, 0.6), peak = sea && sea.grade === 0 && row(sea, /peak/i), unit = fell && /quarter/i.test(fell[0]) ? 'quarter' : 'year', m = fell && /(\d+) of (\d+)/.exec(fell[1]);
-      const lo = g.some(x => x < 0), hi = g.some(x => x > 0), z = lo && hi ? 62 : lo ? 0 : 100;   // where zero sits
-      add(pre, 'Predictability', m && (g.length ? lbl(`Sales growth each ${unit}`) + `<div class="kb-gr" style="--z:${z}%">${g.map(x => { const h = Math.max(4, Math.min(1, Math.abs(x) / top) * (x < 0 ? 100 - z : z)); return `<span><i class="${x < 0 ? 'dn' : ''}" style="top:${(x < 0 ? z : z - h).toFixed(1)}%;height:${h.toFixed(1)}%"></i></span>`; }).join('')}</div>` : lbl(`Sales by ${unit}`)) + `<div class="kb-two"><b>${+m[1] ? `Fell in ${m[1]} of ${m[2]}` : `Grew all ${m[2]}`}</b><span>${unit}s${peak ? `, busiest around ${esc(peak[1])}` : ''}</span></div>`);
-    }
-    if (rep) { const r = (rep.rows || [])[0]; add(rep, 'Recurring revenue', rep.pair ? lbl(rep.pair.name) + pair(rep.pair) : r ? lbl(r[0]) + `<div class="kb-two"><b>${esc(r[1])}</b></div>` : ''); }
-    if (div) add(div, 'Diversification', (r => r.length && lbl('Share of sales') + r.slice(0, 3).map(([l, v]) => [l, l === 'Largest region' && S.biz.top_zone > 0 ? pct(S.biz.top_zone) : v]).map(([l, v]) => bar(l.replace('Business segments', 'Lines of business').replace('Customers over 10%', 'Customers above 10%'), /%/.test(v) ? num(v) : v === 'One' ? 100 : 0, v)).join(''))(div.rows || []));
-    if (cap && cap.pair) add(cap, 'Capital needs', lbl(cap.pair.name) + pair(cap.pair, v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}¢`));
-    if (cash) { const c = row(cash, /per \$1/i), v = c && num(c[1].replace('$', '')), f = row(cash, /free cash/i); add(cash, 'Cash conversion', c && fin(v) ? lbl('Cash for every $1 of profit') + bar('Profit', 100 / Math.max(1, v), '$1.00', 'g') + bar('Cash', v / Math.max(1, v) * 100, c[1], v < 0 ? 'neg' : 'v') : f ? lbl('Last 3 years') + (cash.rows || []).map(([l, t]) => `<div class="kb-r plain"><span>${esc(l.replace(/, last 3 years/, ''))}</span><b class="${/loss|negative/i.test(t) ? 'dn' : ''}">${esc(t)}</b></div>`).join('') : ''); }
-    show('sk-biz-score', out.length > 0);
-    put($('sk-biz-grid'), out.join('')); $('sk-biz-grid').className = 'kv-grid n' + (out.length % 3 === 0 ? 3 : out.length % 4 === 0 ? 4 : out.length > 3 ? 3 : out.length);
+    const lx = i => g.lines ? 5 + (n > 1 ? i / (n - 1) : 0.5) * (W - 10) : X(i); if (g.lines) every = Math.max(1, Math.ceil(34 / (W / n)));
+    s += g.items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f(lx(i))}" y="${H - 5}" ${g.lines && (i === 0 || i === n - 1) ? `style="text-anchor:${i ? 'end' : 'start'}"` : ''}>${esc(it.l)}</text>`).join('');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}">${s}<line class="cross" y1="4" y2="${B}"/></svg>`; key.innerHTML = legend;
+    const svg = box.firstChild, cross = svg.lastChild; let was = '';
+    const go = e => {
+      const x = e.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(n - 1, g.lines ? Math.round((x - 5) / ((W - 10) / Math.max(1, n - 1))) : Math.floor(x / w))), part = g.items[i].stack ? e.target.closest('[data-j]') : null, j = part ? +part.dataset.j : g.items[i].stack ? 0 : null, now = `${i}.${j}`;
+      if (now === was) return; was = now; svg.classList.add('on'); key.innerHTML = tell(i, j);
+      svg.querySelectorAll('[data-i]').forEach(c => c.classList.toggle('cur', +c.dataset.i === i)); svg.querySelectorAll('[data-j]').forEach(c => c.classList.toggle('off', g.items[i].stack.length > 1 && +c.dataset.j !== j && !!c.closest('.cur')));
+      if (g.lines) { cross.setAttribute('x1', lx(i)); cross.setAttribute('x2', lx(i)); }
+    };
+    const out = () => { was = ''; svg.classList.remove('on'); key.innerHTML = legend; svg.querySelectorAll('.cur,.off').forEach(c => c.classList.remove('cur', 'off')); };
+    svg.onpointermove = go; svg.onpointerdown = go; svg.onpointerleave = out; svg.onpointercancel = out;
   }
 
   // ── Business: Moat ──────────────────────────────────────────────────────

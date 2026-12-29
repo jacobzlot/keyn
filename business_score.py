@@ -170,9 +170,10 @@ def predictability(hist, quarters=()):
         # sharp margin drops hurt; steady improvement doesn't
         if min(b - a for a, b in zip(margins, margins[1:])) < -0.08 and grade:
             grade -= 1
-    # growth: each period's own figure, for the little chart
+    # growth: each period's own figure, for the chart; ends: when each quarter closed
     return {**_item("predictable", "Predictability", grade, ["Volatile", "Mixed", "Steady"], rows, tip),
-            "growth": [round(g, 3) for g in growth]}
+            "growth": [round(g, 3) for g in growth],
+            **({"ends": [e.isoformat() for e, _ in _quarter_yoy(quarters)][-8:]} if unit == "Quarters" else {})}
 
 
 RECURRING_TIP = ("Revenue that repeats without a new sale: subscriptions, services, rent, premiums and "
@@ -211,6 +212,7 @@ def recurring(mix, facts, industry=None, base=None):
         fig = {k: v for k, v in recurring_figures(mix, facts, industry).items() if v is not None}
         k = max(fig, key=fig.get)   # the measure that shows the most, on a tie the first
         item["pair"] = {"name": RECURRING_NAMES[k], "me": fig[k], "them": base.get(k)}
+        item["pairs"] = [{"key": k, "me": v, "them": base.get(k)} for k, v in fig.items()]
         return item
     industry_grade = base.get("grade")
     for pat, grade, what in INDUSTRY_RECURRING:
@@ -349,6 +351,21 @@ def industry_figures(companies):
         if "grade" in g:
             g["grade"] = round(g["grade"])
     return med
+
+
+def years(hist, n=10):
+    """The last n fiscal years behind the answers, oldest first: sales growth, operating margin, equipment spending
+    as a share of sales, profit and free cash flow (None where the filings don't say)."""
+    grew = dict(_yoy(hist))
+    out = []
+    for h in hist[-n:]:
+        rev, capex, ocf = h.get("revenue"), h.get("capex"), h.get("op_cash_flow")
+        share = lambda v: round(v / rev, 4) if v is not None and rev and rev > 0 else None
+        g = grew.get(h["period_end"])
+        out.append({"fy": h.get("fiscal_year") or h["period_end"].year, "growth": None if g is None else round(g, 4),
+                    "margin": share(h.get("operating_income")), "capex": share(None if capex is None else abs(capex)),
+                    "profit": h.get("net_income"), "cash": None if ocf is None else ocf - abs(capex or 0)})
+    return out
 
 
 def cash_conversion(hist, fund=None):

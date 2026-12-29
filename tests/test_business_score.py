@@ -2,6 +2,7 @@
 Recurring revenue and capital needs, each against the industry (business_score.py).
   python -m unittest discover tests
 """
+import datetime
 import unittest
 
 import business_score as b
@@ -17,6 +18,32 @@ def company(share=None, rpo=None, advance=None, capex=None, industry="Tools"):
             "hist": [{"revenue": 100, "capex": capex}] * 3}
 
 
+class Years(unittest.TestCase):
+    def row(self, y, **kw):
+        return {"period_end": datetime.date(y, 12, 31), "fiscal_year": y, **kw}
+
+    def test_figures_of_each_year(self):
+        a, z = b.years([self.row(2023, revenue=100, operating_income=-10, capex=-5, net_income=8, op_cash_flow=20),
+                        self.row(2024, revenue=150, operating_income=30, capex=15, net_income=9, op_cash_flow=20)])
+        self.assertEqual(a, {"fy": 2023, "growth": None, "margin": -0.1, "capex": 0.05, "profit": 8, "cash": 15})
+        self.assertEqual(z, {"fy": 2024, "growth": 0.5, "margin": 0.2, "capex": 0.1, "profit": 9, "cash": 5})
+
+    def test_what_a_filing_leaves_out(self):
+        self.assertEqual(b.years([self.row(2024, revenue=0, capex=5, op_cash_flow=None)]),
+                         [{"fy": 2024, "growth": None, "margin": None, "capex": None, "profit": None, "cash": None}])
+
+    def test_last_ten_and_growth_from_the_year_before_them(self):
+        y = b.years([self.row(2000 + i, revenue=100 * 2 ** i) for i in range(15)])
+        self.assertEqual([x["fy"] for x in y], list(range(2005, 2015)))
+        self.assertEqual(y[0]["growth"], 1)
+
+    def test_quarters_carry_their_dates(self):
+        q = [(datetime.date(2022 + i // 4, 3 * (i % 4) + 3, 28), 100 + i) for i in range(12)]
+        c = b.predictability([], q)
+        self.assertEqual((len(c["growth"]), c["ends"][-1]), (8, "2024-12-28"))
+        self.assertNotIn("ends", b.predictability([self.row(2010 + i, revenue=100 + i) for i in range(9)]))
+
+
 class Pairs(unittest.TestCase):
     def setUp(self):
         self.fig = b.industry_figures([company(share=i / 10, rpo=10 * i, capex=i) for i in range(1, 6)]
@@ -24,6 +51,11 @@ class Pairs(unittest.TestCase):
 
     def pair(self, c, base=None):
         return b.recurring(c["mix"], c["facts"], c["industry"], base).get("pair")
+
+    def test_every_measure_against_its_industry(self):
+        c = company(share=0.5, rpo=20)
+        got = b.recurring(c["mix"], c["facts"], c["industry"], {"share": 0.3})["pairs"]
+        self.assertEqual(got, [{"key": "share", "me": 0.5, "them": 0.3}, {"key": "rpo", "me": 0.2, "them": None}])
 
     def test_medians_of_those_that_report(self):
         tools, sector = self.fig["industry", "Tools"], self.fig["sector", "Industrials"]
