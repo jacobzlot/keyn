@@ -19,7 +19,7 @@ from datetime import date
 
 import requests
 
-from jobs import sec_index
+from jobs import renumbered, sec_index
 from jobs.common import log, sec_get
 
 ANNUAL_FORMS = ("10-K", "20-F", "40-F", "10-KT")
@@ -259,11 +259,14 @@ def latest_annual(cik):
 
 def fetch(cik):
     try:
-        found = latest_annual(cik)
+        for src in renumbered.numbers(cik):   # the last annual report can be under an earlier number
+            found = latest_annual(src)
+            if found:
+                break
         if not found or not found[3]:
             return cik, None, found, None
         acc, form, filed, inst, lab = found
-        base = dict(cik=cik, acc=acc.replace("-", ""))
+        base = dict(cik=src, acc=acc.replace("-", ""))
         inst_b = sec_get(ARCHIVE.format(name=inst, **base), timeout=60).content
         lab_b = sec_get(ARCHIVE.format(name=lab, **base), timeout=60).content if lab else None
         return cik, extract(inst_b, lab_b), found, None

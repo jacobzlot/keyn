@@ -44,7 +44,7 @@ from datetime import datetime, timedelta, timezone
 
 import db
 from jobs import (analyst_scores, analysts, balance_sheet, brokers, business, etf_holdings, financials, fund_costs, fund_daily, history, indexes, insiders,
-                  institutions, keyn_index, longhistory, macro, markets, news, premarket, pricestats, prices, profiles, screen_alerts,
+                  institutions, keyn_index, longhistory, macro, markets, news, premarket, pricestats, prices, profiles, renumbered, screen_alerts,
                   sec_events, sp500, technicals, universe)
 from jobs.common import http, log
 
@@ -55,6 +55,9 @@ JOBS = {"universe": universe.run, "prices": prices.run, "history": history.run,
         "profiles": profiles.run, "longhistory": longhistory.run, "pricestats": pricestats.run, "indexes": indexes.run,
         "markets": markets.run, "macro": macro.run, "premarket": premarket.run, "sec_events": sec_events.run,
         "analyst_scores": analyst_scores.run, "brokers": brokers.run, "screen_alerts": screen_alerts.run}
+
+# jobs that also read the filings under a company's earlier SEC number; the first of the night looks for new pairs
+RENUMBERED = ("balance_sheet", "financials", "business", "sec_events")
 
 # job -> hours after which a missing success counts as stale
 MAX_AGE_HOURS = {"universe": 24 * 8, "prices": 24 * 4,  # 4 days covers long weekends
@@ -91,6 +94,8 @@ def run_job(name, **kw):
         conn.commit()
         log(f"{name}: started (run {run_id})")
         try:
+            if name in RENUMBERED:
+                (renumbered.sync if name == "balance_sheet" else renumbered.load)(conn)
             rows = JOBS[name](conn, **kw)
         except Exception as e:
             conn.rollback()

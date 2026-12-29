@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 import leadership
-from jobs import sec_index
+from jobs import renumbered, sec_index
 from jobs.common import get, log, sec_get
 
 JOB = "sec_events"
@@ -167,6 +167,7 @@ def _day(s):
 
 
 def _url(cik, f):
+    cik = f.get("cik", cik)
     if not f["primaryDocument"]:   # filings before about 2001: one text file for the whole submission
         return f"https://www.sec.gov/Archives/edgar/data/{cik}/{f['accessionNumber']}.txt"
     return ARCHIVE.format(cik=cik, acc=f["accessionNumber"].replace("-", ""), doc=f["primaryDocument"])
@@ -181,6 +182,9 @@ def read(cik, first_trade, have):
     """New values for one company (only the keys it could work out)."""
     d = sec_get(SUBMISSIONS.format(f"CIK{cik:010d}.json")).json()
     rows = _rows(d["filings"]["recent"])
+    old = renumbered.before(cik)
+    if old:   # what it filed under an earlier number
+        rows += [{**f, "cik": old} for f in _rows(sec_get(SUBMISSIONS.format(f"CIK{old:010d}.json")).json()["filings"]["recent"])]
     out = {}
     rel = [f for f in rows if f["form"] == "8-K" and "2.02" in (f["items"] or "").split(",")]
     if rel:

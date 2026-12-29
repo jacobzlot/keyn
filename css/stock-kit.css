@@ -287,7 +287,6 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kbc-l b { font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; }
 
 /* ── Moat: the four edges, direction ── */
-.kdir { display: flex; flex-direction: column; } .kdir .fm-n { margin: 12px 0 18px; } .kdir > div:last-child { margin-top: auto; }
 .kb { display: flex; flex-direction: column; }
 .kb h3 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; margin-bottom: 18px; }
 .kb .kf-n { margin-bottom: 12px; white-space: normal; min-height: 18px; }

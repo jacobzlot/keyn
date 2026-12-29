@@ -210,7 +210,7 @@ def industry_context(all_stats, meta):
                     "n": {fy: v["n"] for fy, v in by.items() if v["n"] >= 5},
                     "ahead": statistics.median(ahead) if len(ahead) >= 5 else None,
                     "grew": statistics.median(grew) if len(grew) >= 5 else None,
-                    "rank": {cik: i + 1 for i, (_, cik) in enumerate(usd)}, "count": len(usd), "size": len(members),
+                    "top": usd[:6], "rank": {cik: i + 1 for i, (_, cik) in enumerate(usd)}, "count": len(usd), "size": len(members),
                     "ret_by_year": {fy: m["ret"] for fy, m in med.items() if m["ret"] is not None}}
     return ctx
 
@@ -401,6 +401,9 @@ def sources(st, sig, ctx, grp, cik):
                                 f"{abs(round(sig['d_share'] * 100, 1))} points over 3 years."})
         out.append({"key": "scale", "title": "Scale", "q": "Does size help?", "verdict": v,
                     "value": f"{_p(sh)} of industry sales", "points": pts[:3], "share": sh, "place": rank, "of": count,
+                    # the biggest sellers, itself with the share above: [[cik, share of the industry's sales], ...]
+                    "top": [[c, sh if c == cik else rev / tot] for rev, c in (ctx or {}).get("top") or []
+                            if (tot := ((ctx or {}).get("rev") or {}).get(last["fy"]))],
                     # the average share is an equal split between the companies counted that year
                     "pair": {"name": "Share of its industry’s sales", "me": sh, "them_name": "Industry average",
                              "them": 1 / n if (n := ((ctx or {}).get("n") or {}).get(last["fy"])) else None}})
@@ -467,6 +470,8 @@ def score(st, ctx=None, industry_name=None, cik=None, ref=None, usd=True, name="
     ry = ctx.get("ret_by_year") or {}
     for x in out["series"]:
         x["ind"] = ry.get(x["fy"])
+        for k in ("gm", "om"):
+            x[k + "_ind"] = ((ctx.get("med") or {}).get(x["fy"]) or {}).get(k)
     rets = st["rets"]
     sig = signals(st, ctx, usd) if len(rets) >= 2 else None
     sc = size_score(sig, ref or {}) if sig else None

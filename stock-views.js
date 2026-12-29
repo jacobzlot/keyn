@@ -81,6 +81,7 @@
       return metricCard(M(r[5]).key ? M(r[5]) : null, r[0], r[3], r[4]);
     }
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
+    if (key.startsWith('mt:')) return moatCard(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -646,9 +647,9 @@
     if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
-    const legend = g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, g.fmt(end(s.v)))).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '');
+    const legend = g.halves ? g.halves.map(h => dot(h.c, h.n, g.fmt(h.v))).join('') : g.own ? dot('v', g.own, g.fmt(g.me)) : g.items[0].stack ? `<span>${g.say}</span>${g.items.some(x => fin(x.them)) ? dot('dash', 'Industry') : ''}` : g.lines ? g.lines.map(s => dot(s.c, s.n, g.fmt(end(s.v)))).join('') + (fin(g.ref) ? dot('dash', 'Industry', g.fmt(g.ref)) : '') : kinds.map(b => dot(b.c, b.n, g.spread ? '' : g.fmt(end(bars.map(x => x.v))))).join('') + (g.over ? dot('ln', g.over.n, g.over.fmt(end(g.over.v))) : '') + (g.note ? `<span>${esc(g.note[0])} <b>${esc(g.note[1])}</b></span>` : '');
     const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
-    let s = '', tell = () => '', every = g.spread || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
+    let s = '', tell = () => '', every = g.spread || g.own || g.items[0].stack ? 1 : Math.ceil(Math.max(...g.items.map(x => x.l.length)) * 6.6 / w + 0.25);
     if (g.items[0].stack) {   // whole columns: all of a year's sales, its parts from the bottom up
       const bw = Math.min(92, w * 0.62), h = B - 16;
       s = g.items.map((it, i) => {
@@ -671,6 +672,7 @@
         s = `<line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/>` + g.items.map((it, i) => `<g data-i="${i}">${it.bars.map((b, j) => {
           if (!fin(b.v)) return ''; const k = it.bars.length, x = X(i) - (bw * k + gap * (k - 1)) / 2 + j * (bw + gap), y0 = Y(0), y1 = Y(Math.max(-cap, Math.min(cap, b.v))), h = Math.max(2, Math.abs(y1 - y0)), r = Math.min(5, bw / 3, h), up = b.v >= 0, e = up ? y0 - h : y0 + h, q = up ? r : -r;
           return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>`; }).join('')}</g>`).join('');
+        if (g.halves) s += g.halves.map(h => h.at.length ? `<line x1="${f(X(h.at[0]) - w / 2 + 3)}" x2="${f(X(h.at[h.at.length - 1]) + w / 2 - 3)}" y1="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" y2="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" class="ref"/>` : '').join('');
         if (g.over) { const o = g.over.v, ok = o.filter(fin), a = Math.max(-1, Math.min(...ok)), b = Math.max(...ok), y = x => 44 - (b > a ? (Math.max(a, x) - a) / (b - a) : 0.5) * 36, p = o.map((x, i) => fin(x) ? [X(i), y(x)] : null).filter(Boolean); s += `<path d="${K.curve(p)}" class="l ln"/>`; }
         tell = i => told(g.items[i].t || g.items[i].l, [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
       }
@@ -691,13 +693,46 @@
 
   // ── Business: Moat ──────────────────────────────────────────────────────
   const LEVELS = ['None', 'Thin', 'Narrow', 'Wide'], VERD = ['None', 'Some', 'Strong'];
-  // The company's figure over its industry's, on one scale
   const small = v => v > 0 && v < 0.001 ? '<0.1%' : pct(v, v && Math.abs(v) < 0.01 ? 1 : 0);
-  const pair = (p, f = small) => {
-    const mx = p.them == null ? Math.max(Math.abs(p.me), 1) : Math.max(Math.abs(p.me), Math.abs(p.them), 0.0001);
-    const bar = (n, v, c) => `<div class="kb-r"><span>${esc(n)}</span><span class="kb-t"><i class="${c}${v < 0 ? ' neg' : ''}" style="width:${Math.max(1.5, Math.abs(v) / mx * 100).toFixed(1)}%"></i></span><b>${esc(f(v))}</b></div>`;
-    return bar(cx.SYM, p.me, 'v') + (p.them == null ? '' : bar(p.them_name || 'Industry', p.them, 'g'));
+  const pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`;
+  const ahead = y => y >= 1 ? `${y.toFixed(1)} years` : y * 12 < 1 ? 'under a month' : `${Math.round(y * 12)} month${Math.round(y * 12) === 1 ? '' : 's'}`;
+  // The graph of each edge (drawn by graph(), like the ones of Business quality)
+  const EDGES = {
+    pricing: () => against('Gross margin', 'gm'),
+    cost: () => against(S.moat.financial ? 'Profit margin' : 'Operating margin', 'om'),
+    lockin(s) {
+      const ys = S.moat.series.filter(r => fin(r.growth));
+      return { items: ys.map(r => ({ l: yr(r.fy), t: r.fy, bars: [{ n: 'Sales growth', v: r.growth, c: 'v' }] })), fmt: spct, cap: 1, note: s.ahead ? ['Signed ahead', ahead(s.ahead)] : null };
+    },
+    scale(s) {
+      const top = (s.top || []).map(x => ({ n: x.symbol, v: x.share, me: x.symbol === cx.SYM })); if (!top.some(x => x.me)) top.splice(5, 9, { n: cx.SYM, v: s.share, me: true });
+      return { items: top.map(x => ({ l: x.n, bars: [{ n: '', v: x.v, c: x.me ? 'v' : 'g' }] })), fmt: small, own: 'Share of industry sales', me: s.share };
+    },
   };
+  function against(n, k) {
+    const ys = S.moat.series.filter(r => fin(r[k])), ind = ys.map(r => r[k + '_ind']);
+    return { items: ys.map(r => ({ l: yr(r.fy), t: r.fy })), lines: [{ n, v: ys.map(r => r[k]), c: 'v' }, { n: 'Industry', v: ind, c: 'g' }].filter(l => l.v.some(fin)), fmt: small, cap: 1 };
+  }
+  // Which way it is going: the last 3 years beside the 3 before, a bar a year
+  const MOVES = {
+    ret: ['Return lead', 'How much more it earns on the money invested than its industry does, in percentage points.', '3 points or more is a change.'],
+    gm: ['Gross margin lead', 'How much more of each sale is left after the cost of the product than in its industry, in percentage points.', '2 points or more is a change.'],
+    share: ['Share of industry sales', 'Its sales as a part of what the companies in its industry sell together.', 'A tenth more or less, and at least half a point, is a change.'],
+  };
+  const moves = () => ((S.moat && S.moat.direction && S.moat.direction.nums) || []).filter(x => x.years && x.years.length > 1);
+  function lead({ key, years, then, now }) {
+    const sh = key === 'share', late = r => r.fy > S.moat.fy - 3, f = sh ? small : pts;
+    return { items: years.map(r => ({ l: yr(r.fy), t: r.fy, bars: [{ n: '', v: r.v, c: late(r) ? 'v' : 'l' }] })), fmt: f, cap: sh ? 0 : 1,
+      halves: [['l', sh ? '3 years ago' : '3 years before', then], ['v', sh ? 'Now' : 'Last 3 years', now]].map(([c, n, v]) => ({ c, n, v, at: sh ? [] : years.map((r, i) => late(r) === (c === 'v') ? i : -1).filter(i => i >= 0) })) };
+  }
+  function moatCard(key) {
+    const s = ((S.moat || {}).sources || []).find(x => x.key === key), m = moves().find(x => x.key === key), row = ([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`;
+    if (m) { const f = key === 'share' ? small : pts, [t, say, rule] = MOVES[key]; return { html: `<b class="kp-t">${t}</b><p>${say} ${rule}</p><dl class="kp-l">${[[key === 'share' ? '3 years ago' : 'Average, 3 years before', f(m.then)], [key === 'share' ? 'Now' : 'Average, last 3 years', f(m.now)]].map(row).join('')}</dl>` }; }
+    if (!s) return null;
+    const p = s.pair, grew = (s.years || []).filter(Boolean).length, rows = [[cx.SYM, small(p.me)], ...(p.them == null ? [] : [[p.them_name || 'Industry', small(p.them)]])];
+    if (s.place) rows.push(['Rank by sales', `#${s.place} of ${s.of}`]); if (s.ahead && s.years.length) rows.push(['Years sales grew', `${grew} of ${s.years.length}`]);
+    return { html: `<b class="kp-t">${esc(s.title)}</b><p>${esc(s.q)}</p><span class="kp-s">${esc(p.name)}</span><dl class="kp-l">${rows.map(row).join('')}</dl>` };
+  }
   // A verdict on a scale from least to most: a hairline at the first step, opening up to the last. The company's own step is filled
   function widening(box, steps, on, tn, label) {
     const n = steps.length, H = innerWidth < 760 ? 170 : 240;
@@ -713,14 +748,10 @@
     const lv = LEVELS.indexOf(d.level);
     put($('mt-top'), topline('How wide is its moat?', null, '', `FY${d.fy}`) + `<div class="sk-ph-name">${d.level === 'None' ? 'No moat' : esc(d.level)}<small>${d.score.toFixed(1)}<i>/10</i></small></div>`);
     if (lv >= 0) chart('moat', 'mt-hill', b => widening(b, LEVELS, lv, 'v', `${cx.SYM}: ${LEVELS[lv]}, ${d.score.toFixed(1)} out of 10`));
-    // the four edges, each as one picture
-    const src = (d.sources || []).filter(s => s.pair && s.pair.me != null);
-    show('mt-src-card', src.length > 0);
-    put($('mt-src'), src.map(s => {
-      // what the verdict also weighs, beyond the two bars
-      const more = s.place ? ` #${s.place} of ${s.of} companies by sales.` : s.ahead && s.years.length ? ` Sales grew in ${s.years.filter(Boolean).length} of the last ${s.years.length} years.` : '';
-      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(s.q + more)}>${esc(s.title)}</span></h3><div class="kb-m"><span class="kf-n">${esc(s.pair.name)}</span>${pair(s.pair)}</div>${K.meter(3, s.verdict, VT[s.verdict] || 'na', s.verdict == null ? 'No data' : VERD[s.verdict], 'None', 'Strong')}</div>`; }).join(''));
-    $('mt-src').className = 'kv-grid n' + src.length;
+    const block = (key, name, word, tone) => `<div class="kbq-c"><h3><span data-m="mt:${key}" tabindex="0">${esc(name)}</span><b class="${tone}">${word}</b></h3><p id="mt-${key}-k"></p><div id="mt-${key}-g"></div></div>`;
+    const grid = (id, l) => { put($(id), l.map(x => block(x.key, x.name, x.word, x.tone)).join('')); $(id).className = `kbq n${l.length % 2 ? 3 : 4}`; l.forEach(x => chart('moat', `mt-${x.key}-g`, b => graph(b, $(`mt-${x.key}-k`), x.g, x.name))); };
+    const src = (d.sources || []).filter(s => s.pair && s.pair.me != null && EDGES[s.key]).map(s => ({ key: s.key, name: s.title, word: s.verdict == null ? 'No data' : VERD[s.verdict], tone: VT[s.verdict] || '', g: EDGES[s.key](s) })).filter(x => x.g.items.length > (x.g.lines ? 1 : 0));
+    show('mt-src-card', src.length > 0); if (src.length) grid('mt-src', src);
     // returns against the industry: the shaded gap is the moat
     const ser = (d.series || []), known = ser.filter(r => fin(r.ret)), items = ser.map(r => ({ l: 'FY' + String(r.fy).slice(-2), t: 'Fiscal ' + r.fy })), n = ser.length - 1, clip = v => fin(v) ? Math.max(-1, Math.min(2, v)) : null;
     show('mt-ret', known.length > 1);
@@ -728,23 +759,11 @@
         read: i => { const r = ser[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: pp(r.ret) }, { k: 'Industry', sw: 'g', v: pp(r.ind) }]; }, when: i => items[i == null ? n : i].t,
         draw: (box, pick) => K.lines(box, { items, series: [{ name: cx.SYM, v: ser.map(r => clip(r.ret)), look: 'main' }, { name: 'Industry', v: ser.map(r => clip(r.ind)), look: 'grey' }], gap: true, axis: pp, fmt: pp, H: 260, label: `${d.measure} by year, against the industry`, pick }) })); }
     cx.lockNote($('mt-two-g'), 'sk-moat-lock', 'full_history', d.history && d.history.hidden > 0 ? { title: `Showing the last ${d.history.years} years`, body: 'The full record is part of Keyn Unlocked.' } : null);
-    // which way it is going: each lead over the last 6 years. The colour is the verdict: 3-year averages for the leads, 3 years apart for the share
-    const dn = d.direction, NM = { ret: ['Return lead', 'How much more it earns on the money invested than its industry does, in percentage points. The verdict compares the latest 3 years with the years before: 3 points or more is a change.'], gm: ['Gross margin lead', 'How much more of each sale is left after the cost of the product than in its industry, in percentage points. The verdict compares the latest 3 years with the years before: 2 points or more is a change.'], share: ['Share of industry sales', 'Its sales as a part of what the companies in its industry sell together. The verdict compares it with 3 years earlier: a tenth more or less, and at least half a point, is a change.'] };
-    const pts = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)} pts`, nums = ((dn && dn.nums) || []).filter(x => x.years && x.years.length > 1);
+    const dn = d.direction, nums = moves();
     show('mt-dir', nums.length > 0);
     if (nums.length) {
       put($('mt-dir-top'), topline('Is the moat growing?', dn.level, { Widening: 'good', Stable: 'ok', Narrowing: 'bad' }[dn.level]));
-      // one chart for each: a bar a year with its figure, then the figures behind the verdict
-      const old = $('mt-dir-body').dataset.k, ks = nums.map(x => x.key).join(); if (old !== ks) { $('mt-dir-body').dataset.k = ks; $('mt-dir-body').innerHTML = nums.map(x => `<div class="kdir"><div id="mt-dir-${x.key}"></div><p class="fm-n"></p><div></div></div>`).join(''); }
-      nums.forEach(({ key, move, years, then, now }) => {
-        const sh = key === 'share', f = sh ? v => pct(v, v < 0.1 ? 1 : 0) : pts, bare = v => f(v).replace(' pts', ''), n = years.length - 1, el = $('mt-dir-' + key), c = v => sh ? '' : dir(v);
-        const say = !fin(then) || !fin(now) ? '' : sh ? `${f(now)} now, ${f(then)} 3 years earlier` : `${f(now)} on average over the last 3 years, ${f(then)} before that`;
-        chart('moat', 'mt-dir-' + key, b => K.figure(b, { title: NM[key][0], tip: NM[key][1],
-          read: i => { const k = i == null ? n : i, p = years[k - 1], ch = p ? years[k].v - p.v : null; return [{ k: sh ? 'Share' : years[k].v < 0 ? 'Behind its industry' : 'Ahead of its industry', sw: years[k].v < 0 ? 'r' : 'vs', v: f(years[k].v), d: fin(ch) ? `${pts(ch)} in a year` : '', dc: dir(ch) }]; }, when: i => `Fiscal ${years[i == null ? n : i].fy}`,
-          draw: (box, pick) => K.cols(box, { items: years.map(r => ({ l: 'FY' + String(r.fy).slice(-2) })), series: [{ v: years.map(r => r.v), look: 'soft' }], axis: v => sh ? pct(v) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}`, top: i => bare(years[i].v), H: 230, label: `${NM[key][0]}. ${years.map(r => `FY${r.fy}: ${f(r.v)}`).join(', ')}`, pick }) }));
-        put(el.nextElementSibling, say); put(el.nextElementSibling.nextElementSibling, K.meter(3, move + 1, ['bad', 'ok', 'good'][move + 1], ['Shrinking', 'Steady', 'Growing'][move + 1], 'Shrinking', 'Growing'));
-      });
-      $('mt-dir-body').className = 'kv-grid n' + nums.length;
+      grid('mt-dir-body', nums.map(x => ({ key: x.key, name: MOVES[x.key][0], word: ['Shrinking', 'Steady', 'Growing'][x.move + 1], tone: VT[x.move + 1], g: lead(x) })));
     }
     const peers = (d.peers || []).filter(p => fin(p.score)); show('mt-peers', peers.length > 1);
     show('mt-two', known.length > 1 || peers.length > 1); $('mt-two-g').className = 'kv-grid' + (known.length > 1 && peers.length > 1 ? '' : ' n1');
