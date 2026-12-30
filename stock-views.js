@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (key.startsWith('dv:')) return proofCard(dvCards, key.slice(3));
+    if (/^(dv|si):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
@@ -248,7 +248,6 @@
   // What a share was paid each year and what the next 12 months pay at today's rate; beside it what an owner asks next:
   // the yield, whether the dividend grows, whether the business can afford it, and the buybacks. A company without a
   // dividend shows its buybacks instead
-  let dvCards = [];
   function dividends() {
     const st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ph = S.phase || {}, ser = ph.series || [], z = ser[ser.length - 1], cash = v => money(v, histCur()), live = S.live || {}, code = q.currency || live.currency || 'USD', pence = code === 'GBp' ? 100 : 1, each = v => v ? K.perShare(v, pence > 1 ? 'GBP' : code) : 'None', short = t => day(t, { month: 'short', day: 'numeric' });
     const yr = ((S.prof && S.prof.dividends) || []).map(([y, v, , , r]) => ({ y, v: v && v / pence, r: (r || v) && (r || v) / pence })), last = yr[yr.length - 1], uneven = (((S.prof && S.prof.dividends) || [])[0] || [])[5] && last.v > 0, near = !last || !last.v || (st.dividend_rate / last.v < 4 && st.dividend_rate / last.v > 0.25), at = st.dividend_rate > 0 && near && !uneven ? st.dividend_rate : null;
@@ -273,7 +272,7 @@
         g: { fmt: v => v ? cash(v) : 'None', items: bs.map(r => ({ ...at0(r), bars: [{ n: 'Spent', c: 'v', v: r.buybacks || 0 }] })), ...(over ? { over: { n: 'Shares', say: 'Shares', fmt: K.short, v: many } } : {}) } }); }
     const ys = ((S.prof && S.prof.dividends) || []).filter(r => r[1] && r[3]);
     if (l.length < 3 && paying && ys.length > 2) l.splice(1, 0, { key: 'yield', name: 'Dividend yield', word: `${pct(yld, 1)} now`, tone: '', card: ['A year of dividends as a share of the price. It rises when the dividend grows, and also when the price falls.', []], g: { fmt: v => pct(v, 1), key: [['v', 'Now', pct(yld, 1)]], items: [...ys.map(r => ({ l: '’' + String(r[0]).slice(2), t: String(r[0]) })), { l: 'Now', t: 'Now' }], lines: [{ n: 'Yield', c: 'v', v: [...ys.map(r => r[1] / r[3]), yld] }] } });
-    dvCards = l.map(x => ({ ...x, say: x.card[0], card: x.card[1] })); graphs('dividends', 'dv-grid', 'dv', l);
+    graphs('dividends', 'dv-grid', 'dv', l.map(x => ({ ...x, say: x.card[0], card: x.card[1] })));
   }
   // Share count by year: only the stretch on one share basis. The Management page draws it too
   function shareRun() {
@@ -587,7 +586,9 @@
     list.forEach(({ c, g }) => chart('about', 'bq-' + c.key, box => graph(box, $(`bq-${c.key}-k`), g, c.name)));
   }
   // A grid of them: the name (its card opens on pointing), the answer, the key and the graph
+  const made = {};
   function graphs(page, id, pre, l) {
+    made[pre] = l;
     put($(id), l.map(x => `<div class="kbq-c"><h3><span data-m="${pre}:${x.key}" tabindex="0">${esc(x.name)}</span><b class="${x.tone}">${esc(x.word)}</b></h3><p id="${pre}-${x.key}-k"></p><div id="${pre}-${x.key}-g"></div></div>`).join(''));
     $(id).className = `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
   }
