@@ -37,7 +37,7 @@ def all_splits(long_splits, profile):
 
 
 def dividend_years(divs, days, closes, today, n=10):
-    """[[year, paid for each share, payments, average price]] ascending, the last n calendar years. divs: [[day, amount]]
+    """[[year, paid for each share, payments, average price, paid without specials]] ascending, the last n calendar years. divs: [[day, amount]]
     and closes: weekly, both on today's shares (price_long). A year without payments counts as 0, one whose payments are
     partly missing as None. This year is left out until it has as many payments as the last one: half a year would look
     like a cut."""
@@ -53,16 +53,21 @@ def dividend_years(divs, days, closes, today, n=10):
             paid.setdefault(y, []).append(paid[y + 1].pop(0))
         elif count(y) == usual + 1 and count(y + 1) == usual - 1 and paid[y][-1][0] >= "12-15":
             paid.setdefault(y + 1, []).insert(0, paid[y].pop())
-    last = today.year if count(today.year) >= max(1, count(today.year - 1)) else today.year - 1
-    if 0 < count(last) < count(last - 1):
+    due = lambda y: max(1, min(usual, count(y - 1)))   # a special made last year one longer: this one isn't short
+    last = today.year if count(today.year) >= due(today.year) else today.year - 1
+    if 0 < count(last) < due(last):
         last -= 1
     price = {}
     for d, c in zip(days or [], closes or []):
         if c and c > 0:
             price.setdefault(int(str(d)[:4]), []).append(c)
+    def regular(y):   # specials are far above the year's usual payment, sometimes in one sum with it
+        xs = sorted(a for _, a in paid.get(y, []))
+        reg = [a for a in xs if a <= 1.5 * xs[len(xs) // 2]]
+        return round(sum(reg) / len(reg) * min(len(xs), max(usual, len(reg))), 4) if reg else 0
     hole = lambda y: y > min(paid) and count(y) < count(y - 1) == count(y + 1)
     return [[y, None if hole(y) else round(sum(a for _, a in paid.get(y, [])), 4), count(y),
-             round(sum(price[y]) / len(price[y]), 4) if y in price else None]
+             round(sum(price[y]) / len(price[y]), 4) if y in price else None, regular(y)]
             for y in range(max(min(paid), last - n + 1), last + 1)]
 
 

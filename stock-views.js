@@ -243,6 +243,34 @@
         <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d > 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
   }
 
+  // ── Financials: Dividends & buybacks ────────────────────────────────────
+  // What a share was paid each year and what the next 12 months pay at today's rate; beside it what an owner asks next:
+  // the yield, whether the dividend grows, whether the business can afford it, and the buybacks. A company without a
+  // dividend shows its buybacks instead
+  function dividends() {
+    const st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ph = S.phase || {}, ser = ph.series || [], z = ser[ser.length - 1], cash = v => money(v, histCur()), live = S.live || {}, code = q.currency || live.currency || 'USD', pence = code === 'GBp' ? 100 : 1, each = v => v ? K.perShare(v, pence > 1 ? 'GBP' : code) : 'None', short = t => day(t, { month: 'short', day: 'numeric' });
+    const yr = ((S.prof && S.prof.dividends) || []).map(([y, v, , , r]) => ({ y, v: v && v / pence, r: (r || v) && (r || v) / pence })), last = yr[yr.length - 1], near = !last || !last.v || (st.dividend_rate / last.v < 4 && st.dividend_rate / last.v > 0.25), at = st.dividend_rate > 0 && near ? st.dividend_rate : null;
+    const abroad = !q.price, yld = !abroad ? q.dividend_yield / 100 : live.price > 0 ? (at || (last && last.v) || 0) / (live.price / pence) : null, paying = yld > 0, rate = paying ? at : null;   // a listing abroad comes without the nightly quote
+    const mine = yr.some(r => r.v) && yr.length + (rate ? 1 : 0) > 1, bought = ser.some(r => r.buybacks > 0), on = !isEtf() && !!S.prof && (mine || paying || bought); show('dv-card', on); if (!on) return;
+    // three years of growth, without special payments; a shorter record is new, and a rate well below the last year a cut
+    const full = yr.filter(r => r.v), then = full.length > 3 ? full[full.length - 4].r : null, g = then && last.v ? Math.pow(last.r / then, 1 / 3) - 1 : null, way = rate && last && last.r && rate < last.r * 0.9 ? 'cut' : !fin(g) ? 'new' : g > 0.015 ? 'rising' : g < -0.02 ? 'cut' : 'steady', gone = mine && !paying && !last.v;
+    // the share of free cash flow that went to dividends; of profit for banks, and where most years leave no cash after building
+    const paid = ser.filter(r => r.dividends > 0), free = r => fin(r.ocf) ? r.ocf - (r.capex || 0) : null, byCash = !ph.financial && paid.filter(r => free(r) > 0).length > paid.length / 2, base = z && (byCash ? free(z) : z.profit), part = z && z.dividends > 0 && fin(base) ? base > 0 ? z.dividends / base : Infinity : null, ok = part <= 1;
+    const two = (a, ta, link, b, tb, end) => `<div class="kv-top"><h2 class="sk-card-title">The dividend is <b class="kv-said ${ta}">${a}</b>${link}<b class="kv-said ${tb}">${b}</b>${end}</h2>`, next = q.div_pay_date && Date.parse(q.div_pay_date), when = !paying ? '' : st.ex_dividend * 1000 > Date.now() ? `Buy before ${short(st.ex_dividend)} for the next payment` : next > Date.now() ? `Next payment ${cx.date(q.div_pay_date, { month: 'short', day: 'numeric' })}` : '';
+    put($('dv-top'), paying && mine && way !== 'cut' && part != null ? two(way, 'good', ok ? ' and ' : ', but ', ok ? 'covered' : 'not covered', ok ? 'good' : 'bad', ` by ${byCash ? 'cash' : 'profit'}`) + (when ? `<span class="sk-card-note">${when}</span>` : '') + '</div>'
+      : topline(...(gone ? ['The dividend was *stopped*', '', 'bad'] : paying ? way === 'cut' && mine ? ['The dividend was *cut*', '', 'bad'] : mine ? [`The dividend is *${way}*`, '', 'good'] : [`${cx.SYM} *pays* a dividend`, '', 'good'] : z && z.buybacks > 0 ? ['Shareholders get *buybacks* but no dividend', '', 'ok'] : ['Shareholders are paid *nothing*', '', 'ok']), when));
+    const row = (l, v, sub, c = '') => `<div><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b class="${c}">${v}</b></div>`, y = M('div_yield'), sh = shareRun(), c = sh.length > 2 ? sh[sh.length - 1].shares / sh[0].shares - 1 : null, moved = !fin(c) ? '' : Math.abs(c) < 0.005 ? `unchanged since ${sh[0].fy}` : `${c < 0 ? 'down' : 'up'} ${pct(Math.abs(c))} since ${sh[0].fy}`, lastBuy = ser.filter(r => r.buybacks > 0).pop(), bb = M('buyback_yield').value;
+    const facts = [paying && row('Dividend yield', pct(yld, 1), y.median > 0.0005 ? `${than(y)} ${pct(y.median, 1)}` : 'A year of dividends against the price', 'v'), paying && fin(g) && row('Growth', Math.abs(g) < 0.0005 ? '0%' : spct(g, 1), 'A year, over 3 years', g < -0.02 ? 'dn' : ''),
+      part != null && row('Paid out', part === Infinity ? byCash ? 'No cash left' : 'No profit' : pct(part), `Of ${byCash ? 'free cash flow' : 'profit'}, fiscal ${z.fy}`, ok ? '' : 'dn'),
+      lastBuy && row(lastBuy === z ? 'Buybacks' : 'Last buybacks', cash(lastBuy.buybacks), `Fiscal ${lastBuy.fy}${lastBuy === z && bb > 0 ? `, ${pct(bb, 1)} of the company` : ''}`)].filter(Boolean);
+    if (facts.length < 4 && sh.length > 2) facts.push(row('Number of shares', K.short(sh[sh.length - 1].shares), moved[0].toUpperCase() + moved.slice(1)));
+    put($('dv-side'), facts.join(''));
+    const share = mine, items = share ? [...yr.map(r => ({ l: String(r.y), v: r.v })), ...(rate ? [{ l: 'Next', v: rate, next: true }] : [])] : ser.map(r => ({ l: String(r.fy), v: r.buybacks || 0 })), graph = share || bought, key = (k, t) => `<span><i class="${k}"></i>${t}</span>`;
+    show('dv-graph', graph); $('dv-two').className = 'fs' + (graph ? '' : ' n1'); if (!graph) return;
+    put($('dv-key'), key('v', share ? 'Paid for each share' : 'Spent on buybacks') + (rate && share ? key('l', 'Next 12 months, at today’s rate') : ''));
+    chart('dividends', 'dv-chart', b => { const small = b.clientWidth < 600, l = small ? items.slice(-7) : items, say = v => v == null ? '' : share ? each(v) : v ? cash(v) : 'None';
+      K.cols(b, { items: l, series: [{ v: l.map(r => r.next ? null : r.v), look: 'solid' }, { v: l.map(r => r.next ? r.v : null), look: 'next', plain: true }], mode: 'stack', top: i => say(l[i].v), H: small ? 280 : 372, label: `${share ? 'Dividend per share' : 'Buybacks'} by year: ${l.map(r => `${r.l} ${say(r.v)}`).join(', ')}` }); });
+  }
   // Share count by year: only the stretch on one share basis. The Management page draws it too
   function shareRun() {
     const sh = []; for (const x of ((S.phase && S.phase.series) || []).filter(z => z.shares > 0).reverse()) { const n = sh[0]; if (n && (n.shares / x.shares > 1.9 || n.shares / x.shares < 1 / 1.9)) break; sh.unshift(x); }
@@ -750,7 +778,7 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [overview, mix, customers, quality, moat, phase, statements, ratios, earnings, risk, growth, valuation];
+  const PAGES = [overview, mix, customers, quality, moat, phase, statements, ratios, earnings, dividends, risk, growth, valuation];
   function sync() { S = cx.get(); if (S.compare !== cmpSeen) { cmpSeen = S.compare; byKey = {}; ((S.compare && S.compare.groups) || []).forEach(g => g.rows.forEach(m => { byKey[m.key] = m; })); } }
   function render() { if (!cx) return; sync(); (cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
   function draw(page) { if (!cx) return; Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) try { fn(b); } catch (e) { console.error('[stock-views]', id, e); } }); }
