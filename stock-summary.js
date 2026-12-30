@@ -161,14 +161,14 @@
   }
   function dividends() {
     const S = state.S, l = S.stock && !S.stock.is_etf ? paid() : [], on = l.some(x => x.key !== 'shares'); show('dv-card', on); if (!on) return show('dv-rank', false);
-    if (!l.some(x => x.key === pay)) pay = l[0].key;
+    const cur = l.find(x => x.key === pay) || l[0];   // the choice itself stays: the payments can land after the filings
     const div = l.find(x => x.key === 'div'), q = S.stock.quote || {}, st = (S.prof && S.prof.stats) || {}, paying = q.dividend_yield > 0, back = ((S.phase && S.phase.series) || []).slice(-1)[0], sym = state.cx.SYM, day = t => state.cx.date(new Date(t).toISOString(), { month: 'short', day: 'numeric' });
     const T = div && div.word === 'Stopped' ? ['The dividend was *stopped*', 'bad'] : { Grower: ['The dividend is *rising*', 'good'], Established: ['The dividend is *steady*', 'good'], Starter: [`${sym} *pays* a dividend`, 'good'], Cut: ['The dividend was *cut*', 'bad'] }[div && div.status] || (paying ? [`${sym} *pays* a dividend`, 'good'] : back && back.buybacks > 0 ? ['Shareholders get *buybacks* but no dividend', 'ok'] : ['Shareholders are paid *nothing*', 'ok']);
     const ex = st.ex_dividend * 1000, next = q.div_pay_date && new Date(q.div_pay_date).getTime();
     const when = !paying ? '' : ex > Date.now() ? `Buy before ${day(ex)} for the next payment` : next > Date.now() ? `Next payment ${day(next)}` : '';
     const how = div && !(div.word === 'Stopped') && { Grower: 'rising', Established: 'steady', Starter: 'new' }[div && div.status], cover = l.find(x => x.key === 'payout');
     put($('dv-top'), how && cover ? two(how, 'good', cover.ok ? ' and ' : ', but ', cover.ok ? 'covered' : 'not covered', cover.ok ? 'good' : 'bad', 'The dividend', ` by ${cover.by}`) + (when ? `<span class="sk-card-note">${when}</span>` : '') + '</div>' : topline(T[0], '', T[1], when));
-    $('dv-two').className = 'fs' + (l.length > 1 ? '' : ' one'); show('dv-list', l.length > 1); put($('dv-list'), list(l, 'dvl', pay)); chart('dividends', 'dv-chart', b => big(b, $('dv-head'), l.find(x => x.key === pay)));
+    $('dv-two').className = 'fs' + (l.length > 1 ? '' : ' one'); show('dv-list', l.length > 1); put($('dv-list'), list(l, 'dvl', cur.key)); chart('dividends', 'dv-chart', b => big(b, $('dv-head'), cur));
     const hs = paying ? ['div_yield', 'div_3y', 'sh_yield'].map(metric).filter(m => m.spread && fin(m.value) && fin(m.rank)).map(m => m.key === 'sh_yield' ? { ...m, name: 'Dividends and buybacks' } : m) : [], y = hs.find(m => m.key === 'sh_yield') || hs[0]; show('dv-rank', hs.length > 1); if (hs.length < 2) return;
     const kind = than().toLowerCase(), i = step(y.rank, [40, 60, Infinity]);
     put($('dv-rank-top'), topline([`${sym} pays *less* than most of its ${kind}`, `${sym} pays *about as much* as its ${kind}`, `${sym} pays *more* than most of its ${kind}`][i], '', ['ok', 'ok', 'good'][i])); hills('dividends', 'dv-rank-g', hs);
