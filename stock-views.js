@@ -382,12 +382,12 @@
     const ws = street(p); show('vl-card', w.length > 0 || hills.length > 0 || ws);
     const up = a ? a.value / p - 1 : null;
     const say = !a ? (isEtf() ? g.val_view : '') : !a.sure ? 'Hard to say' : up > 0.25 ? 'Cheap' : up > 0.1 ? 'Slightly cheap' : up >= -0.1 ? 'In line' : up >= -0.25 ? 'Slightly expensive' : 'Expensive';
-    put($('vl-top'), topline(!say ? 'Valuation' : { 'In line': `${cx.SYM} looks *fairly priced*`, 'Hard to say': `${cx.SYM} is *hard to value*` }[say] || `${cx.SYM} looks *${say.toLowerCase()}*`, '', VAL[say] || 'ok')
+    put($('vl-top'), topline(!say ? (S.compare && !isEtf() ? `${cx.SYM} is *too early to value*` : 'Valuation') : { 'In line': `${cx.SYM} looks *fairly priced*`, 'Hard to say': `${cx.SYM} is *hard to value*` }[say] || `${cx.SYM} looks *${say.toLowerCase()}*`, '', VAL[say] || 'ok')
       + (a ? stats([stat('Fair value', `${pm(a.value)} <small class="${dir(up)}">${spct(up)}</small>`, `${a.n > 1 ? `From ${a.n} methods that suit this company: what its industry costs, what it usually costs itself, and what its profit and cash are worth.` : 'Only one method suits this company.'} It is what the company looks worth now, not where the price is heading.`),
         stat('Likely range', `${pm(a.low)} to ${pm(a.high)}`, 'Wider when the methods disagree.'),
         kind === 'bank' ? stat('Cost of equity', f.cost ? pct(f.cost.cost, 1) : null, 'The yearly return its owners ask for, from bond yields and how much the stock moves with the market.')
           : stat('WACC', fin(f.wacc) ? pct(f.wacc, 1) : null, 'Weighted average cost of capital: the yearly return its owners and lenders ask for together. Higher means future profit is worth less today.')])
-        : isEtf() ? '' : `<p class="vl-none">${S.compare ? 'Its figures don’t give enough to work out a fair value.' : 'Loading…'}</p>`));
+        : isEtf() ? '' : `<p class="vl-none">${S.compare ? 'A fair value needs sales or profit to work from, and there isn’t enough of either yet.' : 'Loading…'}</p>`));
     show('vl-field', !!a);
     if (a) chart('valuation', 'vl-field', b => peaks(b, { xs: w.filter(x => x.fits && x.group !== 'street').map(x => ({ v: x.value, lo: x.low, hi: x.high, name: BRIEF[x.key] || x.name, note: x.high > x.low ? `From ${pm(x.low)} to ${pm(x.high)}` : '' })), p, at: a.value, name: 'Fair value', tn: VAL[say] || 'ok', label: `What ${a.n} methods say a share is worth. Fair value ${pm(a.value)}, today ${cx.money(p)}` }));
     const how = [...methods(w.filter(x => x.group !== 'street'), p), ...behind(f, a, p)];
@@ -549,7 +549,8 @@
         else if (y && /^Sales/.test(l)) put(y, { n: 'Sales', v: num(v), c: 'v' });
         else if (y && / vs S&P /.test(v)) { const [a, b] = v.split(' vs S&P '); put(y, { n: 'Stock', v: num(a), c: 'l' }); put(y, { n: 'S&P 500', v: num(b), c: 'g' }); }
       });
-      return { items: Object.entries(at).sort(([a], [b]) => a.localeCompare(b)).map(([l, bars]) => ({ l, bars })), fmt: spct, cap: 1, spread: true };
+      const items = Object.entries(at).sort(([a], [b]) => a.localeCompare(b)).map(([l, bars]) => ({ l, bars }));   // a young company has no recession of its own: what its answer rests on
+      return { items, fmt: spct, cap: 1, spread: true, facts: items.length < 2 && items.every(x => x.bars.length < 2) && (c.rows || []).length ? c.rows.map(([l, v]) => [l.replace('When the S&P drops 2%+', 'When the S&P 500 drops 2%'), v === 'Net cash' ? 'None' : v]) : null };
     },
     predictable(c) {
       const ys = S.biz.years || [], q = (c.rows || []).some(r => /^Quarters/.test(r[0]));
@@ -565,7 +566,8 @@
     diversified() {
       const m = S.biz.mix || {}, b = S.biz.buyers, part = (l, it) => it && it.length ? { l, stack: it.map(x => ({ n: x.label || x.name, v: x.share })) } : null, line = m.product || m.segment;
       const who = b && (b.parts || []).length ? b.parts.map(x => ({ name: x.name, share: x.pct / 100 })) : null;
-      return { items: [who ? part('Customers', who) : b && b.none ? { l: 'Customers', stack: [], none: `No customer above ${pct(b.none)}`, few: ['None', `over ${pct(b.none)}`] } : null, part('Products', line && line.items), part('Places', S.biz.zones || (m.geo && m.geo.items))].filter(Boolean), whole: v => v < 0.005 ? '<1%' : pct(v), say: 'Share of sales' };
+      const it = [who ? part('Customers', who) : b && b.none ? { l: 'Customers', stack: [], none: `No customer above ${pct(b.none)}`, few: ['None', `over ${pct(b.none)}`] } : null, part('Products', line && line.items), part('Places', S.biz.zones || (m.geo && m.geo.items))].filter(Boolean);
+      return { items: it, word: it.length === 1 && it[0].none ? [`buys ${pct(b.none)} or more of what they sell`, 'No customer'] : null, whole: v => v < 0.005 ? '<1%' : pct(v), say: 'Share of sales' };
     },
     capital(c) {
       const ys = (S.biz.years || []).filter(y => fin(y.capex));
@@ -577,7 +579,7 @@
     },
   };
   function quality() {
-    const list = answers().map(c => ({ c, g: GRAPHS[c.key](c) })).filter(({ g }) => g.word || g.items.length > (g.lines ? 1 : 0)), n = list.length;
+    const list = answers().map(c => ({ c, g: GRAPHS[c.key](c) })).filter(({ g }) => g.word || g.facts || g.items.length > (g.lines ? 1 : 0)), n = list.length;
     show('sk-biz-score', n > 1); if (n < 2) return;
     $('sk-biz-grid').className = `kbq n${n === 4 ? 4 : 3}`;
     put($('sk-biz-grid'), list.map(({ c }) => `<div class="kbq-c"><h3><span data-m="biz:${c.key}" tabindex="0">${c.name}</span><b class="${VT[c.grade]}">${esc(c.label)}</b></h3><p id="bq-${c.key}-k"></p><div id="bq-${c.key}"></div></div>`).join(''));
@@ -587,12 +589,21 @@
   const made = {};
   function graphs(page, id, pre, l) {
     made[pre] = l;
-    put($(id), l.map(x => `<div class="kbq-c"><h3><span data-m="${pre}:${x.key}" tabindex="0">${esc(x.name)}</span><b class="${x.tone}">${esc(x.word)}</b></h3><p id="${pre}-${x.key}-k"></p><div id="${pre}-${x.key}-g"></div></div>`).join(''));
+    put($(id), l.map(x => `<div class="kbq-c"><h3><span data-m="${pre}:${x.key}" tabindex="0">${esc(x.name)}</span><b class="${x.tone}">${x.g.none ? '' : esc(x.word)}</b></h3><p id="${pre}-${x.key}-k"></p><div id="${pre}-${x.key}-g"></div></div>`).join(''));
     $(id).className = l.length === 1 ? 'kbq n1' : `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
+  }
+  // Too little for a graph. Nothing to show: empty columns and a sentence. A figure or two: the figures themselves
+  const lone = g => { const b = g.items.length === 1 && (g.items[0].bars || []); return b && b.length === 1 ? [[b[0].n || g.items[0].l, g.fmt(b[0].v)]] : null; };
+  const bare = g => g.none || g.facts || g.word || lone(g);
+  function blank(g, H) {   // its height takes in the line above a graph, which stays empty
+    H += 26;
+    if (g.none) return `<div class="kbq-0" style="height:${H}px">${(g.years || []).map(y => `<i><em>${esc(y)}</em></i>`).join('') || '<i></i>'}<span>${esc(g.none)}</span></div>`;
+    const l = g.facts || (g.word ? [g.word] : lone(g));
+    return l.length > 1 ? `<dl class="kbq-f" style="height:${H}px">${l.slice(0, 4).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : `<div class="kbq-w" style="height:${H - 26}px"><b>${esc(l[0][1])}</b><span>${esc(l[0][0])}</span></div>`;
   }
   function graph(box, key, g, name) {
     const W = Math.round(box.clientWidth), H = g.H || 176, n = g.items.length; if (W < 80) return;   // g.key and an item's told replace what the line above the graph says
-    if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
+    key.classList.toggle('no', !!bare(g)); if (bare(g)) { box.innerHTML = blank(g, H); key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
     const told = (t, l) => `${t ? `<b>${esc(t)}</b>` : ''}${l.map(([c, a, v]) => `<span>${c ? `<i class="${c}"></i>` : ''}${a ? esc(a) + ' ' : ''}<b>${esc(v)}</b></span>`).join('')}`;
@@ -755,11 +766,11 @@
     if (rows.some(r => r.buybacks != null || r.dividends != null || r.shares != null)) {
       const bb = rows.slice(-3).reduce((t, r) => t + (r.buybacks || 0), 0), ch = ago && last.shares && back.shares ? last.shares / back.shares - 1 : null, sh = v => money(v, 'USD').replace('$', '');
       add('buybacks', 'Buybacks', 'Money spent on its own shares. They only help when the number of shares falls.', ['None', 'Less than it issues', 'Holding steady', 'Shares falling'], bb <= 0 ? 0 : ch == null ? 2 : ch > 0.005 ? 1 : ch >= -0.005 ? 2 : 3,
-        rows.some(r => r.buybacks) && has('buybacks') ? bars('Spent', 'buybacks', { n: 'Shares', k: 'shares', fmt: sh }) : has('shares') ? { items: from('shares').map(at), lines: [{ n: 'Shares', v: from('shares').map(r => r.shares), c: 'v' }], fmt: sh } : { items: [{}], word: ['Spent on buybacks', bb > 0 ? m(bb) : 'None'] },
+        rows.some(r => r.buybacks) && has('buybacks') ? bars('Spent', 'buybacks', { n: 'Shares', k: 'shares', fmt: sh }) : has('shares') ? { items: from('shares').map(at), lines: [{ n: 'Shares', v: from('shares').map(r => r.shares), c: 'v' }], fmt: sh } : { items: [{}], ...(bb > 0 ? { word: ['Spent, last 3 years', m(bb)] } : { none: `${cx.SYM} buys back no shares`, years: rows.slice(-6).map(r => yr(r.fy)) }) },
         [['Spent, last 3 years', bb > 0 ? m(bb) : 'None'], [`Number of shares, ${years}`, ch == null ? null : spct(ch, 1)]]);
       const dn = last.dividends || 0, was3 = ago && back.dividends || 0, r = dn && was3 ? dn / was3 - 1 : null;
       add('dividends', 'Dividends', 'Cash paid out to shareholders each year.', ['None', 'Cut', 'Steady', 'Growing'], !dn ? 0 : r == null ? 3 : r < -0.1 ? 1 : r > 0.1 ? 3 : 2,
-        rows.some(x => x.dividends) && has('dividends') ? bars('Paid', 'dividends') : { items: [{}], word: ['Dividends', dn ? m(dn) : 'None'] },
+        rows.some(x => x.dividends) && has('dividends') ? bars('Paid', 'dividends') : { items: [{}], ...(dn ? { word: ['Paid last year', m(dn)] } : { none: `${cx.SYM} pays no dividend`, years: rows.slice(-6).map(r => yr(r.fy)) }) },
         [['Latest year', dn ? m(dn) : 'None'], [`${years} earlier`, was3 ? m(was3) : null], [`Paid out, with buybacks, share of ${d.financial ? 'profit' : 'free cash flow'}`, fin(now.payout) ? pct(now.payout) : null]]);
     }
     // a young company puts everything back in, a mature one pays most of it out. Of a bank: its profit, paid out or kept
