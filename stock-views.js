@@ -216,27 +216,29 @@
   const release = x => { const at = x.reported && reports && new Date(x.reported * 1000).toISOString().slice(0, 10), r = at && reports.releases.find(f => Math.abs(Date.parse(f.filed) - Date.parse(at)) < 2.5 * 864e5); return r ? r.url : null; };
   const report = x => { const f = reports && reports.filings.find(r => r.quarter === x.quarter); return f ? f.url : release(x); };
   const filingOf = end => { const f = reports && reports.filings.find(r => Math.abs(Date.parse(r.period) - Date.parse(end)) < 8 * 864e5); return f ? f.url : null; };
-  // One graph: the last reports against what analysts expected, and the next one. The table of all of them opens on request
+  // The last reports against what analysts expected, and beside them the next one. The table of all of them opens on request
   function earnings() {
     const e = S.prof && S.prof.earnings, hist = reported(e), soon = e && e.next_date * 1000 > Date.now() - 864e5, wait = soon && fin(e.eps_est) && !hist.some(x => x.quarter === e.next_quarter && fin(x.actual));
-    show('er-card', soon || hist.length > 0); show('er-key', hist.length > 0); show('er-chart', hist.length > 0); show('sk-earn-hist-card', hist.length > 0); if (!soon && !hist.length) return;
-    const cent = v => fin(v) ? Math.round(v * 100) / 100 : null, both = hist.filter(x => fin(x.actual) && fin(x.estimate)), beat = both.filter(x => cent(x.actual) >= cent(x.estimate)).length / (both.length || 1);   // compared as they are shown, to the cent
+    show('er-card', soon || hist.length > 0); show('er-graph', hist.length > 0); $('er-two').className = 'fs' + (hist.length ? '' : ' n1'); if (!soon && !hist.length) return show('er-past', false);
+    const cent = v => fin(v) ? Math.round(v * 100) / 100 : null, both = hist.filter(x => fin(x.actual) && fin(x.estimate)), won = both.filter(x => cent(x.actual) >= cent(x.estimate)).length, beat = won / (both.length || 1);   // compared as they are shown, to the cent
     const [title, tn] = both.length < 4 ? ['Reported against expected', ''] : beat < 0.4 ? [`${cx.SYM} *often misses* forecasts`, 'bad'] : beat < 0.6 ? [`${cx.SYM} beats forecasts *half the time*`, 'ok'] : beat < 0.75 ? [`${cx.SYM} *often beats* forecasts`, 'good'] : [`${cx.SYM} *usually beats* forecasts`, 'good'];
-    const d = soon ? Math.max(0, Math.ceil((e.next_date * 1000 - Date.now()) / 864e5)) : 0;
-    put($('er-top'), topline(title, '', tn, soon ? `Next report <b>${day(e.next_date, { month: 'short', day: 'numeric' })}</b>${d > 1 ? ` in ${d} days` : d ? ' tomorrow' : ' today'}${e.next_is_estimate ? ', not confirmed' : ''}` : ''));
-    if (!hist.length) return;
+    put($('er-top'), topline(title, '', tn));
+    const d = soon ? Math.max(0, Math.ceil((e.next_date * 1000 - Date.now()) / 864e5)) : 0, row = (l, v, sub, c = '') => `<div><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b class="${c}">${v}</b></div>`;
+    put($('er-side'), (soon ? row('Next report', day(e.next_date, { month: 'short', day: 'numeric' }), (d > 1 ? `In ${d} days` : d ? 'Tomorrow' : 'Today') + (e.next_is_estimate ? ', not confirmed' : ''), 'v') : '') + (wait ? row('Expected earnings', est2(e.eps_est), 'Per share') : '') + (soon && fin(e.rev_est) ? row('Expected sales', money(e.rev_est, finCur()), e.next_quarter ? qLabel(e.next_quarter) : '') : '')
+      + (both.length > 1 ? row('Met or beat', `${won} of ${both.length}`, 'Past reports') : '') + (hist.length ? `<button type="button" aria-expanded="${pastOpen}" aria-controls="er-past"><span>${pastOpen ? 'Close the table' : 'See every report'}</span><i aria-hidden="true"></i></button>` : ''));
+    $('er-side').onclick = ev => { if (ev.target.closest('button')) { pastOpen = !pastOpen; earnings(); $('er-side').querySelector('button').focus({ preventScroll: true }); } };
+    show('er-past', pastOpen && hist.length > 0); if (!hist.length) return;
     chart('earnings', 'er-chart', b => {
-      const items = hist.slice(b.clientWidth < 600 ? -5 : -8).map(x => ({ l: qLabel(x.quarter), e: cent(x.estimate), a: cent(x.actual) })); if (wait) items.push({ l: qLabel(e.next_quarter) || 'Next', e: e.eps_est, a: null });
+      const small = b.clientWidth < 600, items = hist.slice(-Math.min(12, Math.floor(b.clientWidth / (small ? 58 : 66)) - 1)).map(x => ({ l: small || b.clientWidth < 1000 ? qLabel(x.quarter).replace(' 20', ' ’') : qLabel(x.quarter), t: qLabel(x.quarter), e: cent(x.estimate), a: cent(x.actual) })); if (wait) items.push({ l: qLabel(e.next_quarter).replace(' 20', ' ’') || 'Next', t: qLabel(e.next_quarter) || 'Next', e: e.eps_est, a: null });
       const key = (c, t) => `<span><i class="${c}"></i>${t}</span>`, had = f => items.some(r => fin(r.a) && f(r)), rest = key('ring', 'Expected') + (had(r => fin(r.e) && r.a >= r.e) ? key('good', 'Met or beat') : '') + (had(r => fin(r.e) && r.a < r.e) ? key('bad', 'Missed') : '') + (had(r => !fin(r.e)) ? key('none', 'No forecast') : '');
       put($('er-key'), rest);
-      K.dots(b, { items, fmt: est2, H: b.clientWidth < 600 ? 250 : 320, label: 'Reported and expected earnings per share by quarter', pick: i => { const r = items[i]; put($('er-key'), i == null ? rest : `<b>${esc(r.l)}</b>` + (fin(r.a) ? key(!fin(r.e) ? 'none' : r.a < r.e ? 'bad' : 'good', `Reported <b>${est2(r.a)}</b>`) : '') + (fin(r.e) ? key(fin(r.a) ? 'ring' : 'ring next', `Expected <b>${est2(r.e)}</b>`) : '') + (!fin(r.a) && fin(e.rev_est) ? `<span>Sales <b>${money(e.rev_est, finCur())}</b></span>` : '')); } });
+      K.dots(b, { items, fmt: est2, H: small ? 280 : 372, label: 'Reported and expected earnings per share by quarter', pick: i => { const r = items[i]; put($('er-key'), i == null ? rest : `<b>${esc(r.t)}</b>` + (fin(r.a) ? key(!fin(r.e) ? 'none' : r.a < r.e ? 'bad' : 'good', `Reported <b>${est2(r.a)}</b>`) : '') + (fin(r.e) ? key(fin(r.a) ? 'ring' : 'ring next', `Expected <b>${est2(r.e)}</b>`) : '')); } });
     });
-    const rows = hist.slice().reverse(); show('er-past', pastOpen); $('er-more').onclick = ev => { if (ev.target.closest('button')) { pastOpen = !pastOpen; earnings(); } };
-    put($('er-more'), `<button type="button" class="sk-read-more" aria-expanded="${pastOpen}" aria-controls="er-past">${pastOpen ? 'Close past reports' : 'Past reports'}</button>`);
+    const rows = hist.slice().reverse();
     put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + rows.map(x => {
-      const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
+      const d = fin(x.actual) && fin(x.estimate) ? Math.round((cent(x.actual) - cent(x.estimate)) * 100) / 100 : null, s = d && x.estimate ? (x.actual - x.estimate) / Math.abs(x.estimate) : null;
       return `<tr${K.src(report(x))}><td>${K.from(report(x), `<b>${esc(qLabel(x.quarter))}</b>`)}${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? K.from(release(x), cx.date(new Date(x.reported * 1000).toISOString()), 'Open the results as the company announced them') : x.filed ? `${cx.date(x.filed)}<span class="ke-fq">Filed</span>` : NA}</td><td>${fin(x.estimate) ? est2(x.estimate) : NA}</td><td>${x.as_filed ? `<span class="ke-fq f"><span class="sk-dotted"${cx.tipAttr('From the company’s own filing. It includes one-off gains and costs that analysts leave out, so it can’t be set against the quarters above.')}>As filed</span></span>` : ''}<b>${est2(x.actual)}</b></td>
-        <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d >= 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
+        <td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${d == null ? NA : (d > 0 ? '+' : '') + est2(d)}</td><td class="${d > 0 ? 'sk-up' : d < 0 ? 'sk-dn' : ''}">${s == null ? '' : spct(s, 1)}</td></tr>`; }).join('') + '</tbody>');
   }
 
   // ── Financials: Dividends & buybacks ────────────────────────────────────
