@@ -83,7 +83,6 @@
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return phaseCard(key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
-    if (key.startsWith('er:')) return window.KeynPages.card('er-' + key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -217,11 +216,23 @@
   const release = x => { const at = x.reported && reports && new Date(x.reported * 1000).toISOString().slice(0, 10), r = at && reports.releases.find(f => Math.abs(Date.parse(f.filed) - Date.parse(at)) < 2.5 * 864e5); return r ? r.url : null; };
   const report = x => { const f = reports && reports.filings.find(r => r.quarter === x.quarter); return f ? f.url : release(x); };
   const filingOf = end => { const f = reports && reports.filings.find(r => Math.abs(Date.parse(r.period) - Date.parse(end)) < 8 * 864e5); return f ? f.url : null; };
-  // The table of past reports, closed until asked for. The graphs above it: stock-earnings.js
+  // One graph: the last reports against what analysts expected, and the next one. The table of all of them opens on request
   function earnings() {
-    const rows = reported(S.prof && S.prof.earnings).reverse(); show('sk-earn-hist-card', rows.length > 0); if (!rows.length) return;
-    show('er-past', pastOpen); $('er-more').onclick = ev => { if (ev.target.closest('button')) { pastOpen = !pastOpen; earnings(); } };
-    put($('er-more'), `<button type="button" class="sk-read-more" aria-expanded="${pastOpen}" aria-controls="er-past">${pastOpen ? 'Close the past reports' : `See all ${rows.length} past reports`}</button>`);
+    const e = S.prof && S.prof.earnings, hist = reported(e), soon = e && e.next_date * 1000 > Date.now() - 864e5, wait = soon && fin(e.eps_est) && !hist.some(x => x.quarter === e.next_quarter && fin(x.actual));
+    show('er-card', soon || hist.length > 0); show('er-key', hist.length > 0); show('er-chart', hist.length > 0); show('sk-earn-hist-card', hist.length > 0); if (!soon && !hist.length) return;
+    const cent = v => fin(v) ? Math.round(v * 100) / 100 : null, both = hist.filter(x => fin(x.actual) && fin(x.estimate)), beat = both.filter(x => cent(x.actual) >= cent(x.estimate)).length / (both.length || 1);   // compared as they are shown, to the cent
+    const [title, tn] = both.length < 4 ? ['Reported against expected', ''] : beat < 0.4 ? [`${cx.SYM} *often misses* forecasts`, 'bad'] : beat < 0.6 ? [`${cx.SYM} beats forecasts *half the time*`, 'ok'] : beat < 0.75 ? [`${cx.SYM} *often beats* forecasts`, 'good'] : [`${cx.SYM} *usually beats* forecasts`, 'good'];
+    const d = soon ? Math.max(0, Math.ceil((e.next_date * 1000 - Date.now()) / 864e5)) : 0;
+    put($('er-top'), topline(title, '', tn, soon ? `Next report <b>${day(e.next_date, { month: 'short', day: 'numeric' })}</b>${d > 1 ? ` in ${d} days` : d ? ' tomorrow' : ' today'}${e.next_is_estimate ? ', not confirmed' : ''}` : ''));
+    if (!hist.length) return;
+    chart('earnings', 'er-chart', b => {
+      const items = hist.slice(b.clientWidth < 600 ? -5 : -8).map(x => ({ l: qLabel(x.quarter), e: cent(x.estimate), a: cent(x.actual) })); if (wait) items.push({ l: qLabel(e.next_quarter) || 'Next', e: e.eps_est, a: null });
+      const key = (c, t) => `<span><i class="${c}"></i>${t}</span>`, had = f => items.some(r => fin(r.a) && f(r)), rest = key('ring', 'Expected') + (had(r => fin(r.e) && r.a >= r.e) ? key('good', 'Met or beat') : '') + (had(r => fin(r.e) && r.a < r.e) ? key('bad', 'Missed') : '') + (had(r => !fin(r.e)) ? key('none', 'No forecast') : '');
+      put($('er-key'), rest);
+      K.dots(b, { items, fmt: est2, H: b.clientWidth < 600 ? 250 : 320, label: 'Reported and expected earnings per share by quarter', pick: i => { const r = items[i]; put($('er-key'), i == null ? rest : `<b>${esc(r.l)}</b>` + (fin(r.a) ? key(!fin(r.e) ? 'none' : r.a < r.e ? 'bad' : 'good', `Reported <b>${est2(r.a)}</b>`) : '') + (fin(r.e) ? key(fin(r.a) ? 'ring' : 'ring next', `Expected <b>${est2(r.e)}</b>`) : '') + (!fin(r.a) && fin(e.rev_est) ? `<span>Sales <b>${money(e.rev_est, finCur())}</b></span>` : '')); } });
+    });
+    const rows = hist.slice().reverse(); show('er-past', pastOpen); $('er-more').onclick = ev => { if (ev.target.closest('button')) { pastOpen = !pastOpen; earnings(); } };
+    put($('er-more'), `<button type="button" class="sk-read-more" aria-expanded="${pastOpen}" aria-controls="er-past">${pastOpen ? 'Close past reports' : 'Past reports'}</button>`);
     put($('sk-earn-hist'), '<thead><tr><th>Quarter</th><th>Reported on</th><th>Expected</th><th>Reported</th><th>Difference</th><th></th></tr></thead><tbody>' + rows.map(x => {
       const d = fin(x.actual) && fin(x.estimate) ? x.actual - x.estimate : null, s = d != null && x.estimate ? d / Math.abs(x.estimate) : null;
       return `<tr${K.src(report(x))}><td>${K.from(report(x), `<b>${esc(qLabel(x.quarter))}</b>`)}${x.fiscal_quarter ? `<span class="ke-fq">Fiscal ${esc(qLabel(x.fiscal_quarter))}</span>` : ''}</td><td>${x.reported ? K.from(release(x), cx.date(new Date(x.reported * 1000).toISOString()), 'Open the results as the company announced them') : x.filed ? `${cx.date(x.filed)}<span class="ke-fq">Filed</span>` : NA}</td><td>${fin(x.estimate) ? est2(x.estimate) : NA}</td><td>${x.as_filed ? `<span class="ke-fq f"><span class="sk-dotted"${cx.tipAttr('From the company’s own filing. It includes one-off gains and costs that analysts leave out, so it can’t be set against the quarters above.')}>As filed</span></span>` : ''}<b>${est2(x.actual)}</b></td>
@@ -796,7 +807,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all, reported, qLabel, est2 }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
-    open(page) { if (!cx) return; sync(); if (page === 'overview' || page === 'earnings') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
+    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();

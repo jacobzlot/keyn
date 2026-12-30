@@ -422,7 +422,6 @@
       lines: [{ n: cx.SYM, v: pts.map(p => up(p.me)), c: 'v' }, { n: 'S&P 500', v: pts.map(p => up(p.spx)), c: 'g' }], fmt: v => rise(log ? Math.exp(v) - 1 : v) } };
   }
   let cards = {};
-  const more = {};   // the cards of pages in other files
   // The people in charge as three small graphs: how much of their working life they have had the job, their pay beside the
   // rest of the team's, and how much of the company insiders own. Each is left out where its figures are missing
   function who(ceos, ppl, own) {
@@ -509,7 +508,7 @@
     show('pg-people', ppl.length > 0);
     if (ppl.length) team(ppl.map(o => { const c = ceos.find(c => c.filed === o.name); return { ...o, show: c ? c.name : person(o.name), head: ld && ld.ceos.length ? !!c : isCeo(o) }; }));
   }
-  const mgCard = key => { const c = cards[key] || more[key]; return c ? { html: `<b class="kp-t">${esc(c[0])}</b><p>${esc(c[1])}</p><dl class="kp-l">${c[2].map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` } : null; };
+  const mgCard = key => { const c = cards[key]; return c ? { html: `<b class="kp-t">${esc(c[0])}</b><p>${esc(c[1])}</p><dl class="kp-l">${c[2].map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` } : null; };
   // Where the cash of the last five years went, as streams, with every year's amount beside each. What the business loses by
   // running is one of the uses. Pointing at a year shows its figures in the same places
   function cashUse() {
@@ -667,7 +666,7 @@
     init(c) { cx = c; esc = c.esc; },
     render, draw, seasonal,
     // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js)
-    kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, cards: more, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
+    kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },
   };
 })();
