@@ -216,8 +216,10 @@
   const release = x => { const at = x.reported && reports && new Date(x.reported * 1000).toISOString().slice(0, 10), r = at && reports.releases.find(f => Math.abs(Date.parse(f.filed) - Date.parse(at)) < 2.5 * 864e5); return r ? r.url : null; };
   const report = x => { const f = reports && reports.filings.find(r => r.quarter === x.quarter); return f ? f.url : release(x); };
   const filingOf = end => { const f = reports && reports.filings.find(r => Math.abs(Date.parse(r.period) - Date.parse(end)) < 8 * 864e5); return f ? f.url : null; };
-  // The last reports against what analysts expected, and beside them the next one. The table of all of them opens on request
+  // The last reports against what analysts expected, and beside them the next one. The table of all of them opens on
+  // request, on the Earnings page alone: from the page with every section the button leads there
   function earnings() {
+    const alone = location.hash === '#earnings'; if (!alone) pastOpen = false;
     const e = S.prof && S.prof.earnings, hist = reported(e), soon = e && e.next_date * 1000 > Date.now() - 864e5, wait = soon && fin(e.eps_est) && !hist.some(x => x.quarter === e.next_quarter && fin(x.actual));
     show('er-card', soon || hist.length > 0); show('er-graph', hist.length > 0); $('er-two').className = 'fs' + (hist.length ? '' : ' n1'); if (!soon && !hist.length) return show('er-past', false);
     const cent = v => fin(v) ? Math.round(v * 100) / 100 : null, both = hist.filter(x => fin(x.actual) && fin(x.estimate)), won = both.filter(x => cent(x.actual) >= cent(x.estimate)).length, beat = won / (both.length || 1);   // compared as they are shown, to the cent
@@ -225,8 +227,8 @@
     put($('er-top'), topline(title, '', tn));
     const d = soon ? Math.max(0, Math.ceil((e.next_date * 1000 - Date.now()) / 864e5)) : 0, row = (l, v, sub, c = '') => `<div><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b class="${c}">${v}</b></div>`;
     put($('er-side'), (soon ? row('Next report', day(e.next_date, { month: 'short', day: 'numeric' }), (d > 1 ? `In ${d} days` : d ? 'Tomorrow' : 'Today') + (e.next_is_estimate ? ', not confirmed' : ''), 'v') : '') + (wait ? row('Expected earnings', est2(e.eps_est), 'Per share') : '') + (soon && fin(e.rev_est) ? row('Expected sales', money(e.rev_est, finCur()), e.next_quarter ? qLabel(e.next_quarter) : '') : '')
-      + (both.length > 1 ? row('Met or beat', `${won} of ${both.length}`, 'Past reports') : '') + (hist.length ? `<button type="button" aria-expanded="${pastOpen}" aria-controls="er-past"><span>${pastOpen ? 'Close the table' : 'See every report'}</span><i aria-hidden="true"></i></button>` : ''));
-    $('er-side').onclick = ev => { if (ev.target.closest('button')) { pastOpen = !pastOpen; earnings(); $('er-side').querySelector('button').focus({ preventScroll: true }); } };
+      + (both.length > 1 ? row('Met or beat', `${won} of ${both.length}`, 'Past reports') : '') + (hist.length ? `<button type="button"${alone ? ` aria-expanded="${pastOpen}" aria-controls="er-past"` : ''}><span>${pastOpen ? 'Close the table' : 'See every report'}</span><i aria-hidden="true"></i></button>` : ''));
+    $('er-side').onclick = ev => { if (ev.target.closest('button')) { const open = !pastOpen; if (location.hash !== '#earnings') cx.goTo('earnings'); pastOpen = open; earnings(); $('er-side').querySelector('button').focus({ preventScroll: true }); } };
     show('er-past', pastOpen && hist.length > 0); if (!hist.length) return;
     chart('earnings', 'er-chart', b => {
       const small = b.clientWidth < 600, items = hist.slice(-Math.min(12, Math.floor(b.clientWidth / (small ? 58 : 66)) - 1)).map(x => ({ l: small || b.clientWidth < 1000 ? qLabel(x.quarter).replace(' 20', ' ’') : qLabel(x.quarter), t: qLabel(x.quarter), e: cent(x.estimate), a: cent(x.actual) })); if (wait) items.push({ l: qLabel(e.next_quarter).replace(' 20', ' ’') || 'Next', t: qLabel(e.next_quarter) || 'Next', e: e.eps_est, a: null });
@@ -810,6 +812,6 @@
       });
     },
     render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
-    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
+    open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings') earnings(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();

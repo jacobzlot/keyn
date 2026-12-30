@@ -1889,7 +1889,7 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 60000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, zones: RT_ZONES,
+    const ctx = { SYM, isOther, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, goTo, zones: RT_ZONES,
       get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, score: scoreData, extras, compare, moat: moatData, fund }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
