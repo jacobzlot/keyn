@@ -147,19 +147,18 @@
   }
   // ── Expected against reported ───────────────────────────────────────────
   // items: [{ l, e: expected, a: reported }]; a ring is what was expected, a dot what came: green at or above it, red below,
-  // violet when nothing was expected. A ring in violet is still to come.
-  function dots(box, { items, axis, H = 260, label, pick }) {
+  // grey when nothing was expected. A ring in violet is still to come. Each column says its own figure, so there is no
+  // scale, and the columns run from the lowest to the highest figure; zero is drawn when it lies between them
+  function dots(box, { items, fmt, H = 372, label, pick }) {
     const W = Math.round(box.clientWidth), n = items.length; if (W < 80 || !n) return;
-    const small = W < 460, vals = items.flatMap(r => [r.e, r.a]).filter(fin); if (!vals.length) return;
-    let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals); if (hi === lo) hi = 1;
-    const tk = ticks(lo, hi, 3), T = 34, B = H - 28 - (lo < 0 ? 14 : 0), R = Math.max(small ? 42 : 52, 16 + 7.2 * Math.max(...tk.map(v => axis(v).length))), step = (W - R) / n, Y = v => T + (hi - v) / (hi - lo) * (B - T);
-    const every = Math.ceil(Math.max(small ? 38 : 46, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 8) / step);
+    const vals = items.flatMap(r => [r.e, r.a]).filter(fin); if (!vals.length) return;
+    let hi = Math.max(...vals), lo = Math.min(...vals); if (hi - lo < Math.abs(hi) * 0.1 || hi === lo) { const m = Math.max(Math.abs(hi) * 0.05, 0.01); hi += m; lo -= m; }
+    const E = H - 30, T = 48, B = E - (items.some(r => fin(r.a) && fin(r.e) && r.a < r.e) ? 40 : 22), gap = W / n < 64 ? 6 : 10, w = (W - gap * (n - 1)) / n, X = i => i * (w + gap) + w / 2, Y = v => T + (hi - v) / (hi - lo) * (B - T), kind = r => !fin(r.e) ? 'none' : r.a >= r.e ? 'good' : 'bad';
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
-      ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/><text x="${W - R + 10}" y="${f1(Y(v) + 4)}" class="kx-y">${axis(v)}</text>`).join('')}
-      ${items.map((r, i) => { const x = f1(step * (i + 0.5)), next = !fin(r.a), at = Math.min(...[r.e, r.a].filter(fin).map(Y)); if (!isFinite(at)) return '';
-        return `<g class="kx-col" data-i="${i}">${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${r.filed ? 'filed' : !fin(r.e) ? '' : r.a >= r.e ? 'good' : 'bad'}"/>`}<text x="${x}" y="${f1(at - 16)}" class="kx-top${next ? ' next' : ''}">${step < 44 ? '' : axis(next ? r.e : r.a)}</text></g>`
-          + ((n - 1 - i) % every ? '' : `<text x="${small ? Math.max(20, x) : x}" y="${H - 7}" class="kx-x" data-x="${i}">${esc(W < 460 ? r.l.replace(' 20', ' ’') : r.l)}</text>`); }).join('')}</svg>`;
-    hover(box, n, x => Math.floor(x / step), pick);
+      ${items.map((r, i) => { const x = f1(X(i)), next = !fin(r.a), at = next ? fin(r.e) ? Y(r.e) - 17 : NaN : Y(r.a) + (kind(r) === 'bad' ? 25 : -17); return `<g class="kx-col" data-i="${i}"><rect x="${f1(X(i) - w / 2)}" y="0" width="${f1(w)}" height="${E}" rx="12" class="kx-bed${next ? ' next' : ''}"/>${!isFinite(at) ? '' :
+        `${!next && fin(r.e) ? `<line x1="${x}" x2="${x}" y1="${f1(Y(r.e))}" y2="${f1(Y(r.a))}" class="kx-gap ${kind(r)}"/>` : ''}${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${kind(r)}"/>`}<text x="${x}" y="${f1(at)}" class="kx-top${next ? ' next' : ''}">${fmt(next ? r.e : r.a)}</text>`}</g><text x="${x}" y="${H - 6}" class="kx-x" data-x="${i}">${esc(r.l)}</text>`; }).join('')}
+      ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${f1(Y(0))}" y2="${f1(Y(0))}" class="kx-zero"/>` : ''}</svg>`;
+    hover(box, n, x => Math.floor(x / (w + gap)), pick);
   }
   function hover(box, n, at, pick) {
     const svg = box.querySelector('svg');
