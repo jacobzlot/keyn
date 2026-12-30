@@ -2936,6 +2936,11 @@ def _past_earnings(sym, hist, currency):
         return [dict(h, filed=None, as_filed=False) for h in hist]
 
 
+def _dividend_years(sym):
+    r = _db_rows("SELECT divs, days, closes FROM price_long WHERE symbol = %s", (sym,)) if db.enabled() else []
+    return forecast.dividend_years(r[0]["divs"], r[0]["days"], r[0]["closes"], datetime.date.today()) if r else []
+
+
 def _load_profile(sym):
     """Company profile, earnings history/calendar and extra stats (Yahoo quoteSummary)."""
     d = yahoo_get(f"/v10/finance/quoteSummary/{sym}",
@@ -2996,6 +3001,7 @@ def _load_profile(sym):
             "expense_ratio": _yraw(sd.get("expenseRatio")) or _yraw(ks.get("annualReportExpenseRatio")),
             "net_assets": _yraw(sd.get("totalAssets")) or _yraw(ks.get("totalAssets")),
         },
+        "dividends": _safe(_dividend_years, sym) or [],
         "related": related,
         "fund": funds.about(r, _yraw),
     }
@@ -3009,7 +3015,8 @@ def api_stock_profile(sym):
         if not viewer_has("full_history"):
             from features.plans import FREE_HISTORY_YEARS
             past = out["earnings"].get("past") or []   # copies saved before this field existed can still be served
-            out = dict(out, earnings=dict(out["earnings"], past=past[-4 * FREE_HISTORY_YEARS:] or None))
+            out = dict(out, earnings=dict(out["earnings"], past=past[-4 * FREE_HISTORY_YEARS:] or None),
+                       dividends=(out.get("dividends") or [])[-FREE_HISTORY_YEARS:])
         return per_viewer(json_response(out, 600), 600)
     except Exception as e:
         return error_response(e)
