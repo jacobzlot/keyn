@@ -359,10 +359,18 @@
     const word = v => fin(v) ? [`${spct(v)} past year`, v > 0.03 ? 'good' : v < -0.03 ? 'bad' : ''] : ['', ''], cap = v => Math.max(-1, Math.min(3, v)), l = [];
     const bars = { fmt: v => spct(v), cap: 1.5, key: [['v', 'Reported', ''], ...(sales.some(r => r.est) ? [['l', 'Expected', '']] : [])], items: sales.map(r => ({ l: r.l, t: r.t, bars: [{ n: '', c: r.est ? 'l' : 'v', v: r.g }], ...(fin(r.g) ? {} : { told: [['', '', 'Not known']] }) })) };
     const vs = (keys, names) => keys.map((x, i) => ({ l: names[i], m: M(x) })).filter(x => fin(x.m.value) && fin(x.m.median) && !(odd && x.m.key === 'rev_fwd')), sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], ['Past year', '3 years', '5 years', 'Expected']), ranks = sv.map(x => x.m.rank).filter(fin), rk = ranks.length ? ranks.reduce((p, x) => p + x, 0) / ranks.length : null, pace = !fin(rk) ? -1 : rk >= 67 ? 2 : rk >= 34 ? 1 : 0;
-    if (mode === 'c' || mode === 'd') {
+    if ('cdef'.includes(mode)) {
       $('gr-grid').className = '';
       if (mode === 'c') { put($('gr-grid'), '<div id="gr-cone"></div>'); chart('growth', 'gr-cone', b => cone(b, rev, long, odd, k)); }
-      else { put($('gr-grid'), '<div class="er-key" id="gr-wk" style="margin:24px 0 8px"></div><div id="gr-wave"></div>'); chart('growth', 'gr-wave', b => wave(b, sales, now)); }
+      else if (mode === 'e' || mode === 'f') {
+        // sales in the company's own currency where its long record and the forecasts share it
+        const own = long.length > 2 && (S.phase.currency || 'USD') === finCur(), cur = own ? finCur() : rev.cur, end = own ? long[long.length - 1].fy : 0;
+        const line = own ? [...long.map(r => ({ y: r.fy, v: r.revenue })), ...yr.filter(e => e && e.rev_avg > 0 && e.end_date && +e.end_date.slice(0, 4) > end).map(e => ({ y: +e.end_date.slice(0, 4), v: e.rev_avg, est: true }))] : rev.map(r => ({ y: 2000 + +r.l.slice(2), v: r.v, est: r.est }));
+        const eps = ep.map(r => ({ y: 2000 + +r.l.slice(2), v: r.v, est: r.est })), f = v => money(v, cur), fe = v => K.perShare(v, ep.cur);
+        put($('gr-top'), a < 0 ? $('gr-top').innerHTML : `<div class="kv-top"><h2 class="sk-card-title">${said(`The business is *${P}*`, TONE4[a])}</h2></div>`);
+        if (mode === 'e') { put($('gr-grid'), '<div id="gr-road"></div>'); chart('growth', 'gr-road', b => road(b, b.clientWidth < 600 ? line.slice(-8) : line, f)); }
+        else { const two = [['Sales', line, f], ['Earnings per share', eps, fe]].filter(x => x[1].length > 1); put($('gr-grid'), `<div class="kts" style="margin-top:28px">${two.map((x, i) => `<div><h3 class="gr-h">${x[0]}${x[1].some(r => r.est) ? '<span>Expected</span>' : ''}</h3><div id="gr-p${i}"></div></div>`).join('')}</div>`); two.forEach((x, i) => chart('growth', `gr-p${i}`, b => pillars(b, x[1].slice(-8), x[2]))); }
+      } else { put($('gr-grid'), '<div class="er-key" id="gr-wk" style="margin:24px 0 8px"></div><div id="gr-wave"></div>'); chart('growth', 'gr-wave', b => wave(b, sales, now)); }
       const mk = l => l.map(M).filter(m => m.key && fin(m.value) && !(odd && m.key === 'rev_fwd')), gs = [{ name: 'Sales', rows: mk(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd']).map(m => ({ ...m, name: m.name.replace(/^Sales, (.)/, (_, c) => c.toUpperCase()) })) }, { name: 'Earnings and cash', rows: mk(['eps_growth', 'eps_3y', 'eps_fwd', 'fcf_growth']) }].filter(x => x.rows.length);
       show('gr-b', !!S.compare && gs.length > 0); if (!S.compare || !gs.length) return;
       put($('gr-b-top'), ledgerTop(pace < 0 ? 'Growth against others' : `${cx.SYM} grows ${['<b class="kv-said bad">slower</b> than', '<b class="kv-said ok">about as fast</b> as', '<b class="kv-said good">faster</b> than'][pace]} its ${than().toLowerCase()}`, gs));
@@ -413,6 +421,26 @@
       <path d="${d}L${f(X(n - 1))},${z}L4,${z}Z" clip-path="url(#gwu)" style="fill:var(--k-v);opacity:.16"/><path d="${d}L${f(X(n - 1))},${z}L4,${z}Z" clip-path="url(#gwd)" style="fill:var(--k-bad);opacity:.2"/><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="kx-g z"/><path d="${d}" class="kx-l main" clip-path="url(#gwp)"/><path d="${d}" class="kx-l main" style="stroke-dasharray:2 6" clip-path="url(#gwn)"/><circle cx="${xc}" cy="${f(Y(s[cut].g))}" r="5.5" class="kx-dot"/>
       ${s.map((r, i) => phone && (cut - i) % 2 ? '' : `<text x="${f(X(i))}" y="${H - 6}" class="kx-x" style="text-anchor:${i ? i === n - 1 ? 'end' : 'middle' : 'start'}">20${r.l.slice(1)}</text>`).join('')}<line class="kx-cross" y1="${T}" y2="${B}"/></svg>`;
     const svg = box.firstChild, cr = svg.lastChild; svg.onpointermove = e => { const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left) / W * (n - 1)))); cr.setAttribute('x1', X(i)); cr.setAttribute('x2', X(i)); cr.classList.add('on'); say(i); }; svg.onpointerleave = () => { cr.classList.remove('on'); say(null); };
+  }
+  // Sales as one line: where they were, where they are, and where analysts expect them. Pointing at a year tells it
+  function road(box, l, f) {
+    const W = Math.round(box.clientWidth), phone = W < 600, H = phone ? 270 : 360, n = l.length; if (W < 80 || n < 2) return;
+    const T = 46, B = H - 32, y0 = l[0].y, y1 = l[n - 1].y, hi = Math.max(...l.map(r => r.v)), X = y => (y - y0) / (y1 - y0) * W, Y = v => T + (1 - v / hi) * (B - T), q = v => v.toFixed(1), at = l.filter(r => !r.est).length - 1, P = l.map(r => [X(r.y), Y(r.v)]), past = K.curve(P.slice(0, at + 1)), next = P.slice(at);
+    const tag = (i, t, cls) => { const x = P[i][0], a = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'; return `<text x="${q(x)}" y="${q(P[i][1] - 16)}" style="font-size:${phone ? 14 : 16}px;font-weight:600;fill:var(--k-${cls});text-anchor:${a}">${t}</text>`; };
+    const lab = (i, t) => `<text x="${q(P[i][0])}" y="${H - 6}" class="kx-x" style="text-anchor:${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${t}</text>`, ks = [...new Set([0, at, n - 1])];
+    const draw = i => { const show = i == null ? ks : [i]; return `${show.map(k => tag(k, f(l[k].v), l[k].est ? 'mute' : 'ink')).join('')}${show.map(k => lab(k, `${l[k].y}${l[k].est ? ' expected' : ''}`)).join('')}${show.map(k => `<circle cx="${q(P[k][0])}" cy="${q(P[k][1])}" r="${k === at || i != null ? 6 : 4.5}" class="kx-dot" style="opacity:1${l[k].est ? ';fill:#c9b3f5' : ''}"/>`).join('')}`; };
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;overflow:visible;touch-action:pan-y;margin-top:12px" role="img" aria-label="${esc(l.map(r => `${r.y}: ${f(r.v)}`).join(', '))}"><defs><linearGradient id="grr" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--k-v)" stop-opacity=".22"/><stop offset="1" stop-color="var(--k-v)" stop-opacity="0"/></linearGradient></defs>
+      <path d="${past}L${q(P[at][0])},${B}L0,${B}Z" fill="url(#grr)"/><path d="${past}" class="kx-l main"/>${next.length > 1 ? `<path d="M${next.map(p => `${q(p[0])},${q(p[1])}`).join('L')}" class="kx-l main" style="stroke-dasharray:2 7"/>` : ''}<g>${draw(null)}</g></svg>`;
+    const svg = box.firstChild, g = svg.lastChild; svg.onpointermove = svg.onpointerdown = e => { const x = e.clientX - svg.getBoundingClientRect().left; g.innerHTML = draw(P.reduce((m, p, i) => Math.abs(p[0] - x) < Math.abs(P[m][0] - x) ? i : m, 0)); }; svg.onpointerleave = () => { g.innerHTML = draw(null); };
+  }
+  // The same as columns: this year solid, the years before it pale, the years ahead only outlined
+  function pillars(box, l, f) {
+    const W = Math.round(box.clientWidth), H = 230, n = l.length; if (W < 80) return;
+    const hi = Math.max(0, ...l.map(r => r.v)), lo = Math.min(0, ...l.map(r => r.v)), T = 28, B = H - 28 - (lo < 0 ? 18 : 0), w = W / n, bw = Math.min(56, w * 0.72), Y = v => T + (hi - v) / (hi - lo || 1) * (B - T), q = v => v.toFixed(1), at = l.filter(r => !r.est).length - 1;
+    const col = (r, i) => { const x = i * w + (w - bw) / 2, z = Y(0), e = Y(r.v), up = r.v >= 0, h = Math.max(2, Math.abs(z - e)), c = Math.min(8, h), s = up ? 1 : -1, y = up ? z - h : z + h, d = `M${q(x)},${q(z)}V${q(y + s * c)}Q${q(x)},${q(y)} ${q(x + c)},${q(y)}H${q(x + bw - c)}Q${q(x + bw)},${q(y)} ${q(x + bw)},${q(y + s * c)}V${q(z)}`;
+      return `<g data-i="${i}"><path d="${d}Z" style="fill:${i === at ? 'var(--k-v)' : r.est ? 'transparent' : '#e4d8fb'}"/>${r.est ? `<path d="${d}" style="fill:none;stroke:#b692f6;stroke-width:1.75;stroke-dasharray:4 4"/>` : ''}<text x="${q(x + bw / 2)}" y="${q(up ? y - 9 : y + 17)}" class="v" style="font-size:13px;font-weight:600;text-anchor:middle;fill:var(--k-ink);opacity:${i === at || i === n - 1 ? 1 : 0}">${f(r.v)}</text><text x="${q(x + bw / 2)}" y="${H - 6}" class="kx-x" style="${i === at ? 'fill:var(--k-ink);font-weight:600' : ''}">${n > 6 && W < 420 ? '’' + String(r.y).slice(2) : r.y}</text></g>`; };
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;overflow:visible;touch-action:pan-y">${l.map(col).join('')}</svg>`;
+    const svg = box.firstChild, t = [...svg.querySelectorAll('.v')], say = i => t.forEach((e, k) => { e.style.opacity = i == null ? (k === at || k === n - 1 ? 1 : 0) : +(k === i); }); svg.onpointermove = svg.onpointerdown = e => say(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left) / w)))); svg.onpointerleave = () => say(null);
   }
   // Every figure analysts gave, for those who want it (stock.js draws the table)
   let exAll = false;

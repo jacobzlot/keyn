@@ -340,6 +340,8 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 
 /* ── Metric ledger (Ratios, Risk) ── */
 .kts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 64px; align-items: start; }
+.gr-h { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.gr-h span { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--k-mute); } .gr-h span::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px dashed #b692f6; border-radius: 3px; }
 .kt + .kt { margin-top: 40px; }
 .kt-h, .kt-r { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px minmax(96px, .62fr); gap: 14px; align-items: center; }
 .kt-h { padding-bottom: 10px; border-bottom: 1px solid #d0d5dd; } .kt-h h3 { font-size: 18px; font-weight: 700; letter-spacing: -.015em; }
