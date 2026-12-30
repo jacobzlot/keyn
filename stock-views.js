@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (/^(dv|si|rk):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
+    if (/^(dv|si|rk|gr):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     if (key === 'failure') { const f = fails(); return f && proofCard([{ key, name: f.name, say: 'The share of companies with similar finances that were delisted within a year.', card: [['Level', f.level]] }], key); }
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
@@ -340,54 +340,48 @@
     c.forEach((x, i) => { const p = i && c[i - 1].v; x.g = p > 0 ? x.v / p - 1 : null; });
     return c;
   }
-  function yearFig(title, c, f, H) {
-    const n = Math.max(0, c.filter(x => !x.est).length - 1), at = i => c[i == null ? n : i];   // foreign companies can have estimates only
-    return b => K.figure(b, { title, read: i => { const r = at(i); return [{ k: r.est ? 'Expected' : 'Reported', sw: r.est ? 've' : 'vs', v: f(r.v), d: gtxt(r.g), dc: gdir(r.g) }]; }, when: i => at(i).t,
-      draw: (box, pick) => K.cols(box, { items: c, series: [{ v: c.map(x => x.v), look: 'soft' }], axis: f, top: i => gtxt(c[i].g), H, label: title + ' by fiscal year, with estimates', pick }) });
-  }
-  const GROW = { Hypergrowth: ['The business is *growing very fast*', 'best'], Fast: ['The business is *growing fast*', 'best'], Steady: ['The business is *growing steadily*', 'good'], Slow: ['The business is *growing slowly*', 'ok'], Shrinking: ['The business is *shrinking*', 'bad'] };
+  const stepOf = (v, t) => t.findIndex(x => v < x), TONE4 = ['bad', 'ok', 'good', 'good'];
   function growth() {
-    expect();
-    const g = S.glance || {}, rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), w = GROW[g.growth_view] || ['Growth'];
-    const vs = (keys, names) => keys.map((k, i) => ({ l: names[i], t: names[i], m: M(k) })).filter(x => fin(x.m.value) && fin(x.m.median));
-    const N = ['Past year', '3 years', '5 years', 'Expected'], sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], N), ev = vs(['eps_growth', 'eps_3y', 'eps_fwd'], ['Past year', '3 years', 'Expected']);
-    show('gr-card', rev.length > 1 || ep.length > 1); if (rev.length < 2 && ep.length < 2) return;
-    put($('gr-top'), topline(w[0], '', w[1]));
-    const fig = (id, title, c, f) => { show(id, c.length > 1); if (c.length > 1) chart('growth', id, yearFig(title, c, f, 260)); };
-    fig('gr-rev', 'Sales', rev, v => money(v, rev.cur)); fig('gr-eps', 'Earnings per share', ep, v => K.perShare(v, ep.cur));
-    // a tiny base makes some growth rates huge; such a bar is cut at 300% and its number still shown in full
-    const cap = v => Math.max(-1, Math.min(3, v)), cmp = (id, title, c) => { show(id, c.length > 1); if (c.length < 2) return;
-      chart('growth', id, b => K.figure(b, { title, read: i => { const r = c[i || 0]; return [{ k: cx.SYM, sw: 'v', v: spct(r.m.value), c: '' }, { k: than(r.m), sw: 'g', v: spct(r.m.median) }]; }, when: i => ({ '3 years': 'A year, over 3 years', '5 years': 'A year, over 5 years', Expected: 'Expected this fiscal year' }[c[i || 0].l] || c[i || 0].l),
-        draw: (box, pick) => K.cols(box, { items: c, mode: 'side', series: [{ v: c.map(x => cap(x.m.value)), look: 'solid' }, { v: c.map(x => cap(x.m.median)), look: 'grey' }], axis: v => pct(v), top: i => spct(c[i].m.value), H: 230, label: title, pick }) })); };
-    cmp('gr-revvs', `Sales growth against the ${than().toLowerCase()}`, sv); cmp('gr-epsvs', `Earnings growth against the ${than().toLowerCase()}`, ev);
-    [['gr-a', ['gr-rev', 'gr-eps']], ['gr-b', ['gr-revvs', 'gr-epsvs']]].forEach(([id, k]) => { const n = k.filter(x => !$(x).hidden).length; $(id).className = 'kv-grid n' + n; $(id).hidden = !n; });
+    const mode = window.__grow || 'a', fund = (S.stock && S.stock.fundamentals) || {}, es = isEtf() ? [] : ((S.stock && S.stock.analysts) || {}).estimates || [], yr = ['0y', '+1y'].map(p => es.find(e => e.period === p));
+    const rev = isEtf() ? [] : yearly('revenue', 'rev_avg'), ep = isEtf() ? [] : yearly('eps_diluted', 'eps_avg'), fy = l => '’' + l.slice(-2);
+    // each year's growth in sales: the long record, then what analysts expect
+    const long = ((S.phase && S.phase.series) || []).filter(r => r.revenue > 0), past = long.length > 2 ? long.map((r, i) => ({ l: fy(String(r.fy)), t: `Fiscal ${r.fy}`, g: i && long[i - 1].fy === r.fy - 1 ? r.revenue / long[i - 1].revenue - 1 : null })) : rev.filter(r => !r.est).map(r => ({ l: fy(r.l), t: r.t, g: r.g }));
+    // the year-earlier sales behind a forecast are sometimes a stray figure (Toyota's was a third of a year's): no growth is told from it
+    const base = long.length && ((S.phase || {}).currency || 'USD') === finCur() ? long[long.length - 1].revenue : null, stray = e => !!e && base > 0 && !(e.rev_year_ago / base > 0.5 && e.rev_year_ago / base < 2), odd = stray(yr[0]);
+    const run = past.filter(r => fin(r.g)), sales = [...run];
+    rev.filter(r => r.est && fin(r.g) && !run.some(x => x.l === fy(r.l))).forEach((r, i) => { const y = +r.l.slice(2); for (let z = sales.length ? +sales[sales.length - 1].l.slice(1) + 1 : y; z < y; z++) sales.push({ l: '’' + z, t: `Fiscal 20${z}`, g: null }); sales.push({ l: '’' + r.l.slice(2), t: `Fiscal 20${r.l.slice(2)}, expected`, g: !i && odd ? null : r.g, est: true }); });
+    show('gr-card', sales.length > 1 || ep.length > 1); show('gr-b', false); estimates(es); if (sales.length < 2 && ep.length < 2) return;
+    // the title: the last 12 months, as on the Summary, and the next two years
+    const now = fin(fund.revenue_growth) ? fund.revenue_growth : run.length ? run[run.length - 1].g : null, a = fin(now) ? stepOf(now, [-0.03, 0.03, 0.2, Infinity]) : -1;
+    const of = f => yr.map(e => { const v = e && f(e); return fin(v) && v > -1 ? v : null; }).filter(fin), sg = of(e => e === yr[0] && odd ? null : e.rev_growth), eg = of(e => e.eps_year_ago > 0 ? e.eps_growth : null), next = sg.length ? sg : eg, g = next.length ? Math.pow(next.reduce((p, x) => p * (1 + x), 1), 1 / next.length) - 1 : null, k = fin(g) ? stepOf(g, [0, 0.07, 0.15, Infinity]) : -1;
+    const P = ['shrinking', 'not growing', 'growing', 'growing fast'][a], F = [`${sg.length ? 'sales' : 'earnings'} to *shrink*`, '*slow growth*', '*steady growth*', '*fast growth*'][k], said = (t, c) => t.replace(/\*(.+)\*/, `<b class="kv-said ${c}">$1</b>`);
+    put($('gr-top'), `<div class="kv-top"><h2 class="sk-card-title">${a < 0 && k < 0 ? 'Growth' : a < 0 ? said(`Analysts expect ${F}`, TONE4[k]) : said(`The business is *${P}*`, TONE4[a]) + (k < 0 ? '' : said(`${(a > 1 ? k > 1 : !k) ? ' and' : ', but'} analysts expect ${F}`, TONE4[k]))}</h2></div>`);
+    const word = v => fin(v) ? [`${spct(v)} past year`, v > 0.03 ? 'good' : v < -0.03 ? 'bad' : ''] : ['', ''], cap = v => Math.max(-1, Math.min(3, v)), l = [];
+    const bars = { fmt: v => spct(v), cap: 1.5, key: [['v', 'Reported', ''], ...(sales.some(r => r.est) ? [['l', 'Expected', '']] : [])], items: sales.map(r => ({ l: r.l, t: r.t, bars: [{ n: '', c: r.est ? 'l' : 'v', v: r.g }], ...(fin(r.g) ? {} : { told: [['', '', 'Not known']] }) })) };
+    const vs = (keys, names) => keys.map((x, i) => ({ l: names[i], m: M(x) })).filter(x => fin(x.m.value) && fin(x.m.median) && !(odd && x.m.key === 'rev_fwd')), sv = vs(['rev_growth', 'rev_3y', 'rev_5y', 'rev_fwd'], ['Past year', '3 years', '5 years', 'Expected']), ranks = sv.map(x => x.m.rank).filter(fin), rk = ranks.length ? ranks.reduce((p, x) => p + x, 0) / ranks.length : null, pace = !fin(rk) ? -1 : rk >= 67 ? 2 : rk >= 34 ? 1 : 0;
+    if (mode === 'a') {
+      if (sales.length > 1) { const [w, t] = word(now); l.push({ key: 'sales', name: 'Sales growth', word: w, tone: t, say: 'How much sales grew each fiscal year, and what analysts expect for the next ones.', card: sales.filter(r => r.est && fin(r.g)).map(r => [r.t, spct(r.g)]), g: bars }); }
+      if (ep.length > 1) { const n = ep.filter(x => !x.est).length, was = yr[0] && yr[0].eps_year_ago, last = yr.filter(Boolean).pop(), end = last && last.eps_avg, r = was > 0 && end > 0 ? Math.pow(end / was, 1 / yr.filter(Boolean).length) - 1 : null, f = v => K.perShare(v, ep.cur);
+        const [w, t] = fin(r) ? [['Falling', 'bad'], ['Flat', ''], ['Rising', 'good'], ['Rising fast', 'good']][stepOf(r, [-0.02, 0.02, 0.15, Infinity])] : !fin(was) || !fin(end) ? ['', ''] : was > 0 ? ['Falling', 'bad'] : end > 0 ? ['Turning a profit', 'good'] : end > was ? ['Smaller losses', 'good'] : ['Bigger losses', 'bad'];
+        l.push({ key: 'eps', name: 'Earnings per share', word: w, tone: t, say: 'Profit for each share, and what analysts expect. They often leave one-off costs out.', card: ep.filter(x => x.est).map(x => [`Fiscal 20${x.l.slice(2)}, expected`, f(x.v)]), g: { fmt: f, key: [['v', n ? 'Reported' : '', n ? f(ep[n - 1].v) : ''], ...(n < ep.length ? [['l', 'Expected', f(ep[n].v)]] : [])], items: ep.map(x => ({ l: fy(x.l), t: x.est ? `Fiscal 20${x.l.slice(2)}, expected` : `Fiscal 20${x.l.slice(2)}`, bars: [{ n: '', c: x.est ? 'l' : 'v', v: x.v }] })) } }); }
+      if (sv.length > 1) l.push({ key: 'pace', name: `Against ${than(sv[0].m) === 'Sector' ? 'its sector' : 'its industry'}`, word: ['Slower', 'Average', 'Faster'][pace] || '', tone: ['bad', '', 'good'][pace] || '', say: 'Yearly growth in sales, beside the middle company of the group.', card: [], g: { fmt: v => spct(v), cap: 3, spread: true, items: sv.map(x => ({ l: x.l, t: { '3 years': 'A year, over 3 years', '5 years': 'A year, over 5 years', Expected: 'Expected this fiscal year' }[x.l] || x.l, bars: [{ n: cx.SYM, c: 'v', v: x.m.value }, { n: than(x.m), c: 'g', v: x.m.median }] })) } });
+      const ys = yr.filter(e => e && fin(e.eps_avg) && fin(e.eps_90d_ago) && e.end_date), eps = v => K.perShare(v, K.epsCur(S.stock)), mv = ys.map(e => e.eps_90d_ago ? (e.eps_avg - e.eps_90d_ago) / Math.abs(e.eps_90d_ago) : null).filter(fin), m = mv.length ? mv.reduce((p, x) => p + x, 0) / mv.length : null;
+      if (fin(m)) { const i = stepOf(m, [-0.01, 0.01, Infinity]), up = ys.reduce((p, e) => p + (e.up_30d || 0), 0), dn = ys.reduce((p, e) => p + (e.down_30d || 0), 0), nm = e => `Fiscal ${e.end_date.slice(0, 4)}`;
+        l.push({ key: 'rev', name: 'Analysts’ forecasts', word: ['Being cut', 'Steady', 'Being raised'][i], tone: ['bad', '', 'good'][i], say: 'What analysts expect the business to earn per share, and how that has changed over the past 90 days.', card: [...ys.map(e => [nm(e), `${eps(e.eps_90d_ago)} to ${eps(e.eps_avg)}`]), ...(up + dn ? [['Past 30 days', `${up} raised, ${dn} cut`]] : [])],
+          g: { fmt: eps, spread: true, key: ys.map((e, j) => [j ? 'l' : 'v', nm(e), eps(e.eps_avg)]), items: [['90 days ago', 'eps_90d_ago'], ['30 days ago', 'eps_30d_ago'], ['7 days ago', 'eps_7d_ago'], ['Now', 'eps_avg']].filter(q => ys.some(e => fin(e[q[1]]))).map(([t, q]) => ({ l: t, t, bars: ys.map((e, j) => ({ n: nm(e), c: j ? 'l' : 'v', v: e[q] })) })) } }); }
+      graphs('growth', 'gr-grid', 'gr', l); return;
+    }
+    if (sales.length > 1) { const [w, t] = word(now); graphs('growth', 'gr-grid', 'gr', [{ key: 'sales', name: 'Sales growth', word: w, tone: t, say: 'How much sales grew each fiscal year, and what analysts expect for the next ones.', card: sales.filter(r => r.est && fin(r.g)).map(r => [r.t, spct(r.g)]), g: { ...bars, H: 280, top: true } }]); }
+    const hs = ['rev_3y', 'rev_fwd', 'eps_3y', 'eps_fwd'].map(M).filter(m => m.key && m.spread && fin(m.value) && !(odd && m.key === 'rev_fwd')); show('gr-b', hs.length > 1 && pace >= 0); if (hs.length < 2) return;
+    put($('gr-b-top'), topline(`${cx.SYM} grows ${['*slower* than', '*about as fast* as', '*faster* than'][pace]} its ${than().toLowerCase()}`, '', ['bad', 'ok', 'good'][pace]));
+    $('gr-b-g').className = 'kv-grid n' + hs.length; put($('gr-b-g'), hs.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="gr-h-${m.key}"></div></div>`).join(''));
+    hs.forEach(m => chart('growth', 'gr-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
-
-  // What analysts expect, as three questions. Every figure behind them is in the table below.
+  // Every figure analysts gave, for those who want it (stock.js draws the table)
   let exAll = false;
-  function expect() {
-    const es = isEtf() ? [] : ((S.stock && S.stock.analysts) || {}).estimates || [], yr = ['0y', '+1y'].map(p => es.find(e => e.period === p)), Y = ['This year', 'Next year'].map((l, i) => yr[i] && yr[i].end_date ? `${l}, FY${yr[i].end_date.slice(2, 4)}` : l);
-    const eps = v => K.perShare(v, K.epsCur(S.stock)), lbl = t => `<span class="kf-n">${esc(t)}</span>`, out = [], of = f => yr.map(e => { const v = e && f(e); return fin(v) ? v : null; }), avg = l => { const h = l.filter(fin); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
-    const bar = (l, v, top, c) => fin(v) ? `<div class="kb-r"><span>${esc(l)}</span><span class="kb-t"><i class="${c}" style="width:${Math.max(1.5, Math.min(100, Math.abs(v) / top * 100)).toFixed(1)}%"></i></span><b>${spct(v, Math.abs(v) < 0.0995 && top <= 0.1 ? 1 : 0)}</b></div>` : '';
-    const add = (title, tip, body, n, on, tn, words) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(title[on], tn)}</span></h3><div class="kb-m">${body}</div>${K.meter(n, on, tn, '', words[0], words[n - 1])}</div>`);
-    // growth: a year, over both years; from sales, as earnings can start from next to nothing
-    const sg = of(e => e.rev_growth), eg = of(e => e.eps_year_ago > 0 ? e.eps_growth : null), per = l => { const h = l.filter(x => fin(x) && x > -1); return h.length ? Math.pow(h.reduce((a, x) => a * (1 + x), 1), 1 / h.length) - 1 : null; };
-    const g = fin(per(sg)) ? per(sg) : per(eg), step = (v, t) => t.findIndex(x => v < x), k = fin(g) ? step(g, [0, 0.07, 0.15, Infinity]) : -1, T4 = ['bad', 'ok', 'good', 'best'];
-    if (k >= 0) { const top = Math.max(0.1001, Math.min(1, Math.max(...sg.concat(eg).filter(fin).map(Math.abs))));
-      add(['*shrink*', 'grow *slowly*', 'grow *steadily*', 'grow *fast*'].map(x => `${fin(per(sg)) ? 'Sales' : 'Earnings'} should ${x}`), 'Growth against the year before, on average across analysts. The verdict is from sales over both years.', [['Sales', sg], ['Earnings per share', eg]].map(([n, l]) => l.some(fin) ? `<div class="ex-g">${lbl(n)}${l.map((v, i) => bar(Y[i], v, top, v < 0 ? 'neg' : 'v')).join('')}</div>` : '').join(''), 4, k, T4[k], ['Shrinking', 'Slow', 'Steady', 'Fast']); }
-    // which way the estimates themselves are moving
-    const mv = of(e => e.eps_90d_ago ? (e.eps_avg - e.eps_90d_ago) / Math.abs(e.eps_90d_ago) : null), m = avg(mv), up = yr.reduce((a, e) => a + ((e && e.up_30d) || 0), 0), dn = yr.reduce((a, e) => a + ((e && e.down_30d) || 0), 0);
-    if (fin(m)) { const i = step(m, [-0.04, -0.01, 0.01, 0.04, Infinity]);
-      add(['Their estimates are *falling*', 'Their estimates are *edging down*', 'Their estimates are *holding steady*', 'Their estimates are *edging up*', 'Their estimates are *rising*'], 'How the average earnings estimate has changed. Rising estimates mean analysts have become more hopeful.', `<div class="ex-g">${lbl('Earnings estimate against 90 days ago')}${mv.map((v, j) => bar(Y[j], v, 0.1, Math.abs(v) < 5e-4 ? '' : v < 0 ? 'neg' : 'gd')).join('')}</div>`
-        + (up + dn ? `<div class="ex-g">${lbl('Changes in the past 30 days')}<div class="ex-ud" aria-hidden="true">${up ? `<i class="good" style="flex:${up}"></i>` : ''}${dn ? `<i class="bad" style="flex:${dn}"></i>` : ''}</div><div class="ex-e"><span><b>${up}</b> raised</span><span><b>${dn}</b> cut</span></div></div>` : ''), 5, i, ['worst', 'bad', 'ok', 'good', 'best'][i], ['Falling', 'Edging down', 'Holding steady', 'Edging up', 'Rising']); }
-    // how far apart the lowest and the highest are; the average sits in the middle, the track is 50% either side
-    const rg = yr.map((e, i) => e && fin(e.eps_low) && fin(e.eps_high) && e.eps_avg ? { l: Y[i], e, a: (e.eps_low - e.eps_avg) / Math.abs(e.eps_avg), b: (e.eps_high - e.eps_avg) / Math.abs(e.eps_avg) } : null).filter(r => r && r.e.eps_analysts > 1);
-    if (rg.length) { const w = avg(rg.map(r => r.b - r.a)), i = w > 0.6 ? 0 : w > 0.25 ? 1 : 2, at = v => Math.max(0, Math.min(100, 50 + v * 100)), n = Math.max(...rg.map(r => r.e.eps_analysts));
-      add(['Their estimates are *far apart*', 'Their estimates are *somewhat apart*', 'Their estimates are *close*'], 'The lowest and the highest earnings estimate, with the average marked. The further apart, the less certain the average.', lbl(`Earnings per share, ${n} analysts`) + rg.map(r => `<div class="ex-r"><span>${r.l}</span><b>${eps(r.e.eps_avg)}</b><span class="ex-t"><i style="left:${at(r.a).toFixed(1)}%;right:${(100 - at(r.b)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>Lowest <b>${eps(r.e.eps_low)}</b></span><span>Highest <b>${eps(r.e.eps_high)}</b></span></span></div>`).join(''), 3, i, ['bad', 'ok', 'good'][i], ['Far apart', 'Some spread', 'Close']); }
-    if (es.length) put($('ex-top'), topline(k < 0 ? 'What analysts expect' : ['Analysts expect sales to *shrink*', 'Analysts expect *slow growth*', 'Analysts expect *steady growth*', 'Analysts expect *fast growth*'][k], '', T4[k]));
-    put($('ex-grid'), out.join('')); $('ex-grid').className = 'kv-grid n' + (out.length || 1); show('ex-grid', out.length > 0);
-    const b = $('ex-more'); b.hidden = !out.length; b.textContent = exAll ? 'Hide every estimate' : 'Show every estimate'; b.setAttribute('aria-expanded', String(exAll)); show('ex-all', !out.length || exAll);
-    b.onclick = () => { exAll = !exAll; expect(); };
+  function estimates(es) {
+    const b = $('ex-more'); b.hidden = !es.length; b.textContent = exAll ? 'Hide every estimate' : 'Show every estimate'; b.setAttribute('aria-expanded', String(exAll)); show('ex-all', exAll);
+    b.onclick = () => { exAll = !exAll; estimates(es); };
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────
@@ -608,7 +602,7 @@
     $(id).className = l.length === 1 ? 'kbq n1' : `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
   }
   function graph(box, key, g, name) {
-    const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;   // g.key and an item's told replace what the line above the graph says
+    const W = Math.round(box.clientWidth), H = g.H || 176, n = g.items.length; if (W < 80) return;   // g.key and an item's told replace what the line above the graph says
     if (g.word) { box.innerHTML = `<div class="kbq-w" style="height:${H}px"><span>${esc(g.word[0])}</span><b>${esc(g.word[1])}</b></div>`; key.textContent = ''; return; }
     const dot = (c, t, v) => `<span><i class="${c}"></i>${esc(t)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`, end = v => v.filter(fin).pop(), f = v => v.toFixed(1), B = H - 26, w = W / n, X = i => (i + 0.5) * w;
     const bars = g.items.flatMap(it => it.bars || []), had = bars.filter(b => fin(b.v)), kinds = had.filter((b, i) => had.findIndex(x => x.n === b.n) === i).sort((a, b) => 'vlgd'.indexOf(a.c) - 'vlgd'.indexOf(b.c));
@@ -631,18 +625,18 @@
         return `<g data-i="${i}"><clipPath id="bq${box.id}${i}"><rect x="${x}" y="12" width="${f(bw)}" height="${f(h)}" rx="5"/></clipPath><g clip-path="url(#bq${box.id}${i})">${box1(12, y - gap, g.split[1][0])}${box1(y + gap, B, g.split[0][0])}</g></g>`; }).join('');
       tell = i => told(g.items[i].t, splitOf(g.items[i]));
     } else {
-      const T = g.over ? 58 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
+      const T = g.over ? 58 : g.top ? 26 : 12, all = g.lines ? g.lines.flatMap(x => x.v).concat(g.ref ?? []) : bars.map(b => b.v), v = all.filter(fin), cap = g.cap || Infinity;
       let hi = Math.min(cap, Math.max(0, ...v)), lo = Math.max(-cap, Math.min(0, ...v)); if (hi === lo) hi = 1;
-      const Y = x => T + (hi - x) / (hi - lo) * (B - T), z = f(Y(0)), id = 'bqc' + box.id;
+      const Y = x => T + (hi - x) / (hi - lo) * (B - T - (g.top && lo < 0 ? 22 : 0)), z = f(Y(0)), id = 'bqc' + box.id;
       if (g.lines) {
         const P = g.lines.map(l => l.v.map((x, i) => fin(x) ? [n > 1 ? 5 + i / (n - 1) * (W - 10) : W / 2, Y(x)] : null).filter(Boolean)), d = P.map(p => K.curve(p)), last = P[0][P[0].length - 1];
         s = `<defs><clipPath id="${id}"><rect x="0" y="4" width="${W}" height="${B - 2}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${B}"><stop offset="0" stop-opacity=".22"/><stop offset="1" stop-opacity=".02"/></linearGradient></defs><line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/><g clip-path="url(#${id})">${P[0].length > 1 ? `<path d="${d[0]}L${f(last[0])},${z}L${f(P[0][0][0])},${z}Z" fill="url(#${id}g)"/>` : ''}${fin(g.ref) ? `<line x1="0" x2="${W}" y1="${f(Y(g.ref))}" y2="${f(Y(g.ref))}" class="ref"/>` : ''}${d.map((p, i) => `<path d="${p}" class="l ${g.lines[i].c}"/>`).reverse().join('')}</g>`;
         tell = i => told(g.items[i].t, g.items[i].told || [...g.lines.filter(l => fin(l.v[i])).map(l => [l.c, g.lines.length > 1 ? l.n : '', g.fmt(l.v[i])]), ...(fin(g.ref) ? [['dash', 'Industry', g.fmt(g.ref)]] : [])]);
       } else {
-        const most = Math.max(...g.items.map(x => x.bars.length)), bw = Math.min(g.spread ? 30 : 34, w * 0.66 / most), gap = most > 1 ? 3 : 0;
+        const most = Math.max(...g.items.map(x => x.bars.length)), bw = Math.min(g.H ? 64 : g.spread ? 30 : 34, w * 0.66 / most), gap = most > 1 ? 3 : 0;
         s = `<line x1="0" x2="${W}" y1="${z}" y2="${z}" class="z"/>` + g.items.map((it, i) => `<g data-i="${i}">${it.bars.map((b, j) => {
           if (!fin(b.v)) return ''; const k = it.bars.length, x = X(i) - (bw * k + gap * (k - 1)) / 2 + j * (bw + gap), y0 = Y(0), y1 = Y(Math.max(-cap, Math.min(cap, b.v))), h = Math.max(2, Math.abs(y1 - y0)), r = Math.min(5, bw / 3, h), up = b.v >= 0, e = up ? y0 - h : y0 + h, q = up ? r : -r;
-          return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>`; }).join('')}</g>`).join('');
+          return `<path d="M${f(x)},${f(y0)}V${f(e + q)}Q${f(x)},${f(e)} ${f(x + r)},${f(e)}H${f(x + bw - r)}Q${f(x + bw)},${f(e)} ${f(x + bw)},${f(e + q)}V${f(y0)}Z" class="${b.c}"/>${g.top ? `<text x="${f(x + bw / 2)}" y="${f(up ? e - 8 : e + 17)}" class="in">${g.fmt(b.v)}</text>` : ''}`; }).join('')}</g>`).join('');
         if (g.halves) s += g.halves.map(h => h.at.length ? `<line x1="${f(X(h.at[0]) - w / 2 + 3)}" x2="${f(X(h.at[h.at.length - 1]) + w / 2 - 3)}" y1="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" y2="${f(Y(Math.max(-cap, Math.min(cap, h.v))))}" class="ref"/>` : '').join('');
         if (g.over) { const o = g.over.v, ok = o.filter(fin), a = Math.max(-1, Math.min(...ok)), b = Math.max(...ok), y = x => 44 - (b > a ? (Math.max(a, x) - a) / (b - a) : 0.5) * 36, p = o.map((x, i) => fin(x) ? [X(i), y(x)] : null).filter(Boolean); s += `<path d="${K.curve(p)}" class="l ln"/>`; }
         tell = i => told(g.items[i].t || g.items[i].l, g.items[i].told || [...g.items[i].bars.filter(b => fin(b.v)).map(b => [b.c, b.n, g.fmt(b.v)]), ...(g.over && fin(g.over.v[i]) ? [['ln', g.over.say || 'Margin', g.over.fmt(g.over.v[i])]] : [])]);
