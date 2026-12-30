@@ -30,6 +30,7 @@ ARCHIVE = "https://www.sec.gov/Archives/"
 QUARTER_URL = ("https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/"
                "{y}q{q}_form345.zip")
 QUARTERS = 7     # before this one; the site shows 8
+READ = "insider_quarters_read"   # the quarterly files read with the numbers known now; 'insider_quarters' is what the site can show
 GAP_DAYS = 400   # how far back the daily filings are read when SEC hasn't published the quarterly files since
 XML_RE = re.compile(r"<XML>(.*?)</XML>", re.S | re.I)
 
@@ -138,7 +139,7 @@ def _day(s):
 
 def parse_quarter(data, known):
     """SEC's quarterly Form 3/4/5 data set (zip of tab-separated tables) -> rows as parse() gives them,
-    for issuers in `known`. An amended filing repeats the trades it corrects: only its new ones count."""
+    for issuers in `known` ({number a company files under or did: today's}). An amended filing repeats the trades it corrects: only its new ones count."""
     z = zipfile.ZipFile(io.BytesIO(data))
 
     def table(name):
@@ -151,7 +152,7 @@ def parse_quarter(data, known):
         cik, filed = num(r["ISSUERCIK"]), _day(r["FILING_DATE"])
         if r["DOCUMENT_TYPE"] in FORMS and filed and cik in known:
             sym = (r.get("ISSUERTRADINGSYMBOL") or "").upper().replace(".", "-") or None
-            subs[r["ACCESSION_NUMBER"]] = (int(cik), sym, filed, r["DOCUMENT_TYPE"] != "4")
+            subs[r["ACCESSION_NUMBER"]] = (known[int(cik)], sym, filed, r["DOCUMENT_TYPE"] != "4")
     for r in table("REPORTINGOWNER.TSV"):
         if r["ACCESSION_NUMBER"] in subs:
             owners.setdefault(r["ACCESSION_NUMBER"], []).append(r)
@@ -186,14 +187,33 @@ def parse_quarter(data, known):
     return rows + [r for r in amended if (r[2], r[5], r[7], r[9], r[11], r[12]) not in seen]
 
 
+def moved(data, now, known):
+    """Pairs (today's number, another one) of the tickers that a quarterly file has under a number no listed company uses:
+    the company may have moved to a new number since. now: {ticker: today's number}."""
+    z, pairs = zipfile.ZipFile(io.BytesIO(data)), set()
+    with z.open(next(n for n in z.namelist() if n.upper().endswith("SUBMISSION.TSV"))) as f:
+        for r in csv.DictReader(io.TextIOWrapper(f, "utf-8", errors="replace"), delimiter="\t", quoting=csv.QUOTE_NONE):
+            cik, sym = num(r["ISSUERCIK"]), (r.get("ISSUERTRADINGSYMBOL") or "").strip().upper().replace(".", "-")
+            if cik and int(cik) not in known and sym in now:
+                pairs.add((now[sym], int(cik)))
+    return pairs
+
+
 def _known(conn):
-    return {r[0] for r in conn.execute("SELECT DISTINCT cik FROM tickers WHERE active AND cik IS NOT NULL")}
+    """{number a listed company files under, or did before it got a new one: today's number}"""
+    ciks = {r[0]: r[0] for r in conn.execute("SELECT DISTINCT cik FROM tickers WHERE active AND cik IS NOT NULL")}
+    old = conn.execute("SELECT before, cik FROM cik_before WHERE ok").fetchall()
+    return {**{before: cik for before, cik in old if cik in ciks}, **ciks}
+
+
+def _tickers(conn):
+    return dict(conn.execute("SELECT symbol, cik FROM tickers WHERE active AND NOT is_etf AND cik IS NOT NULL").fetchall())
 
 
 def past(conn, limit=None):
     """The quarters before the daily filings begin, then the days in between. Fails when a file can't be read,
     after loading the others, so that it is tried again."""
-    rows, failed = backfill(conn, _known(conn))
+    rows, failed = backfill(conn, _known(conn), now=_tickers(conn))
     if rows and not limit:
         run(conn)
     if failed:
@@ -201,18 +221,19 @@ def past(conn, limit=None):
     return rows
 
 
-def backfill(conn, known, today=None):
+def backfill(conn, known, today=None, now=None):
     """Loads the quarters before the daily filings begin, once each. -> (transactions written, [what failed])."""
     today = today or date.today()
     first = conn.execute("SELECT min(day) FROM sec_index_done WHERE job = 'insiders'").fetchone()[0]
-    done = {r[0] for r in conn.execute("SELECT day FROM sec_index_done WHERE job = 'insider_quarters'")}
+    done = {r[0] for r in conn.execute("SELECT day FROM sec_index_done WHERE job = %s", (READ,))}
     written, failed, starts = 0, [], quarter_starts(today)
     for start in reversed(starts):   # newest first: a gap hides everything before it
         if start in done or (first and first <= start):
             continue
         name = f"{start.year}q{(start.month + 2) // 3}"
         try:
-            rows = parse_quarter(sec_get(QUARTER_URL.format(y=start.year, q=(start.month + 2) // 3), timeout=120).content, known)
+            data = sec_get(QUARTER_URL.format(y=start.year, q=(start.month + 2) // 3), timeout=120).content
+            rows, pairs = parse_quarter(data, known), moved(data, now or {}, known)
         except (requests.RequestException, zipfile.BadZipFile, KeyError, StopIteration, RuntimeError) as e:
             log(f"  insiders {name}: not loaded, {type(e).__name__}: {e}")
             failed.append(f"{name}: {type(e).__name__}: {e}")
@@ -226,6 +247,9 @@ def backfill(conn, known, today=None):
         with conn.cursor() as cur:
             for i in range(0, len(rows), 5000):
                 cur.executemany(INSERT, rows[i:i + 5000])
+            if pairs:   # looked into by jobs/renumbered.py
+                cur.executemany("INSERT INTO cik_before (cik, before) VALUES (%s, %s) ON CONFLICT DO NOTHING", sorted(pairs))
+        conn.execute("INSERT INTO sec_index_done (job, day) VALUES (%s, %s) ON CONFLICT DO NOTHING", (READ, start))
         sec_index.mark_done(conn, "insider_quarters", start)   # commits the rows with it
         written += len(rows)
         log(f"  insiders {name}: {len(rows)} transactions from the quarterly file")
@@ -265,6 +289,7 @@ def run(conn, lookback=None, limit=None):
                     day_failed += 1
                     continue
                 if trades:
+                    trades = [(*r[:2], known.get(r[2], r[2]), *r[3:]) for r in trades]
                     with conn.cursor() as cur:
                         cur.executemany(INSERT, trades)
                     day_rows += len(trades)

@@ -40,7 +40,7 @@ class Conn:
     def execute(self, sql, args=()):
         if sql.startswith("INSERT INTO sec_index_done"):
             self.done.add(args[1])
-        out = [(self.first,)] if "min(day)" in sql else [(d,) for d in self.done] if "insider_quarters" in sql else [(a,) for a in self.have]
+        out = [(self.first,)] if "min(day)" in sql else [(d,) for d in self.done] if "day FROM" in sql else [(a,) for a in self.have]
         return mock.Mock(fetchone=lambda: out[0], __iter__=None) if "min(day)" in sql else out
 
     def cursor(self):
@@ -54,18 +54,26 @@ class Conn:
 
 class Quarter(unittest.TestCase):
     def test_rows_match_the_nightly_ones(self):
-        rows = I.parse_quarter(ONE, {320193})
+        rows = I.parse_quarter(ONE, {320193: 320193})
         self.assertEqual(rows[0], ("a1", 0, 320193, "AAPL", "DOE JANE", 7, 'CFO "acting", Director', date(2026, 2, 15), date(2026, 2, 17),
                                    "S", False, 100.0, 10.5, 1050.0, 900.0, True))
         self.assertEqual((rows[1][1], rows[1][13], rows[1][15]), (1, None, False))   # a grant has no price, so no value
 
     def test_other_companies_and_forms_stay_out(self):
-        self.assertEqual({r[0] for r in I.parse_quarter(ONE, {320193})}, {"a1", "a4"})
+        self.assertEqual({r[0] for r in I.parse_quarter(ONE, {320193: 320193})}, {"a1", "a4"})
 
     def test_an_amendment_does_not_count_a_sale_twice(self):
-        rows = I.parse_quarter(ONE, {320193})
+        rows = I.parse_quarter(ONE, {320193: 320193})
         self.assertEqual([r[9] for r in rows if r[0] == "a4"], ["P"])
         self.assertEqual(sum(r[13] or 0 for r in rows if r[9] == "S"), 1050)
+
+
+    def test_a_company_under_a_new_number(self):
+        rows = I.parse_quarter(ONE, {999: 1000, 1000: 1000})          # its trades from before count as today's company's
+        self.assertEqual([(r[0], r[2]) for r in rows], [("a2", 1000)])
+        now = {"ZZZ": 1000, "AAPL": 320193}
+        self.assertEqual(I.moved(ONE, now, {320193: 320193, 1000: 1000}), {(1000, 999)})
+        self.assertEqual(I.moved(ONE, now, {320193: 320193, 1000: 1000, 999: 1000}), set())   # known already
 
 
 class Backfill(unittest.TestCase):
@@ -77,7 +85,7 @@ class Backfill(unittest.TestCase):
                 raise I.requests.HTTPError("404")
             return mock.Mock(content=ONE)
         with mock.patch.object(I, "sec_get", get), mock.patch.object(I, "log"):
-            return I.backfill(conn, {320193}, today), got
+            return I.backfill(conn, {320193: 320193}, today), got
 
     def test_the_quarters_before_the_daily_filings(self):
         c = Conn(first=date(2026, 11, 3))
@@ -103,8 +111,8 @@ class Backfill(unittest.TestCase):
         self.assertEqual(self.run_it(c)[1], ["2026q3"])
 
     def test_the_job_fails_when_a_file_does(self):   # so that the nightly run tries again
-        with mock.patch.object(I, "_known", lambda c: set()), mock.patch.object(I, "run") as days, \
-                mock.patch.object(I, "backfill", lambda c, k: (5, ["2026q3: HTTPError: 404"])):
+        with mock.patch.object(I, "_known", lambda c: {}), mock.patch.object(I, "_tickers", lambda c: {}), mock.patch.object(I, "run") as days, \
+                mock.patch.object(I, "backfill", lambda c, k, now: (5, ["2026q3: HTTPError: 404"])):
             self.assertRaises(RuntimeError, I.past, None)
             days.assert_called_once()
 
@@ -118,7 +126,7 @@ class Backfill(unittest.TestCase):
             def execute(self, sql, args=()):
                 return mock.Mock(fetchone=lambda: (date(2026, 1, 1),))
         for today, days in ((date(2026, 12, 25), 268), (date(2026, 4, 5), 30)):
-            with mock.patch.object(I, "_known", lambda c: set()), mock.patch.object(I, "log"), \
+            with mock.patch.object(I, "_known", lambda c: {}), mock.patch.object(I, "log"), \
                     mock.patch.object(I, "date", mock.Mock(wraps=date, today=lambda t=today: t)), \
                     mock.patch.object(I.sec_index, "pending_days", return_value=[]) as pending:
                 I.run(Db())
@@ -128,7 +136,7 @@ class Backfill(unittest.TestCase):
         for age, again in ((1, True), (10, False)):
             day, marked = date.today() - timedelta(age), []
             conn = mock.Mock(); conn.execute.return_value.fetchone.return_value = (None,); conn.execute.return_value.__iter__ = lambda s: iter([])
-            with mock.patch.object(I, "_known", lambda c: {1}), mock.patch.object(I, "log"), \
+            with mock.patch.object(I, "_known", lambda c: {1: 1}), mock.patch.object(I, "log"), \
                     mock.patch.object(I.sec_index, "pending_days", return_value=[day]), \
                     mock.patch.object(I.sec_index, "filings", return_value=[("4", 1, "x/a1.txt")]), \
                     mock.patch.object(I.sec_index, "mark_done", lambda c, j, d: marked.append(d)), \

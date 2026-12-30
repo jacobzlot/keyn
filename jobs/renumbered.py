@@ -5,8 +5,8 @@ A company that puts a new parent on top (ExxonMobil Holdings, Sysco Holdings) ke
 under a number of its own and SEC has none of the earlier years there. sync() finds such pairs, checks them and joins
 what is stored under the old number to the new one; the SEC jobs then read both numbers (before(), numbers()).
 
-Where a pair comes from: the universe job sees a ticker's number change, or a ticker's insider trades are under another
-number than its own. A ticker can also pass to an unrelated company, so SEC's own record has to confirm the pair.
+Where a pair comes from: the universe job sees a ticker's number change, or SEC's insider filings have a ticker under
+another number than its own (jobs/insiders.py). A ticker can also pass to an unrelated company, so SEC's own record has to confirm the pair.
 """
 import re
 
@@ -130,5 +130,6 @@ def adopt(conn, cik, old):
     conn.execute("INSERT INTO sec_events (cik, founded_wd) SELECT %(cik)s, founded_wd FROM sec_events WHERE cik = %(old)s "
                  "ON CONFLICT (cik) DO UPDATE SET founded_wd = COALESCE(sec_events.founded_wd, EXCLUDED.founded_wd)", both)
     conn.execute("UPDATE sec_events SET checked_at = NULL WHERE cik = %(cik)s", both)
+    conn.execute("DELETE FROM sec_index_done WHERE job = 'insider_quarters_read'")   # its older insider trades are read next
     conn.execute("UPDATE cik_before SET adopted = true WHERE cik = %(cik)s AND before = %(old)s", both)
     conn.commit()
