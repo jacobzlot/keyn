@@ -8,11 +8,11 @@
      kw       fair-value field       kp    explanation card
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
-  --k-ink: #101828; --k-mid: #475467; --k-mute: #667085; --k-line: #e6e8ec; --k-hair: #eef0f3;
+  --k-ink: #101828; --k-mid: #475467; --k-mute: #667085; --k-line: #e6e8ec; --k-hair: #eef0f3; --k-soft: #f7f7f9;
   --k-v: #7a2fe6; --k-g: #c6ccd6; --k-good: var(--green); --k-best: var(--dark-green); --k-ok: #8d97a8; --k-ok-ink: #667085; --k-worst: var(--dark-red); --k-sold: #ee8a80; --k-bad: var(--red);
 }
 html.tx-dark {   /* Seasonals and Options sit under Technicals, which is dark */
-  --k-ink: #f2f4f7; --k-mid: #d0d5dd; --k-mute: #98a2b3; --k-line: rgba(255,255,255,.14); --k-hair: rgba(255,255,255,.08);
+  --k-ink: #f2f4f7; --k-mid: #d0d5dd; --k-mute: #98a2b3; --k-line: rgba(255,255,255,.14); --k-hair: rgba(255,255,255,.08); --k-soft: rgba(255,255,255,.05);
   --k-v: #a27bf0; --k-g: #475467; --k-good: var(--green); --k-best: var(--dark-green); --k-ok: #98a2b3; --k-ok-ink: #98a2b3; --k-worst: var(--dark-red); --k-sold: #fbaaa2; --k-bad: var(--red);
 }
 
@@ -308,7 +308,12 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kbq rect.v { fill: var(--k-v); } .kbq rect.l { fill: #c9b3f5; } .kbq path.v { fill: var(--k-v); } .kbq path.l { fill: #c9b3f5; } .kbq path.x { fill: #c9b3f5; fill-opacity: .28; stroke: #b692f6; stroke-width: 1.5; stroke-dasharray: 4 4; } .kbq path.g { fill: var(--k-g); } .kbq path.d { fill: var(--k-ok); } .kbq .z { stroke: var(--k-line); } .kbq .all { fill: var(--k-hair); } .kbq stop { stop-color: var(--k-v); }
 .kbq .l:is(.v, .g, .ln) { fill: none; stroke: var(--k-v); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .kbq .l.g { stroke: #aeb6c4; } .kbq .l.ln { stroke: var(--k-ok); stroke-width: 2; } .kbq .ref { stroke: var(--k-ok); stroke-width: 1.5; stroke-dasharray: 4 4; }
 .kbq .cross { stroke: var(--k-mute); stroke-dasharray: 2 3; opacity: 0; } .kbq svg.on .cross[x1] { opacity: 1; } .kbq svg [data-i], .kbq svg [data-j] { transition: opacity .12s; } .kbq svg.on [data-i]:not(.cur) { opacity: .3; } .kbq .off { opacity: .3; }
-.kbq-w { display: flex; flex-direction: column; justify-content: center; font-size: 14px; color: var(--k-mute); } .kbq-w b { margin-top: 4px; font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--k-ink); }
+/* a graph with nothing to draw: empty columns with a sentence, one figure on its own, or a few as rows */
+.kbq-0 { position: relative; display: flex; gap: 10px; box-sizing: border-box; padding-bottom: 26px; } .kbq-0 i { position: relative; flex: 1; border-radius: 10px; background: var(--k-soft); } .kbq-0 em { position: absolute; top: calc(100% + 9px); left: 0; right: 0; font-size: 12px; font-style: normal; line-height: 1; text-align: center; color: var(--k-mute); }
+.kbq-0 span { position: absolute; top: calc(50% - 13px); left: 50%; transform: translate(-50%, -50%); padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; color: var(--k-mid); background: var(--k-bg, #fff); box-shadow: 0 0 0 1px var(--k-line); }
+.kbq-w { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 14px; background: var(--k-soft); font-size: 13px; text-align: center; color: var(--k-mute); } .kbq-w b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--k-ink); }
+.kbq p.no { height: 0; margin: 0 0 14px; }
+.kbq-f { display: flex; flex-direction: column; margin: 0; } .kbq-f div { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-height: 72px; font-size: 14px; } .kbq-f div + div { border-top: 1px solid var(--k-hair); } .kbq-f dt { color: var(--k-mid); } .kbq-f dd { margin: 0; font-weight: 600; text-align: right; color: var(--k-ink); }
 /* Financials > Summary: one chart and the list of what it can show */
 .fs { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 56px; margin-top: 30px; }
 .fs-head { min-height: 60px; margin-bottom: 18px; } .fs-head .n { display: block; font-size: 14px; color: var(--k-mute); } .fs-head .n i { margin-left: 10px; font-style: normal; opacity: .85; } .fs-head .v { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; margin-top: 10px; } .fs-head .v b { font-size: 23px; font-weight: 600; letter-spacing: -.025em; line-height: 1.2; color: var(--k-ink); font-variant-numeric: tabular-nums; } .fs-head small { font-size: 14px; color: var(--k-mute); }
