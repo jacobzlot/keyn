@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (/^(dv|si):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
+    if (/^(dv|si|rk):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
@@ -293,10 +293,52 @@
       put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
     const rec = ((S.biz && S.biz.scorecard) || []).find(x => x.key === 'recession'), falls = [], facts = [];
     ((rec && rec.rows) || []).forEach(([l, t]) => { const m = /^([−-]?\+?\d+)%? vs S&P ([−-]?\+?\d+)%/.exec(t), n = x => +x.replace('−', '-') / 100; if (m) falls.push({ l, t: l, a: n(m[1]), b: n(m[2]) }); else if (!/debt/i.test(l)) facts.push([l, t]); });
-    show('rk-crash', falls.length > 0);
-    if (falls.length) { const n = falls.length - 1; chart('risk', 'rk-crash-fig', b => K.figure(b, { title: 'In past market crashes', read: i => { const r = falls[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: spct(r.a) }, { k: 'S&P 500', sw: 'g', v: spct(r.b) }]; }, when: i => falls[i == null ? n : i].l,
-        draw: (box, pick) => K.cols(box, { items: falls.map(r => ({ l: box.clientWidth / falls.length < 130 ? (/\d{4}/.exec(r.l) || [r.l])[0] : r.l })), mode: 'side', series: [{ v: falls.map(r => r.a), look: 'solid', plain: true }, { v: falls.map(r => r.b), look: 'grey' }], axis: v => pct(v), H: 250, label: 'Fall of the stock and of the S&P 500 in each crash', pick }) }));
-      put($('rk-facts'), facts.length ? stats(facts.map(([l, t]) => stat(esc(l), esc(t)))) : ''); }
+    crashes(falls, window.__crash || 'a');
+  }
+  // [day, the stock, the S&P 500] a week. DRAFT: three options, not for merging; needs "falls" from the server
+  const CRASH = [['2008 crash', '2007-10-09', '2009-03-09'], ['2020 crash', '2020-02-19', '2020-03-23'], ['2022 selloff', '2022-01-03', '2022-10-12']];
+  function crashes(falls, mode) {
+    const wk = (S.prof && S.prof.falls) || [], on = falls.length > 0 && wk.length > 30; show('rk-crash', on); if (!on) return;
+    const hard = falls.filter(r => r.a < r.b).length, n = falls.length, less = n - hard, w = hard > less ? ['harder', hard, 'bad'] : less > hard ? ['less', less, 'good'] : ['harder', hard, 'ok'];
+    const where = n === 1 ? `the ${falls[0].l}` : w[1] === n ? `all ${n} crashes` : `${w[1]} of the last ${n} crashes`;
+    const key = (c, t, v) => `<span><i class="${c}"></i>${t}${v ? ` <b>${v}</b>` : ''}</span>`, d3 = d => cx.date(d), mon = d => cx.date(d, { month: 'short' });
+    $('rk-crash-g').className = ''; $('rk-crash-g').innerHTML = '';
+    if (mode === 'a') {
+      put($('rk-crash-top'), topline(`${cx.SYM} fell *${w[0]}* than the market in ${where}`, '', w[2]));
+      const l = CRASH.map(([name, lo, hi]) => {
+        const f = falls.find(r => r.l === name), end = new Date(Date.parse(hi) + 400 * 864e5).toISOString().slice(0, 10); if (!f) return null;
+        const i0 = wk.reduce((m, r, i) => r[0] <= lo ? i : m, 0), r = wk.slice(i0).filter(x => x[0] <= end), z = r[0], me = r.map(x => x[1] / z[1] - 1), mk = r.map(x => x[2] / z[2] - 1), low = me.indexOf(Math.min(...me)), up = wk.slice(i0 + low).find(x => x[1] >= z[1]), m = up ? Math.round((Date.parse(up[0]) - Date.parse(lo)) / 864e5 / 30.4) : null;
+        const back = m == null ? 'Not back yet' : m < 24 ? `Back in ${m} months` : `Back in ${(m / 12).toFixed(m % 12 ? 1 : 0)} years`;
+        return { key: name.slice(0, 4), name, word: back, tone: m == null ? 'bad' : '', say: 'From the day the market peaked until a year after the bottom. Dividends are counted for the stock.', card: [[cx.SYM, spct(f.a)], ['S&P 500', spct(f.b)]],
+          g: { fmt: v => spct(v, 0) || '0%', dates: true, key: [['v', cx.SYM, spct(f.a)], ['g', 'S&P 500', spct(f.b)]], items: r.map((x, i) => { const q = x[0].slice(5, 7), first = !i || r[i - 1][0].slice(0, 7) !== x[0].slice(0, 7); return { l: first && i && /01|04|07|10/.test(q) ? q === '01' ? x[0].slice(0, 4) : mon(x[0]) : '', t: d3(x[0]) }; }), lines: [{ n: cx.SYM, c: 'v', v: me }, { n: 'S&P 500', c: 'g', v: mk }] } };
+      }).filter(Boolean);
+      $('rk-crash-g').innerHTML = '<div id="rk-g3"></div>'; graphs('risk', 'rk-g3', 'rk', l); return;
+    }
+    $('rk-crash-g').innerHTML = '<div class="er-key" id="rk-key" style="margin-top:24px"></div><div id="rk-wide"></div>';
+    if (mode === 'b') {
+      put($('rk-crash-top'), topline(`${cx.SYM} fell *${w[0]}* than the market in ${where}`, '', w[2]));
+      let ha = 0, hb = 0; const r = wk.map(([d, x, y]) => { ha = Math.max(ha, x); hb = Math.max(hb, y); return { d, a: x / ha - 1, b: y / hb - 1 }; });
+      const say = i => { const q = r[i ?? r.length - 1]; $('rk-key').innerHTML = `${key('v', `${cx.SYM} below the high`, pct(-q.a))}${key('g', 'S&P 500', pct(-q.b))}<span style="margin-left:auto">${i == null ? 'Now' : d3(q.d)}</span>`; };
+      say(null);
+      chart('risk', 'rk-wide', box => {
+        const W = Math.round(box.clientWidth), H = W < 600 ? 260 : 340, T = 26, B = H - 28, R = 48, f = v => v.toFixed(1), n = r.length, X = i => i / (n - 1) * (W - R), lo = Math.min(...r.map(q => Math.min(q.a, q.b))), Y = v => T + v / lo * (B - T), ix = d => r.reduce((m, q, i) => q.d <= d ? i : m, 0);
+        const tk = [0, -0.25, -0.5, -0.75].filter(v => v >= lo), yrs = r.map((q, i) => i && r[i - 1].d.slice(0, 4) !== q.d.slice(0, 4) ? [i, q.d.slice(0, 4)] : null).filter(Boolean), ev = Math.ceil(52 / ((W - R) / Math.max(1, yrs.length)));
+        const a = r.map((q, i) => `${f(X(i))},${f(Y(q.a))}`).join('L'), b = r.map((q, i) => `${f(X(i))},${f(Y(q.b))}`).join('L');
+        box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;touch-action:pan-y" role="img" aria-label="How far ${esc(cx.SYM)} and the S&P 500 were below their highs"><defs><linearGradient id="rkb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--k-v)" stop-opacity=".06"/><stop offset="1" stop-color="var(--k-v)" stop-opacity=".34"/></linearGradient></defs>
+          ${CRASH.filter(c => falls.some(q => q.l === c[0])).map(([t, s, e]) => { const x0 = X(ix(s)), x1 = Math.max(x0 + 8, X(ix(e))); return `<rect x="${f(x0)}" y="${T}" width="${f(x1 - x0)}" height="${B - T}" style="fill:#f3f4f7"/><text x="${f((x0 + x1) / 2)}" y="16" class="kx-x">${W < 600 ? "’" + t.slice(2, 4) : t}</text>`; }).join('')}
+          ${tk.map(v => `<line x1="0" x2="${W - R}" y1="${f(Y(v))}" y2="${f(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/><text x="${W - R + 8}" y="${f(Y(v) + 4)}" class="kx-y">${pct(v)}</text>`).join('')}
+          <path d="M0,${T}L${a}L${f(X(n - 1))},${T}Z" fill="url(#rkb)"/><path d="M${b}" class="kx-l past"/><path d="M${a}" class="kx-l main" style="stroke-width:2"/>${yrs.filter((_, i) => (yrs.length - 1 - i) % ev === 0).map(([i, t]) => `<text x="${f(X(i))}" y="${H - 7}" class="kx-x">${t}</text>`).join('')}<line class="kx-cross" y1="${T}" y2="${B}"/></svg>`;
+        const svg = box.firstChild, c = svg.lastChild; svg.onpointermove = svg.onpointerdown = e => { const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left) / (W - R) * (n - 1)))); c.setAttribute('x1', X(i)); c.setAttribute('x2', X(i)); c.classList.add('on'); say(i); }; svg.onpointerleave = () => { c.classList.remove('on'); say(null); };
+      });
+      return;
+    }
+    // c: the ten months in which the market fell the most. A week belongs to the month of its Friday
+    const fri = d => new Date(Date.parse(d) + 4 * 864e5).toISOString().slice(0, 10);
+    const ends = wk.filter((q, i) => i === wk.length - 1 || fri(wk[i + 1][0]).slice(0, 7) !== fri(q[0]).slice(0, 7)), ms = ends.slice(1).map((q, i) => ({ d: fri(q[0]), a: q[1] / ends[i][1] - 1, b: q[2] / ends[i][2] - 1 })).sort((p, q) => p.b - q.b).slice(0, 10).sort((p, q) => p.d < q.d ? -1 : 1), worse = ms.filter(q => q.a < q.b).length, k = ms.length, bad = worse > k / 2;
+    put($('rk-crash-top'), topline(`${cx.SYM} fell *${bad ? 'harder' : worse * 2 === k ? 'harder' : 'less'}* in ${bad || worse * 2 === k ? worse : k - worse} of the market’s ${k} worst months`, '', bad ? 'bad' : worse * 2 === k ? 'ok' : 'good'));
+    const say = i => { const q = ms[i], av = p => ms.reduce((t, r) => t + r[p], 0) / k; $('rk-key').innerHTML = q ? `${key('v', cx.SYM, spct(q.a))}${key('g', 'S&P 500', spct(q.b))}<span style="margin-left:auto">${cx.date(q.d, { month: 'long', year: 'numeric' })}</span>` : `${key('v', cx.SYM, spct(av('a')))}${key('g', 'S&P 500', spct(av('b')))}<span style="margin-left:auto">On average</span>`; };
+    say(null);
+    chart('risk', 'rk-wide', box => K.cols(box, { items: ms.map(q => ({ l: box.clientWidth < 700 ? `’${q.d.slice(2, 4)}` : cx.date(q.d, { month: 'short', year: 'numeric' }) })), mode: 'side', series: [{ v: ms.map(q => q.a), look: 'solid', plain: true }, { v: ms.map(q => q.b), look: 'grey' }], axis: v => pct(v), H: 300, label: 'The market’s worst months', pick: say }));
   }
 
   // ── Growth ──────────────────────────────────────────────────────────────
