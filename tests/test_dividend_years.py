@@ -41,4 +41,12 @@ def test_a_stopped_dividend_is_zero_and_a_missing_payment_is_unknown():
 def test_no_dividends_and_the_average_price():
     assert dividend_years([], [], [], TODAY) == []
     got = dividend_years(quarters(2025, 1), ["2025-01-03", "2025-06-06"], [90.0, 110.0], TODAY)
-    assert got == [[2025, 4, 4, 100.0]]
+    assert got == [[2025, 4, 4, 100.0, 4]]
+
+
+def test_a_special_counts_as_paid_but_not_as_regular():
+    apart = quarters(2024, 0.15) + [["2024-02-11", 0.65]]
+    in_one = [["2024-02-10", 0.8]] + quarters(2024, 0.15)[1:]
+    for year in (apart, in_one):
+        got = dividend_years(quarters(2022, 0.15) + quarters(2023, 0.15) + year + quarters(2025, 0.15), [], [], TODAY)
+        assert [(r[1], r[4]) for r in got[2:]] == [(1.25, 0.6), (0.6, 0.6)]
