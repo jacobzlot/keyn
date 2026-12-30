@@ -331,42 +331,74 @@ def _trim_fy_series(out):
 
 
 # ── Yahoo session (cookie + crumb, needed for screener/options) ──────────────
-_crumb = {"value": None, "at": 0.0}
+_crumb = {"value": None, "retry": 0.0, "loaded": False}
 _crumb_lock = threading.Lock()
+CRUMB_KEY = "yahoo:crumb"   # saved with its cookies, so a restart doesn't have to ask for a new one
 
 
-def _get_crumb(force=False):
+def _saved_crumb():
+    """The crumb of the process before this one, its cookies put back into the session; or None."""
+    got = _snapshot(CRUMB_KEY) if db.enabled() else None
+    if not got:
+        return None
+    for name, value, domain, path in got["cookies"]:
+        http.cookies.set(name, value, domain=domain, path=path)
+    return got["crumb"]
+
+
+def _new_crumb():
+    try:
+        http.cookies.clear()  # a stale A3 cookie makes getcrumb return 401
+        http.get("https://fc.yahoo.com", headers={"User-Agent": UA}, timeout=8,
+                 allow_redirects=True)  # sets the A3 cookie (status may be 404)
+        # getcrumb answers text/plain; an Accept: application/json header gets a 406
+        r = http.get("https://query2.finance.yahoo.com/v1/test/getcrumb",
+                     headers={"User-Agent": UA, "Accept": "*/*"}, timeout=8)
+    except requests.RequestException as e:
+        log.warning("no Yahoo crumb: %s", type(e).__name__)
+        return None
+    crumb = r.text.strip() if r.ok else ""
+    if not crumb or "<" in crumb or " " in crumb:
+        log.warning("no Yahoo crumb: status %s", r.status_code)
+        return None
+    if db.enabled():
+        _saved_at.pop(CRUMB_KEY, None)
+        _persist(CRUMB_KEY, 0, {"crumb": crumb, "cookies": [[c.name, c.value, c.domain, c.path] for c in http.cookies
+                                                             if c.domain.endswith("yahoo.com")]})
+    return crumb
+
+
+def _get_crumb(refused=None):
+    """refused: the crumb Yahoo just turned down. Many requests can be turned down at once: the first gets a new
+    one, the others use it. When Yahoo gives none, it is left alone for a minute: asking on every request keeps
+    it refusing."""
     with _crumb_lock:
-        if _crumb["value"] and not force and time.time() - _crumb["at"] < 6 * 3600:
+        if _crumb["value"] and _crumb["value"] != refused:
             return _crumb["value"]
-        try:
-            if force:
-                http.cookies.clear()  # a stale A3 cookie makes getcrumb return 401
-            http.get("https://fc.yahoo.com", headers={"User-Agent": UA}, timeout=8,
-                     allow_redirects=True)  # sets the A3 cookie (status may be 404)
-            # getcrumb answers text/plain; an Accept: application/json header gets a 406
-            r = http.get("https://query2.finance.yahoo.com/v1/test/getcrumb",
-                         headers={"User-Agent": UA, "Accept": "*/*"}, timeout=8)
-            crumb = r.text.strip() if r.ok else ""
-            if not crumb or "<" in crumb or " " in crumb:
-                crumb = None
-        except requests.RequestException:
-            crumb = None
-        _crumb.update(value=crumb, at=time.time())
+        crumb = None
+        if not _crumb["loaded"]:
+            _crumb["loaded"] = True
+            crumb = _saved_crumb()
+        if not crumb or crumb == refused:
+            if time.time() < _crumb["retry"]:
+                return None
+            crumb = _new_crumb()
+            _crumb["retry"] = 0.0 if crumb else time.time() + 60
+        _crumb["value"] = crumb
         return crumb
 
 
 def yahoo_get(path, params=None, crumb=False, timeout=8, body=None):
     """body: sent as JSON in a POST (the screener's custom queries)."""
-    params = dict(params or {})
+    params, c = dict(params or {}), None
     for attempt in (0, 1):
         if crumb:
-            c = _get_crumb(force=attempt == 1)
+            c = _get_crumb(refused=c)
             if c:
                 params["crumb"] = c
         r = http.request("GET" if body is None else "POST", f"{YAHOO_BASE}{path}", params=params, json=body,
                          headers=YAHOO_HEADERS, timeout=timeout)
-        if r.status_code in (401, 403) and crumb and attempt == 0:
+        if r.status_code in (401, 403) and c and attempt == 0:
             continue  # crumb expired: refresh once and retry
         if not r.ok:
             raise UpstreamError(f"Yahoo returned {r.status_code}", r.status_code)
