@@ -50,3 +50,15 @@ def test_a_special_counts_as_paid_but_not_as_regular():
     for year in (apart, in_one):
         got = dividend_years(quarters(2022, 0.15) + quarters(2023, 0.15) + year + quarters(2025, 0.15), [], [], TODAY)
         assert [(r[1], r[4]) for r in got[2:]] == [(1.25, 0.6), (0.6, 0.6)]
+
+
+def test_a_listing_abroad_is_read_from_yahoo(monkeypatch):
+    import app
+    at = lambda y, m: int(datetime.datetime(y, m, 15, tzinfo=datetime.timezone.utc).timestamp())
+    year, asked = datetime.date.today().year, []
+    chart = {"timestamp": [at(year - 2, 5), at(year - 1, 5)], "indicators": {"quote": [{"close": [100, 110]}]},
+             "events": {"dividends": {str(y): {"date": at(y, 5), "amount": a} for y, a in ((year - 2, 3.4), (year - 1, 4.5))}}}
+    monkeypatch.setattr(app, "_db_rows", lambda *a: [])
+    monkeypatch.setattr(app, "yahoo_get", lambda path, *a, **k: asked.append(path) or {"chart": {"result": [chart]}})
+    assert [r[:2] for r in app._dividend_years("0700.HK")] == [[year - 2, 3.4], [year - 1, 4.5]]
+    assert app._dividend_years("NEWCO") == [] and len(asked) == 1

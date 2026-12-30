@@ -2938,7 +2938,12 @@ def _past_earnings(sym, hist, currency):
 
 def _dividend_years(sym):
     r = _db_rows("SELECT divs, days, closes FROM price_long WHERE symbol = %s", (sym,)) if db.enabled() else []
-    return forecast.dividend_years(r[0]["divs"], r[0]["days"], r[0]["closes"], datetime.date.today()) if r else []
+    row = r[0] if r else None
+    if row is None and "." in sym:   # price_long only has the US listings
+        from jobs import longhistory
+        row = longhistory.fetch(sym, lambda path, params, **k: yahoo_get(path, params, timeout=8))[1]
+        row = row and dict(row, divs=json.loads(row["divs"]))
+    return forecast.dividend_years(row["divs"], row["days"], row["closes"], datetime.date.today()) if row else []
 
 
 def _load_profile(sym):
