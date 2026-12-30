@@ -160,7 +160,7 @@ html.tx-dark .sk-menu button.on { color: #b692f6; }
 .sk-tab > .sk-card + .sk-card { padding-top: 56px; }
 /* pages shown one under the other (Financials, all): a line where the next one starts */
 .sk-tab:not([hidden]) ~ .sk-tab:not([hidden]):has(> .sk-card:not([hidden])) { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--k-line); }
-[data-tab="summary"] .up, .kf .up, .kw .up, .kv-stats .up, .ke-next .up { color: var(--k-good); }
+[data-tab="summary"] .up, .kf .up, .kw .up, .kv-stats .up { color: var(--k-good); }
 .kf .dn, .kw .dn, .kv-stats .dn { color: var(--k-bad); }
 
 /* ── Figures ── */
@@ -319,6 +319,11 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .fs-chart .l { fill: none; stroke: var(--k-v); stroke-width: 2.75; stroke-linecap: round; stroke-linejoin: round; } .fs-chart .l.g { stroke: #aeb6c4; } .fs-chart .l.next { stroke-dasharray: 2 7; } .fs-chart .fan { fill: var(--k-v); opacity: .12; } .fs-chart .ref { stroke: var(--k-ok); stroke-width: 1.5; stroke-dasharray: 4 4; } .fs-chart .dt { fill: var(--k-v); stroke: #fff; stroke-width: 2.5; } .fs-chart .dt.g { fill: #aeb6c4; } .fs-chart .cr { stroke: var(--k-mute); stroke-dasharray: 2 3; opacity: 0; } .fs-chart .on .cr { opacity: 1; }
 .fs-list { display: flex; flex-direction: column; justify-content: space-between; margin: 0 -14px; } .fs-list button { display: grid; grid-template-columns: minmax(0, 1fr) 68px 112px; align-items: center; gap: 12px; min-height: 66px; padding: 0 14px; border: 0; border-radius: 14px; background: none; font-family: inherit; font-size: 16px; font-weight: 500; text-align: left; color: var(--k-ink); cursor: pointer; transition: background .14s; }
 .fs-list button:hover { background: var(--k-hair); } .fs-list button.on { background: rgba(var(--accent-rgb), .08); } .fs-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } .fs-list b { font-size: 15px; font-weight: 600; text-align: right; color: var(--k-ok-ink); } .fs-list b.good { color: var(--k-good); } .fs-list b.bad { color: var(--k-bad); } .fs-list path { fill: none; stroke: #b9c0cc; stroke-width: 2; stroke-linecap: round; } .fs-list .on path { stroke: var(--k-v); }
+/* Earnings: the same chart over the full width */
+.er-h { margin-top: 24px; } .fs-head small.side { margin-left: auto; } .fs-head small i.r { margin-left: 16px; background: var(--k-bad); } .fs-head :is(b, small).up { color: var(--k-good); } .fs-head :is(b, small).dn { color: var(--k-bad); }
+.fs-chart .red { fill: var(--k-bad); stroke: #fff; stroke-width: 1.5; } .fs-chart path.up { fill: var(--k-v); } .fs-chart path.dn { fill: #aeb6c4; } .fs-chart path[data-i] { transition: opacity .12s; } .fs-chart .on path[data-i]:not(.cur) { opacity: .3; }
+.er-when { margin-left: auto; font-size: 15px; color: var(--k-mute); } .er-when b { margin: 0 4px; font-weight: 600; color: var(--k-v); } .er-when i { font-style: normal; }
+@media (max-width: 640px) { .er-when { margin-left: 0; } .fs-head small.side { flex-basis: 100%; margin: 4px 0 0; } }
 @media (max-width: 640px) { .fs-head { min-height: 84px; } }
 @media (max-width: 1100px) { .fs { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 @media (max-width: 1100px) { .kbq, .kbq.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 44px; } }
@@ -361,10 +366,6 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 .kt-key { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--k-mute); } .kt-key i { width: 9px; height: 9px; border-radius: 50%; } .kt-key .bad { background: var(--k-bad); } .kt-key .good { background: var(--k-good); } .kt-key span { width: 44px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--k-bad), var(--k-ok), var(--k-good)); opacity: .5; }
 
 /* ── Earnings ── */
-.ke-two { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 3fr); gap: 40px 56px; } .ke-two.n1 { grid-template-columns: minmax(0, 1fr); } .ke-two .kf-t { font-size: var(--fs-20); }
-.ke-next { margin-top: 26px; }
-.ke-d b { display: block; font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; color: var(--k-v); } .ke-d span { display: block; margin-top: 9px; font-size: 15px; color: var(--k-mute); }
-.ke-next .kv-stats { display: grid; margin-top: 26px; } .ke-two.n1 .kv-stats { grid-auto-flow: column; } .ke-next .kv-s { min-width: 0; padding: 15px 0; } .ke-next .kv-s:last-child { border-bottom: 0; }
 /* A table row or list line that opens its report */
 .k-src { cursor: pointer; } tr.k-src:hover td { background: #f7f8fa; } .k-from { color: inherit; text-decoration: none; } .k-from:hover, .k-from:hover b, .k-src:hover .k-from b { color: var(--accent); } .k-from:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .k-out { width: 12px; height: 12px; margin-left: 5px; fill: none; stroke: #98a2b3; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -1px; } .k-from:hover .k-out, .k-src:hover .k-out { stroke: var(--accent); } .k-from b + .k-out { display: inline; } .k-from b { display: inline !important; }
@@ -396,7 +397,7 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
 }
 @media (max-width: 960px) {
   .kts, .kv-grid.n3 { grid-template-columns: minmax(0, 1fr); } .kts > div + div { margin-top: 40px; } #rk-body > div + div { margin-top: 0; } #rk-body .kt-h.second { display: none; }
-  .ke-two { grid-template-columns: minmax(0, 1fr); } .ke-next .kv-stats, .ke-two.n1 .kv-stats { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .ke-next .kv-s { border-bottom: 0; }
+
   .kmx.mg-cash { grid-template-columns: 110px minmax(0, 1fr); } .mg-cash .kmx-tot { flex-direction: column; align-items: flex-start; gap: 5px; } .kmx-l .kmx-r:has(.mg-y), .mg-ax { grid-template-columns: minmax(0, 1fr) 170px 50px 76px; gap: 14px; } .mg-ax { grid-column: 2; }
   .kmx { grid-template-columns: minmax(70px, .5fr) minmax(0, 1.6fr); } .kmx-tot { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: 10px; margin-bottom: 14px; }
 }
@@ -417,14 +418,13 @@ svg.one .kx-l { opacity: .16; } svg.one .kx-l.it { opacity: 1; stroke-width: 2.7
   .kmx-r { grid-template-columns: minmax(0, 1fr) 44px 54px; gap: 8px; padding-left: 12px; font-size: 15px; height: 54px; } .kmx-l.ng .kmx-r { grid-template-columns: minmax(0, 1fr) 44px; } .kmx-v { display: none; } .kmx-r b { font-size: 16px; }
   .kbc-h { font-size: 18px; } .kbc-h b { font-size: 44px; } .kbc-l { flex-direction: column; } .kbc-l b { margin-left: auto; }
   .kt-h, .kt-r { grid-template-columns: minmax(0, 1fr) 62px 62px 64px; gap: 8px; } .kt-r { height: auto; min-height: 43px; padding: 6px 0; font-size: 14px; } .kt-n { white-space: normal; line-height: 1.25; } .kt-tl.txt i:first-child { visibility: hidden; width: 0; } .kt-h h3 { font-size: 17px; }
-  .ke-next .kv-s b { font-size: 17px; }
   .ker td, .ker th { padding: 12px 8px; } .ker td:nth-child(2), .ker th:nth-child(2), .ker td:nth-child(5), .ker th:nth-child(5), .ke-fq { display: none; }
   .sk-table-wrap:has(> .kfn) { margin: 0; padding: 0; } .kfn td:first-child button { min-width: 138px; } .kfn td, .kfn th { padding: 10px; } .kfn .sp { display: none; }
   .kp { width: min(316px, calc(100vw - 24px)); }
 }
 @media (max-width: 350px) { .sk-call-k { display: none; } .sk-act.icon { flex: 0 0 40px; } .sk-act { font-size: 13px; gap: 6px; } .kt-h, .kt-r { grid-template-columns: minmax(0, 1fr) 52px 54px 46px; gap: 7px; } .kt-c { font-size: 12px; } .sk-act:not(.icon) { padding: 0 8px; } }
 @media (prefers-reduced-motion: reduce) { .sk-menu, .kp { animation: none; } .kx-col, .kmx-r, .kmx-s g { transition: none; } }
-.kx-pt.filed { fill: #98a2b3; } .ksw.dt.filed { background: #98a2b3; } .er-note { margin: 10px 0 0; font-size: 13px; color: var(--k-mute); } .er-note:empty { display: none; } .ke-fq.f { margin: 0 10px 0 0; }
+.kx-pt.filed { fill: #98a2b3; } .ksw.dt.filed { background: #98a2b3; } .ke-fq.f { margin: 0 10px 0 0; }
 #er-more .sk-read-more { margin-top: 14px; }
 
 /* What analysts expect */

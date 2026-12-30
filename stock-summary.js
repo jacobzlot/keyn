@@ -83,23 +83,28 @@
   }
 
   // ── The chart ───────────────────────────────────────────────────────────
+  // Also for the Earnings page: `bars` draws columns up and down from zero, `red` marks points, `tell` writes the line above
   function big(box, head, x) {
     const W = Math.round(box.clientWidth), phone = W < 600, H = phone ? 250 : 372; if (W < 80) return;
-    const n = x.pts.length, A = phone ? 0 : 58, T = 14, B = H - 32, R = W - A, cut = x.fan ? x.fan.from : n - 1, v = [...x.lines.flatMap(l => l.v), x.ref, ...(x.fan ? [...x.fan.lo, ...x.fan.hi] : [])].filter(fin), top = Math.max(0, ...v), low = Math.min(0, ...v), hi = top + (top - low) * 0.04 || 1, X = i => 6 + (n > 1 ? i / (n - 1) : 0.5) * (R - 12), Y = q => T + (hi - q) / (hi - low) * (B - T), z = f1(Y(0));
+    const n = x.pts.length, A = phone ? 0 : 58, T = 14, B = H - 32, R = W - A, id = `${box.id}-g`, cut = x.fan ? x.fan.from : n - 1, v = [...x.lines.flatMap(l => l.v), x.ref, ...(x.fan ? [...x.fan.lo, ...x.fan.hi] : [])].filter(fin), top = Math.max(0, ...v), low = Math.min(0, ...v), hi = top + (top - low) * 0.04 || 1, edge = x.bars ? R / n / 2 : 6, X = i => edge + (n > 1 ? i / (n - 1) : 0.5) * (R - 2 * edge), Y = q => T + (hi - q) / (hi - low) * (B - T), z = f1(Y(0));
     const P = x.lines.map(l => l.v.map((q, i) => fin(q) ? [X(i), Y(q), i] : null).filter(Boolean)), past = P[0].filter(q => q[2] <= cut), end = past[past.length - 1], ahead = x.fan ? P[0].filter(q => q[2] >= cut) : [], at = (k, q) => fin(x.fan[k][q[2]]) ? Y(x.fan[k][q[2]]) : q[1], pt = l => l.map(q => `${f1(q[0])},${f1(q[1])}`).join('L');
-    const every = Math.max(1, Math.ceil((Math.max(...x.pts.map(q => q.l.length)) * 7 + 16) / (R / n))), grid = K.ticks(low, hi, 4);
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${x.name}. ${x.pts.map((q, i) => fin(x.lines[0].v[i]) ? `${q.t}: ${x.fmt(x.lines[0].v[i])}` : '').filter(Boolean).join(', ')}`)}"><defs><linearGradient id="fsg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${low < 0 && top <= 0 ? B : T}" y2="${low < 0 && top <= 0 ? T : B}"><stop offset="0" stop-opacity=".24"/><stop offset="1" stop-opacity=".01"/></linearGradient></defs>
+    const lw = Math.max(...x.pts.map(q => q.l.length)) * 7, every = Math.max(1, Math.ceil((lw + 16) / (R / n))), grid = K.ticks(low, hi, 4);
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${x.name}. ${x.pts.map((q, i) => fin(x.lines[0].v[i]) ? `${q.t}: ${x.fmt(x.lines[0].v[i])}` : '').filter(Boolean).join(', ')}`)}"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${low < 0 && top <= 0 ? B : T}" y2="${low < 0 && top <= 0 ? T : B}"><stop offset="0" stop-opacity=".24"/><stop offset="1" stop-opacity=".01"/></linearGradient></defs>
       ${grid.map(q => `<line x1="0" x2="${R}" y1="${f1(Y(q))}" y2="${f1(Y(q))}" class="${q ? 'gr' : 'z'}"/>${phone ? '' : `<text x="${W}" y="${f1(Y(q) + 4)}" class="ax">${esc(x.fmt(q))}</text>`}`).join('')}
-      <path d="${K.curve(past)}L${f1(end[0])},${z}L${f1(past[0][0])},${z}Z" fill="url(#fsg)"/>${fin(x.ref) ? `<line x1="0" x2="${R}" y1="${f1(Y(x.ref))}" y2="${f1(Y(x.ref))}" class="ref"/>` : ''}
+      ${x.bars ? '' : `<path d="${K.curve(past)}L${f1(end[0])},${z}L${f1(past[0][0])},${z}Z" fill="url(#${id})"/>`}${fin(x.ref) ? `<line x1="0" x2="${R}" y1="${f1(Y(x.ref))}" y2="${f1(Y(x.ref))}" class="ref"/>` : ''}
       ${ahead.length > 1 ? `<path d="M${pt([ahead[0], ...ahead.slice(1).map(q => [q[0], at('hi', q)]), ...ahead.slice(1).map(q => [q[0], at('lo', q)]).reverse()])}Z" class="fan"/><path d="M${pt(ahead)}" class="l next"/>` : ''}
-      ${P.slice(1).map(l => `<path d="${K.curve(l)}" class="l g"/>`).join('')}<path d="${K.curve(past)}" class="l"/>
-      ${x.pts.map((q, i) => (cut - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 6}" style="text-anchor:${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(q.l)}</text>`).join('')}<line class="cr" y1="${T}" y2="${B}"/>${x.lines.map((l, j) => `<circle r="5" class="dt ${j ? 'g' : ''}"/>`).join('')}</svg>`;
-    const svg = box.firstChild, cr = svg.querySelector('.cr'), dots = [...svg.querySelectorAll('.dt')];
-    const say = i => { const q = x.pts[i], many = x.lines.length > 1; put(head, `<span class="n"><span class="sk-dotted"${state.cx.tipAttr(x.tip)}>${x.name}</span><i>${esc(q.t)}</i></span><span class="v">${x.lines.map((l, j) => fin(l.v[i]) ? `<b>${esc((x.say || x.fmt)(l.v[i]))}</b>${many ? `<small><i class="${j ? 'g' : ''}"></i>${esc(l.n)}</small>` : ''}` : '').join('')}${q.more ? `<small>${esc(q.more)}</small>` : ''}${fin(x.ref) ? `<small><i class="dash"></i>${than()} ${esc(x.fmt(x.ref))}</small>` : ''}</span>`);
+      ${x.bars ? columns(P[0], Y(0), Math.min(22, R / n * 0.56)) : `${P.slice(1).map(l => `<path d="${K.curve(l)}" class="l g"/>`).join('')}<path d="${K.curve(past)}" class="l"/>${(x.red || []).map(i => `<circle cx="${f1(X(i))}" cy="${f1(Y(x.lines[0].v[i]))}" r="${phone ? 3 : 4.5}" class="red"/>`).join('')}`}
+      ${x.pts.map((q, i) => {   // the first and the last name keep inside the chart, and one too close to them is left out
+        const first = !x.bars && i === 0, end = !x.bars && i === n - 1; if ((cut - i) % every || (!x.bars && !first && !end && ((cut % every === 0 && X(i) - X(0) < lw * 1.6) || ((cut - n + 1) % every === 0 && X(n - 1) - X(i) < lw * 1.6)))) return '';
+        return `<text x="${f1(first || end ? X(i) : Math.max(lw / 2, Math.min(W - lw / 2, X(i))))}" y="${H - 6}" style="text-anchor:${first ? 'start' : end ? 'end' : 'middle'}">${esc(q.l)}</text>`; }).join('')}<line class="cr" y1="${T}" y2="${B}"/>${(x.bars ? [] : x.lines).map((l, j) => `<circle r="5" class="dt ${j ? 'g' : ''}"/>`).reverse().join('')}</svg>`;
+    const svg = box.firstChild, cr = svg.querySelector('.cr'), dots = [...svg.querySelectorAll('.dt')].reverse();
+    const say = i => { const q = x.pts[i], many = x.lines.length > 1; put(head, `<span class="n"><span class="sk-dotted"${state.cx.tipAttr(x.tip)}>${x.name}</span><i>${esc(q.t)}</i></span><span class="v">${x.tell ? x.tell(i) : x.lines.map((l, j) => fin(l.v[i]) ? `<b>${esc((x.say || x.fmt)(l.v[i]))}</b>${many ? `<small><i class="${j ? 'g' : ''}"></i>${esc(l.n)}</small>` : ''}` : '').join('')}${q.more ? `<small>${esc(q.more)}</small>` : ''}${fin(x.ref) ? `<small><i class="dash"></i>${than()} ${esc(x.fmt(x.ref))}</small>` : ''}</span>`);
+      svg.querySelectorAll('[data-i]').forEach(c => c.classList.toggle('cur', +c.dataset.i === i));
       dots.forEach((c, j) => { const y = x.lines[j].v[i]; c.style.display = fin(y) ? '' : 'none'; if (fin(y)) { c.setAttribute('cx', f1(X(i))); c.setAttribute('cy', f1(Y(y))); } }); cr.setAttribute('x1', f1(X(i))); cr.setAttribute('x2', f1(X(i))); };
     const rest = () => { svg.classList.remove('on'); say(end[2]); }; rest();
-    svg.onpointermove = svg.onpointerdown = e => { svg.classList.add('on'); say(Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left - 6) / (R - 12) * (n - 1))))); }; svg.onpointerleave = svg.onpointercancel = rest;
+    svg.onpointermove = svg.onpointerdown = e => { svg.classList.add('on'); say(Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left - edge) / (R - 2 * edge) * (n - 1))))); }; svg.onpointerleave = svg.onpointercancel = rest;
   }
+  const columns = (l, z, w) => l.map(([x, y, i]) => { const r = Math.min(4, w / 3, Math.abs(y - z)) * (y < z ? 1 : -1), a = x - w / 2, b = x + w / 2; return `<path d="M${f1(a)},${f1(z)}V${f1(y + r)}Q${f1(a)},${f1(y)} ${f1(a + Math.abs(r))},${f1(y)}H${f1(b - Math.abs(r))}Q${f1(b)},${f1(y)} ${f1(b)},${f1(y + r)}V${f1(z)}Z" class="${y < z ? 'up' : 'dn'}" data-i="${i}"/>`; }).join('');
   const spark = x => { const v = x.lines[0].v.slice(0, x.fan && x.fan.from > 1 ? x.fan.from + 1 : undefined), p = v.map((q, i) => [i, q]).filter(q => fin(q[1])), a = Math.min(...p.map(q => q[1])), b = Math.max(...p.map(q => q[1])), m = v.length - 1 || 1; return p.length < 2 ? '<span></span>' : `<svg width="72" height="26" viewBox="0 0 72 26" aria-hidden="true"><path d="${K.curve(p.map(([i, q]) => [2 + i / m * 68, b > a ? 23 - (q - a) / (b - a) * 20 : 13]))}"/></svg>`; };
 
   // ── The page ────────────────────────────────────────────────────────────
@@ -121,5 +126,6 @@
     const b = e.target.closest('[data-fsp],[data-fsl]'); if (!b) return; const k = b.dataset.fsp ? 'fsp' : 'fsl', v = b.dataset[k];
     if (k === 'fsp') per = v; else sel = v; summary(); if (e.detail === 0) document.querySelector(`[data-${k}="${v}"]`).focus();   // the keyboard stays on what it pressed
   });
+  window.KeynPages.kit.big = big;
   add([summary], {});
 })();

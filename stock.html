@@ -342,15 +342,12 @@
 
       <!-- ══ FINANCIALS: earnings -->
       <div class="sk-tab" data-tab="earnings" hidden>
-        <section class="sk-card" id="er-two" hidden><div class="ke-two" id="er-two-g">
-          <div id="sk-next-card" hidden></div>
-          <div id="sk-eps-card" hidden><div id="er-chart"></div><p class="er-note" id="er-note"></p></div>
-        </div></section>
+        <section class="sk-card" id="er-main" hidden><div id="er-top"></div><div class="fs-head er-h" id="er-head"></div><div class="fs-chart" id="er-chart"></div></section>
+        <section class="sk-card" id="er-next" hidden><div id="er-next-top"></div><div id="er-next-g"></div></section>
+        <section class="sk-card" id="er-price" hidden><div id="er-price-top"></div><div class="fs-head er-h" id="er-price-head"></div><div class="fs-chart" id="er-price-c"></div></section>
         <section class="sk-card" id="sk-earn-hist-card" hidden>
-          <div class="kv-top"><h2 class="sk-card-title">Past reports</h2></div>
-          <div id="er-stats"></div>
-          <div class="sk-table-wrap"><table class="sk-table ker" id="sk-earn-hist"></table></div>
           <div id="er-more"></div>
+          <div class="sk-table-wrap" id="er-past" hidden><table class="sk-table ker" id="sk-earn-hist"></table></div>
         </section>
       </div>
 
@@ -506,6 +503,7 @@
 <script src="stock-views.js"></script>
 <script src="stock-pages.js"></script>
 <script src="stock-summary.js"></script>
+<script src="stock-earnings.js"></script>
 <script src="stock-ownership.js"></script>
 <script src="options-math.js"></script>
 <script src="options-strategies.js"></script>
