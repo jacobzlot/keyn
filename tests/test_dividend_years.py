@@ -41,7 +41,7 @@ def test_a_stopped_dividend_is_zero_and_a_missing_payment_is_unknown():
 def test_no_dividends_and_the_average_price():
     assert dividend_years([], [], [], TODAY) == []
     got = dividend_years(quarters(2025, 1), ["2025-01-03", "2025-06-06"], [90.0, 110.0], TODAY)
-    assert got == [[2025, 4, 4, 100.0, 4]]
+    assert got == [[2025, 4, 4, 100.0, 4, False]]
 
 
 def test_a_special_counts_as_paid_but_not_as_regular():
@@ -62,3 +62,12 @@ def test_a_listing_abroad_is_read_from_yahoo(monkeypatch):
     monkeypatch.setattr(app, "yahoo_get", lambda path, *a, **k: asked.append(path) or {"chart": {"result": [chart]}})
     assert [r[:2] for r in app._dividend_years("0700.HK")] == [[year - 2, 3.4], [year - 1, 4.5]]
     assert app._dividend_years("NEWCO") == [] and len(asked) == 1
+
+
+def test_a_large_payment_every_year_is_no_special():
+    year = lambda y, big: quarters(y, 0.1)[:3] + [[f"{y}-11-10", big]]
+    got = dividend_years(year(2022, 0.3) + year(2023, 0.4) + year(2024, 0.4) + year(2025, 0.45), [], [], TODAY)
+    assert [(r[4], r[5]) for r in got] == [(0.6, True), (0.7, True), (0.7, True), (0.75, True)]
+    assert not dividend_years(quarters(2024, 0.1) + year(2025, 0.45), [], [], TODAY)[0][5]
+    stopped = dividend_years(year(2022, 0.3) + year(2023, 0.4) + year(2024, 0.4) + quarters(2025, 0.1), [], [], TODAY)
+    assert [r[4] for r in stopped] == [0.4] * 4   # extras for some years, as Ford paid: the regular dividend stayed the same
