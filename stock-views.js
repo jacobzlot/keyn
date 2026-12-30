@@ -248,44 +248,43 @@
     const g = S.glance || {}, st = (S.prof && S.prof.stats) || {}, q = (S.stock && S.stock.quote) || {}, ser = (S.phase && S.phase.series) || [];
     const y = fin(q.dividend_yield) ? q.dividend_yield / 100 : g.div_status === 'None' ? 0 : null, bb = M('buyback_yield').value, last = ser[ser.length - 1] || {};
     const has = ser.filter(x => x.dividends || x.buybacks), word = { Grower: ['The dividend is *rising*', 'best'], Established: ['The dividend is *steady*', 'good'], Starter: [`${cx.SYM} *pays* a dividend`, 'good'], Cut: ['The dividend was *cut*', 'bad'], None: last.buybacks > 0 ? ['Shareholders get *buybacks* but no dividend', 'ok'] : ['Shareholders are paid *nothing*', 'ok'] }[g.div_status] || ['Dividends and buybacks'];
-    const on = !isEtf() && (has.length > 0 || y > 0);
-    show('dv-card', on); show('dv-year', has.length > 1); if (!on) return show('dv-shares', false);
+    const on = !isEtf() && (has.length > 0 || y > 0), cash = v => money(v, histCur()), own = histCur() === 'USD' && !isBank(), key = (c, t) => `<span>${c ? `<i class="${c}"></i>` : ''}${t}</span>`;
+    show('dv-card', on); if (!on) return show('dv-more', false);
     put($('dv-top'), topline(word[0], '', word[1]));
-    // the last fiscal year: the cash that came in, and how much of it went to shareholders
-    const all12 = has[has.length - 1], fy = all12 && all12 === last ? all12 : null, cashIn = fy && histCur() === 'USD' && !isBank() ? (all('A').find(r => r.fiscal_year === fy.fy) || {}).free_cash_flow : null;
-    show('dv-flow', !!fy); $('dv-two').className = 'kv-grid' + (fy ? '' : ' n1');
-    if (fy) chart('dividends', 'dv-flow', b => payout(b, fy, cashIn));
-    put($('dv-stats'), stats([
-      stat('Dividend yield', fin(y) ? pct(y, 2) : null, 'A year of dividends as a share of today’s price.'), stat('Buyback yield', fin(bb) ? pct(bb, 2) : null, 'Shares bought back in the past year, minus new ones sold, as a share of the company’s value. Below zero means it sold more than it bought.'),
-      stat('Dividend a share', st.dividend_rate ? '$' + st.dividend_rate.toFixed(2) : null, 'Over the next 12 months, at the current rate.'), stat('Share of profit paid out', st.payout_ratio > 0 ? pct(st.payout_ratio) : null, 'Over 100% can’t last.', st.payout_ratio > 1 ? 'dn' : ''),
-      stat('Buy before', st.ex_dividend && st.ex_dividend * 1000 > Date.now() ? day(st.ex_dividend, { month: 'short', day: 'numeric', year: 'numeric' }) : null, 'The ex-dividend date: own the stock before this day to get the next payment.')]));
-    if (has.length > 1) {
-      const fcf = {}, cash = v => money(v, histCur()); if (histCur() === 'USD') all('A').forEach(r => { fcf[r.fiscal_year] = r.free_cash_flow; });
-      const items = ser.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, d: x.dividends || 0, b: x.buybacks || 0, f: fcf[x.fy] })), n = items.length - 1;
-      chart('dividends', 'dv-year', b => K.figure(b, { title: 'Paid to shareholders each year',
-        read: i => { const r = items[i == null ? n : i], s = r.d + r.b; return [{ k: 'Dividends', sw: 'v', v: cash(r.d) }, { k: 'Buybacks', sw: 'vs', v: cash(r.b) }, r.f > 0 && s > 0 && !isBank() ? { k: 'Of free cash flow', v: pct(s / r.f), c: s > r.f ? 'dn' : '' } : null]; }, when: i => items[i == null ? n : i].t,
-        draw: (box, pick) => K.cols(box, { items, mode: 'stack', series: [{ v: items.map(r => r.d), look: 'solid' }, { v: items.map(r => r.b), look: 'soft' }], axis: v => cash(v), H: 260, label: 'Dividends and buybacks by fiscal year', pick }) }));
+    // every year, and beside it what a holder gets
+    const fcf = {}; if (own) all('A').forEach(r => { fcf[r.fiscal_year] = r.free_cash_flow; });
+    const items = ser.map(x => ({ l: String(x.fy), t: `Fiscal ${x.fy}`, d: x.dividends || 0, b: x.buybacks || 0, f: fcf[x.fy] })), n = items.length - 1, z = items[n];
+    show('dv-year', has.length > 1); $('dv-two').className = 'fs' + (has.length > 1 ? '' : ' n1');
+    if (has.length > 1) chart('dividends', 'dv-year-c', b => {
+      const say = i => { const r = items[i == null ? n : i], paid = r.d + r.b; put($('dv-key'), `<b>${r.t}</b>` + (has.some(x => x.dividends) ? key('v', `Dividends <b>${r.d ? cash(r.d) : 'None'}</b>`) : '') + (has.some(x => x.buybacks) ? key('l', `Buybacks <b>${r.b ? cash(r.b) : 'None'}</b>`) : '') + (r.f > 0 && paid > 0 ? key('', `<b>${pct(paid / r.f)}</b> of free cash flow`) : '')); };
+      say(); K.cols(b, { items: items.map(r => ({ l: b.clientWidth < 600 ? '’' + r.l.slice(2) : r.l })), mode: 'stack', series: [{ v: items.map(r => r.d), look: 'solid' }, { v: items.map(r => r.b), look: 'solid', fill: '#c9b3f5' }], axis: cash, H: b.clientWidth < 600 ? 250 : 340, label: 'Dividends and buybacks by fiscal year', pick: say });
+    });
+    const row = (l, v, sub, c = '') => v == null || v === NA ? '' : `<div><span>${l}<small>${sub}</small></span><b class="${c}">${v}</b></div>`, div = y > 0 || st.dividend_rate > 0, cover = z && z.f > 0 && z.d ? z.d / z.f : null, ex = st.ex_dividend * 1000 > Date.now();
+    const byCash = cover < 1 && cover != null && st.payout_ratio > 1;   // property companies pay out more than their profit, which is after wear on the buildings that costs no cash
+    put($('dv-side'), row('Dividend yield', div ? fin(y) ? pct(y, 2) : null : 'None', 'A year of dividends against the price', div ? 'v' : '') + (div && st.dividend_rate ? row('Dividend per share', '$' + st.dividend_rate.toFixed(2), 'Over the next 12 months') : '') + (div && ex ? row('Buy before', day(st.ex_dividend, { month: 'short', day: 'numeric' }), 'To get the next payment') : '')
+      + (byCash ? row('Paid out', pct(cover), 'Dividends as a share of free cash flow') : div && st.payout_ratio > 0 ? row('Paid out', pct(st.payout_ratio), 'Dividends as a share of profit', st.payout_ratio > 1 ? 'dn' : '') : '')
+      + row('Buyback yield', fin(bb) ? pct(bb, 2).replace('-', '−') : null, bb < 0 ? 'More shares were sold than bought' : 'Buybacks against the market value', bb < 0 ? 'dn' : '') + (!div ? (r => r ? row(r === z ? 'Bought back' : 'Last bought back', cash(r.b), r.t) : '')(items.filter(r => r.b).pop()) : ''));
+    // where last year's money came from and went, and what the buybacks did to the number of shares
+    const paid = z ? z.d + z.b : 0, stream = paid > 0 && fin(z.f), sh = shareRun(), lot = sh.length > 2, c = lot ? sh[sh.length - 1].shares / sh[0].shares - 1 : 0, k = c < -0.01 ? 0 : c <= 0.01 ? 1 : 2, W = [['Falling', 'good'], ['Steady', ''], ['Rising', 'bad']][k];
+    show('dv-more', stream || lot); if (!stream && !lot) return;
+    const t = stream ? paid > Math.max(0, z.f) ? ['The payouts are *not covered* by cash', 'bad'] : ['The payouts are *covered* by cash', 'good'] : [`The number of shares is *${W[0].toLowerCase()}*`, W[1] || 'ok'];
+    put($('dv-more-top'), topline(t[0], '', t[1])); $('dv-more-g').className = 'dv-g' + (stream && lot ? '' : ' n1'); show('dv-flow-w', stream); show('dv-shares-w', lot);
+    if (stream) { put($('dv-flow-h'), `<h3>Where the cash went</h3><p>${z.t}</p>`); chart('dividends', 'dv-flow', b => payout(b, z)); }
+    if (lot) {
+      const first = sh[0], say = i => { const r = sh[i == null ? sh.length - 1 : i], q = r.shares / first.shares - 1; put($('dv-shares-h'), `${stream ? `<h3>Number of shares<b class="${W[1]}">${W[0]}</b></h3>` : ''}<p>${i == null ? '' : `Fiscal ${r.fy}, `}${K.short(r.shares)}${r === first ? '' : `, ${spct(q, 1)} since ${first.fy}`}</p>`); };
+      say(); chart('dividends', 'dv-shares', b => { const v = sh.map(x => x.shares), hi = Math.max(...v), lo = Math.min(...v), room = Math.max(hi - lo, hi * 0.04);
+        K.lines(b, { items: sh.map(x => ({ l: b.clientWidth < 600 ? '’' + String(x.fy).slice(2) : String(x.fy) })), series: [{ v, look: 'main' }], axis: q => K.short(q), fmt: q => K.short(q), ends: false, zero: false, lo: lo - room * 0.35, hi: hi + room * 0.2, H: 250, label: 'Number of shares by fiscal year', pick: say }); });
     }
-    const sh = shareRun(); show('dv-shares', sh.length > 2);
-    if (sh.length > 2) chart('dividends', 'dv-shares', b => sharesFig(b, sh, 'Number of shares'));
   }
   // What came in on the left, where it went on the right. More paid out than came in: the rest is savings or new debt
-  function payout(host, r, inn) {
-    const d = r.dividends || 0, b = r.buybacks || 0, out = d + b, cash = v => money(v, histCur()), known = fin(inn), free = Math.max(0, inn || 0), short = known ? Math.max(0, out - free) : 0;
-    const ins = known ? [['Free cash flow', free, 'v'], ['Savings or new debt', short, 'g']] : [['Paid to shareholders', out, 'v']], outs = [['Dividends', d, 'v'], ['Buybacks', b, 'vs'], ['Kept', known ? Math.max(0, free - out) : 0, 'g']];
-    K.figure(host, { title: known ? 'Where the cash went' : 'How it was paid', tip: known ? `Free cash flow is the cash left after running the business and investing in it. This is how much of it went to shareholders in fiscal ${r.fy}.` : '', right: `<span class="kf-w">Fiscal ${r.fy}</span>`,
-      draw: box => K.flow(box, { ins, outs, fmt: cash, label: `Fiscal ${r.fy}: ${[...ins, ...outs].filter(x => x[1] > 0).map(x => `${x[0]} ${cash(x[1])}`).join(', ')}` }) });
+  function payout(box, r) {
+    const cash = v => money(v, histCur()), out = r.d + r.b, free = Math.max(0, r.f), ins = [['Free cash flow', free, 'v'], ['Savings or debt', Math.max(0, out - free), 'g']], outs = [['Dividends', r.d, 'v'], ['Buybacks', r.b, 'vs'], ['Kept', Math.max(0, free - out), 'g']];
+    K.flow(box, { ins, outs, fmt: cash, label: `${r.t}: ${[...ins, ...outs].filter(x => x[1] > 0).map(x => `${x[0]} ${cash(x[1])}`).join(', ')}` });
   }
   // Share count by year: only the stretch on one share basis. The Management page draws it too
   function shareRun() {
     const sh = []; for (const x of ((S.phase && S.phase.series) || []).filter(z => z.shares > 0).reverse()) { const n = sh[0]; if (n && (n.shares / x.shares > 1.9 || n.shares / x.shares < 1 / 1.9)) break; sh.unshift(x); }
     return sh;
-  }
-  function sharesFig(b, sh, title) {
-    const items = sh.map(x => ({ l: 'FY' + String(x.fy).slice(2), t: 'Fiscal ' + x.fy, v: x.shares })), n = items.length - 1, mid = Math.max(...sh.map(x => x.shares)), lo = Math.min(...sh.map(x => x.shares)), room = Math.max(mid - lo, mid * 0.04);
-    K.figure(b, { title, tip: 'When it falls, each share owns a larger piece of the company.',
-      read: i => { const r = items[i == null ? n : i], c = r.v / items[0].v - 1; return [{ k: r.t, v: K.short(r.v), d: i === 0 ? '' : `${spct(c, 1)} since fiscal ${sh[0].fy}`, dc: dir(-c) }]; },
-      draw: (box, pick) => K.lines(box, { items, series: [{ v: items.map(r => r.v), look: 'main' }], axis: v => K.short(v), fmt: v => K.short(v), ends: false, zero: false, area: false, lo: lo - room * 0.35, hi: mid + room * 0.2, H: 210, label: 'Number of shares by fiscal year', pick }) });
   }
 
   // ── Financials: Risk ────────────────────────────────────────────────────
@@ -811,7 +810,7 @@
         hot = box; box.setAttribute('data-hot', ''); box.querySelectorAll('[data-i]').forEach(x => x.classList.toggle('hot', x.dataset.i === r.dataset.i));
       });
     },
-    render, draw, worth, parts: { topline, stat, stats, shareRun, sharesFig, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
+    render, draw, worth, parts: { topline, stat, stats, shareRun, graphs, shade, closes, yearly, isBank, finCur, metric: M, periods: all }, prices: () => dayCloses, loadPrices: () => { loadPrices(); return pricesReq || Promise.resolve(); },
     open(page) { if (!cx) return; sync(); if (page === 'overview') loadPrices(); if (page === 'earnings') earnings(); if (page === 'earnings' || page === 'statements') loadReports(); draw(page); },
   };
 })();
