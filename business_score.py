@@ -9,7 +9,7 @@ where grade 2 is the good end (resilient, steady, diversified ...).
 """
 import re
 import statistics
-from datetime import date
+from datetime import date, timedelta
 
 import customer_split
 
@@ -69,6 +69,30 @@ def _blend(pts):
 
 
 # ── Scorecard items ──────────────────────────────────────────────────────────
+
+def crashes(px, spx):
+    """What the stock did in each of the CRASHES it traded through. px, spx: {day: close}, the stock and the S&P 500.
+    -> [{name, fell and market (from the day the market peaked to its bottom), months (until the stock was back where it
+    stood at the peak, None if not yet, 0 if it never fell), path: [[day, stock, S&P 500]] since the peak, up to a year
+    after the bottom, about 120 points}]"""
+    days = sorted(d for d in px if d in spx)
+    out = []
+    for name, lo, hi in CRASHES:
+        lo, hi = (max((d for d in days if x - timedelta(days=7) < d <= x), default=None) for x in (lo, hi))
+        if not lo or not hi:   # listed later, or gone before the bottom
+            continue
+        run = [d for d in days if d >= lo]
+        fell, market = px[hi] / px[lo] - 1, spx[hi] / spx[lo] - 1
+        low = min((d for d in run if d <= hi), key=px.get)
+        back = next((d for d in run if d >= low and px[d] >= px[lo]), None)
+        months = 0 if fell >= 0 else None if back is None else max(1, round((back - lo).days / 30.44))
+        seen = [d for d in run if d <= hi + timedelta(days=366)]
+        step = max(1, len(seen) // 120)
+        out.append({"name": name, "fell": round(fell, 4), "market": round(market, 4), "months": months,
+                    "path": [[d.isoformat(), round(px[d] / px[lo] - 1, 4), round(spx[d] / spx[lo] - 1, 4)]
+                             for i, d in enumerate(seen) if i % step == 0 or d in (low, hi, seen[-1])]})
+    return out
+
 
 def worst_recession_growth(hist):
     """Worst yearly sales change in a fiscal year that ended in a recession window, or None."""

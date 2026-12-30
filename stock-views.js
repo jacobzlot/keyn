@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (/^(dv|si):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
+    if (/^(dv|si|rk):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
@@ -291,12 +291,19 @@
     show('rk-why', rows.length > 1);
     if (rows.length > 1) { const half = Math.ceil((rows.length + (fail ? 1 : 0)) / 2), H = `<div class="kt-h"><span class="kt-n"></span><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl txt"><i>Riskier</i><i>Safer</i></span></div>`;
       put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
-    const rec = ((S.biz && S.biz.scorecard) || []).find(x => x.key === 'recession'), falls = [], facts = [];
-    ((rec && rec.rows) || []).forEach(([l, t]) => { const m = /^([−-]?\+?\d+)%? vs S&P ([−-]?\+?\d+)%/.exec(t), n = x => +x.replace('−', '-') / 100; if (m) falls.push({ l, t: l, a: n(m[1]), b: n(m[2]) }); else if (!/debt/i.test(l)) facts.push([l, t]); });
-    show('rk-crash', falls.length > 0);
-    if (falls.length) { const n = falls.length - 1; chart('risk', 'rk-crash-fig', b => K.figure(b, { title: 'In past market crashes', read: i => { const r = falls[i == null ? n : i]; return [{ k: cx.SYM, sw: 'v', v: spct(r.a) }, { k: 'S&P 500', sw: 'g', v: spct(r.b) }]; }, when: i => falls[i == null ? n : i].l,
-        draw: (box, pick) => K.cols(box, { items: falls.map(r => ({ l: box.clientWidth / falls.length < 130 ? (/\d{4}/.exec(r.l) || [r.l])[0] : r.l })), mode: 'side', series: [{ v: falls.map(r => r.a), look: 'solid', plain: true }, { v: falls.map(r => r.b), look: 'grey' }], axis: v => pct(v), H: 250, label: 'Fall of the stock and of the S&P 500 in each crash', pick }) }));
-      put($('rk-facts'), facts.length ? stats(facts.map(([l, t]) => stat(esc(l), esc(t)))) : ''); }
+    crashes();
+  }
+  // One graph for each crash the stock traded through: how far the stock and the market fell, and how long until it was back
+  function crashes() {
+    const cs = (S.biz && S.biz.crashes) || [], n = cs.length, hard = cs.filter(c => c.fell < c.market).length; show('rk-crash', n > 0); if (!n) return;
+    const [word, k, tone] = hard * 2 === n ? ['harder', hard, 'ok'] : hard * 2 > n ? ['harder', hard, 'bad'] : ['less', n - hard, 'good'];
+    put($('rk-crash-top'), topline(`${cx.SYM} fell *${word}* than the market in ${n === 1 ? `the ${cs[0].name}` : k === n ? n === 2 ? 'both crashes' : `all ${n} crashes` : `${k} of ${n === 2 ? '' : 'the last '}${n} crashes`}`, '', tone));
+    const back = m => m == null ? 'Not back yet' : !m ? 'Did not fall' : `Back in ${m < 24 ? `${m} month${m === 1 ? '' : 's'}` : `${+(m / 12).toFixed(1)} years`}`;
+    graphs('risk', 'rk-crash-g', 'rk', cs.map(c => ({ key: /\d{4}/.exec(c.name)[0], name: c.name, word: back(c.months), tone: c.months == null ? 'bad' : c.months ? '' : 'good',
+      say: 'From the day the market peaked until a year after the bottom. The percentages are the fall from peak to bottom. The time is how long the stock took to get back to where it stood at the peak, with dividends counted.', card: [[cx.SYM, spct(c.fell) || '0%'], ['S&P 500', spct(c.market)]],
+      g: { fmt: v => spct(v) || '0%', dates: true, key: [['v', cx.SYM, spct(c.fell) || '0%'], ['g', 'S&P 500', spct(c.market)]], lines: [{ n: cx.SYM, c: 'v', v: c.path.map(r => r[1]) }, { n: 'S&P 500', c: 'g', v: c.path.map(r => r[2]) }],
+        // a label where each quarter starts, the year in January
+        items: c.path.map(([d], i) => ({ t: cx.date(d), l: i && c.path[i - 1][0].slice(0, 7) !== d.slice(0, 7) && /-(01|04|07|10)-/.test(d) ? d.slice(5, 7) === '01' ? d.slice(0, 4) : cx.date(d, { month: 'short' }) : '' })) } })));
   }
 
   // ── Growth ──────────────────────────────────────────────────────────────
@@ -590,7 +597,7 @@
   function graphs(page, id, pre, l) {
     made[pre] = l;
     put($(id), l.map(x => `<div class="kbq-c"><h3><span data-m="${pre}:${x.key}" tabindex="0">${esc(x.name)}</span><b class="${x.tone}">${esc(x.word)}</b></h3><p id="${pre}-${x.key}-k"></p><div id="${pre}-${x.key}-g"></div></div>`).join(''));
-    $(id).className = `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
+    $(id).className = l.length === 1 ? 'kbq n1' : `kbq n${l.length % 2 || l.length === 6 ? 3 : 4}`; l.forEach(x => chart(page, `${pre}-${x.key}-g`, b => graph(b, $(`${pre}-${x.key}-k`), x.g, x.name)));
   }
   function graph(box, key, g, name) {
     const W = Math.round(box.clientWidth), H = 176, n = g.items.length; if (W < 80) return;   // g.key and an item's told replace what the line above the graph says

@@ -3742,42 +3742,30 @@ def api_stock_extras(sym):
 
 # ── Stock page: Business tab (revenue mix, customers, quality scorecard) ─────
 
-def _closes(sym, start, end):
-    """{date: close} daily from Yahoo, cached a day (past crashes never change)."""
+def _closes(sym):
+    """{date: close with dividends} daily from Yahoo, since just before the first of the crashes."""
+    since = business_score.CRASHES[0][1] - datetime.timedelta(days=5)
+    p1 = int(datetime.datetime(since.year, since.month, since.day, tzinfo=datetime.timezone.utc).timestamp())
+    d = yahoo_get(f"/v8/finance/chart/{sym}", {"period1": p1, "period2": int(time.time()), "interval": "1d"}, timeout=10)
+    r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
+    ts = r.get("timestamp") or []
+    adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
+        or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+    return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): c
+            for t, c in zip(ts, adj) if c is not None}
+
+
+def _crashes(sym):
+    """The crashes the stock traded through (business_score.crashes)."""
     def load():
-        p1 = int(datetime.datetime(start.year, start.month, start.day, tzinfo=datetime.timezone.utc).timestamp())
-        p2 = int(datetime.datetime(end.year, end.month, end.day, tzinfo=datetime.timezone.utc).timestamp())
-        d = yahoo_get(f"/v8/finance/chart/{sym}", {"period1": p1, "period2": p2, "interval": "1d"}, timeout=10)
-        r = ((d.get("chart") or {}).get("result") or [None])[0] or {}
-        ts = r.get("timestamp") or []
-        adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") \
-            or (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
-        return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(): c
-                for t, c in zip(ts, adj) if c is not None}
-    return cached(f"closes:{sym}:{start}:{end}", 86400, load)
-
-
-def _crash_returns(sym):
-    """[(name, stock return, S&P return)] for crashes the stock traded through."""
-    out = []
-    for name, lo, hi in business_score.CRASHES:
-        a, b = lo - datetime.timedelta(days=5), hi + datetime.timedelta(days=1)
         try:
-            spx, px = _closes("^GSPC", a, b), _closes(sym, a, b)
+            px = _closes(sym)
         except UpstreamError as e:
-            if getattr(e, "status", None) == 400:  # dates before the stock listed
-                continue
+            if getattr(e, "status", None) == 400:  # no prices for these dates
+                return []
             raise
-
-        def at(series, day):
-            ds = [d for d in series if d <= day]
-            return series[max(ds)] if ds else None
-        s0, s1, p0, p1 = at(spx, lo), at(spx, hi), at(px, lo), at(px, hi)
-        # the stock must have traded at the peak (not listed later)
-        if None in (s0, s1, p0, p1) or min(px) > lo:
-            continue
-        out.append((name, p1 / p0 - 1, s1 / s0 - 1))
-    return out
+        return business_score.crashes(px, cached("closes:^GSPC", 86400, lambda: _closes("^GSPC")))
+    return cached(f"crashes:{sym}", 86400, load)
 
 
 def _monthly(sym):
@@ -3875,7 +3863,7 @@ def _load_business(sym):
     mix = business_score.revenue_mix(rows)
     partial = False  # a Yahoo fetch failed: cache briefly so it's retried soon
     try:
-        crashes = _crash_returns(sym)
+        crashes = _crashes(sym)
     except Exception as e:
         print(f"[business] {sym} crashes: {type(e).__name__}: {e}", flush=True)
         crashes, partial = [], True
@@ -3890,7 +3878,7 @@ def _load_business(sym):
     ind_worst = base.get(("industry", t[0]["industry"])) or base.get(("sector", t[0]["sector"]))
     typical = _safe(_business_baselines) or {}   # the sector stands in where the industry has too few companies
     typical = {**typical.get(("sector", t[0]["sector"]), {}), **typical.get(("industry", t[0]["industry"]), {})}
-    score = business_score.scorecard(hist, quarters, facts, mix, peer, crashes,
+    score = business_score.scorecard(hist, quarters, facts, mix, peer, [(c["name"], c["fell"], c["market"]) for c in crashes],
                                      t[0]["sector"], t[0]["industry"],
                                      down_capture=down_capture, industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
@@ -3903,7 +3891,7 @@ def _load_business(sym):
         "form": facts.get("form"), "currency": facts.get("currency"), "revenue": facts.get("revenue"),
         "rpo": facts.get("rpo"), "deferred_revenue": facts.get("deferred_revenue"),
         "buyers": customer_split.split(facts.get("customers")), "mix": mix, "scorecard": score,
-        "years": business_score.years(hist),
+        "years": business_score.years(hist), "crashes": crashes,
         "pre_revenue": not business_score.has_revenue(hist, facts, fund[0] if fund else None),
         "partial": partial,
     }
