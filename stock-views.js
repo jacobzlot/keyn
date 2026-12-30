@@ -84,6 +84,7 @@
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
     if (/^(dv|si|rk):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
+    if (key === 'failure') { const f = fails(); return f && proofCard([{ key, name: f.name, say: 'The share of companies with similar finances that were delisted within a year.', card: [['Level', f.level]] }], key); }
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
   }
 
@@ -192,10 +193,11 @@
   const rowHtml = m => { const t = tone(m); return `<div class="kt-r ${t}" data-m="${m.key}" tabindex="0"><span class="kt-n" data-at>${esc(m.name)}</span><b class="kt-v">${m.loss ? 'Loss' : val(m.value, m.fmt)}</b><span class="kt-i"${m.of ? ` title="${esc(m.of)} sector"` : ''}>${fin(m.median) ? val(m.median, m.fmt) : NA}${m.of ? '<i>*</i>' : ''}</span>${K.rail(m)}</div>`; };
   const ledger = g => { const j = g.rows.filter(m => m.better && m.rank != null), c = t => j.filter(m => tone(m) === t).length;
     return `<section class="kt"><div class="kt-h"><h3>${esc(g.name)}</h3><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl" title="${c('good')} better than most, ${c('ok')} around the middle, ${c('bad')} worse than most">${j.length ? ['bad', 'ok', 'good'].map(t => c(t) ? `<i class="${t}" style="flex:${c(t)}"></i>` : '').join('') : ''}</span></div>${g.rows.map(rowHtml).join('')}</section>`; };
+  const ledgerTop = (title, gs) => { const c = S.compare; return `<div class="kv-top"><h2 class="sk-card-title">${title}</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Worst<span></span>Best<i class="good"></i></span></div><p class="kv-sub">Against ${c.peers} ${c.kind === 'sector' ? 'companies in the ' + esc(c.group) + ' sector' : 'companies in ' + esc(c.group)}${gs.some(g => g.rows.some(m => m.of)) ? ', * against its sector' : ''}</p>`; };
   function ratios() {
     const c = S.compare, gs = c && c.groups ? c.groups.filter(g => g.key !== 'risk') : [];
     show('rt-card', gs.length > 0); if (!gs.length) return;
-    put($('rt-top'), `<div class="kv-top"><h2 class="sk-card-title">Key statistics</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Worst<span></span>Best<i class="good"></i></span></div><p class="kv-sub">Against ${c.peers} ${c.kind === 'sector' ? 'companies in the ' + esc(c.group) + ' sector' : 'companies in ' + esc(c.group)}${gs.some(g => g.rows.some(m => m.of)) ? ', * against its sector' : ''}</p>`);
+    put($('rt-top'), ledgerTop('Key statistics', gs));
     // two columns of about the same height, groups kept whole and in order
     const w = gs.map(g => g.rows.length + 2.2), tot = w.reduce((a, b) => a + b, 0); let a = 0, cut = 0, best = 1e9;
     w.forEach((x, i) => { a += x; if (Math.abs(a - tot / 2) < best) { best = Math.abs(a - tot / 2); cut = i + 1; } });
@@ -282,15 +284,21 @@
 
   // ── Financials: Risk ────────────────────────────────────────────────────
   const RISKS = ['Low', 'Moderate', 'High', 'Very high'], RISK_TN = ['good', 'ok', 'bad', 'worst'];
+  const FAILS = { Low: 88, Elevated: 50, High: 25, 'Very high': 8 };
+  function fails() {
+    const f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
+    return f && f.level in FAILS && fin(f.rate) ? { key: 'failure', name: 'Chance of failing within a year', better: 'low', rank: FAILS[f.level], value: f.rate, fmt: 'pct', level: f.level } : null;
+  }
   function risk() {
-    const g = S.glance || {}, k = RISKS.indexOf(g.risk), f = S.ratings && S.ratings.keyn && S.ratings.keyn.failure;
+    const g = S.glance || {}, k = RISKS.indexOf(g.risk);
     show('rk-card', k >= 0);
     if (k >= 0) { put($('rk-top'), topline(`The risk is *${RISKS[k].toLowerCase()}*`, '', RISK_TN[k])); chart('risk', 'rk-hill', b => widening(b, RISKS, k, RISK_TN[k], `${cx.SYM}: ${RISKS[k]} risk`)); }
-    const rows = [['vol_1y'], ['beta_1y'], ['mdd_1y'], ['mdd_5y'], ['short_float'], ...(isBank() ? [] : [['debt_ebitda'], ['int_cover'], ['altman_z']]), ['profit_years']].map(([x]) => M(x)).filter(m => m.key);
-    const fail = f && f.level ? `<div class="kt-r static ${f.level === 'Low' ? 'good' : f.level === 'Elevated' ? 'ok' : f.level === 'High' ? 'bad' : 'worst'}"><span class="kt-n"><span class="sk-dotted"${cx.tipAttr('The share of companies with similar finances that were delisted within a year.')}>Chance of failing within a year</span></span><b class="kt-v">${fin(f.rate) ? (f.rate < 0.01 ? (f.rate * 100).toFixed(1) : Math.round(f.rate * 100)) + '%' : NA}</b><span class="kt-i"></span><span class="kt-w">${esc(f.level)}</span></div>` : '';
-    show('rk-why', rows.length > 1);
-    if (rows.length > 1) { const half = Math.ceil((rows.length + (fail ? 1 : 0)) / 2), H = `<div class="kt-h"><span class="kt-n"></span><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl txt"><i>Riskier</i><i>Safer</i></span></div>`;
-      put($('rk-body'), `<div>${H}${rows.slice(0, half).map(rowHtml).join('')}</div><div>${H.replace('kt-h"', 'kt-h second"')}${rows.slice(half).map(rowHtml).join('')}${fail}</div>`); }
+    // the same table as Key statistics. The chance of failing has no industry figure: its dot stands where its level is on the scale
+    const of = l => l.map(M).filter(m => m.key), stock = of(['vol_1y', 'beta_1y', 'mdd_1y', 'mdd_5y', 'short_float']), biz = of([...(isBank() ? [] : ['debt_ebitda', 'int_cover', 'altman_z']), 'profit_years']);
+    if (fails()) biz.push(fails());
+    const gs = [{ name: 'The stock', rows: stock }, { name: 'The business', rows: biz }].filter(x => x.rows.length);
+    show('rk-why', !!S.compare && stock.length + biz.length > 1);
+    if (S.compare && gs.length) { put($('rk-why-top'), ledgerTop('What makes it risky or safe', gs)); put($('rk-body'), gs.map(x => `<div>${ledger(x)}</div>`).join('')); }
     crashes();
   }
   // One graph for each crash the stock traded through: how far the stock and the market fell, and how long until it was back

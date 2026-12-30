@@ -353,7 +353,7 @@
   const said = (t, tn = '') => esc(t).replace(/\*(.+?)\*/, `<b class="kv-said ${tn}">$1</b>`);
   const meter = (n, on, tn, word, a, b) => `<div class="km">${word ? `<b class="km-w ${tn}">${esc(word)}</b>` : ''}<span class="km-b" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i === on ? tn : ''}"></i>`).join('')}</span>${a || b ? `<span class="km-e"><i>${esc(a || '')}</i><i>${esc(b || '')}</i></span>` : ''}</div>`;
   // Worst on the left, best on the right
-  const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.better == null ? `Higher than ${m.rank}%` : `Better than ${m.rank}%`} of its industry"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
+  const rail = m => m.rank == null ? '<span class="kr none"></span>' : `<span class="kr ${tone(m)}" role="img" aria-label="${m.level || (m.better == null ? `Higher than ${m.rank}% of its industry` : `Better than ${m.rank}% of its industry`)}"><i style="left:${Math.max(3, Math.min(97, m.rank))}%"></i></span>`;
   // Five stretches from worst to best on a half circle, the answer's own one lit, and a hand on it. at: 0 to 5, a stretch each
   const rad = Math.PI / 180, SHADES = ['worst', 'bad', 'ok', 'good', 'best'];
   function dial(box, at, label) {
