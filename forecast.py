@@ -36,6 +36,36 @@ def all_splits(long_splits, profile):
     return sorted(out)
 
 
+def dividend_years(divs, days, closes, today, n=10):
+    """[[year, paid for each share, payments, average price]] ascending, the last n calendar years. divs: [[day, amount]]
+    and closes: weekly, both on today's shares (price_long). A year without payments counts as 0, one whose payments are
+    partly missing as None. This year is left out until it has as many payments as the last one: half a year would look
+    like a cut."""
+    paid = {}
+    for d, a in sorted((str(d), a) for d, a in divs or [] if a and a > 0):
+        paid.setdefault(int(d[:4]), []).append((d[5:], a))
+    if not paid:
+        return []
+    count = lambda y: len(paid.get(y, []))
+    usual = sorted(map(len, paid.values()))[len(paid) // 2]
+    for y in range(min(paid), today.year):   # a payment some days across New Year belongs to the year that is short of one
+        if count(y) == usual - 1 and count(y + 1) == usual + 1 and paid[y + 1][0][0] <= "01-15":
+            paid.setdefault(y, []).append(paid[y + 1].pop(0))
+        elif count(y) == usual + 1 and count(y + 1) == usual - 1 and paid[y][-1][0] >= "12-15":
+            paid.setdefault(y + 1, []).insert(0, paid[y].pop())
+    last = today.year if count(today.year) >= max(1, count(today.year - 1)) else today.year - 1
+    if 0 < count(last) < count(last - 1):
+        last -= 1
+    price = {}
+    for d, c in zip(days or [], closes or []):
+        if c and c > 0:
+            price.setdefault(int(str(d)[:4]), []).append(c)
+    hole = lambda y: y > min(paid) and count(y) < count(y - 1) == count(y + 1)
+    return [[y, None if hole(y) else round(sum(a for _, a in paid.get(y, [])), 4), count(y),
+             round(sum(price[y]) / len(price[y]), 4) if y in price else None]
+            for y in range(max(min(paid), last - n + 1), last + 1)]
+
+
 def _prior(quoted, target, price, day, splits):
     """The target a firm had before this call, in today's shares. Yahoo quotes it with every call, so it is right even when
     a call in between is missing from the list. Shortly after a split it can still be from before it (JP Morgan on
