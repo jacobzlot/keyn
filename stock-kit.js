@@ -149,16 +149,15 @@
   // items: [{ l, e: expected, a: reported }]; a ring is what was expected, a dot what came: green at or above it, red below,
   // grey when nothing was expected. A ring in violet is still to come. Each column says its own figure, so there is no
   // scale, and the columns run from the lowest to the highest figure; zero is drawn when it lies between them
-  function dots(box, { items, fmt, H = 372, label, pick, line }) {
+  function dots(box, { items, fmt, H = 372, label, pick }) {
     const W = Math.round(box.clientWidth), n = items.length; if (W < 80 || !n) return;
-    const vals = items.flatMap(r => [r.e, r.a]).concat(line).filter(fin); if (!vals.length) return;
+    const vals = items.flatMap(r => [r.e, r.a]).filter(fin); if (!vals.length) return;
     let hi = Math.max(...vals), lo = Math.min(...vals); if (hi - lo < Math.abs(hi) * 0.1 || hi === lo) { const m = Math.max(Math.abs(hi) * 0.05, 0.01); hi += m; lo -= m; }
     const E = H - 30, T = 48, B = E - (items.some(r => fin(r.a) && fin(r.e) && r.a < r.e) ? 40 : 22), gap = W / n < 64 ? 6 : 10, w = (W - gap * (n - 1)) / n, X = i => i * (w + gap) + w / 2, Y = v => T + (hi - v) / (hi - lo) * (B - T), kind = r => !fin(r.e) ? 'none' : r.a >= r.e ? 'good' : 'bad';
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
       ${items.map((r, i) => { const x = f1(X(i)), next = !fin(r.a), at = next ? fin(r.e) ? Y(r.e) - 17 : NaN : Y(r.a) + (kind(r) === 'bad' ? 25 : -17); return `<g class="kx-col" data-i="${i}"><rect x="${f1(X(i) - w / 2)}" y="0" width="${f1(w)}" height="${E}" rx="12" class="kx-bed${next ? ' next' : ''}"/>${!isFinite(at) ? '' :
         `${!next && fin(r.e) ? `<line x1="${x}" x2="${x}" y1="${f1(Y(r.e))}" y2="${f1(Y(r.a))}" class="kx-gap ${kind(r)}"/>` : ''}${fin(r.e) ? `<circle cx="${x}" cy="${f1(Y(r.e))}" r="9" class="kx-ring${next ? ' next' : ''}"/>` : ''}${next ? '' : `<circle cx="${x}" cy="${f1(Y(r.a))}" r="7" class="kx-pt ${kind(r)}"/>`}<text x="${x}" y="${f1(at)}" class="kx-top${next ? ' next' : ''}">${fmt(next ? r.e : r.a)}</text>`}</g><text x="${x}" y="${H - 6}" class="kx-x" data-x="${i}">${esc(r.l)}</text>`; }).join('')}
-      ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${f1(Y(0))}" y2="${f1(Y(0))}" class="kx-zero"/>` : ''}${fin(line) ? `<line x1="0" x2="${W}" y1="${f1(Y(line))}" y2="${f1(Y(line))}" class="kx-now"/>` : ''}</svg>`;
-    if (fin(line)) { const s = box.firstChild; s.querySelectorAll('.kx-top').forEach(t => { t.classList.add('over'); s.appendChild(t); }); }
+      ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${f1(Y(0))}" y2="${f1(Y(0))}" class="kx-zero"/>` : ''}</svg>`;
     hover(box, n, x => Math.floor(x / (w + gap)), pick);
   }
   function hover(box, n, at, pick) {
