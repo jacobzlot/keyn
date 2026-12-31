@@ -62,7 +62,7 @@
     const some = !!(say || avg), chg = v => fin(v) ? ` <small class="${tint(v)}">${spct(v)}</small>` : '';
     const hist = (fc && fc.history) || [], firms = (fc && fc.firms) || [], wait = !fc && !fcFail,
       tg = firms.filter(f => f.target && (!many || (f.target >= c.target_low * 0.99 && f.target <= c.target_high * 1.01)));   // outside the published range: no longer counted, so out of date
-    if (window.__fc === 'a' || window.__fc === 'b') return draft(window.__fc, { c, p, up, n, total, say, avg, u, on, few, hist, firms, tg, wait });
+    if (window.__fc === 'c' || window.__fc === 'd') return draft(window.__fc, { c, p, up, n, total, say, avg, u, on, few, hist, firms, tg, wait });
     const sp = spread(tg.map(f => f.target));
     if (some) put($('pg-forecast'), topline(on < 0 ? `Wall Street says *${say[1]}*` : `Wall Street expects *${MOVES[on]}*`, '', T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') + stats([
       stat('Average target', avg ? cx.money(avg) + chg(u) : null, 'Where analysts expect the price to be in 12 months.'), many ? stat('Range', `${px(c.target_low)} to ${px(c.target_high)}`, 'The lowest and the highest target.') : '',
@@ -84,61 +84,49 @@
       forecast();
     };
   }
-  // ── DRAFT: two options for the page, shown only when window.__fc is a or b ──
-  function draft(opt, { c, p, up, n, total, say, avg, u, on, few, hist, firms, tg, wait }) {
-    const b = (w, t) => `<b class="kv-said ${t}">${w}</b>`, some = !!(say || avg);
-    put($('pg-forecast'), some ? topline(on < 0 ? `Wall Street says *${say[1]}*` : `Wall Street expects *${MOVES[on]}*`, '', T5[on < 0 ? say[2] - 1 : on], few ? 'One analyst' : total > 1 ? `${total} analysts` : '') : '');
-    show('pg-forecast', some); show('pg-fc', on >= 0 && (wait || hist.length > 1)); $('pg-fc').style.paddingTop = '0';
-    if (on >= 0 && hist.length > 1) chart('forecast', 'pg-fc-chart', x => (opt === 'a' ? targets : levels)(x, { hist, c, p, tg }));
-    else if (wait) $('pg-fc-chart').innerHTML = '<div class="pg-load">Loading…</div>';
+  // ── DRAFT: options C and D, shown only when window.__fc is c or d ──
+  let fdOpen = false;
+  function draft(opt, { c, p, up, n, total, say, avg, u, on, firms, tg, wait }) {
+    show('pg-fc', false); show('pg-fc-why', false);
+    const box = $('pg-forecast'); show('pg-forecast', !!(say || avg)); if (!say && !avg) return show('pg-fc-firms', false);
+    if (wait) { put(box, '<div class="pg-load">Loading…</div>'); return show('pg-fc-firms', false); }
     firms = firms.filter(f => !f.target || tg.includes(f));   // a target outside the published range is out of date
-    const r = ((fc && fc.revisions) || []).find(x => x.days === 90), rv = r && r.n > 2 ? step(r.change, [-0.02, 0.02, Infinity]) : -1;
-    const move = rv < 0 ? '' : ` and are ${b(['cutting', 'keeping', 'raising'][rv], ['bad', 'ok', 'good'][rv])} their targets`;
-    const key = say && (say[2] > 3 ? 'buy' : say[2] < 3 ? 'sell' : 'hold'), title = say && total && firms.length < 3 ? `${n[key]} of ${total} analyst${total > 1 ? 's' : ''} say ${b(RATE[key][0], T5[say[2] - 1])}` : say ? `Analysts say ${b(say[1], T5[say[2] - 1])}${move}` : '', head = (t, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${t}</h2>${note}</div>`;
-    const link = '<span class="sk-card-note"><a class="sk-ranklink" href="community.html#firms">Firm rankings</a></span>', TN = { buy: 'good', hold: 'ok', sell: 'bad' };
-    const who = f => KScore.attr({ name: f.firm, firm: true, k: f.k, right: f.right == null ? null : f.right * 100, beat: f.beat == null ? null : f.beat * 100, calls: f.calls, rank: f.rank,
-      on: { symbol: cx.SYM, calls: [f, ...(f.before || [])].map(x => ({ at: cx.date(x.at), rating: RATE[x.rating] ? x.rating : '', word: RATE[x.rating] ? RATE[x.rating][0] : x.grade, target: x.target ? px(x.target) : '', did: ['', ''] })) } });
-    const name = f => `<a href="${esc(KScore.firmUrl(f.firm))}">${esc(f.firm)}</a>`, pick = $('pg-fc-firms');
-    if (opt === 'a') {
-      const old = (c.trend || []).find(t => t.period === '-3m'), was = old && { buy: (old.strongBuy || 0) + (old.buy || 0), hold: old.hold || 0, sell: (old.sell || 0) + (old.strongSell || 0) };
-      const row = (l, v, w, share, t) => `<div class="kt-r"><span class="kt-n">${l}</span><b class="kt-v">${v}</b><span class="kt-i">${w}</span><span class="kr ${t}"><i style="left:${Math.max(3, Math.min(97, share * 100)).toFixed(1)}%"></i></span></div>`;
-      const table = (h, a, z, rows) => `<div><section class="kt"><div class="kt-h"><h3>${h}</h3><span class="kt-c">${a}</span><span class="kt-c i">${z}</span><span></span></div>${rows.join('')}</section></div>`;
-      const T = [];
-      if (total > 1) T.push(table('Ratings', 'Now', was ? '3 mo ago' : 'Share', Object.keys(TN).map(k => row(RATE[k][0], n[k], was ? was[k] : pct(n[k] / total), n[k] / total, n[k] ? TN[k] : 'na'))));
-      if (rv >= 0) { const s = r.n - r.up - r.down; T.push(table('Targets, past 3 months', 'Firms', 'Share', [['Raised', r.up, 'good'], ['Unchanged', s, 'ok'], ['Cut', r.down, 'bad']].map(([l, v, t]) => row(l, v, pct(v / r.n), v / r.n, v ? t : 'na')))); }
-      put($('pg-fc-why'), title && T.length ? head(title) + `<div class="kts${T.length < 2 ? ' solo' : ''}">${T.join('')}</div>` : ''); show('pg-fc-why', !!(title && T.length));
-      const us = firms.map(f => up(f.target)).filter(fin).sort((x, y) => x - y), q9 = us[Math.floor((us.length - 1) * 0.9)] || 0, hi = Math.max(0.3, Math.min(us[us.length - 1] || 0, Math.max(0.5, q9 * 1.5))), lo = Math.min(0, us[0] || 0);
-      const X = v => (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 100, z = X(0), list = fcAll || firms.length < 11 ? firms : firms.slice(0, 8);
-      put(pick, firms.length ? head('What each firm says', link) + `<div class="fa-h"><span>Firm</span><span>Rating</span><span class="fa-t"><u style="left:${z}%${z < 12 ? ';transform:none' : ''}">Today ${cx.money(p)}</u></span><span>Target</span><span>vs today</span></div>${list.map(f => { const v = up(f.target), t = v < -0.1 ? 'bad' : v < 0.1 ? 'ok' : 'good', x = fin(v) ? X(v) : z;
-        return `<div class="fa-r"${who(f)}><span class="fa-n">${name(f)}</span><span class="fa-g ${TN[f.rating] || ''}">${RATE[f.rating] ? RATE[f.rating][0] : esc(f.grade || NA)}</span><span class="fa-t"><s style="left:${z}%"></s>${fin(v) ? `<i class="${t}" style="left:${Math.min(x, z)}%;width:${Math.max(1, Math.abs(x - z))}%"></i>` : ''}</span><b>${f.target ? px(f.target) : NA}</b><span class="fa-v">${fin(v) ? spct(v) : ''}</span></div>`; }).join('')}${list.length < firms.length || fcAll ? `<button type="button" class="sk-read-more" data-all>${fcAll ? 'Show fewer' : `Show all ${firms.length}`}</button>` : ''}` : '');
+    const has = firms.filter(f => f.target), r = ((fc && fc.revisions) || []).find(x => x.days === 90), many = c.target_high > c.target_low;
+    const table = (title, l, note) => { const top = Math.max(Math.log(1.5), Math.min(Math.log(4), Math.max(...l.map(f => f.target ? Math.abs(Math.log(up(f.target) + 1)) : 0)))), col = q => `<div><section class="kt"><div class="kt-h"><h3>Firm</h3><span class="kt-c">Target</span><span class="kt-c i">vs today</span><span class="fz-e"><i>Lower</i><i>Higher</i></span></div>${q.map(f => { const v = up(f.target), t = v < -0.1 ? 'bad' : v < 0.1 ? 'ok' : 'good';
+      return `<div class="kt-r"${KScore.attr({ name: f.firm, firm: true, k: f.k, right: f.right == null ? null : f.right * 100, beat: f.beat == null ? null : f.beat * 100, calls: f.calls, rank: f.rank })}><span class="kt-n"><a href="${esc(KScore.firmUrl(f.firm))}">${esc(f.firm)}</a></span><b class="kt-v">${f.target ? px(f.target) : NA}</b><span class="kt-i">${fin(v) ? spct(v) : ''}</span>${fin(v) ? `<span class="kr ${t} mid"><i style="left:${(50 + 47 * Math.max(-1, Math.min(1, Math.log(1 + v) / top))).toFixed(1)}%"></i></span>` : '<span class="kr none"></span>'}</div>`; }).join('')}</section></div>`, h = Math.ceil(l.length / 2);
+      return `<div class="kv-top"><h2 class="sk-card-title">${title}</h2><span class="sk-card-note">${note}</span></div><div class="kts${l.length < 4 ? ' solo' : ''}">${l.length < 4 ? col(l) : col(l.slice(0, h)) + col(l.slice(h))}</div>`; };
+    const link = '<a class="sk-ranklink" href="community.html#firms">Firm rankings</a>', more = (a, b, open) => `<button type="button" class="sk-read-more" data-all>${open ? a : b}</button>`, said = (t, tn) => K.said(t, tn);
+    if (opt === 'c') {
+      // where the firms think the price goes: today's price running out into five places
+      const all = has.map(f => up(f.target)), wild = all.filter(v => v >= 0.25).length > all.length * 0.7 && all.filter(v => v >= 0.5).length > 1;   // nearly all far above: finer steps up there
+      const AT = wild ? [0.25, 0.5, 1, 2, Infinity] : MOVE_AT, GO = wild ? [['More than triple', 'best'], ['Double to triple', 'best'], ['Up 50 to 100%', 'good'], ['Up 25 to 50%', 'good'], ['Up less, or down', 'ok']] : [['Up more than 25%', 'best', 'rise a lot'], ['Up 10 to 25%', 'good', 'rise'], ['About the same', 'ok', 'barely move'], ['Down 10 to 25%', 'bad', 'fall'], ['Down more than 25%', 'worst', 'fall a lot']], enough = has.length > 2;
+      const rows = (enough ? GO.map(([l, t, w], i) => { const q = has.filter(f => step(up(f.target), AT) === 4 - i); return { l, t, w, k: q.length, v: q.length ? px(Math.round(q.reduce((a, f) => a + f.target, 0) / q.length)) : '' }; })
+        : [['Buy', 'good', 'buy'], ['Hold', 'ok', 'hold'], ['Sell', 'bad', 'sell']].map(([l, t, w]) => ({ l, t, w, k: n[w], v: '' }))).filter(x => x.k);
+      const N = rows.reduce((a, x) => a + x.k, 0), hi = enough ? has.filter(f => up(f.target) >= 0.1).length : 0, lo = enough ? has.filter(f => up(f.target) < -0.1).length : 0, mid = N - hi - lo, big = Math.max(hi, lo, mid);
+      const none = big <= N / 2, [w, t] = big === hi ? ['rise', 'good'] : big === lo ? ['fall', 'bad'] : ['barely move', 'ok'];
+      put(box, topline(enough ? none ? `Firms are *split* on where ${cx.SYM} goes` : `${big === N ? 'All' : `${big} of`} ${N} firms expect ${cx.SYM} to *${w}*` : `Analysts say *${say ? say[1] : ''}*`, '', enough ? none ? 'ok' : t : T5[say[2] - 1], enough ? 'In 12 months' : '') + `<div class="kmx fz" id="fcl-g" style="--n:${rows.length}"><div class="kmx-tot"><span>Today</span><b>${cx.money(p)}</b><small>${N} ${enough ? 'firms' : 'analysts'}</small></div><div class="kmx-s" id="fcl-s"></div><div class="kmx-l">${rows.map((x, i) => `<div class="kmx-r" data-i="${i}"><span class="kmx-n">${x.l}</span><b>${x.k}</b><span class="kmx-v">${enough ? (x.k > 1 ? 'firms' : 'firm') : (x.k > 1 ? 'analysts' : 'analyst')}</span><em>${x.v}</em></div>`).join('')}</div></div>`);
+      chart('forecast', 'fcl-s', b => K.split(b, { rows: rows.map(x => ({ share: x.k / N })), H: $('fcl-g').querySelector('.kmx-l').offsetHeight, shade: i => `var(--k-${rows[i].t})` }));
+      const by = [...firms].sort((a, b) => (b.k ?? -1) - (a.k ?? -1)), tops = by.filter(f => f.k >= fc.top_k && f.target), top = fc.top, v = top && up(top.target), i = fin(v) ? step(v, MOVE_AT) : -1, l = fcAll ? by : by.slice(0, 10);
+      put($('pg-fc-firms'), firms.length ? table(tops.length > 1 && i >= 0 ? said(`The best-scored firms expect *${MOVES[i]}*`, T5[i]) : 'What each firm says', l, link) + (by.length > 10 ? more('Show fewer', `Show all ${by.length}`, fcAll) : '') : '');
+      show('pg-fc-firms', firms.length > 0);
     } else {
-      show('pg-fc-why', false);
-      const G = Object.keys(TN).map(k => [k, firms.filter(f => f.rating === k).sort((x, y) => (y.target || 0) - (x.target || 0))]).filter(x => x[1].length), top = Math.max(0, ...G.map(x => x[1].length));
-      put(pick, G.length ? head(title || 'What each firm says', link) + `<div class="fb-g n${G.length}">${G.map(([k, l]) => { const s = fcAll ? l : l.slice(0, innerWidth < 760 ? 4 : 6);
-        return `<section><div class="fb-h"><h3 class="${TN[k]}">${RATE[k][0]}</h3><span>${l.length} firm${l.length > 1 ? 's' : ''}</span></div>${s.map(f => { const v = up(f.target); return `<div class="fb-r"${who(f)}><span class="fa-n">${name(f)}</span><b>${f.target ? px(f.target) : NA}</b><span class="fa-v">${fin(v) ? spct(v) : ''}</span></div>`; }).join('')}</section>`; }).join('')}</div>${top > (innerWidth < 760 ? 4 : 6) ? `<button type="button" class="sk-read-more" data-all>${fcAll ? 'Show fewer' : `Show all ${firms.length}`}</button>` : ''}` : '');
+      // the page as Earnings: a lane per firm, a ring for its last target and a dot for the new one
+      const short = s => { if (/^morgan stanley/i.test(s)) return 'M. Stanley'; const q = s.replace(/[,.]/g, '').replace(/\b(Securities|Capital|Group|Research|Financial|Markets|ISI|Advisory|Co|Partners|International)\b/g, '').replace(/&\s*$/, '').replace(/\s+/g, ' ').trim() || s; return q.length > 11 ? q.split(' ')[0] : q; };
+      const rv = r && r.n > 2 ? step(r.change, [-0.02, 0.02, Infinity]) : -1, some = has.length > 2, enough = some || many;
+      const title = rv >= 0 ? [`Analysts are *${['cutting', 'keeping', 'raising'][rv]}* their ${cx.SYM} targets`, ['bad', 'ok', 'good'][rv]] : [`Analysts say *${say ? say[1] : MOVES[on]}*`, T5[say ? say[2] - 1 : on]];
+      const row = (l, v, sub, k = '') => `<div><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b class="${k}">${v}</b></div>`, vs = v => `${spct(up(v))} from today`;
+      put(box, topline(title[0], '', title[1], '') + `<div class="fs${enough ? '' : ' n1'}">${enough ? '<div><div class="er-key" id="fcl-key"></div><div id="fcl-chart"></div></div>' : ''}<div class="er-side">${avg ? row('Average target', px(avg), vs(avg), 'v') : ''}${many ? row('Highest', px(c.target_high), vs(c.target_high)) + row('Lowest', px(c.target_low), vs(c.target_low)) : ''}${say ? row('Rating', say[1], total > 1 ? `${n.buy} buy, ${n.hold} hold, ${n.sell} sell` : '') : ''}${firms.length > 1 ? `<button type="button" aria-expanded="${fdOpen}"><span>${fdOpen ? 'Close the list' : `See all ${firms.length} firms`}</span><i aria-hidden="true"></i></button>` : ''}</div></div>`);
+      box.onclick = e => { if (e.target.closest('.er-side button')) { fdOpen = !fdOpen; forecast(); } };
+      if (enough) chart('forecast', 'fcl-chart', b => {
+        const small = b.clientWidth < 600, m = Math.min(12, Math.floor(b.clientWidth / (small ? 62 : 72)) - 1), key = (k, t) => `<span><i class="${k}"></i>${t}</span>`;
+        const items = some ? has.slice(0, m).reverse().map(f => ({ l: short(f.firm), t: f.firm, at: cx.date(f.at), e: f.prior && Math.abs(f.prior - f.target) > 0.005 ? f.prior : null, a: f.target })) : [['Lowest', c.target_low], ['Highest', c.target_high]].map(([l, a]) => ({ l, t: `${l} target`, at: '', e: null, a })); items.push({ l: 'Average', t: 'Average of all', e: avg, a: null });
+        const had = f => items.some(q => q.a && f(q)), rest = (had(q => q.e) ? key('ring', 'Last target') : '') + (had(q => q.e && q.a > q.e) ? key('good', 'Raised') : '') + (had(q => q.e && q.a < q.e) ? key('bad', 'Cut') : '') + (had(q => !q.e) ? key('none', some ? 'New or unchanged' : 'Target') : '') + `<span><i class="fd-l"></i>Today ${cx.money(p)}</span>`;
+        put($('fcl-key'), rest);
+        K.dots(b, { items, fmt: px, H: small ? 300 : 372, line: p, label: 'Each firm’s last and new price target', pick: i => { const q = items[i]; put($('fcl-key'), i == null ? rest : `<b>${esc(q.t)}</b>` + (q.a ? key(q.e ? q.a < q.e ? 'bad' : 'good' : 'none', `Target <b>${px(q.a)}</b>`) + (q.e ? key('ring', `Before <b>${px(q.e)}</b>`) : '') + `<span>${q.at}</span>` : key('ring next', `Target <b>${px(q.e)}</b>`))); } });
+      });
+      put($('pg-fc-firms'), table('What each firm says', firms, link)); show('pg-fc-firms', fdOpen && firms.length > 1);
     }
-    show('pg-fc-firms', firms.length > 0);
-    pick.onclick = e => { if (e.target.closest('[data-all]')) { fcAll = !fcAll; forecast(); } };
-  }
-  // The year's price with the highest, average and lowest target drawn across as levels
-  function levels(box, { hist, c, p }) {
-    const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 300 : 380, T = 18, B = H - 30; if (W < 80) return;
-    const avg = c.target_mean, many = c.target_high > c.target_low, LV = (many ? [['High', c.target_high, 'up'], ['Average', avg, 'a'], ['Low', c.target_low, 'dn']] : [['Target', avg, 'a']]).map(([l, v, k]) => ({ l, v, k: k === 'a' ? 'a' : v / p - 1 > 0.005 ? 'up' : v / p - 1 < -0.005 ? 'dn' : 'na' }));
-    const wide = Math.max(...LV.map(q => px(q.v).length)) * (sm ? 9 : 10.5), LW = Math.ceil(wide + (sm ? 10 : 78)), x1 = W - LW;
-    const pts = [...hist.map(x => ({ d: Date.parse(x.d + 'T16:00:00-05:00'), p: x.p })), { d: Date.now(), p }].filter((x, k, l) => k === l.length - 1 || x.d < l[l.length - 1].d);
-    const vs = [...pts.map(x => x.p), ...LV.map(q => q.v)], a = Math.min(...vs), z = Math.max(...vs), pad = (z - a) * 0.06 || z * 0.05, f1 = v => v.toFixed(1);
-    const Y = v => T + (z + pad - v) / (z - a + 2 * pad) * (B - T), X = d => (d - pts[0].d) / (pts[pts.length - 1].d - pts[0].d) * (x1 - 14), line = K.curve(pts.map(x => [X(x.d), Y(x.p)])), xe = X(pts[pts.length - 1].d);
-    LV.forEach(q => { q.y = q.at = Y(q.v); }); const need = 40; if (many) { LV[0].at = Math.min(LV[0].y, LV[1].y - need); LV[2].at = Math.max(LV[2].y, LV[1].y + need); const off = Math.max(0, T + 8 - LV[0].at) - Math.max(0, LV[2].at - B + 8); LV.forEach(q => { q.at += off; }); }
-    const months = []; pts.forEach((x, i) => { const m = new Date(x.d), q = i && new Date(pts[i - 1].d); if (q && m.getMonth() !== q.getMonth() && m.getMonth() % (sm ? 4 : 2) === 0 && X(x.d) > 30 && X(x.d) < xe - 30) months.push([X(x.d), m.toLocaleDateString('en-US', { month: 'short' })]); });
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price over the past year, now ${cx.money(p)}. ${LV.map(q => `${q.l} target ${cx.money(q.v)}`).join(', ')}">
-      <defs><linearGradient id="lv-g" class="kg-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
-      <path d="${line}L${f1(xe)},${B}L0,${B}Z" fill="url(#lv-g)"/>${LV.map(q => `<line x1="0" x2="${x1}" y1="${f1(q.y)}" y2="${f1(q.y)}" class="lv ${q.k}"/>`).join('')}<path d="${line}" class="kn-l on"/><circle cx="${f1(xe)}" cy="${f1(Y(p))}" r="5" class="kx-dot"/>
-      ${LV.map(q => `<text x="${x1 + 10}" y="${f1(q.at - 6)}" class="pt-l">${q.l}</text><text x="${x1 + 10}" y="${f1(q.at + 13)}" class="pt-v">${px(q.v)}${sm ? '' : `<tspan class="pt-${q.v / p - 1 > 0.005 ? 'up' : q.v / p - 1 < -0.005 ? 'dn' : 'na'}" dx="6">${spct(q.v / p - 1)}</tspan>`}</text>`).join('')}
-      ${months.map(([x, l]) => `<text x="${f1(x)}" y="${H - 6}" text-anchor="middle" class="pt-l">${l}</text>`).join('')}<line class="kx-cross" y1="${T}" y2="${B}"/><circle r="4.5" class="kx-hd main"/></svg>`;
-    const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), off = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
-    svg.onpointermove = svg.onpointerdown = e => { const mx = e.clientX - svg.getBoundingClientRect().left; if (mx > x1) return off(); const q = pts.reduce((m, k) => Math.abs(X(k.d) - mx) < Math.abs(X(m.d) - mx) ? k : m), xq = X(q.d);
-      cross.setAttribute('x1', xq); cross.setAttribute('x2', xq); dot.setAttribute('cx', xq); dot.setAttribute('cy', Y(q.p)); cross.classList.add('on'); dot.classList.add('on'); tip.show(xq < W / 2 ? xq + 12 : xq - 12, Math.max(0, Y(q.p) - 62), `<b>${cx.money(q.p)}</b><small>${new Date(q.d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</small>`); };
-    svg.onpointerleave = off;
+    $('pg-fc-firms').onclick = e => { if (e.target.closest('[data-all]')) { fcAll = !fcAll; forecast(); } };
   }
   // How far a typical target is from the average of all. The levels are from 91 large stocks (December 2026): a third
   // are within 8%, a third are more than 13% off. Fewer than five firms are too few to tell
