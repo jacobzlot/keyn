@@ -111,7 +111,7 @@ def _yoy_chg(a, b):
 def _annual(q):
     """Per company, from up to 20 years of annual_history: long-run growth, dividends, share count,
     spending mix, margin trend, lifecycle phase and how steady sales have been."""
-    meta = {r["cik"]: r for r in q("""SELECT DISTINCT ON (cik) cik, sector, industry FROM tickers
+    meta = {r["cik"]: r for r in q("""SELECT DISTINCT ON (cik) cik, sec_sector, industry FROM tickers
                                        WHERE cik IS NOT NULL AND active ORDER BY cik, symbol""")}
     cur_of = {r["cik"]: r["currency"] for r in q("SELECT cik, currency FROM business_facts")}
     out = {}
@@ -172,7 +172,7 @@ def _annual(q):
         d["buybacks"] = abs(last["buybacks"]) if last["buybacks"] is not None else None
         d["hist_end"] = last["period_end"]   # foreign filers' history is in their own currency: see build()
         m = meta.get(cik) or {}
-        fin = m.get("sector") == "Financial" and bool(phase_score.FINANCIAL_RE.search(m.get("industry") or ""))
+        fin = m.get("sec_sector") == "Financial" and bool(phase_score.FINANCIAL_RE.search(m.get("industry") or ""))
         if m.get("industry") not in (None, "", "Blank Checks"):
             ph = [x for x in hist if x["revenue"] is not None or x["net_income"] is not None]
             if ph:
@@ -503,7 +503,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     inst_periods: (latest 13F quarter whose filing deadline has passed, the quarter before)."""
     score = score or {}
     stocks = score.get("stocks") or {}
-    base = q("""SELECT t.symbol, t.name, t.sector, t.industry, t.exchange, t.cik,
+    base = q("""SELECT t.symbol, t.name, t.sector, t.sec_sector, t.industry, t.exchange, t.cik,
                        q.price, q.change_pct, q.volume, q.avg_volume_3m, q.market_cap::float8 AS market_cap,
                        q.shares_out, q.pe_ttm, q.pe_fwd, q.price_to_book, q.dividend_yield, q.high_52w, q.low_52w,
                        q.ma50, q.ma200, q.earnings_at, q.eps_ttm, t.sic, t.has_options,
@@ -546,7 +546,8 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
     perf = _perf(q, latest[0]["d"] if latest else None)
     more = screener_more.load(q)
 
-    keys = ["symbol", "name", "sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
+    # sec_sector: the SEC code's sector, for what depends on the kind of business and the rating (jobs/sectors.py)
+    keys = ["symbol", "name", "sector", "sec_sector", "industry", "exchange", "cap", "market_cap", "ev", "shares_out",
             "phase", "keyn", "fail_risk", "technical", "wall_street", "analysts", "upside",
             "moat", "moat_level", "moat_dir", "pricing", "cost_adv", "lockin", "scale_adv",
             "predictability", "recession", "top_customer",
@@ -593,7 +594,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         gp, ebit = f.get("gross_profit_ttm"), f.get("operating_income_ttm")
         hi, lo = b["high_52w"], b["low_52w"]
         m = (moat or {}).get(cik) or {}
-        sr = ranks.get(b["sector"]) or {}
+        sr = ranks.get(b["sec_sector"]) or {}
         grades = []
         for name, key in grade_keys:
             v, ref = grade_val(st, key) if grade_val else None, sr.get(name) or []
@@ -607,7 +608,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         eg = f.get("eps_growth")
         ma50, ma200 = b["ma50"], b["ma200"]
         row = {
-            "symbol": sym, "name": b["name"], "sector": b["sector"], "industry": b["industry"],
+            "symbol": sym, "name": b["name"], "sector": b["sector"], "sec_sector": b["sec_sector"], "industry": b["industry"],
             "exchange": b["exchange"], "cap": _cap(cap), "market_cap": cap, "ev": ev, "shares_out": so,
             "keyn": st.get("s"), "fail_risk": st.get("f"), "technical": tech.get(sym, st.get("t")),
             "wall_street": 6 - c["rating_mean"] if ws else None, "analysts": c["analysts"] if c else None,
@@ -694,7 +695,7 @@ def build(q, score=None, grade_ranks=None, grade_keys=(), grade_val=None, moat=N
         _extra_cols(row, extra, sym, cik, cap, tgt_rows.get(sym), c is not None)
         for k in ("perf_1w", "perf_1m", "perf_3m", "perf_6m", "perf_ytd", "perf_1y"):
             row[k] = p / pf[k] - 1 if pf.get(k) else None
-        fin_co = b["sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or ""))
+        fin_co = b["sec_sector"] == "Financial" and bool(phase_score.FINANCIAL_RE.search(b["industry"] or ""))
         screener_more.row(row, b, more, c, tgt_rows.get(sym), est.get(sym) or {}, kk, fin_co)
         verdicts(row, m, b, f, cik in read10k, fin=fin_co)
         for k in keys:

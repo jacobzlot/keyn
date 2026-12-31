@@ -66,7 +66,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 RANGES = (("2y", 730), ("5y", 1826), ("10y", 3652), ("max", None))   # Yahoo range, days it covers
 NY = ZoneInfo("America/New_York")
 
-# Yahoo's sector names (profiles and fund breakdowns) as the tickers table writes them (jobs/sic.py)
+# Yahoo's sector names (profiles and fund breakdowns) as the tickers table writes them (jobs/sectors.py)
 YAHOO_SECTORS = {
     "technology": "Technology", "healthcare": "Healthcare", "financial services": "Financial",
     "financial": "Financial", "consumer cyclical": "Consumer Cyclical",

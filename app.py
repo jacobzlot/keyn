@@ -1428,7 +1428,7 @@ def _splits(sym):
 
 
 def _load_stock(sym):
-    rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.industry,
+    rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.sec_sector, t.industry,
                               t.cik, t.active
                        FROM tickers t WHERE t.symbol = %s""", (sym,))
     if not rows:
@@ -2186,16 +2186,17 @@ def _grade_val(st, key):
 
 
 def _grade_ranks():
-    """{sector: {grade name: sorted values}} over every scored stock, rebuilt when score.json changes."""
+    """{sector: {grade name: sorted values}} over every scored stock, rebuilt when score.json changes. By the SEC code's
+    sector: score.json's sections are percentiles within it."""
     d = _score_data()
     if not d:
         return None
     with _grades_lock:
         if _grades["mtime"] != _score["mtime"]:
-            sectors = {r["symbol"]: r["sector"] for r in _db_rows(
-                "SELECT symbol, sector FROM tickers WHERE sector IS NOT NULL")}
+            rows = _db_rows("SELECT symbol, sector, sec_sector FROM tickers WHERE sector IS NOT NULL")
             _sector_of.clear()
-            _sector_of.update(sectors)
+            _sector_of.update((r["symbol"], r["sector"]) for r in rows)
+            sectors = {r["symbol"]: r["sec_sector"] for r in rows}
             by = {}
             for sym, st in d["stocks"].items():
                 sec = sectors.get(sym)
@@ -2347,9 +2348,9 @@ def _load_ratings(sym):
         except Exception as e:
             print(f"[ratings] {sym}: {type(e).__name__}: {e}", flush=True)
         try:
-            sec = _db_rows("SELECT sector FROM tickers WHERE symbol = %s", (sym,))
-            sec = sec and sec[0]["sector"]
-            out["grades"] = _grades_for(sym, sec)
+            t = _db_rows("SELECT sector, sec_sector FROM tickers WHERE symbol = %s", (sym,))
+            sec = t and t[0]["sector"]
+            out["grades"] = _grades_for(sym, t and t[0]["sec_sector"])
             rk = out["keyn"] and _sector_rank(sym, sec)
             if rk:
                 out["keyn"]["rank"] = {"n": rk[0], "of": rk[1], "sector": sec}
@@ -3851,7 +3852,7 @@ def _business_baselines():
 
 
 def _load_business(sym):
-    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
     # funds, BDCs (no industry) and blank-check shells have no operating business to describe
     if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
         return None
@@ -3883,7 +3884,7 @@ def _load_business(sym):
     typical = _safe(_business_baselines) or {}   # the sector stands in where the industry has too few companies
     typical = {**typical.get(("sector", t[0]["sector"]), {}), **typical.get(("industry", t[0]["industry"]), {})}
     score = business_score.scorecard(hist, quarters, facts, mix, peer, [(c["name"], c["fell"], c["market"]) for c in crashes],
-                                     t[0]["sector"], t[0]["industry"],
+                                     t[0]["sec_sector"], t[0]["industry"],
                                      down_capture=down_capture, industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
                                      industry_base=typical,
@@ -3918,7 +3919,7 @@ def api_stock_business(sym):
 
 
 def _load_phase(sym):
-    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
     if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
         return None
     cik = t[0]["cik"]
@@ -3943,7 +3944,7 @@ def _load_phase(sym):
     if cur and (cur[0]["form"] or "").startswith(("20-F", "40-F")):
         hist = [dict(r, shares_diluted=n) for r, n in zip(hist, phase_score.level_splits(
             [r["shares_diluted"] for r in hist], [r.get("net_income") for r in hist]))]
-    out = phase_score.phase(hist, t[0]["sector"], t[0]["industry"], currency)
+    out = phase_score.phase(hist, t[0]["sec_sector"], t[0]["industry"], currency)
     if out:
         # some foreign companies (Alibaba) file dollar figures next to their own: the history is then in dollars, like
         # the financials table, whatever currency the business facts are in
@@ -3979,7 +3980,7 @@ def _moat_all():
         facts = {r["cik"]: r for r in _db_rows(
             "SELECT cik, revenue, rpo, deferred_revenue, customers, currency FROM business_facts")}
         meta = {}
-        for r in _db_rows("SELECT DISTINCT ON (cik) cik, industry, sector FROM tickers "
+        for r in _db_rows("SELECT DISTINCT ON (cik) cik, industry, sector, sec_sector FROM tickers "
                           "WHERE active AND NOT is_etf AND cik IS NOT NULL ORDER BY cik, symbol"):
             # currency only when known: a missing one must not count yen or won sales as dollars
             meta[r["cik"]] = dict(r, currency=(facts.get(r["cik"]) or {}).get("currency"))
@@ -3989,7 +3990,7 @@ def _moat_all():
         def flush():
             if cur_cik in meta and rows:
                 m = meta[cur_cik]
-                stats[cur_cik] = moat_score.stats(rows, moat_score.is_financial(m["sector"], m["industry"]),
+                stats[cur_cik] = moat_score.stats(rows, moat_score.is_financial(m["sec_sector"], m["industry"]),
                                                   facts.get(cur_cik))
         with db.pool().connection() as conn:
             cur = conn.cursor()
@@ -4016,13 +4017,13 @@ def _short_name(s):
 
 
 def _load_moat(sym):
-    t = _db_rows("SELECT cik, industry, sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
     if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
         return None
-    cik, ind, sec = t[0]["cik"], t[0]["industry"], t[0]["sector"]
+    cik, ind, sec = t[0]["cik"], t[0]["industry"], t[0]["sector"]   # sec_sector only tells the banks apart
     allm = _moat_all()
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
-    st = moat_score.stats(hist, moat_score.is_financial(sec, ind), allm["facts"].get(cik))
+    st = moat_score.stats(hist, moat_score.is_financial(t[0]["sec_sector"], ind), allm["facts"].get(cik))
     ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
     nm = _db_rows("SELECT name FROM tickers WHERE symbol = %s", (sym,))
     out = moat_score.score(st, ctx, label, cik, allm["ref"], st is not None and moat_score.in_dollars(st, allm["meta"].get(cik)),

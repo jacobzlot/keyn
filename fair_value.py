@@ -66,7 +66,7 @@ def cost_of_equity(beta, tnx):
 
 def kind(r):
     """bank (insurers and lenders too), reit, utility, commodity or company."""
-    ind, sector = r.get("industry") or "", r.get("sector")
+    ind, sector = r.get("industry") or "", r.get("sec_sector") or r.get("sector")
     if "Real Estate Investment Trust" in ind:
         return "reit"
     if sector == "Financial" and (BANK.search(ind) or (r.get("op_income") is None and "Investment Advice" not in ind)):
@@ -256,7 +256,7 @@ def for_stock(r, rates, peers=None):
     pay = lambda x: f"{x * 100:.1f}%"
     net = r.get("net_cash")
     if (k == "company" and wacc and last is not None and follows and net is not None and sales is not None
-            and not _hidden_debt(r) and not (r.get("sector") == "Financial" and r.get("op_income") is None)):
+            and not _hidden_debt(r) and not ((r.get("sec_sector") or r.get("sector")) == "Financial" and r.get("op_income") is None)):
         rate, g = max(wacc, last + 0.035), max(-0.05, min(0.25, sales))
         at = lambda x: (dcf(cash, g, max(x, last + 0.025), last) + net) / shares
         add("formula", "dcf", "Discounted cash flow", f"All its future free cash, in today's money. Cash grows {pay(g)} a year for 5 years, "

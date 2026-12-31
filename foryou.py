@@ -86,7 +86,7 @@ THEME_ETF = {
     "3D Printing": ("PRNT", "3D printing ETF"),
 }
 
-# tickers.sector (jobs/sic.py names) -> (ETF, label)
+# tickers.sector (jobs/sectors.py names) -> (ETF, label)
 SECTOR_ETF = {
     "Technology": ("XLK", "Tech sector ETF"),
     "Healthcare": ("XLV", "Healthcare ETF"),
