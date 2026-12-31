@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (/^(dv|si|rk|gr|fc):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
+    if (/^(dv|si|rk|gr):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     if (key === 'failure') { const f = fails(); return f && proofCard([{ key, name: f.name, say: 'The share of companies with similar finances that were delisted within a year.', card: [['Level', f.level]] }], key); }
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
