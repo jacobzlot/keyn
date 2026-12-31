@@ -86,6 +86,7 @@
             <button type="button" class="sk-nav-tab" data-tab="business">Business</button>
             <button type="button" class="sk-nav-tab" data-tab="financials">Financials</button>
             <button type="button" class="sk-nav-tab" data-tab="valuation">Valuation</button>
+            <button type="button" class="sk-nav-tab" data-tab="risk">Risk</button>
             <button type="button" class="sk-nav-tab" data-tab="ownership">Ownership</button>
             <button type="button" class="sk-nav-tab" data-tab="technicals">Technicals</button>
             <button type="button" class="sk-nav-tab" data-tab="options">Options</button>
@@ -386,7 +387,7 @@
         <section class="sk-card" id="kr-more" hidden><details class="sk-fold"><summary>How it works</summary><p class="sk-tr-note" id="kr-how"></p></details></section>
       </div>
 
-      <!-- ══ VALUATION: risk -->
+      <!-- ══ RISK: how risky, why, and past crashes -->
       <div class="sk-tab" data-tab="risk" hidden>
         <section class="sk-card" id="rk-card" hidden><div id="rk-top"></div><div class="kv-ranked" id="rk-hill"></div></section>
         <section class="sk-card" id="rk-why" hidden>
@@ -394,6 +395,11 @@
           <div class="kts" id="rk-body"></div>
         </section>
         <section class="sk-card" id="rk-crash" hidden><div id="rk-crash-top"></div><div class="kbq" id="rk-crash-g"></div></section>
+      </div>
+
+      <!-- ══ RISK: short interest (stock-ownership.js) -->
+      <div class="sk-tab" data-tab="short" hidden>
+        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="kbq" id="sh-grid"></div></section>
       </div>
 
       <!-- ══ OWNERSHIP: funds, then insiders (stock-ownership.js) -->
@@ -410,11 +416,6 @@
         <section class="sk-card" id="ow-ins-kept" hidden></section>
         <section class="sk-card" id="ow-ins-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the trades</h2></div><div class="kv-grid" id="ow-ins-grid"></div></section>
         <section class="sk-card" id="ow-ins-all" hidden></section>
-      </div>
-
-      <!-- ══ OWNERSHIP: short interest (stock-ownership.js) -->
-      <div class="sk-tab" data-tab="short" hidden>
-        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="kbq" id="sh-grid"></div></section>
       </div>
 
       <!-- ══ TECHNICALS: chart and studies (technicals.js; the page is dark while it is open) -->

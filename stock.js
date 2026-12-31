@@ -10,7 +10,7 @@
  *   /api/stock/<SYM>/news     headlines
  *   /api/stock/<SYM>/compare  every metric against its industry
  *   /api/chart                price + volume history for the chart
- * The page is split into nine tabs, most with their own pages (see NAV), opened from a menu under the tab;
+ * The page is split into ten tabs, most with their own pages (see NAV), opened from a menu under the tab;
  * a tab or page only appears when it has data. stock-views.js draws the charts and comparisons (overview,
  * business, moat, financials, growth, fair value), stock-pages.js the forecast, management, short interest,
  * seasonals and filings (options: stock-options*.js).
@@ -118,8 +118,9 @@
     holdings: [['holdings', 'Holdings']],
     business: [['business', 'All'], ['about', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
     financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['growth', 'Growth'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks']],
-    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating'], ['risk', 'Risk']],
-    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders'], ['short', 'Short interest']],
+    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
+    risk: [['risk', 'Risk level'], ['short', 'Short interest']],
+    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
     options: [['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
     news: [['news', 'News'], ['filings', 'Filings']],
@@ -131,9 +132,9 @@
   const partsOf = p => PARTS[p] || [p];
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
-  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the nine tabs
+  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the tabs had pages
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
-  const NOT_FUNDS = new Set(['business', 'financials', 'valuation', 'ownership']);   // a fund has no sales, no insiders and no fair value
+  const NOT_FUNDS = new Set(['business', 'financials', 'valuation', 'risk', 'ownership']);   // a fund has no sales, no insiders and no fair value
   const ALWAYS = new Set(['overview', 'analysis', 'calls']);
   function paneHasContent(name) {
     if (name === 'trades') return isKeyn;

@@ -282,7 +282,7 @@
     return sh;
   }
 
-  // ── Financials: Risk ────────────────────────────────────────────────────
+  // ── Risk ────────────────────────────────────────────────────
   const RISKS = ['Low', 'Moderate', 'High', 'Very high'], RISK_TN = ['good', 'ok', 'bad', 'worst'];
   const FAILS = { Low: 88, Elevated: 50, High: 25, 'Very high': 8 };
   function fails() {
