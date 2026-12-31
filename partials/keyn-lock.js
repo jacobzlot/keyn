@@ -23,6 +23,8 @@
       'A chart to draw on, a guide that teaches you to read it, 26 studies, price levels and the backtested technical rating.'],
     full_history: ['Full history is part of Keyn Unlocked',
       'Free shows the last 5 years. Unlock every year we have for financials, earnings and metrics.'],
+    forward_pe: ['Forward P/E is part of Keyn Unlocked',
+      'What a share is worth on the profit analysts expect next.'],
     ownership_full: ['Full ownership data is part of Keyn Unlocked',
       'Every insider trade and fund position, how holdings changed quarter by quarter, and filters by role, trade type and holder.'],
     advanced_screener: ['Saved screens and alerts are part of Keyn Unlocked',

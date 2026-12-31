@@ -2741,7 +2741,11 @@ def api_stock_compare(sym):
         return error_response(e)
     if not out:
         return jsonify({"error": "not available"}), 404
-    return json_response(out, 600)
+    if out.get("fair") and not viewer_has("forward_pe"):   # a copy: the cached answer serves everyone
+        out = dict(out, fair=dict(out["fair"], models=[
+            {k: m[k] for k in ("key", "name", "group", "fits")} | {"locked": True} if m["key"] == "pe_fwd" else m
+            for m in out["fair"]["models"]]))
+    return per_viewer(json_response(out, 600), 600)
 
 
 # Filings: the company's recent SEC filings (News > Filings), straight from EDGAR. Insider forms are left

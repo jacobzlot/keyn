@@ -22,6 +22,7 @@ FEATURES = {
     "broker_link":         "pro",   # link Robinhood, Schwab, ... (each linked user costs us per month)
     "technicals":          "pro",   # the stock page's Technicals view and its chart data
     "full_history":        "pro",   # financials, earnings and metrics older than FREE_HISTORY_YEARS
+    "forward_pe":          "pro",   # the Forward P/E method on the stock page's Valuation view
     "ownership_full":      "pro",   # insider and 13F tables, changes over time, filters
     "advanced_screener":   "pro",   # saved screens, extra filters, new-match alerts
     "portfolio_analytics": "pro",   # sector exposure, return vs the S&P 500, dividends, risk

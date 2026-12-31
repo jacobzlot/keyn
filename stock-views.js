@@ -82,7 +82,7 @@
     if (key.startsWith('biz:')) return bizCard(key.slice(4));
     if (key.startsWith('mt:')) return moatCard(key.slice(3));
     if (key.startsWith('ph:')) return proofCard(proofs(), key.slice(3));
-    if (/^(dv|si|rk|gr|vl):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
+    if (/^(dv|si|rk|gr):/.test(key)) return proofCard(made[key.slice(0, 2)] || [], key.slice(3));
     if (key.startsWith('mg:')) return window.KeynPages.card(key.slice(3));
     if (key === 'failure') { const f = fails(); return f && proofCard([{ key, name: f.name, say: 'The share of companies with similar finances that were delisted within a year.', card: [['Level', f.level]] }], key); }
     const m = M(key); return m.key ? metricCard(m, '', '', m.rule) : null;
@@ -377,58 +377,28 @@
   const VAL = { Cheap: 'best', 'Slightly cheap': 'good', 'In line': 'ok', 'Slightly expensive': 'bad', Expensive: 'worst' };
   function valuation() {
     // every method, which of them fit this company and the middle of those come from the server (fair_value.py)
-    const g = S.glance || {}, p = price(), f = (!isEtf() && S.compare && S.compare.fair) || {}, w = p ? f.models || [] : [], a = p ? f.answer : null, bank = isBank(), kind = f.kind;
-    const hills = [...(kind === 'reit' ? [['p_ffo'], ['ev_ebitda'], ['pb']] : [['pe_ttm'], ['pe_fwd'], ...(M('pe_ttm').value > 0 ? [] : [['ps']]), ['fcf_yield'], ['ev_ebitda'], ['pb']])].filter(([k]) => !(bank && /fcf|ev_/.test(k))).map(([k]) => M(k)).filter(m => m.spread && fin(m.value)).slice(0, 4);
+    const g = S.glance || {}, p = price(), f = (!isEtf() && S.compare && S.compare.fair) || {}, w = p ? f.models || [] : [], ms = w.filter(x => x.group !== 'street'), a = p ? f.answer : null, bank = isBank(), kind = f.kind;
+    const hills = [...(kind === 'reit' ? [['p_ffo'], ['ev_ebitda'], ['pb']] : [['pe_ttm'], ...(ms.some(x => x.key === 'pe_fwd' && x.locked) ? [] : [['pe_fwd']]), ...(M('pe_ttm').value > 0 ? [] : [['ps']]), ['fcf_yield'], ['ev_ebitda'], ['pb']])].filter(([k]) => !(bank && /fcf|ev_/.test(k))).map(([k]) => M(k)).filter(m => m.spread && fin(m.value)).slice(0, 4);
     const ws = street(p); show('vl-card', w.length > 0 || hills.length > 0 || ws);
     const up = a ? a.value / p - 1 : null;
     const say = !a ? (isEtf() ? g.val_view : '') : !a.sure ? 'Hard to say' : up > 0.25 ? 'Cheap' : up > 0.1 ? 'Slightly cheap' : up >= -0.1 ? 'In line' : up >= -0.25 ? 'Slightly expensive' : 'Expensive';
-    put($('vl-top'), topline(!say ? (S.compare && !isEtf() ? `${cx.SYM} is *too early to value*` : 'Valuation') : { 'In line': `${cx.SYM} looks *fairly priced*`, 'Hard to say': `${cx.SYM} is *hard to value*` }[say] || `${cx.SYM} looks *${say.toLowerCase()}*`, '', VAL[say] || 'ok')
-      .replace('</div>', a && a.n > 1 ? `<span class="sk-card-note">Likely range ${pm(a.low)} to ${pm(a.high)}</span></div>` : '</div>') + (a ? ''
+    put($('vl-top'), topline(!say ? (S.compare && !isEtf() ? `${cx.SYM} is *too early to value*` : 'Valuation') : { 'In line': `${cx.SYM} looks *fairly priced*`, 'Hard to say': `${cx.SYM} is *hard to value*` }[say] || `${cx.SYM} looks *${say.toLowerCase()}*`, '', VAL[say] || 'ok') + (a ? ''
         : isEtf() ? '' : `<p class="vl-none">${S.compare ? 'A fair value needs sales or profit to work from, and there isn’t enough of either yet.' : 'Loading…'}</p>`));
     show('vl-field', !!a);
-    if (a) chart('valuation', 'vl-field', b => peaks(b, { xs: w.filter(x => x.fits && x.group !== 'street').map(x => ({ v: x.value, lo: x.low, hi: x.high, name: BRIEF[x.key] || x.name, note: x.high > x.low ? `From ${pm(x.low)} to ${pm(x.high)}` : '' })), p, at: a.value, name: 'Fair value', tn: VAL[say] || 'ok', label: `What ${a.n} methods say a share is worth. Fair value ${pm(a.value)}, today ${cx.money(p)}` }));
-    // DRAFT: window.__val picks the version
-    const B_ = window.__val === 'b', ms = w.filter(x => x.group !== 'street'), fit = ms.filter(x => x.fits);
-    if (B_) { $('vl-own').parentNode.classList.add('one'); show('vl-ws', false); if (a) chart('valuation', 'vl-field', b => field(b, fit, w.find(x => x.group === 'street'), p, a, VAL[say] || 'ok')); }
-    show('vl-how', ms.length > 0 && (!B_ || !!(f.needs || f.cost)));
-    if (B_) needs(f); else if (ms.length) opinions(ms, fit, p, a);
+    if (a) chart('valuation', 'vl-field', b => peaks(b, { xs: ms.filter(x => x.fits && !x.locked).map(x => ({ v: x.value, lo: x.low, hi: x.high, name: BRIEF[x.key] || x.name, note: x.high > x.low ? `From ${pm(x.low)} to ${pm(x.high)}` : '' })), p, at: a.value, name: 'Fair value', tip: a.n > 1 ? `Likely between ${pm(a.low)} and ${pm(a.high)}, by ${a.n} methods.` : '', tn: VAL[say] || 'ok', label: `What ${a.n} methods say a share is worth. Fair value ${pm(a.value)}, today ${cx.money(p)}` }));
+    show('vl-how', ms.length > 0); if (ms.length) opinions(ms, p, a);
     show('vl-hills', hills.length > 0);
     const rk = hills.map(m => m.rank).filter(fin), r = rk.length ? rk.reduce((x, y) => x + y, 0) / rk.length : null, c3 = r == null ? -1 : r < 34 ? 0 : r < 67 ? 1 : 2;
     put($('vl-hills'), hills.length ? `<div class="kv-top"><h2 class="sk-card-title">${c3 < 0 ? `Against the ${than().toLowerCase()}` : K.said(`${cx.SYM} costs *${['more', 'about as much', 'less'][c3]}* ${c3 === 1 ? 'as' : 'than'} its ${than().toLowerCase()}`, ['bad', 'ok', 'good'][c3])}</h2></div><div class="kv-grid n${hills.length}">${hills.map(m => `<div class="kv-hill" data-m="${m.key}" tabindex="0"><span class="kf-n">${esc(m.name)}</span><div id="vl-h-${m.key}"></div></div>`).join('')}</div>` : '');
     hills.forEach(m => chart('valuation', 'vl-h-' + m.key, b => K.hill(b, { spread: m.spread, v: m.value, mid: m.median, midName: than(m), fmt: v => val(v, m.fmt), tone: tone(m), H: 170, label: m.name })));
   }
   // Every method's price in the table of Key statistics: a dot right of the middle says a share is worth more than it costs today
-  function opinions(ms, fit, p, a) {
-    const more = fit.filter(x => x.value > p).length, n = fit.length, tn = v => v / p > 1.1 ? 'good' : v / p < 0.9 ? 'bad' : 'ok';
-    const row = x => `<div class="kt-r ${x.fits ? tn(x.value) : 'off'}"><span class="kt-n sk-dotted"${cx.tipAttr((x.fits ? '' : 'Not counted. ' + x.why + ' ') + x.what)}>${esc(BRIEF[x.key] || x.name)}${x.fits ? '' : '*'}</span><b class="kt-v">${pm(x.value)}</b><span class="kt-i">${spct(x.value / p - 1)}</span><span class="kr ${x.fits ? tn(x.value) : 'na'} mid"><i style="left:${(50 + 47 * Math.max(-1, Math.min(1, Math.log(x.value / p) / Math.log(2.6)))).toFixed(1)}%"></i></span></div>`;
-    const part = (name, k) => { const l = ms.filter(x => x.group === k).sort((x, y) => y.fits - x.fits); return l.length ? `<div><section class="kt"><div class="kt-h"><h3>${name}</h3><span class="kt-c">Worth</span><span class="kt-c i">vs today</span><span class="kt-tl">${['bad', 'ok', 'good'].map(t => { const c = l.filter(x => x.fits && tn(x.value) === t).length; return c ? `<i class="${t}" style="flex:${c}"></i>` : ''; }).join('')}</span></div>${l.map(row).join('')}</section></div>` : ''; };
-    put($('vl-how'), `<div class="kv-top"><h2 class="sk-card-title">${n < 2 ? 'How we got there' : 2 * more === n || (a && (a.value > p * 1.1 ? 2 * more < n : a.value < p * 0.9 && 2 * more > n)) ? K.said('The methods are *split*', 'ok') : K.said(`${2 * more > n ? more : n - more} of ${n} methods say ${cx.SYM} is worth *${2 * more > n ? 'more' : 'less'}*`, 2 * more > n ? 'good' : 'bad')}</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Less<span></span>More<i class="good"></i></span></div>
-      <p class="kv-sub">What a share is worth, against ${cx.money(p)} today${ms.some(x => !x.fits) ? ', * not counted' : ''}</p><div class="kts">${part('Usual prices', 'industry')}${part('Formulas', 'formula')}</div>`);
-  }
-  // Every opinion of the price as a soft bar from its lowest to its highest, around today's price
-  function field(box, fit, street, p, a, tn) {
-    const W = Math.round(box.clientWidth), phone = W < 620; if (W < 80) return;
-    const own = x => /_own$/.test(x.key), grp = (name, l) => { if (!l.length) return null; const v = l.map(x => x.value).sort((x, y) => x - y), h = v.length >> 1, one = l.length === 1; return { name, lo: one ? l[0].low : v[0], hi: one ? l[0].high : v[v.length - 1], at: v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2, tip: l.map(x => `${BRIEF[x.key] || x.name} ${pm(x.value)}`).join(', ') }; };
-    const rows = [grp(`Priced like its ${than().toLowerCase()}`, fit.filter(x => x.group === 'industry' && !own(x))), grp('At the usual price', fit.filter(own)), grp('By profit and cash', fit.filter(x => x.group === 'formula')), street ? { name: 'Wall Street', lo: street.low, hi: street.high, at: street.value, tip: 'Targets for 12 months from now' } : null].filter(Boolean);
-    const L = phone ? 0 : 210, R = 4, rh = phone ? 74 : 62, T = 34, H = T + rows.length * rh + 34, all = [p, a.value, ...rows.flatMap(r => [r.lo, r.hi])], min = Math.min(...all), max = Math.max(...all), side = 58, X = v => L + side + (v - min) / ((max - min) || 1) * (W - L - R - 2 * side), q = v => v.toFixed(1), xp = X(p), xa = X(a.value), bh = 18;
-    const seg = (x0, x1, c) => x1 - x0 < 0.5 ? '' : `<rect x="${q(x0)}" y="-9" width="${q(x1 - x0)}" height="${bh}" fill="var(--k-${c})"/>`;
-    const clamp = (x, t) => Math.max(L + t.length * 3.7, Math.min(W - t.length * 3.7, x)), top = `Today ${cx.money(p)}`, foot = `Fair value ${pm(a.value)}`;
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rows.map(r => `${r.name}: ${pm(r.lo)} to ${pm(r.hi)}`).join('. '))}"><rect x="${q(X(a.low))}" y="${T - 8}" width="${q(X(a.high) - X(a.low))}" height="${rows.length * rh + 8}" rx="10" fill="var(--k-soft)"/>
-      ${rows.map((r, i) => { const y = T + i * rh + (phone ? 48 : rh / 2), x0 = X(r.lo), x1 = Math.max(X(r.hi), x0 + 18), m = Math.max(x0, Math.min(x1, xp)); return `<g data-i="${i}"><title>${esc(r.tip)}</title><g transform="translate(0,${y})"><clipPath id="vf${i}"><rect x="${q(x0)}" y="-9" width="${q(x1 - x0)}" height="${bh}" rx="9"/></clipPath><g clip-path="url(#vf${i})" opacity=".22">${seg(x0, m, 'bad')}${seg(m, x1, 'good')}</g><circle cx="${q(Math.max(x0 + 9, Math.min(x1 - 9, X(r.at))))}" r="6" class="kx-dot" style="opacity:1;fill:var(--k-${r.at / p > 1.1 ? 'good' : r.at / p < 0.9 ? 'bad' : 'ok'})"/>${r.hi > r.lo ? `<text x="${q(x0 - 8)}" y="4" class="vf-v" style="text-anchor:end">${pm(r.lo)}</text>` : ''}<text x="${q(x1 + 8)}" y="4" class="vf-v">${pm(r.hi)}</text></g></g>`; }).join('')}
-      <line x1="${q(xp)}" x2="${q(xp)}" y1="20" y2="${H - 34}" class="now"/><line x1="${q(xa)}" x2="${q(xa)}" y1="${T - 8}" y2="${H - 26}" style="stroke:var(--k-${tn});stroke-width:1.5;stroke-dasharray:3 4"/>
-      ${rows.map((r, i) => `<text x="0" y="${T + i * rh + (phone ? 24 : rh / 2 + 5)}" class="vf-n">${esc(r.name)}</text>`).join('')}<text x="${q(clamp(xp, top))}" y="13" class="t">Today <tspan>${cx.money(p)}</tspan></text><text x="${q(clamp(xa, foot))}" y="${H - 9}" class="t ${tn}">Fair value <tspan>${pm(a.value)}</tspan></text></svg>`;
-  }
-  // What has to come true for today's price to be right, and what its money earns
-  function needs(f) {
-    const n = f.needs, c = f.cost, roe = n && n.what === 'roe', cmp = n ? (fin(n.expect) ? n.expect : n.past) : null, out = [], one = (l, v, k) => ({ l, t: l, bars: [{ n: '', v, c: k }], told: [[k, l, pct(v, 1)]] });
-    let head = 'What the price needs', tn = '';
-    if (n && fin(cmp)) { const need = fin(n.need) ? n.need : n.over ? 0.6 : -0.2, d = need - cmp, e = roe ? 0.015 : 0.03, i = d > e ? 0 : d < -e ? 2 : 1, what = roe ? 'return' : 'growth'; tn = ['bad', 'ok', 'good'][i];
-      head = `Today’s price needs *${['more', 'about the same', 'less'][i]}* ${what} ${['than', '', 'than'][i] || 'as'} ${cx.SYM} ${fin(n.expect) && !roe ? 'should have' : 'has had'}`;
-      const l = [one('Needed', need, 'v'), ...(fin(n.expect) ? [one(roe ? 'Past year' : 'Analysts expect', n.expect, 'g')] : []), ...(fin(n.past) ? [one(roe ? '5-year average' : 'Past years', n.past, 'g')] : [])];
-      out.push({ key: 'need', name: roe ? 'Return on equity' : n.what === 'dividend' ? 'Dividend growth a year' : 'Growth a year', word: ['High', 'About right', 'Low'][i], tone: tn, say: 'What has to come true for today’s price to be fair, against what the business has done.', card: [], g: { items: l, fmt: v => pct(v), H: 200, bw: 64, key: l.map(x => [x.bars[0].c, x.l, pct(x.bars[0].v, Math.abs(x.bars[0].v) < 0.0995 ? 1 : 0)]) } }); }
-    if (c) { const d = c.ret - c.cost, i = d < -0.01 ? 0 : d < 0.01 ? 1 : 2, l = [one('Earned', c.ret, 'v'), one(c.what === 'roe' ? 'Owners ask for' : 'Cost of the money', c.cost, 'g')];
-      out.push({ key: 'ret', name: 'Return on the money invested', word: ['Below cost', 'At cost', 'Above cost'][i], tone: ['bad', 'ok', 'good'][i], say: 'What the business earns a year on the money in it, against what that money costs. Growth only adds value when it earns more.', card: [], g: { items: l, fmt: v => pct(v), H: 200, bw: 64, key: l.map(x => [x.bars[0].c, x.l, pct(x.bars[0].v, Math.abs(x.bars[0].v) < 0.0995 ? 1 : 0)]) } }); }
-    if (!out.length) return; put($('vl-how'), `<div class="kv-top"><h2 class="sk-card-title">${K.said(head, tn || 'ok')}</h2></div><div class="kbq" id="vl-need"></div>`); graphs('valuation', 'vl-need', 'vl', out);
+  function opinions(ms, p, a) {
+    const fit = ms.filter(x => x.fits && !x.locked), more = fit.filter(x => x.value > p).length, n = fit.length, tn = v => v / p > 1.1 ? 'good' : v / p < 0.9 ? 'bad' : 'ok';
+    const row = x => x.locked ? `<a class="kt-r lock" href="pricing.html?from=forward_pe"><span class="kt-n">${esc(x.name)}</span><span class="kt-lk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>Keyn Unlocked</span></a>` : `<div class="kt-r ${x.fits ? tn(x.value) : 'off'}"><span class="kt-n sk-dotted"${cx.tipAttr((x.fits ? '' : 'Not counted. ' + x.why + ' ') + x.what)}>${esc(BRIEF[x.key] || x.name)}${x.fits ? '' : '*'}</span><b class="kt-v">${pm(x.value)}</b><span class="kt-i">${spct(x.value / p - 1)}</span><span class="kr ${x.fits ? tn(x.value) : 'na'} mid"><i style="left:${(50 + 47 * Math.max(-1, Math.min(1, Math.log(x.value / p) / Math.log(2.6)))).toFixed(1)}%"></i></span></div>`;
+    const part = (name, k) => { const l = ms.filter(x => x.group === k).sort((x, y) => y.fits - x.fits); return l.length ? `<div><section class="kt"><div class="kt-h"><h3>${name}</h3><span class="kt-c">Worth</span><span class="kt-c i">vs today</span><span class="kt-tl">${['bad', 'ok', 'good'].map(t => { const c = l.filter(x => fit.includes(x) && tn(x.value) === t).length; return c ? `<i class="${t}" style="flex:${c}"></i>` : ''; }).join('')}</span></div>${l.map(row).join('')}</section></div>` : ''; };
+    put($('vl-how'), `<div class="kv-top"><h2 class="sk-card-title">${n < 2 ? `${n ? 'One method fits' : 'No method fits'} ${cx.SYM}` : 2 * more === n || (a && (a.value > p * 1.1 ? 2 * more < n : a.value < p * 0.9 && 2 * more > n)) ? K.said('The methods are *split*', 'ok') : K.said(`${2 * more > n ? more : n - more} of ${n} methods say ${cx.SYM} is worth *${2 * more > n ? 'more' : 'less'}*`, 2 * more > n ? 'good' : 'bad')}</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Less<span></span>More<i class="good"></i></span></div>
+      <p class="kv-sub">What a share is worth, against ${cx.money(p)} today${ms.some(x => !x.fits) ? ', * not counted' : ''}</p><div class="kts${new Set(ms.map(x => x.group)).size < 2 ? ' solo' : ''}">${part('Usual prices', 'industry')}${part('Formulas', 'formula')}</div>`);
   }
   // Where today's price stands against fair value, for the dial on the Overview: 0 far too expensive, 5 very cheap
   function worth() {
@@ -440,7 +410,7 @@
   // What a share is worth in several opinions, on a scale in dollars. Each is a soft hill that peaks at its price and is as
   // wide as its own range; the outline adds them up, so it is tall where they agree. Green above today's price, red below.
   // The thick line is the gap between today and the middle one
-  function peaks(box, { xs, p, at, name, tn, label }) {
+  function peaks(box, { xs, p, at, name, tip: more, tn, label }) {
     const W = Math.round(box.clientWidth), H = 226, T = 30, B = H - 30, f1 = v => v.toFixed(1); if (W < 80 || !xs.length) return;
     const all = [p, at, ...xs.map(x => x.v)], span = Math.max(Math.max(...all) - Math.min(...all), p * 0.12), wide = d => Math.max(0.055, Math.min(0.14, d / span * 0.8)) * span;
     xs = xs.map(x => ({ ...x, l: wide(x.v - x.lo), r: wide(x.hi - x.v) }));
@@ -450,15 +420,16 @@
     const path = f => 'M' + grid.map((v, i) => `${f1(X(v))},${f1(B - (B - T - 6) * f(v, i) / tall)}`).join('L'), outline = path((_, i) => sum[i]), under = d => `${d}L${W},${B}L0,${B}Z`;
     const id = `${box.id}-g`, stop = (v, c) => `<stop offset="${Math.max(0, Math.min(1, X(v) / W)).toFixed(4)}" stop-color="var(--k-${c})"/>`;   // unique: a colour taken from a hidden chart draws nothing
     const xp = X(p), xa = X(at);   // today's price is named above its line and the middle one below, so they never meet
-    const tag = (x, y, l, v, c) => { const e = (l.length + v.length) * 3.6 + 5; return `<text x="${f1(Math.max(e, Math.min(W - e, x)))}" y="${y}" class="t ${c}">${l} <tspan>${v}</tspan></text>`; };
+    const tag = (x, y, l, v, c, m) => { const e = (l.length + v.length) * 3.6 + 5; return `<text x="${f1(Math.max(e, Math.min(W - e, x)))}" y="${y}" class="t ${c}"${m ? cx.tipAttr(m) : ''}>${l} <tspan>${v}</tspan></text>`; };
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${W}" y1="0" y2="0">${stop(p * 0.8, 'bad')}${stop(p * 0.97, 'ok')}${stop(p * 1.03, 'ok')}${stop(p * 1.2, 'good')}</linearGradient></defs>
       <path d="${under(outline)}" class="a" fill="url(#${id})"/>${xs.map((x, i) => `<path d="${under(path(v => bell(x, v)))}" class="f" data-i="${i}" fill="url(#${id})"/>`).join('')}<path d="${outline}" class="e" stroke="url(#${id})"/>
       <line x1="0" x2="${W}" y1="${B}" y2="${B}" class="kx-g z"/>
       <line x1="${f1(xp)}" x2="${f1(xp)}" y1="20" y2="${B}" class="now"/>
-      ${tag(xp, 13, 'Today', cx.money(p), '')}${tag(xa, H - 8, name, `${pm(at)} ${spct(at / p - 1)}`, tn)}</svg>`;
+      ${tag(xp, 13, 'Today', cx.money(p), '')}${tag(xa, H - 8, name, `${pm(at)} ${spct(at / p - 1)}`, tn, more)}</svg>`;
     const svg = box.firstChild, tip = document.createElement('div'); tip.className = 'pg-tip'; tip.hidden = true; box.appendChild(tip);
     const off = () => { svg.classList.remove('hot'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); tip.hidden = true; };
     svg.onpointermove = svg.onpointerdown = e => {
+      if (e.target.closest('[data-tip]')) return off();   // the name has its own note
       const mx = e.clientX - svg.getBoundingClientRect().left; let i = 0; xs.forEach((x, j) => { if (Math.abs(X(x.v) - mx) < Math.abs(X(xs[i].v) - mx)) i = j; }); off();
       const x = xs[i], u = x.v / p - 1; svg.classList.add('hot'); svg.querySelector(`.f[data-i="${i}"]`).classList.add('on');
       tip.innerHTML = `<b>${esc(x.name)}</b><span>${pm(x.v)}, ${spct(u)} against today</span>${x.note ? `<small>${esc(x.note)}</small>` : ''}`; tip.hidden = false;
@@ -469,7 +440,7 @@
   // Wall Street next to it: a hill per target, taller where several firms give the same one
   let wsAsk = false, wsFirms = null;
   function street(p) {
-    const c = (!isEtf() && S.stock && S.stock.analysts && S.stock.analysts.consensus) || {}, avg = c.target_mean, on = !!(p && avg); if (window.__val === 'b' && S.compare && S.compare.fair && S.compare.fair.answer) { show('vl-ws', false); return on; } show('vl-ws', on); $('vl-own').parentNode.classList.toggle('solo', !on); if (!on) return on;
+    const c = (!isEtf() && S.stock && S.stock.analysts && S.stock.analysts.consensus) || {}, avg = c.target_mean, on = !!(p && avg); show('vl-ws', on); $('vl-own').parentNode.classList.toggle('solo', !on); if (!on) return on;
     const u = avg / p - 1, i = [-0.25, -0.1, 0.1, 0.25, Infinity].findIndex(x => u < x), tn = ['worst', 'bad', 'ok', 'good', 'best'][i], many = c.target_high > c.target_low, n = c.analysts;
     put($('vl-ws-top'), topline(`Wall Street expects *${['a big drop', 'a drop', 'little change', 'a rise', 'a big rise'][i]}*`, '', tn).replace('</div>', n ? `<span class="sk-card-note">${n} analyst${n === 1 ? '' : 's'}</span></div>` : '</div>'));
     const ask = () => { if (wsAsk || !many) return; wsAsk = true; cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/forecast`).then(j => { wsFirms = j.firms || []; street(price()); }).catch(() => {}); };   // each firm's own target, once the page is seen
@@ -479,36 +450,7 @@
     chart('valuation', 'vl-ws-field', b => { ask(); peaks(b, { xs, p, at: avg, name: 'Average', tn, label: `Analysts’ targets, from ${pm(c.target_low || avg)} to ${pm(c.target_high || avg)}. Average ${pm(avg)}, today ${cx.money(p)}` }); });
     return on;
   }
-  // The methods themselves, a card per kind. Each bar is the price a method gives, on a track that ends at today's price.
-  // A formula made for another kind of company is faded, says why, and doesn't count
-  const KINDS = [['industry', 'usual prices', 'The price if it cost as much as its industry, or as it usually does itself.'], ['formula', 'formulas', 'What its cash, dividends or profit are worth by themselves.']];
-  const SAYS = ['cheap', 'slightly cheap', 'fairly priced', 'slightly expensive', 'expensive'], TN = ['best', 'good', 'ok', 'bad', 'worst'];
   const BRIEF = { p_fcf: 'Free cash flow', pe_own: 'Usual P/E', ps_own: 'Usual P/S', dcf: 'Discounted cash flow', lynch_fv: 'Lynch' };
-  function methods(w, p) {
-    const by = KINDS.map(([k, l, tip]) => [k, l, tip, w.filter(x => x.group === k).sort((x, y) => y.fits - x.fits)]).filter(g => g[3].length), top = Math.min(p * 2.5, Math.max(p * 1.15, ...w.filter(x => x.fits).map(x => x.value))), W = v => Math.max(1.5, Math.min(100, v / top * 100)).toFixed(1);
-    const bar = (l, v, tip, off) => `<div class="kb-r fm${off ? ' off' : ''}"><span>${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${esc(l)}</span>` : esc(l)}</span><span class="kb-t"><u style="width:${W(p)}%"></u><i style="width:${W(v)}%">${!off && v > p * 1.005 ? `<s style="left:${(p / Math.min(v, top) * 100).toFixed(1)}%"></s>` : ''}</i></span><b>${pm(v)}<em class="${off || Math.abs(v / p - 1) < 0.005 ? '' : dir(v / p - 1)}">${spct(v / p - 1)}</em></b></div>`;
-    return by.map(([k, l, tip, xs]) => {
-      const on = xs.filter(x => x.fits), vs = on.map(x => x.value).sort((x, y) => x - y), h = vs.length >> 1, u = vs.length ? (vs.length % 2 ? vs[h] : (vs[h - 1] + vs[h]) / 2) / p - 1 : null, i = u == null ? -1 : u > 0.25 ? 0 : u > 0.1 ? 1 : u >= -0.1 ? 2 : u >= -0.25 ? 3 : 4;
-      const rows = xs.map(x => bar(BRIEF[x.key] || x.name, x.value, (x.fits ? '' : 'Not counted. ' + x.why + ' ') + x.what, !x.fits)).join('');
-      return `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${i < 0 ? `No ${l} fit` : K.said(`By ${l}, *${SAYS[i]}*`, TN[i])}</span></h3><div class="kb-m">${rows}${xs.some(x => !x.fits) ? '<p class="fm-n">Faded: not counted, made for other kinds of company.</p>' : ''}</div>${K.meter(5, i, i < 0 ? 'na' : TN[i], '', 'Cheap', 'Expensive')}</div>`; });
-  }
-  // What has to come true for today's price to be right, what its money earns, and how far the methods agree
-  function behind(f, a, p) {
-    const out = [], lbl = t => `<span class="kf-n">${esc(t)}</span>`, n = f.needs, c = f.cost, pc = v => pct(v, Math.abs(v) < 0.0995 ? 1 : 0);
-    const bars = l => { l = l.filter(x => fin(x[1])); const top = Math.max(0.05, ...l.map(x => Math.abs(x[1]))); return l.map(([t, v, k, s]) => `<div class="kb-r"><span>${esc(t)}</span><span class="kb-t"><i class="${k}" style="width:${Math.max(1.5, Math.abs(v) / top * 100).toFixed(1)}%"></i></span><b>${s || pc(v)}</b></div>`).join(''); };
-    const add = (title, tip, body, on, tones, words) => out.push(`<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(title[on], tones[on])}</span></h3><div class="kb-m">${body}</div>${K.meter(words.length, on, tones[on], '', words[0], words[words.length - 1])}</div>`);
-    const roe = n && n.what === 'roe', dv = n && n.what === 'dividend', cmp = n ? (fin(n.expect) ? n.expect : n.past) : null;
-    if (n && fin(cmp)) { const need = fin(n.need) ? n.need : n.over ? 0.6 : -0.2, d = need - cmp, e = roe ? 0.015 : 0.03;
-      add(['high', 'about right', 'low'].map(x => `The ${roe ? 'return' : 'growth'} priced in is *${x}*`), roe ? 'The return on equity it would have to keep earning for today’s price to be fair.' : dv ? 'How fast its dividend would have to grow at first for today’s price to be fair.' : 'How fast its free cash would have to grow for the next 5 years, slowing after that, for today’s price to be fair.',
-        lbl(roe ? 'Return on equity' : dv ? 'Dividend growth a year' : 'Growth a year') + bars([['Today’s price needs', need, 'v', fin(n.need) ? '' : n.over ? 'Over 60%' : 'Below −20%'], [roe ? 'Earned in the past year' : 'Analysts expect, sales', n.expect, 'g'], [roe ? 'Average, 5 years' : dv ? 'Past years' : 'Past 3 years, sales', n.past, 'g']]), d > e ? 0 : d < -e ? 2 : 1, ['bad', 'ok', 'good'], ['High', '', 'Low']); }
-    if (c) { const d = c.ret - c.cost, bank = c.what === 'roe';
-      add(['below', 'right at', 'above', 'far above'].map(x => `Returns are *${x}* what’s needed`), bank ? 'Return on equity against the return its owners ask for. Only a bank or insurer that earns more is worth more than its book value.' : 'Return on invested capital against WACC, the return its owners and lenders ask for. Growth only adds value when it earns more.',
-        lbl('A year, for every $100 in the business') + bars([['Earned', c.ret, c.ret < 0 ? 'neg' : 'v', `${c.ret < 0 ? '−' : ''}$${Math.abs(c.ret * 100).toFixed(Math.abs(c.ret) < 0.0995 ? 1 : 0)}`], [bank ? 'What owners ask for' : 'Cost of money (WACC)', c.cost, 'g', `$${(c.cost * 100).toFixed(c.cost < 0.0995 ? 1 : 0)}`]]), d < -0.01 ? 0 : d < 0.01 ? 1 : d < 0.08 ? 2 : 3, [d < -0.04 ? 'worst' : 'bad', 'ok', 'good', 'best'], ['Below', '', '', 'Far above']); }
-    if (a && a.n > 1 && out.length < 2) { const w = f.models.filter(x => x.fits && x.group !== 'street'), hi = w.filter(x => x.value >= p).length, lo = w.length - hi, ls = w.map(x => Math.log(x.value)), mid = ls.reduce((x, y) => x + y, 0) / ls.length, s = 1.34 * Math.sqrt(ls.reduce((x, y) => x + (y - mid) ** 2, 0) / ls.length), at = v => Math.max(0, Math.min(100, 50 + (v / a.value - 1) * 62.5));
-      add(['The methods are *far apart*', 'The methods are *somewhat apart*', 'The methods *agree*'], 'The further apart they are, the less any one answer means.', `<div class="ex-g">${lbl(`${w.length} methods against today’s price`)}<div class="ex-ud" aria-hidden="true">${hi ? `<i class="good" style="flex:${hi}"></i>` : ''}${lo ? `<i class="bad" style="flex:${lo}"></i>` : ''}</div><div class="ex-e"><span><b>${hi}</b> higher</span><span><b>${lo}</b> lower</span></div></div>
-        <div class="ex-g"><div class="ex-r"><span>Fair value</span><b>${pm(a.value)}</b><span class="ex-t"><i style="left:${at(a.low).toFixed(1)}%;right:${(100 - at(a.high)).toFixed(1)}%"></i><u></u></span><span class="ex-e"><span>From <b>${pm(a.low)}</b></span><span>To <b>${pm(a.high)}</b></span></span></div></div>`, s > 0.6 ? 0 : s > 0.3 ? 1 : 2, ['bad', 'ok', 'good'], ['Far apart', 'Some spread', 'Close']); }
-    return out;
-  }
 
   // ── Business: revenue lines, customers ──────────────────────────────────
   let axis = null, hot = null;
