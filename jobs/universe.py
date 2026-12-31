@@ -5,14 +5,14 @@ Sources (free, no key):
   - Nasdaq Trader symbol directory: every NASDAQ / NYSE / NYSE American /
     NYSE Arca / Cboe listing, with an ETF flag.
   - SEC company_tickers_exchange.json: ticker -> CIK (needed for filings).
-  - SEC submissions API: SIC code -> sector and industry.
+  - SEC submissions API: SIC code -> industry, and the sector until Yahoo's industry is known (jobs/sectors.py).
 Warrants, rights, units, preferreds, notes and test issues are skipped.
 Symbols are stored in Yahoo form (BRK.B -> BRK-B).
 """
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from jobs import renumbered
+from jobs import renumbered, sectors
 from jobs.common import get, log, sec_get
 from jobs.sic import sector_for
 
@@ -166,6 +166,7 @@ def run(conn, sic_limit=8000):
                 classified += _write_sic(conn, batch)
                 batch = []
         classified += _write_sic(conn, batch)
+    sectors.update(conn)
     mark_options(conn)
     return len(rows)
 
@@ -174,7 +175,7 @@ def _write_sic(conn, batch):
     if not batch:
         return 0
     with conn.cursor() as cur:
-        cur.executemany("UPDATE tickers SET sic = %s, sector = %s, industry = %s, "
+        cur.executemany("UPDATE tickers SET sic = %s, sec_sector = %s, industry = %s, "
                         "updated_at = now() WHERE cik = %s", batch)
     conn.commit()
     return len(batch)

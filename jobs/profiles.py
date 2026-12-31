@@ -4,6 +4,7 @@ company_profile: country, state, employees, year founded, float, short interest,
 institutional ownership, last split, dividend dates, all-time high/low and quarterly EPS
 against the estimate (Yahoo gives four quarters; earlier ones are kept, up to 20). The business summary and Yahoo industry go to company_text, with the
 investment themes tagged from them (themes.py); every run re-tags all stocks, so rule changes apply at once.
+The industry also gives each stock its sector (jobs/sectors.py).
 
 Rolling: each run refreshes the stocks whose profile is oldest (never fetched first), up to
 PER_RUN, so every stock is refreshed about every REFRESH_DAYS. Employee counts keep the previous
@@ -17,6 +18,7 @@ from datetime import date, datetime, timezone
 
 import leadership
 import themes
+from jobs import sectors
 from jobs.common import int_or_none, log, num
 
 MODULES = "assetProfile,defaultKeyStatistics,summaryDetail,calendarEvents,earningsHistory"
@@ -121,7 +123,7 @@ def save(conn, rows):
         cur.executemany(
             "INSERT INTO company_text (symbol, summary, yahoo_industry, themes, updated_at) "
             "VALUES (%s, %s, %s, %s, now()) ON CONFLICT (symbol) DO UPDATE SET summary = EXCLUDED.summary, "
-            "yahoo_industry = EXCLUDED.yahoo_industry, themes = EXCLUDED.themes, updated_at = now()",
+            "yahoo_industry = COALESCE(EXCLUDED.yahoo_industry, company_text.yahoo_industry), themes = EXCLUDED.themes, updated_at = now()",
             [(s, p["summary"], p["yahoo_industry"], themes.tags(p["summary"], p["yahoo_industry"]))
              for s, p in rows if p.get("summary")])
     conn.commit()
@@ -167,7 +169,7 @@ def run(conn, limit=None, yahoo_get=None):
                 save(conn, batch)
                 batch = []
     save(conn, batch)
-    log(f"profiles: {done} saved, {failed} failed; themes re-tagged for {retag(conn)} stocks")
+    log(f"profiles: {done} saved, {failed} failed; themes re-tagged for {retag(conn)} stocks, sector changed for {sectors.update(conn)}")
     if symbols and failed > max(30, len(symbols) // 2):
         raise RuntimeError(f"{failed} of {len(symbols)} profiles failed")
     return done

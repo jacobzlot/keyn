@@ -28,7 +28,7 @@
   const cash = v => money(v), histCur = () => (S.phase && S.phase.currency) || 'USD', finCur = () => cx.homeCur() || (S.stock && S.stock.quote && S.stock.quote.fin_currency) || histCur();
   // banks and insurers: customers' money runs through their cash flow and debt, so those figures say nothing
   // a lender or insurer; one that reports an operating profit (Coinbase, Strategy) is read like any other company
-  const isBank = () => (!!(S.phase && S.phase.financial) || /^financ/i.test((S.stock && S.stock.sector) || '')) && !fin((all('A').slice(-1)[0] || {}).operating_income);
+  const isBank = () => (!!(S.phase && S.phase.financial) || /^financ/i.test((S.stock && (S.stock.sec_sector || S.stock.sector)) || '')) && !fin((all('A').slice(-1)[0] || {}).operating_income);
   let byKey = {}, cmpSeen = null;
   const M = k => byKey[k] || {};
   // "Growth · Growing fast": the page's title with its one-word answer

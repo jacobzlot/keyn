@@ -73,7 +73,7 @@ const S = {
   eps_rev:       { t: 'forecast', s: 'analysts', f: 'Next fiscal year’s average EPS estimate today − the average 90 days ago, ÷ |the average 90 days ago|' },
 
   // ── Company ─────────────────────────────────────────────────────────────────
-  sector:        { t: 'fact', s: 'sic', f: 'Mapped from the SEC industry code (SIC) into 11 broad sectors.' },
+  sector:        { t: 'fact', s: 'profile', f: 'The sector of the company\'s Yahoo industry; mapped from the SEC industry code (SIC) where Yahoo gives none.' },
   industry:      { t: 'fact', s: 'sic', f: 'The SEC industry (SIC code) name.' },
   exchange:      { t: 'fact', s: 'quote', f: 'Listing exchange.' },
   cap:           { t: 'fact', s: 'quote', f: 'Market Cap bands: Mega $200B+, Large $10–200B, Mid $2–10B, Small $300M–2B, Micro $50–300M, Nano under $50M.' },
