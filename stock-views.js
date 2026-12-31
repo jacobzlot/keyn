@@ -370,7 +370,7 @@
   let exAll = false;
   function estimates(es) {
     const b = $('ex-more'); b.hidden = !es.length; b.textContent = exAll ? 'Hide every estimate' : 'See every estimate'; b.setAttribute('aria-expanded', String(exAll)); show('ex-all', exAll);
-    b.onclick = () => { exAll = !exAll; estimates(es); };
+    b.onclick = () => { const open = !exAll; if (location.hash !== '#growth') cx.goTo('growth'); exAll = open; estimates(es); };   // from the page of all sections it opens the page itself
   }
 
   // ── Valuation: Fair value ───────────────────────────────────────────────

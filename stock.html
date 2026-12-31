@@ -85,7 +85,6 @@
             <button type="button" class="sk-nav-tab" data-tab="holdings" hidden>Holdings</button>
             <button type="button" class="sk-nav-tab" data-tab="business">Business</button>
             <button type="button" class="sk-nav-tab" data-tab="financials">Financials</button>
-            <button type="button" class="sk-nav-tab" data-tab="growth">Growth</button>
             <button type="button" class="sk-nav-tab" data-tab="valuation">Valuation</button>
             <button type="button" class="sk-nav-tab" data-tab="ownership">Ownership</button>
             <button type="button" class="sk-nav-tab" data-tab="technicals">Technicals</button>
@@ -340,6 +339,16 @@
         <section class="sk-card" id="rt-card" hidden><div id="rt-top"></div><div class="kts" id="rt-body"></div></section>
       </div>
 
+      <!-- ══ FINANCIALS: growth -->
+      <div class="sk-tab" data-tab="growth" hidden>
+        <section class="sk-card" id="gr-card" hidden><div id="gr-top"></div><div class="kbq" id="gr-grid"></div></section>
+        <section class="sk-card" id="gr-rank" hidden><div id="gr-rank-top"></div><div class="kts" id="gr-rank-g"></div></section>
+        <section class="sk-card" id="sk-an-est-wrap" hidden>
+          <button type="button" class="sk-read-more" id="ex-more" aria-controls="ex-all" aria-expanded="false" hidden>See every estimate</button>
+          <div class="sk-table-wrap" id="ex-all" hidden><table class="sk-table sk-an-est" id="sk-an-est"></table></div>
+        </section>
+      </div>
+
       <!-- ══ FINANCIALS: earnings -->
       <div class="sk-tab" data-tab="earnings" hidden>
         <section class="sk-card" id="er-card" hidden><div id="er-top"></div><div class="fs" id="er-two"><div id="er-graph"><p class="er-key" id="er-key"></p><div id="er-chart"></div></div><div class="er-side" id="er-side"></div></div>
@@ -350,31 +359,6 @@
       <!-- ══ FINANCIALS: dividends and buybacks -->
       <div class="sk-tab" data-tab="dividends" hidden>
         <section class="sk-card" id="dv-card" hidden><div id="dv-top"></div><div class="kbq" id="dv-grid"></div></section>
-      </div>
-
-      <!-- ══ FINANCIALS: short interest (stock-ownership.js) -->
-      <div class="sk-tab" data-tab="short" hidden>
-        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="kbq" id="sh-grid"></div></section>
-      </div>
-
-      <!-- ══ FINANCIALS: risk -->
-      <div class="sk-tab" data-tab="risk" hidden>
-        <section class="sk-card" id="rk-card" hidden><div id="rk-top"></div><div class="kv-ranked" id="rk-hill"></div></section>
-        <section class="sk-card" id="rk-why" hidden>
-          <div id="rk-why-top"></div>
-          <div class="kts" id="rk-body"></div>
-        </section>
-        <section class="sk-card" id="rk-crash" hidden><div id="rk-crash-top"></div><div class="kbq" id="rk-crash-g"></div></section>
-      </div>
-
-      <!-- ══ GROWTH -->
-      <div class="sk-tab" data-tab="growth" hidden>
-        <section class="sk-card" id="gr-card" hidden><div id="gr-top"></div><div class="kbq" id="gr-grid"></div></section>
-        <section class="sk-card" id="gr-rank" hidden><div id="gr-rank-top"></div><div class="kts" id="gr-rank-g"></div></section>
-        <section class="sk-card" id="sk-an-est-wrap" hidden>
-          <button type="button" class="sk-read-more" id="ex-more" aria-controls="ex-all" aria-expanded="false" hidden>See every estimate</button>
-          <div class="sk-table-wrap" id="ex-all" hidden><table class="sk-table sk-an-est" id="sk-an-est"></table></div>
-        </section>
       </div>
 
       <!-- ══ VALUATION: fair value -->
@@ -390,7 +374,7 @@
         <section class="sk-card" id="pg-fc" hidden>
           <div class="pg-chart" id="pg-fc-chart"></div>
         </section>
-        <section class="sk-card" id="pg-fc-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the forecast</h2></div><div class="kv-grid n3" id="pg-fc-grid"></div></section>
+        <section class="sk-card" id="pg-fc-why" hidden></section>
         <section class="sk-card" id="pg-fc-firms" hidden></section>
       </div>
 
@@ -400,6 +384,16 @@
         <section class="sk-card" id="kr-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the rating</h2></div><div class="kv-grid" id="kr-grid"></div></section>
         <section class="sk-card" id="kr-time" hidden><div id="kr-time-top"></div><div class="kr-key" id="kr-key"></div><div class="pg-chart" id="kr-course"></div></section>
         <section class="sk-card" id="kr-more" hidden><details class="sk-fold"><summary>How it works</summary><p class="sk-tr-note" id="kr-how"></p></details></section>
+      </div>
+
+      <!-- ══ VALUATION: risk -->
+      <div class="sk-tab" data-tab="risk" hidden>
+        <section class="sk-card" id="rk-card" hidden><div id="rk-top"></div><div class="kv-ranked" id="rk-hill"></div></section>
+        <section class="sk-card" id="rk-why" hidden>
+          <div id="rk-why-top"></div>
+          <div class="kts" id="rk-body"></div>
+        </section>
+        <section class="sk-card" id="rk-crash" hidden><div id="rk-crash-top"></div><div class="kbq" id="rk-crash-g"></div></section>
       </div>
 
       <!-- ══ OWNERSHIP: funds, then insiders (stock-ownership.js) -->
@@ -416,6 +410,11 @@
         <section class="sk-card" id="ow-ins-kept" hidden></section>
         <section class="sk-card" id="ow-ins-why" hidden><div class="kv-top"><h2 class="sk-card-title">Behind the trades</h2></div><div class="kv-grid" id="ow-ins-grid"></div></section>
         <section class="sk-card" id="ow-ins-all" hidden></section>
+      </div>
+
+      <!-- ══ OWNERSHIP: short interest (stock-ownership.js) -->
+      <div class="sk-tab" data-tab="short" hidden>
+        <section class="sk-card" id="sh-top" hidden><div id="sh-head"></div><div class="kbq" id="sh-grid"></div></section>
       </div>
 
       <!-- ══ TECHNICALS: chart and studies (technicals.js; the page is dark while it is open) -->

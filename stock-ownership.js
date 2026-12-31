@@ -3,7 +3,7 @@
  *
  *   Ownership > Funds               the funds that own it and which way they moved in the quarter (13F filings)
  *   Ownership > Insiders            what the people who run it buy and sell (Form 4)
- *   Financials > Short interest     how heavily the stock is bet against (FINRA)
+ *   Ownership > Short interest      how heavily the stock is bet against (FINRA)
  *
  * The totals come with the page's own data. Every fund and every trade come from /api/stock/<sym>/ownership, which
  * needs the "ownership_full" feature; without it the totals stay and a note says what is locked.

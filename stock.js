@@ -117,10 +117,9 @@
     trades: [['trades']],
     holdings: [['holdings', 'Holdings']],
     business: [['business', 'All'], ['about', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
-    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks'], ['short', 'Short interest'], ['risk', 'Risk']],
-    growth: [['growth']],
-    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
-    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
+    financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['growth', 'Growth'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks']],
+    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating'], ['risk', 'Risk']],
+    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders'], ['short', 'Short interest']],
     technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
     options: [['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
     news: [['news', 'News'], ['filings', 'Filings']],
@@ -134,7 +133,7 @@
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
   const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the nine tabs
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
-  const NOT_FUNDS = new Set(['business', 'financials', 'growth', 'valuation', 'ownership']);   // a fund has no sales, no insiders and no fair value
+  const NOT_FUNDS = new Set(['business', 'financials', 'valuation', 'ownership']);   // a fund has no sales, no insiders and no fair value
   const ALWAYS = new Set(['overview', 'analysis', 'calls']);
   function paneHasContent(name) {
     if (name === 'trades') return isKeyn;
