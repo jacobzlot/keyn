@@ -33,7 +33,7 @@ em.dn { color: var(--red); }
 .pg-tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
 
 /* Forecast */
-#pg-forecast:not([hidden]) + #pg-fc { padding-top: 24px; }
+#pg-forecast:not([hidden]) + #pg-fc { padding-top: 0; }
 /* price targets: the range is light, the gap from today to the average solid */
 .pt-r.up { fill: var(--k-good); opacity: .15; } .pt-r.dn { fill: var(--k-bad); opacity: .13; } .pt-s.up { fill: var(--k-good); } .pt-s.dn { fill: var(--k-bad); }
 .pt-now { stroke: var(--k-ink); stroke-width: 2; stroke-linecap: round; } .pt-at { stroke: var(--k-ink); stroke-width: 1.5; opacity: 0; } .pt-at.on { opacity: 1; }
@@ -147,3 +147,12 @@ em.dn { color: var(--red); }
 .ow-p { display: inline-block; cursor: help; }
 #ow-funds-all .sk-read-more, #ow-ins-all .sk-read-more { margin-top: 14px; }
 @media (max-width: 760px) { .ow-k > div { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; } .ow-k .b { grid-column: 1 / -1; grid-row: 2; height: 18px; } .ow-find { width: 100%; } .ow-t td:first-child { white-space: normal; } }
+
+/* Forecast: the year ahead, and the table of firms */
+.fan.u { fill: var(--k-good); opacity: .13; } .fan.d { fill: var(--k-bad); opacity: .12; } .fn { stroke: var(--k-line); } .fb { font-weight: 600; fill: var(--k-ink); }
+.fl { stroke: var(--k-ok); stroke-width: 1.75; stroke-dasharray: 5 5; } .fl.up { stroke: var(--k-good); } .fl.dn { stroke: var(--k-bad); } .fl.a { stroke: var(--k-ink); }
+.fe { fill: var(--k-ok); stroke: var(--k-bg, #fff); stroke-width: 2; } .fe.up { fill: var(--k-good); } .fe.dn { fill: var(--k-bad); } .fe.a { fill: var(--k-ink); } .fe.v { fill: var(--k-v); }
+.ft-l { fill: none; stroke: #aeb6c4; stroke-width: 2; stroke-dasharray: 5 5; } .fd { fill: var(--k-ok); stroke: var(--k-bg, #fff); stroke-width: 1.5; opacity: .85; } .fd.buy { fill: var(--k-good); } .fd.sell { fill: var(--k-bad); } .fd.on { stroke: var(--k-ink); opacity: 1; }
+.kt-h.ft, .kt-r.ft { grid-template-columns: minmax(0, 1fr) 52px 68px 62px minmax(90px, .5fr); } .kt-r.ft a { color: inherit; text-decoration: none; } .kt-r.ft a:hover { color: var(--k-ink); text-decoration: underline; text-underline-offset: 3px; }
+.ft-r { text-align: right; font-size: 13.5px; font-weight: 600; color: var(--k-ok-ink); } .ft-r.buy { color: var(--k-good); } .ft-r.sell { color: var(--k-bad); } .ft-x { display: flex; justify-content: space-between; font-size: 12px; color: var(--k-mute); } .ft-x i { font-style: normal; }
+@media (max-width: 760px) { .kt-h.ft, .kt-r.ft { grid-template-columns: minmax(0, 1fr) 42px 56px 52px 52px; gap: 8px; } .ft-x { visibility: hidden; } .kts > div + div > .kt > .kt-h.ft { display: none; } #pg-fc-firms .kts > div + div { margin-top: 0; } }
