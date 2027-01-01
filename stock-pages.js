@@ -5,7 +5,6 @@
  *   Valuation > Forecast            Wall Street's targets and ratings, firm by firm
  *   Valuation > Keyn rating         Keyn's own rating: what it is made of, and how past ratings did
  *   Technicals > Seasonals          month-by-month returns
- *   News > Filings
  *
  * stock.js drives it: init(ctx) once, render() whenever a dataset lands, open(page) when a page opens
  * (loads what only that page needs), draw(page) after a resize. A page with nothing to say stays hidden.
@@ -536,41 +535,21 @@
     chart('seasonals', 'pg-seas-chart', b => K.cols(b, { items: MONTHS.map(m => ({ l: small(b) ? m[0] : m })), series: [{ v: st.map(x => x.avg), look: 'move' }], axis: small(b) ? null : v => spct(v), top: k => small(b) ? '' : spct(st[k].avg, 1), H: H(), label: 'Average price change by calendar month' }));
   }
 
-  // ── Filings ─────────────────────────────────────────────────────────────
-  let fil = null, filReq = null, filKind = '', filAll = false;
-  const KINDS = [['', 'All'], ['earnings', 'Earnings'], ['annual', 'Annual reports'], ['quarterly', 'Quarterly reports'], ['news', 'Company news'], ['proxy', 'Votes and pay'], ['offering', 'New stock or debt'], ['holder', 'Big investors']];
-  function loadFilings() {
-    if (filReq) return; const el = $('pg-filings');
-    put(el, '<div class="pg-load">Loading…</div>');
-    filReq = cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/filings`).then(j => { fil = j; drawFilings(); })
-      .catch(e => { filReq = null; put(el, `<div class="pg-load">${e.status === 404 ? 'No SEC filings for this company.' : 'SEC filings aren’t available right now.'}</div>`); });
-  }
-  function drawFilings() {
-    const el = $('pg-filings'), all = fil.filings || [], has = KINDS.filter(([k]) => !k || all.some(f => f.kind === k)), rows = all.filter(f => !filKind || f.kind === filKind), show30 = filAll ? rows : rows.slice(0, 30);
-    put(el, `<div class="sk-card-hdr"><h2 class="sk-card-title">SEC filings</h2><span class="sk-card-note"><a class="sk-ranklink" href="${esc(fil.all_url)}" target="_blank" rel="noopener">All on SEC.gov</a></span></div>
-      <div class="pg-chips" role="group" aria-label="Kind of filing">${has.map(([k, l]) => `<button type="button" class="pg-chip${k === filKind ? ' on' : ''}" data-k="${k}" aria-pressed="${k === filKind}">${l}</button>`).join('')}</div>
-      ${show30.length ? `<ul class="pg-fl">${show30.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener"><span class="pg-ff">${esc(f.form)}</span><span class="pg-ft"><b>${esc(f.title)}</b>${f.period && (f.kind === 'annual' || f.kind === 'quarterly') ? `<small>Period ended ${cx.date(f.period)}</small>` : ''}</span><time>${cx.date(f.filed)}</time></a></li>`).join('')}</ul>` : '<div class="pg-load">No filings.</div>'}
-      ${rows.length > 30 ? `<button type="button" class="sk-read-more" data-more>${filAll ? 'Show fewer' : `Show ${rows.length - 30} more`}</button>` : ''}`);
-    el.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => { filKind = b.dataset.k; filAll = false; drawFilings(); }; });
-    const more = el.querySelector('[data-more]'); if (more) more.onclick = () => { filAll = !filAll; drawFilings(); };
-  }
-
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [forecast, rating, management];
-  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals, filings: loadFilings };
+  const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals };
   function render() {
     if (!cx || cx.isOther) return;
     S = cx.get();
     PAGES.forEach(f => { try { f(); } catch (e) { console.error('[stock-pages]', f.name, e); } });   // one page's bad data must not take down the rest
     show('pg-seasonals', seasonal());
-    show('pg-filings', !!(S.stock && !S.stock.is_etf && S.stock.fundamentals));
   }
   function draw(page) { Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) fn(b); }); }
   window.KeynPages = {
     card: k => mgCard(k),
     init(c) { cx = c; esc = c.esc; },
     render, draw, seasonal,
-    // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js)
+    // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js, stock-filings.js)
     kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },
   };
