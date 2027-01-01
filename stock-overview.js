@@ -1,7 +1,7 @@
 /**
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
- *   Technicals, Analysts, Fair value   a dial each
+ *   Technicals, Analysts, Fair value   a dial each; for a fund Technicals, Fee and Risk
  *   Year by year           what the price did each year, for coins, currencies and indexes
  *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the latest day, week or month, a bar for each
  *   ETFs that hold it      the biggest holders, each with its place among the fund's holdings
@@ -30,7 +30,8 @@
     const Z = cx.zones, spot = x => { const k = x && fin(x.rating) ? Z.findIndex(z => z[0] === x.label) : -1; return k < 0 ? null : k + Math.max(0, Math.min(0.99, (x.rating - Z[k][1]) / (Z[k][2] - Z[k][1]))); };
     const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, a = spot(t), b = w && w.analysts > 0 ? spot(w) : null, v = window.KeynViews.worth();
     face('ov-tech', a != null, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
-    const n = [a, b, v].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
+    const own = window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-swing', own.swing);
+    const n = [a, b, v, own.fee, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
   }
 
   // ── Coins, currencies and indexes: each year's change ───────────────────
@@ -56,7 +57,7 @@
   }
   // Day, week or month: a bar for each on the right, the latest of them in the ring
   function moneyFlow() {
-    if (window.KeynFund && KeynFund.flowsOn(S.fund)) return show('ov-flow-sec', false);   // a fund says itself what came in and went out
+    if (window.KeynFund && KeynFund.flowsOn(S.fund)) return fundFlow(S.fund.flows.slice(-12));
     const all = flow || {}, SP = [['D', 'Day', all.days], ['W', 'Week', all.weeks], ['M', 'Month', all.months]].filter(s => s[2] && s[2].length > 1);
     show('ov-flow-sec', (all.days || []).length > 4); if ((all.days || []).length < 5) return; if (!SP.some(s => s[0] === span)) span = 'D';
     const d = SP.find(s => s[0] === span)[2], last = d.length - 1, ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), at = new Date(ny + 'T12:00:00Z'), md = { month: 'short', day: 'numeric' };
@@ -67,6 +68,14 @@
     // pointing at a bar puts it in the ring
     chart('ov-flow-fig', b => K.cols(b, { items: d.map(x => ({ l: cx.date(x.d, span === 'M' ? { month: 'short' } : md) })), series: [{ v: d.map(x => x.in - x.out), look: 'move' }], axis: v => money(v), top: span === 'M' ? i => money(d[i].in - d[i].out) : null, H: 262, label: `Money in minus money out by ${{ D: 'day', W: 'week', M: 'month' }[span]}`,
       pick: i => { const x = d[i == null ? last : i]; ring($('ov-flow-now'), x, name(x)); } }));
+  }
+
+  // A fund reports what investors put in and took out of it each month: the ring has all of them until a bar is pointed at
+  function fundFlow(l) {
+    const mon = m => cx.date(m + '-15', { month: 'long', year: 'numeric' }), all = l.reduce((a, x) => ({ in: a.in + x[1], out: a.out + x[2] }), { in: 0, out: 0 }), name = `${l.length} months to ${cx.date(l[l.length - 1][0] + '-15', { month: 'short', year: 'numeric' })}`;
+    show('ov-flow-sec', all.in + all.out > 0); put($('ov-flow-sw'), ''); $('ov-flow-t').dataset.tip = 'What investors put into the fund and took out, from its reports to the SEC. They come out about two months after the fact.';
+    chart('ov-flow-now', b => ring(b, all, name));
+    chart('ov-flow-fig', b => K.cols(b, { items: l.map(x => ({ l: cx.date(x[0] + '-15', { month: 'short' }) })), series: [{ v: l.map(x => x[1] - x[2]), look: 'move' }], axis: v => money(v), H: 262, label: 'Money in minus money out by month', pick: i => ring($('ov-flow-now'), i == null ? all : { in: l[i][1], out: l[i][2] }, i == null ? name : mon(l[i][0])) }));
   }
 
   // ── ETFs that hold it ───────────────────────────────────────────────────
