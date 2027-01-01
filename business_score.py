@@ -358,13 +358,14 @@ def capital(hist, base=None):
 
 
 def industry_figures(companies):
-    """companies: [{industry, sector, facts, mix, hist}] -> {("industry"|"sector", name): {figure: the median of the
+    """companies: [{industry, sec_industry, sector, facts, mix, hist}] -> {("industry"|"sector", name): {figure: the median of the
     companies that report it, 5 or more}}; industries also carry their typical recurring-revenue "grade"."""
     groups = {}
     for c in companies:
-        fig = recurring_figures(c["mix"], c["facts"], c["industry"]) if c["facts"] else {}
+        words = c.get("sec_industry") or c["industry"]   # the patterns are the SEC's names; the groups are c["industry"]
+        fig = recurring_figures(c["mix"], c["facts"], words) if c["facts"] else {}
         fig["capex"] = capital_share(c["hist"])
-        grade = _recurring(c["mix"], c["facts"], c["industry"])["grade"] if c["facts"] else None
+        grade = _recurring(c["mix"], c["facts"], words)["grade"] if c["facts"] else None
         for kind in ("industry", "sector"):
             g = groups.setdefault((kind, c[kind]), {})
             for k, v in {**fig, "grade": grade if kind == "industry" else None}.items():
@@ -488,6 +489,7 @@ def has_revenue(hist, facts, fund):
 
 def scorecard(hist, quarters, facts, mix, peer, crashes, sector=None, industry=None,
               down_capture=None, industry_worst=None, fund=None, industry_base=None, last4=None):
+    # sector, industry: the SEC code's, which the patterns here are written for
     facts = facts or {}
     financial = sector == "Financial" and bool(FINANCIAL_RE.search(industry or ""))
     rec = recession(hist, crashes, down_capture, industry_worst, fund, financial)

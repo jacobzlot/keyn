@@ -1,7 +1,7 @@
 """
 Every metric of a stock against its industry, for the stock page (Ratios, Statements, Risk).
 
-Peers are the companies worth $300M or more in the same SEC industry, or in the sector when the industry
+Peers are the companies worth $300M or more in the same industry, or in the sector when the industry
 has too few to compare with. For each metric the page gets the stock's value, the industry's middle
 (median), where the stock ranks (0-100, 100 = best), and how the whole industry is spread out, for the
 small chart on hover. Metrics with no better or worse side (size, research spending) rank by value and
@@ -212,7 +212,7 @@ def for_stock(table, sym, at=None, nice=None):
                     rows[j] = row(j)
                 below += bool(bad(rows[j]))
         return sorted(vals), below
-    bank = any(w in str(cols["industry"][i] or "").lower() for w in BANK)
+    bank = any(w in str((cols.get("sec_industry") or cols["industry"])[i] or "").lower() for w in BANK)
     out = []
     for gkey, gname, ms in GROUPS:
         items = []

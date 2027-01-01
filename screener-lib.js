@@ -65,7 +65,7 @@
     top_upside:    ['Top Analysts Upside', 'Analysts & Earnings', 'chg', 'Top analysts’ average price target against today’s price.', 'desc'],
 
     sector:        ['Sector', 'Company', 'text', 'Broad sector the company belongs to.', 'asc'],
-    industry:      ['Industry', 'Company', 'text', 'Industry, from the SEC filing code.', 'asc'],
+    industry:      ['Industry', 'Company', 'text', 'The industry the company is in.', 'asc'],
     exchange:      ['Exchange', 'Company', 'text', 'Where the stock is listed.', 'asc'],
     cap:           ['Size', 'Company', 'cap', 'Size group by market value.', 'desc'],
     market_cap:    ['Market Cap', 'Company', 'big', 'Total value of all shares.', 'desc'],

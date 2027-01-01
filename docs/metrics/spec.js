@@ -74,7 +74,7 @@ const S = {
 
   // ── Company ─────────────────────────────────────────────────────────────────
   sector:        { t: 'fact', s: 'profile', f: 'The sector of the company\'s Yahoo industry; mapped from the SEC industry code (SIC) where Yahoo gives none.' },
-  industry:      { t: 'fact', s: 'sic', f: 'The SEC industry (SIC code) name.' },
+  industry:      { t: 'fact', s: 'profile', f: 'Yahoo\'s industry; the SEC industry (SIC code) name where Yahoo gives none.' },
   exchange:      { t: 'fact', s: 'quote', f: 'Listing exchange.' },
   cap:           { t: 'fact', s: 'quote', f: 'Market Cap bands: Mega $200B+, Large $10–200B, Mid $2–10B, Small $300M–2B, Micro $50–300M, Nano under $50M.' },
   market_cap:    { t: 'fact', s: 'quote', f: 'Price × Shares Outstanding' },

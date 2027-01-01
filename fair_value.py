@@ -66,7 +66,7 @@ def cost_of_equity(beta, tnx):
 
 def kind(r):
     """bank (insurers and lenders too), reit, utility, commodity or company."""
-    ind, sector = r.get("industry") or "", r.get("sec_sector") or r.get("sector")
+    ind, sector = r.get("sec_industry") or r.get("industry") or "", r.get("sec_sector") or r.get("sector")
     if "Real Estate Investment Trust" in ind:
         return "reit"
     if sector == "Financial" and (BANK.search(ind) or (r.get("op_income") is None and "Investment Advice" not in ind)):

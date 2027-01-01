@@ -35,7 +35,7 @@ def main():
     with db.connect() as conn:
         cols = ("symbol", "sic", "sector", "cap", "summary", "industry")
         rows = [dict(zip(cols, r)) for r in conn.execute(
-            """SELECT t.symbol, t.industry, t.sector, q.market_cap::float8, ct.summary, ct.yahoo_industry
+            """SELECT t.symbol, t.sec_industry, t.sec_sector, q.market_cap::float8, ct.summary, ct.yahoo_industry
                FROM tickers t JOIN quotes q USING (symbol) LEFT JOIN company_text ct USING (symbol)
                WHERE t.active AND NOT t.is_etf AND q.market_cap > 5e7""")]
     have = {r["symbol"] for r in rows}

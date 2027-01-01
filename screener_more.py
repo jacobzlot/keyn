@@ -259,7 +259,7 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
              emp_growth=_chg(emp, emp0), founded=pr.get("founded") or se.get("founded_wd"),
              ipo_date=_date(b["first_trade"]) or st.get("first_day") or _date(se.get("ipo_filed")),
              fy_end=MONTHS[fy.month - 1] if fy else None,
-             is_spac="Yes" if (b["industry"] == "Blank Checks" or b["sic"] == 6770) else "No",
+             is_spac="Yes" if (b["sec_industry"] == "Blank Checks" or b["sic"] == 6770) else "No",
              options=None if b["has_options"] is None else "Yes" if b["has_options"] else "No",
              in_index=", ".join(INDEXES[c] for c in INDEXES if c in w) or "None",
              themes=", ".join(more["themes"].get(sym) or []) or None,
@@ -327,7 +327,7 @@ def row(r, b, more, cons, tg, est, kk, fin_co):
     # forward sales: the next fiscal year once the current one is more than half over
     fwd = e1.get("rev_avg") or e0.get("rev_avg")
     r["ps_fwd"], r["ev_sales_fwd"] = _pos(cap, fwd), _pos(ev, fwd) if ev and ev > 0 else None
-    reit = b["sic"] == 6798 or "Real Estate Investment Trust" in (b["industry"] or "")
+    reit = b["sic"] == 6798 or "Real Estate Investment Trust" in (b["sec_industry"] or "")
     if reit and ni is not None and fs.get("da") is not None:
         r["ffo"] = ni + fs["da"]
         r["p_ffo"] = _pos(cap, r["ffo"])
