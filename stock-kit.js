@@ -190,7 +190,7 @@
   function lines(box, { items, series, axis, fmt, H = 280, label, pick, gap, ends = true, zero = true, area = true, lo: loFix, hi: hiFix, marks, steps = 3, tags, when }) {
     const W = Math.round(box.clientWidth), n = items.length;
     if (W < 80 || n < 2) return;
-    const small = W < 460, tg = tags ? series.map((s, k) => ({ s, k })).filter(t => t.s.name && t.s.v.some(fin)) : [], tagV = Math.max(0, ...tg.flatMap(({ s }) => { const v = s.v.filter(fin); return [tags(Math.min(...v)).length, tags(Math.max(...v)).length]; })) * (small ? 6.8 : 7.6) + (small ? 10 : 16), tagK = small ? 38 : 47;
+    const small = W < 460, tg = tags ? series.map((s, k) => ({ s, k })).filter(t => t.s.name && t.s.v.some(fin)) : [], tagV = Math.max(0, ...tg.flatMap(({ s }) => { const v = s.v.filter(fin); return [tags(Math.min(...v)).length, tags(Math.max(...v)).length]; })) * (small ? 6.8 : 7.6) + (small ? 10 : 16), tagK = Math.max(small ? 38 : 47, ...tg.map(({ s }) => s.name.length > 5 ? s.name.length * (s.name === s.name.toUpperCase() ? small ? 7.2 : 8.2 : small ? 6 : 6.8) + 12 : 0));
     const endW = tg.length ? tagK + tagV + 8 : ends ? (small ? 62 : 104) : axis ? 50 : 8, T = 14, B = H - 28, id = 'k' + (++uid), x0 = axis && (W - endW) / n < 66 ? 18 : 2;
     const vals = series.flatMap(s => s.v).filter(fin); if (!vals.length) return;
     let hi = hiFix ?? Math.max(...vals), lo = loFix ?? Math.min(...vals), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.1 || 1;
@@ -214,7 +214,7 @@
       g += E.map(e => `<text x="${W - endW + 8}" y="${f1(e.y)}" class="kx-end ${e.s.look || (e.k ? 'grey' : 'main')}"><tspan>${esc(e.s.name)}</tspan><tspan x="${W - endW + 8}" dy="15" class="v">${fmt(e.v)}</tspan></text>`).join('');
     }
     const every = Math.ceil(Math.max(small ? 40 : 56, Math.max(...items.map(x => String(x.l).length)) * 6.4 + 10) / ((W - endW) / n));
-    if (!marks) g += items.map((it, i) => (n - 1 - i) % every ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
+    if (!marks) g += items.map((it, i) => (n - 1 - i) % every || i === 0 && every > 1 && x0 < 10 && X(every) < String(it.l).length * 9.6 + 8 ? '' : `<text x="${f1(X(i))}" y="${H - 7}" class="kx-x" data-x="${i}" style="text-anchor:${i === 0 && x0 < 10 ? 'start' : 'middle'}">${esc(it.l)}</text>`).join('');
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><defs>${grad(id + 'a', 'kg-v')}</defs>
       ${tk.map(v => `<line x1="0" x2="${W - endW}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="kx-g${v === 0 ? ' z' : ''}"/>${ends && P.some(q => q.length && q[0][0] < 40 && q[0][1] < Y(v) + 3 && q[0][1] > Y(v) - 22) ? '' : `<text x="${ends ? 0 : W - endW + 8 + (tg.length ? tagK + (small ? 5 : 8) : 0)}" y="${f1(Y(v) + (ends ? -6 : 4))}" class="kx-y" data-y="${f1(Y(v))}">${axis(v)}</text>`}`).join('')}${g}
       <line class="kx-cross" y1="${T}" y2="${B}"/>${series.map((s, k) => `<circle r="4.5" class="kx-hd ${s.look || (k ? 'grey' : 'main')}"${s.c ? ` style="fill:${s.c}"` : ''}/>`).join('')}</svg>${tg.map(({ s, k }) => `<span class="kx-tg ${s.look || ''}${small ? ' sm' : ''}" data-s="${k}" style="width:${f1(tagK + tagV)}px;--k:${tagK}px${s.c ? `;--c:${s.c};--t:${inkOn(s.c)}` : ''}"><i>${esc(s.name)}</i><b></b></span>`).join('')}${when ? '<span class="kx-when" hidden></span>' : ''}`;

@@ -16,7 +16,7 @@
   const mine = (() => { const d = C.fresh(USUAL); let s = store.get('set', {}); if (s && Object.keys(s).filter(k => s[k] && s[k].on).sort().join() === BEFORE) s = {}; Object.keys(d).forEach(k => { const q = s && s[k]; if (!q) return; d[k].on = !!q.on; (C.BY[k].set || []).forEach(p => { if (p.pick ? p.pick.includes(q[p.k]) : q[p.k] >= p.lo && q[p.k] <= p.hi) d[k][p.k] = q[p.k]; }); }); return d; })();
   const TYPES = [['candle', 'Candles', 'Open, high, low and close'], ['bar', 'Bars', 'The same, drawn thinner'], ['heikin', 'Heikin Ashi', 'Averaged candles: calmer, not real prices'], ['line', 'Line', 'Closing prices only'], ['area', 'Area', 'Closing prices, filled']];
   let range = store.get('range', '1Y'), ivPref = store.get('iv2', null); if (!RANGES.includes(range)) range = '1Y'; if (!FIT[ivPref]) ivPref = null;   // where a chart starts
-  let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = false, lesson = store.get('lesson', 'candles'), full = false, lvl = 'levels';
+  let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = false, lesson = store.get('lesson', 'candles'), full = false;
   // The guide always starts closed, with its button glowing; it opens again on the lesson the visitor left
   if (!TYPES.some(t => t[0] === type)) type = 'candle';
 
@@ -45,7 +45,7 @@
 
   // ── Opening and closing ──────────────────────────────────────────────────
   function mount(el, o) {
-    root = el; opts = { ...o }; solo = !!opts.solo; page = solo ? null : opts.symbol; pg = null; if (!solo) codeRain();
+    root = el; opts = { ...o }; every = false; solo = !!opts.solo; page = solo ? null : opts.symbol; pg = null; if (!solo) codeRain();
     if (solo && !opts.symbol) { if (!asked) split.kind = 'one'; split.cells = []; }   // an empty desk
     root.innerHTML = skeleton(); addEventListener('popstate', onPop); 
     // Several charts come back as they were left, with the one in the address in use. at: which of them it is
@@ -177,13 +177,10 @@
         <div class="tx-main"><div class="tx-cv"></div><aside class="tx-guide" aria-label="How to read this chart"></aside></div><div class="tx-say" role="status" hidden></div></div><div class="tx-rest"></div>`;
     if (desk) place(); arrange(); { const b = $('[data-dd="al"] .tx-db'); if (b) { b.setAttribute('aria-label', 'Price alerts'); b.title = 'Price alerts'; } }
   }
+  // Under the chart: the rating, the nearest turning prices and the signals people know best
   function sections() {
-    $('.tx-rest').innerHTML = `${ratingSec()}${levelSec()}
-      <section class="tx-sec"><div class="kv-grid"><div id="tx-race"></div><div id="tx-ret"></div></div></section>
-      <section class="tx-sec"><div class="kv-grid"><div id="tx-cone"></div><div id="tx-dd"></div></div></section>
-      ${signalSec()}`;
-    if (!pg.relative || !fin((pg.relative['3M'] || {}).excess)) $('#tx-race').closest('.tx-sec').hidden = true;
-    figs = [ratingFig, planFig, raceFig, retFig, coneFig, ddFig]; requestAnimationFrame(() => figs.forEach(f => f()));
+    $('.tx-rest').innerHTML = `${rating(pg.rating)}${levelSec()}${signalSec()}`;
+    figs = [() => ratingFig(pg.rating), levelFig]; requestAnimationFrame(() => figs.forEach(f => f()));
   }
   const drop = (id, face, body) => `<div class="tx-dd" data-dd="${id}"><button type="button" class="tx-db" aria-expanded="false" aria-haspopup="true">${face}${CHEV}</button><div class="tx-menu tx-m-${id}" hidden>${body}</div></div>`;
   function menu(id) { if (root) root.querySelectorAll('.tx-dd').forEach(w => { const o = w.dataset.dd === id && w.lastElementChild.hidden; w.lastElementChild.hidden = !o; w.firstElementChild.setAttribute('aria-expanded', String(o)); }); }
@@ -252,7 +249,7 @@
     const t = e.target, d = k => { const b = t.closest(`[data-${k}]`); return b ? b.dataset[k] : null; };
     if (solo && t.closest('.tc.blank')) return find1st();   // an empty chart: the next ticker typed is for it
     const db = t.closest('.tx-db'); if (db) { const id = db.parentNode.dataset.dd; if (id === 'set') studiesMenu(); if (id === 'vs') compareMenu(); if (id === 'al') { say(''); alertsMenu(); if (!menuOpen('al') && KEEP) KEEP.seen(); } menu(id); if (id === 'al' && menuOpen('al') && !narrow() && KEEP.state.on) $('.tx-af input').focus(); if (id === 'vs' && menuOpen('vs') && !vs.length && !narrow()) vsFind.input.focus(); return; }
-    if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
+    if (d('every') != null) return showEvery(); if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
     if (d('noal')) return dropAlert(+d('noal')); if (d('nosay') != null) { const was = noteFor; note(''); if (was) KEEP.seen(); return notice(); } if (d('go') && full && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); menu(); return change(d('go')); }
     if (d('vs')) return against(d('vs'), t.closest('[data-vs]').dataset.n); if (d('unvs')) return against(d('unvs'));
     if (d('range')) return setRange(d('range')); if (d('iv')) return setIv(d('iv'));
@@ -264,8 +261,7 @@
     if (d('full') != null) return open(); if (d('again') != null) { const c = cells.find(x => x.el.contains(t)); if (c) c.open(c.sym); return; }
     if (d('pic') != null && src && !src.error) return chart.picture().then(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${cur.sym}-chart.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
     if (d('lesson')) return learn(d('lesson') === lesson ? null : d('lesson')); if (d('next')) return learn(d('next'));
-    if (d('draw')) { chart.tool(d('draw')); if (innerWidth < 1000) $('.tx-cv').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (d('lv')) { lvl = d('lv'); root.querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lv === lvl))); $('#tx-ladder').innerHTML = ladder(); }
+    if (d('draw')) { chart.tool(d('draw')); if (innerWidth < 1000) $('.tx-cv').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }
   function own() { if (guide && lesson && lesson !== 'draw') { const c = lesson === 'candles'; lesson = null; store.set('lesson', null); teach(); if (c) cur.frame(); } }   // touching the studies leaves the lesson
   function onChange(e) {
@@ -285,9 +281,8 @@
         const c = src.s.c, i = c.length - 1, a = src.s.sma50 && src.iv === '1d' ? src.s.sma50 : M.sma(c, 50), b = src.s.sma200 && src.iv === '1d' ? src.s.sma200 : M.sma(c, 200), u = src.unit, g = (v, n) => { const d = (c[i] / v - 1) * 100; return Math.abs(d) < 0.5 ? `right at its ${n}-${u} average` : `${Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0)}% ${d > 0 ? 'above' : 'below'} its ${n}-${u} average`; };
         if (!fin(a[i])) return { w: 'Too early', c: '', s: `There aren’t enough ${u}s yet for a 50-${u} average.` }; if (!fin(b[i])) { const u1 = c[i] > a[i]; return { w: u1 ? 'Up' : 'Down', c: u1 ? 'up' : 'dn', s: `The price is ${g(a[i], 50)}.` }; }
         const A = c[i] > a[i], B = c[i] > b[i], x = src.cross && src.cross.length ? src.cross[src.cross.length - 1] : null; return { w: A && B ? 'Up' : !A && !B ? 'Down' : B ? 'Pulling back' : 'Recovering', c: A && B ? 'up' : !A && !B ? 'dn' : '', s: `The price is ${g(a[i], 50)} and ${g(b[i], 200)}.${x && src.iv === '1d' ? ` The 50-day line crossed ${x.kind === 'golden' ? 'above the 200-day, a golden cross,' : 'below the 200-day, a death cross,'} on ${src.date(x.i)}.` : ''}` }; } },
-    levels: { t: 'Floors and ceilings', on: ['levels'], what: () => 'A floor (support) is a price where buyers stepped in before. A ceiling (resistance) is where sellers did. The more often it turned there, the more people watch it.', care: 'Levels break. When a ceiling does, it often becomes the new floor.',
-      now: (q = data, money = v => cash(cur, v)) => { const L = Cell.swings(q), p = q.price, r = L.find(x => x.side === 'res'), s = L.find(x => x.side === 'sup'), d = x => Math.abs(x.price / p - 1) * 100, say = x => `${d(x).toFixed(1)}% ${x.price > p ? 'above' : 'below'}`; if (!r && !s) return { w: 'None near', c: '', s: 'It hasn’t turned twice at any price near this one in the past year.' };
-        const w = r && s ? d(s) < d(r) * 0.5 ? ['Near a floor', 'up'] : d(r) < d(s) * 0.5 ? ['Near a ceiling', 'dn'] : ['In between', ''] : r ? ['Under a ceiling', ''] : ['Above every ceiling', 'up']; return { w: w[0], c: w[1], s: [s && `The nearest floor is ${money(s.price)}, ${say(s)}.`, r ? `The nearest ceiling is ${money(r.price)}, ${say(r)}.` : 'Nothing above it from the past year.'].filter(Boolean).join(' ') }; } },
+    levels: { t: 'Support and resistance', on: ['levels'], what: () => 'Support is a price where a fall stopped before. Resistance is a price where a rise did. The more often it turned there, the more people watch it.', care: 'They only describe the past. Either can break at any time, so being near support doesn’t mean it will go up.',
+      now: () => { const { up, dn, w, p } = standing(data), at = (n, x) => `${n} is ${money(x.price)}, ${Math.abs((x.price / p - 1) * 100).toFixed(1)}% ${x.price > p ? 'above' : 'below'}.`; return { w: { up: 'Near resistance', dn: 'Near support', mid: 'In between', over: 'Above resistance', under: 'Below support' }[w] || 'None near', c: '', s: [dn && at('Support', dn), up && at('Resistance', up)].filter(Boolean).join(' ') }; } },
     volume: { t: 'Volume', on: ['vol'], what: () => 'Each bar at the bottom is how many shares traded. A move on heavy trading has more people behind it than the same move on a quiet day.', care: 'Earnings reports bring heavy trading too, whichever way the price goes.',
       now: () => { const s = src.s, n = s.c.length; let a = 0, b = 0; for (let i = Math.max(1, n - 50); i < n; i++) if (s.c[i] > s.c[i - 1]) a += s.v[i]; else if (s.c[i] < s.c[i - 1]) b += s.v[i]; if (!a || !b) return { w: NA, c: '', s: 'No volume is published for it.' }; const r = a / b, u = src.unit; return { w: r > 1.2 ? 'Buyers busier' : r < 0.8 ? 'Sellers busier' : 'Balanced', c: r > 1.2 ? 'up' : r < 0.8 ? 'dn' : '', s: `Over the last 50 ${u}s, ${C.big(a)} shares traded on ${u}s it rose and ${C.big(b)} on ${u}s it fell.` }; } },
     rsi: { t: 'Too far, too fast? (RSI)', on: ['rsi'], what: () => 'RSI weighs recent gains against recent losses, from 0 to 100. Over 70 (shaded red) it has risen unusually fast. Under 30 (shaded green) it has fallen unusually fast.', care: 'In a strong rise it can stay over 70 for weeks. On its own it isn’t a reason to sell.',
@@ -304,7 +299,7 @@
     const box = $('.tx-guide'); if (!box || !guide) return; if (!src || src.error) { box.innerHTML = '<h2>How to read this chart</h2>'; return; }
     box.innerHTML = `<h2>How to read this chart</h2><ol>${ORDER.map((id, k) => {
       const L = LESSONS[id], open = id === lesson, r = L.now(), nx = ORDER[k + 1]; return `<li class="${open ? 'open' : ''}"><button type="button" class="tx-lh" data-lesson="${id}" aria-expanded="${open}"><i>${k + 1}</i><span>${L.t}</span><b class="${r.c}">${esc(r.w)}</b></button>${open ? `<div class="tx-lb"><p>${L.what()}</p>
-        ${id === 'candles' ? '<div class="tx-one" id="tx-one"></div>' : id === 'draw' ? `<div class="tx-try">${[['hline', 'Mark a floor'], ['trend', 'Draw a trend line'], ['meas', 'Measure a move'], ['pos', 'Plan a trade']].map(([t, l]) => `<button type="button" data-draw="${t}">${l}</button>`).join('')}</div>` : r.s ? `<p class="tx-now"><b>${esc(data.symbol)} now</b>${esc(r.s)}</p>` : ''}
+        ${id === 'candles' ? '<div class="tx-one" id="tx-one"></div>' : id === 'draw' ? `<div class="tx-try">${[['hline', 'Mark a price'], ['trend', 'Draw a trend line'], ['meas', 'Measure a move'], ['pos', 'Plan a trade']].map(([t, l]) => `<button type="button" data-draw="${t}">${l}</button>`).join('')}</div>` : r.s ? `<p class="tx-now"><b>${esc(data.symbol)} now</b>${esc(r.s)}</p>` : ''}
         <p class="tx-care">${L.care}</p>${nx ? `<button type="button" class="tx-next" data-next="${nx}">Next: ${LESSONS[nx].t}</button>` : ''}</div>` : ''}</li>`; }).join('')}</ol>`;
     if (lesson === 'candles') oneCandle();
     box.onscroll = more; more(); if (move && box.scrollHeight > box.clientHeight) { const o = box.querySelector('.open'); if (o) box.scrollTop = Math.max(0, o.offsetTop - 60); }
@@ -321,91 +316,102 @@
   // ── Sections ─────────────────────────────────────────────────────────────
   const tk = () => pg.symbol.replace(/^\^/, '');
   const head = (t, c, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${KeynKit.said(t, c)}</h2>${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
-  function ratingSec() {
-    const t = pg.rating; if (!t) return ''; const T = { 'Strong Buy': 'best', Buy: 'good', Hold: 'ok', Sell: 'bad', 'Strong Sell': 'worst' }[t.label], b = t.backtest || {}, rr = b.rel_6m || {}, gap = fin(rr['Strong Buy']) && fin(rr['Strong Sell']) ? (rr['Strong Buy'] - rr['Strong Sell']) * 100 : null;
-    const row = Object.entries(opts.parts || {}).map(([k, [name, f, tip]]) => { const p = t.parts && t.parts[k]; let s = ''; try { s = t.raw ? f(t.raw) : ''; } catch (e) { s = ''; } if (!fin(p) || !s || /NaN|undefined/.test(s)) return ''; const risk = k === 'risk', c = p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''; return `<div class="tx-p" data-tip="${esc(tip)}" tabindex="0"><b>${name}</b><i class="tx-pb"><i class="${c}" style="width:${Math.max(2, p * 100)}%"></i></i><strong>${risk ? p >= 0.999 ? 'No points off' : `${Math.round((1 - p) * 100)}% off` : `Beats ${Math.round(p * 100)}%`}</strong></div>`; }).join('');
-    return `<section class="tx-sec">${head(`The technical rating is *${t.label}*`, T, '<a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a>')}<div class="kv-grid"><div class="tx-pw"><h3 class="kf-t"><span class="sk-dotted" tabindex="0" data-tip="${esc(`Each part is ranked against every US stock.${gap != null ? ` In tests over ${b.period || 'past years'}, stocks rated Strong Buy returned ${gap.toFixed(1)} points more in the next 6 months than those rated Strong Sell, on average.` : ''}`)}">Against every US stock</span></h3><div class="tx-ps">${row}</div></div><div id="tx-rate"></div></div></section>`;
+  const RATED = [['Strong Sell', 'worst'], ['Sell', 'bad'], ['Hold', 'ok'], ['Buy', 'good'], ['Strong Buy', 'best']], RW = v => RATED[v >= 4.5 ? 4 : v >= 3.5 ? 3 : v >= 2.5 ? 2 : v >= 1.5 ? 1 : 0][0];
+  const sm = () => innerWidth < 760, md = d => day(d, { month: 'short', day: 'numeric' });
+  // The rating over the past year beside what it is made of, each part ranked against every US stock. Free: the page shows it where the
+  // chart is locked too (stock.js)
+  function rating(t) {
+    if (!t) return ''; const b = t.backtest || {}, rr = b.rel_6m || {}, gap = fin(rr['Strong Buy']) && fin(rr['Strong Sell']) ? (rr['Strong Buy'] - rr['Strong Sell']) * 100 : null;
+    const P = { trend: ['Trend', 'Is the price above its long-term average, and is that average rising? Judged next to the S&P 500.'], momentum: ['Momentum', 'What it gained over 3, 6 and 12 months. Judged next to the S&P 500.'], high: ['Near its high', 'How close the price is to its highest close of the past year. Judged next to the S&P 500.'] };
+    const row = Object.entries(P).map(([k, [name, tip]]) => { const p = t.parts && t.parts[k]; if (!fin(p)) return ''; const r = Math.round(p * 100); return `<div class="tx-r" data-tip="${esc(`${tip} Better than ${r}% of US stocks.`)}" tabindex="0"><span>${name}</span>${KeynKit.rail({ rank: r, better: 'high', level: `Better than ${r}% of US stocks` })}</div>`; }).join('');
+    const wild = t.parts && fin(t.parts.risk) && t.parts.risk < 0.995 ? `<div class="tx-r" data-tip="Only the wildest fifth of stocks lose points for how much they swing." tabindex="0"><span>Wild price swings</span><b class="dn">${Math.round((1 - t.parts.risk) * 100)}% off</b></div>` : '';
+    return `<section class="tx-sec">${head(`The technical rating is *${t.label}*`, (RATED.find(x => x[0] === t.label) || [])[1], '<a class="sk-ranklink" href="screener.html?sort=technical">View rankings</a>')}<div class="tx-two"><div class="kf-c" id="tx-rate"></div>
+      <div class="tx-rs2"><h3><span class="sk-dotted" tabindex="0" data-tip="${esc(`Uses the share price only, so it says nothing about the business.${gap != null ? ` In tests over ${b.period || 'past years'}, stocks rated Strong Buy returned ${gap.toFixed(1)} points more in the next 6 months than those rated Strong Sell, on average.` : ''}`)}">Against every US stock</span></h3>${row}${wild}</div></div></section>`;
   }
-  const RW = v => v >= 4.5 ? 'Strong Buy' : v >= 3.5 ? 'Buy' : v >= 2.5 ? 'Hold' : v >= 1.5 ? 'Sell' : 'Strong Sell', sm = () => innerWidth < 760, md = d => day(d, { month: 'short', day: 'numeric' });
-  const fig = (id, f) => { const b = $('#' + id); if (b && b.offsetParent && window.KeynKit) f(b, KeynKit); };
-  function ratingFig() { fig('tx-rate', (b, K) => { const h = (pg.rating && pg.rating.history) || []; if (h.length < 20) return; const n = h.length - 1, at = i => h[i == null ? n : i]; K.figure(b, { title: 'The rating over the past year', read: i => { const v = at(i)[1]; return [{ k: 'Out of 5', sw: 'v', v: v.toFixed(2), d: RW(v), dc: v >= 3.5 ? 'up' : v < 2.5 ? 'dn' : '' }]; }, when: i => day(at(i)[0]), draw: (x, pick) => K.lines(x, { items: h.map(q => ({ l: md(q[0]) })), series: [{ name: 'Rating', v: h.map(q => q[1]) }], axis: v => ({ 1: 'Strong Sell', 2: 'Sell', 3: 'Hold', 4: 'Buy', 5: 'Strong Buy' }[v] || ''), fmt: v => v.toFixed(2), H: 230, lo: 1, hi: 5, zero: false, label: 'Technical rating, past year', pick }) }); }); }
+  const fig = (id, f) => { const b = document.getElementById(id); if (b && b.offsetParent && window.KeynKit) f(b, KeynKit); };
+  function ratingFig(t) { fig('tx-rate', (b, K) => {
+    const h = (t && t.history) || [], v = h.map(q => q[1]); if (h.length < 20 || Math.max(...v) - Math.min(...v) < 0.1) return b.parentNode.classList.add('one');
+    K.lines(b, { items: h.map(q => ({ l: md(q[0]) })), series: [{ name: sm() ? '' : 'Rating', v }], axis: RW, steps: 5, fmt: RW, H: sm() ? 250 : 300, lo: 0.85, hi: 5, zero: false, label: 'Technical rating, past year', when: i => day(h[i][0]) }); }); }
 
+  // ── Support and resistance ────────────────────────────────────────────
+  // Says where the price is, never what it will do: no green or red, and "near" only within 5%
+  function standing(q) {
+    const L = Cell.swings(q), p = q.price, up = L.find(x => x.side === 'res'), dn = L.find(x => x.side === 'sup'), a = up && up.price / p - 1, b = dn && 1 - dn.price / p;
+    return { up, dn, p, w: !up && !dn ? '' : !up ? 'over' : !dn ? 'under' : Math.min(a, b) > 0.05 || Math.max(a, b) < Math.min(a, b) * 2 ? 'mid' : b < a ? 'dn' : 'up' };
+  }
   function levelSec() {
-    const t = pg.trade || {}, p = pg.price, ok = fin(t.stop) && fin(t.t2), r = LESSONS.levels.now(pg, own$);
-    const cell = (k, v, c, s) => `<div class="${c}"><span>${k}</span><b>${own$(v)}</b><em>${s}</em></div>`;
-    return `<section class="tx-sec">${head({ 'None near': 'No floor or ceiling is *near*', 'In between': `${tk()} is *between* a floor and a ceiling` }[r.w] || `${tk()} is *${r.w.toLowerCase()}*`, r.c === 'up' ? 'good' : r.c === 'dn' ? 'bad' : 'ok')}<div class="kv-grid"><div><div class="tx-seg" role="group" aria-label="Kind of level">${[['levels', 'Floors and ceilings'], ['pivots', 'Pivot points'], ['fib', 'Fibonacci']].map(([k, l]) => `<button type="button" data-lv="${k}" aria-pressed="${k === lvl}">${l}</button>`).join('')}</div><div id="tx-ladder">${ladder()}</div></div>
-      ${ok ? `<div><h3 class="kf-t">If you bought at ${own$(p)}</h3><p class="tx-lede">An example built on those levels, not advice. It gains ${t.rr1.toFixed(1)} for every 1 at risk at the first target.</p><div id="tx-plan"></div>
-        <div class="tx-pl">${cell('Get out below', t.stop, 'dn', pct((t.stop / p - 1) * 100))}${cell('Now', p, '', 'Last close')}${cell('First target', t.t1, 'up', pct((t.t1 / p - 1) * 100))}${cell('Second target', t.t2, 'up', pct((t.t2 / p - 1) * 100))}</div></div>` : ''}</div></section>`;
+    const { w } = standing(pg); if (!w || pg.series.c.length < 60) return '';
+    const t = { over: '*above* its past resistance levels', under: '*below* its past support levels', mid: '*between* support and resistance', dn: 'near its *support level*', up: 'near its *resistance level*' }[w];
+    const tip = 'Support is a price where a fall stopped before. Resistance is a price where a rise did. They only describe the past: either can break at any time, so being near one says nothing certain about what comes next.';
+    return `<section class="tx-sec">${head(`${tk()} is ${t}`, 'ok', `<span class="sk-dotted" tabindex="0" data-tip="${esc(tip)}">Past prices, not a prediction</span>`)}<div class="kf-c" id="tx-lv"></div></section>`;
   }
-  function ladder() {
-    const L = pg.levels, p = pg.price; let a = lvl === 'levels' ? [...L.resistances, ...L.supports].map(x => ({ v: x.price, t: x.kind === 'swing' ? `Turned here ${x.touches} time${x.touches === 1 ? '' : 's'}` : { '50-day avg': '50-day average', '200-day avg': '200-day average', 'VWAP from low': 'Average paid since the 1-year low', 'VWAP from high': 'Average paid since the 1-year high' }[x.label] || x.label }))
-      : lvl === 'pivots' ? Object.entries(L.pivots).map(([k, v]) => ({ v, t: k === 'P' ? 'Pivot: the middle of the last session' : `${k[0] === 'R' ? 'Ceiling' : 'Floor'} ${k[1]} (${k})` })) : L.fib.map(f => ({ v: f.price, t: f.ratio === 0 ? `Top of the move${L.fib_to < L.fib_from ? ' down' : ''}` : f.ratio === 1 ? 'Where the move began' : `${+(f.ratio * 100).toFixed(1)}% of the way back` }));
-    if (lvl === 'fib' && L.fib_to < L.fib_from) a = a.map((x, i) => i === 0 ? { ...x, t: 'Bottom of the move' } : x);
-    a = a.filter(x => fin(x.v)).sort((x, y) => y.v - x.v); const max = Math.max(3, ...a.map(x => Math.min(30, Math.abs(x.v / p - 1) * 100))), row = x => { const d = (x.v / p - 1) * 100; return `<div class="${d >= 0 ? 'dn' : 'up'}"><b>${own$(x.v)}</b><span>${esc(x.t)}</span><i><i style="width:${Math.max(2, Math.min(100, Math.abs(d) / max * 100))}%"></i></i><em>${pct(d)}</em></div>`; }, up = a.filter(x => x.v >= p), dn = a.filter(x => x.v < p);
-    return `<div class="tx-lad">${up.map(row).join('')}<div class="now"><b>${own$(p)}</b><span>Last close</span></div>${dn.map(row).join('')}</div>`;
-  }
-  // The example trade beside the last three months: what it could gain over what it risks
-  function planFig() { fig('tx-plan', (b, K) => {
-    const t = pg.trade, p = pg.price, c = pg.series.c.slice(-63), W = Math.round(b.clientWidth), H = 236, R = sm() ? 8 : 150, lo = Math.min(...c, t.stop), hi = Math.max(...c, t.t2), pad = (hi - lo) * 0.07, w = W - R, x0 = w * 0.62, X = i => i / (c.length - 1) * x0, Y = q => 6 + (hi + pad - q) / (hi - lo + 2 * pad) * (H - 12), f = q => q.toFixed(1);
-    const zone = (a, z, k) => `<rect x="${f(x0)}" y="${f(Y(Math.max(a, z)))}" width="${f(w - x0)}" height="${f(Math.abs(Y(a) - Y(z)))}" class="${k}"/>`, line = (v, k) => `<line x1="${f(x0)}" x2="${f(w)}" y1="${f(Y(v))}" y2="${f(Y(v))}" class="${k}"/>`;
-    let y = -1e9; const E = sm() ? '' : [[t.t2, 'up', 'Second target'], [t.t1, 'up', 'First target'], [p, '', 'Buy here'], [t.stop, 'dn', 'Get out']].map(([v, k, l]) => { y = Math.max(Y(v), y + 19); return `<text x="${W - R + 12}" y="${f(y + 4)}" class="tx-pe ${k}">${l}</text>`; }).join('');
-    b.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Get out below ${own$(t.stop)}, first target ${own$(t.t1)}, second target ${own$(t.t2)}">${zone(p, t.t1, 'g')}${zone(t.t1, t.t2, 'g2')}${zone(p, t.stop, 'r')}${line(t.t1, 'up')}${line(t.t2, 'up')}${line(t.stop, 'dn')}${line(p, 'now')}<path d="${K.curve(c.map((q, i) => [X(i), Y(q)]))}" class="kx-l main"/><circle cx="${f(x0)}" cy="${f(Y(p))}" r="5" class="kx-dot"/>${E}</svg>`; }); }
-  function raceFig() { fig('tx-race', (b, K) => {
-    const s = pg.series, n = s.c.length, k = Math.max(0, n - 253), c = s.c.slice(k), m = s.spy.slice(k), d = s.d.slice(k), c0 = c.find(fin), m0 = m.find(fin); if (!m0) return; const A = c.map(v => fin(v) ? (v / c0 - 1) * 100 : null), B = m.map(v => fin(v) ? (v / m0 - 1) * 100 : null), at = i => i == null ? c.length - 1 : i, gap = A[at()] - B[at()];
-    K.figure(b, { title: Math.abs(gap) < 1 ? `${tk()} is *keeping up* with the market` : gap > 0 ? `${tk()} is *beating* the market` : gap < 0 ? `${tk()} is *behind* the market` : 'Against the market', tn: Math.abs(gap) < 1 ? 'ok' : gap > 0 ? 'good' : 'bad', tip: 'What the price did over the past year, against the S&P 500 from the same day.', read: i => { const q = at(i); return [{ k: pg.symbol, sw: 'v', v: pct(A[q]) }, { k: 'S&P 500', sw: 'g', v: pct(B[q]) }]; }, when: i => day(d[at(i)]), draw: (x, pick) => K.lines(x, { items: d.map(q => ({ l: md(q) })), series: [{ name: pg.symbol, v: A, look: 'main' }, { name: 'S&P 500', v: B, look: 'grey' }], gap: true, axis: v => pct(v, 0), fmt: v => pct(v), H: 260, label: 'Price change over the past year against the S&P 500', pick }) }); }); }
-  function retFig() { fig('tx-ret', (b, K) => {
-    const R = pg.relative || {}, ks = ['1M', '3M', '6M', 'YTD', '1Y'].filter(k => R[k] && fin(R[k].stock) && fin(R[k].spy)); if (!ks.length) return; const N = { '1M': '1 month', '3M': '3 months', '6M': '6 months', YTD: 'This year', '1Y': '1 year' }, at = i => R[ks[i == null ? ks.length - 1 : i]];
-    K.figure(b, { title: 'Over each stretch', read: i => { const r = at(i); return [{ k: pg.symbol, sw: 'v', v: pct(r.stock) }, { k: 'S&P 500', sw: 'g', v: pct(r.spy) }]; }, when: i => N[ks[i == null ? ks.length - 1 : i]], draw: (x, pick) => K.cols(x, { items: ks.map(k => ({ l: sm() ? k : N[k] })), series: [{ v: ks.map(k => R[k].stock), look: 'soft' }, { v: ks.map(k => R[k].spy), look: 'grey' }], mode: 'side', axis: v => pct(v, 0), top: i => pct(R[ks[i]].stock), H: 260, label: 'Price change by period against the S&P 500', pick }) }); }); }
-  // Where a usual month would leave it: the last three months, then a fan that widens with the square root of time
-  function coneFig() { fig('tx-cone', (b, K) => {
-    const v = pg.volatility || {}, t = pg.trade || {}, p = pg.price; if (!fin(v.hv20) || !fin(t.move_1m)) return; const word = { high: 'Price swings are *wilder than usual*', low: 'Price swings are *calmer than usual*', normal: 'Price swings are *normal*' }[v.regime] || `How far ${tk()} could move`;
-    K.figure(b, { title: word, tn: 'ok', tip: 'From how much it swung over the last 20 days. If that keeps up, about 2 times in 3 it ends inside the shaded area.', read: () => [{ k: 'A usual day', v: '±' + own$(v.atr), d: `${v.atr_pct.toFixed(1)}%` }, { k: 'A usual month', v: '±' + own$(t.move_1m), d: `${(t.move_1m / p * 100).toFixed(1)}%` }, { k: 'Swings now', v: `${v.hv20.toFixed(0)}%` }], when: null, draw: box => {
-      const c = pg.series.c.slice(-63), W = Math.round(box.clientWidth), H = 260, R = sm() ? 62 : 74, F = 21, hv = v.hv20 / 100, up = k => p * (1 + hv * Math.sqrt(k / 252)), dn = k => p * (1 - hv * Math.sqrt(k / 252)), lo = Math.min(...c, dn(F)), hi = Math.max(...c, up(F)), pad = (hi - lo) * 0.08, X = i => i / (c.length - 1 + F) * (W - R), Y = q => 12 + (hi + pad - q) / (hi - lo + 2 * pad) * (H - 42), f = q => q.toFixed(1), n = c.length - 1, ks = Array.from({ length: F * 2 + 1 }, (_, i) => i / 2), D = pg.series.d.slice(-63);
-      const top = ks.map(k => `${f(X(n + k))},${f(Y(up(k)))}`).join('L'), bot = ks.slice().reverse().map(k => `${f(X(n + k))},${f(Y(dn(k)))}`).join('L'), end = (q, cls, w) => `<text x="${W - R + 8}" y="${f(Y(q) + 4)}" class="kx-end ${cls}"><tspan class="v">${own$(q)}</tspan></text>`;
-      box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="If it keeps swinging as it has, a usual month ends between ${own$(dn(F))} and ${own$(up(F))}"><path d="M${top}L${bot}Z" class="tx-fan"/><path d="M${top}" class="tx-fl"/><path d="M${bot}" class="tx-fl"/><line x1="${f(X(n))}" x2="${f(X(n + F))}" y1="${f(Y(p))}" y2="${f(Y(p))}" class="tx-mid"/><path d="${K.curve(c.map((q, i) => [X(i), Y(q)]))}" class="kx-l main"/><circle cx="${f(X(n))}" cy="${f(Y(p))}" r="5" class="kx-dot"/>${end(up(F), '')}${end(p, 'main')}${end(dn(F), '')}<text x="0" y="${H - 7}" class="kx-x" style="text-anchor:start">${md(D[0])}</text><text x="${f(X(n))}" y="${H - 7}" class="kx-x cur">Now</text><text x="${f(X(n + F))}" y="${H - 7}" class="kx-x" style="text-anchor:end">In a month</text></svg>`; } }); }); }
-  function ddFig() { fig('tx-dd', (b, K) => {
-    const v = pg.recent.dd.map(x => fin(x) ? Math.min(0, x) : null), d = pg.recent.d, n = v.length - 1, at = i => i == null ? n : i, w = v.reduce((a, x, i) => fin(x) && x < v[a] ? i : a, v.findIndex(fin)); if (w < 0) return;
-    K.figure(b, { title: v[n] > -0.5 ? `${tk()} is *at the year’s high*` : `${tk()} is *${Math.abs(v[n]).toFixed(0)}% below* the year’s high`, tn: v[n] > -5 ? 'good' : v[n] < -20 ? 'bad' : 'ok', tip: 'Each day’s close against the highest close of the year before it.', read: i => [{ k: i == null ? 'Now' : 'That day', sw: 'v', v: pct(v[at(i)]) }, { k: 'Worst of the past year', v: pct(v[w]), d: `on ${day(d[w])}` }], when: i => day(d[at(i)]), draw: (x, pick) => K.lines(x, { items: d.map(q => ({ l: md(q) })), series: [{ name: 'Now', v, look: 'main' }], axis: q => pct(q, 0), fmt: q => pct(q), H: 260, hi: 0, label: 'Distance below the highest close of the past year', pick }) }); }); }
+  function levelFig() { fig('tx-lv', (b, K) => {
+    const { up, dn } = standing(pg), n = Math.min(126, pg.series.c.length), c = pg.series.c.slice(-n), D = pg.series.d.slice(-n), flat = (x, name) => x && { name, v: c.map(() => x.price), look: 'edge', c: '#98a2b3' };
+    K.lines(b, { items: D.map(d => ({ l: md(d) })), series: [{ name: tk(), v: c, look: 'main' }, flat(up, 'Resistance'), flat(dn, 'Support')].filter(Boolean), tags: own$, axis: null, fmt: own$, H: sm() ? 280 : 340, zero: false, ends: false, when: i => day(D[i]),
+      label: [`${tk()} over the past 6 months`, up && `resistance at ${own$(up.price)}`, dn && `support at ${own$(dn.price)}`].filter(Boolean).join(', ') }); }); }
 
-  // ── Every signal ─────────────────────────────────────────────────────────
-  const NAMES = { vs_sma20: 'Against its 20-day average', vs_sma50: 'Against its 50-day average', vs_sma200: 'Against its 200-day average', ma_cross: '50-day against 200-day', slope200: 'Slope of the 200-day average', stack: 'Order of the averages', adx: 'Trend strength (ADX)', cloud: 'Ichimoku cloud', structure: 'Highs and lows', range52: 'Place in its 52-week range', rsi: 'RSI', macd: 'MACD', stoch: 'Stochastic', cci: 'CCI', willr: 'Williams %R', roc3m: '3-month return', bb: 'Bollinger %B', updown: 'Up-day against down-day volume', obv: 'On-balance volume', cmf: 'Chaikin money flow', mfi: 'Money flow index', lastvol: 'Volume today', rs: 'Against the S&P 500' };
+  // ── The signals ─────────────────────────────────────────────────────────
+  const NAMES = { vs_sma20: 'Against its 20-day average', vs_sma50: 'Against its 50-day average', vs_sma200: 'Against its 200-day average', ma_cross: '50-day against 200-day', slope200: 'Slope of the 200-day average', stack: 'Order of the averages', adx: 'Trend strength (ADX)', cloud: 'Ichimoku cloud', structure: 'Highs and lows', range52: 'Place in its 52-week range', rsi: 'RSI', macd: 'MACD', stoch: 'Stochastic', cci: 'CCI', willr: 'Williams %R', roc3m: '3-month return', bb: 'Bollinger %B', updown: 'Buying against selling', obv: 'On-balance volume', cmf: 'Chaikin money flow', mfi: 'Money flow index', lastvol: 'Volume today', rs: 'Against the S&amp;P 500' };
   // What each one is, and what counts for and against the stock: the same limits tech_analysis.py scores by
   const EXPLAIN = {
     vs_sma20: ['Today’s price against its average over the last month.', 'Above it', 'Below it'],
     vs_sma50: ['Today’s price against its average over the last 10 weeks.', 'Above it', 'Below it'],
     vs_sma200: ['Today’s price against its average over about 10 months: the line long-term investors watch most.', 'Above it', 'Below it'],
-    ma_cross: ['Has the price of late been higher than its long-term average?', 'Golden: the 50-day average is above the 200-day', 'Death: it is below'],
+    ma_cross: ['Has the price of late been higher than its long-term average?', 'The 50-day average is above the 200-day, known as a golden cross', 'It is below, known as a death cross'],
     slope200: ['Which way the long-term average is heading.', 'Rising more than 0.5% in 20 days', 'Falling more than 0.5%'],
     stack: ['Do the short, medium and long averages all point the same way?', 'All rising', 'All falling'],
     adx: ['How strong the trend is, up or down. Under 20 means there is hardly any trend.', '20 or more with buyers ahead', '20 or more with sellers ahead'],
-    cloud: ['A zone drawn from past highs and lows that often acts as a floor or a ceiling. Inside it is undecided.', 'Price above the cloud', 'Price below the cloud'],
+    cloud: ['A zone drawn from past highs and lows that people watch as support or resistance. Inside it is undecided.', 'Price above the cloud', 'Price below the cloud'],
     structure: ['Is each peak and each dip higher or lower than the one before?', 'Uptrend: both are higher', 'Downtrend: both are lower'],
     range52: ['Where the price sits between its lowest (0%) and highest (100%) of the past year.', '80% or more', '20% or less'],
-    rsi: ['Has it moved too far, too fast? It scores the last 14 days from 0 to 100.', '55 to 70: buyers lead. Under 30: a bounce is more likely', '30 to 45: sellers lead. Over 70: a pullback is more likely'],
+    rsi: ['Has it moved too far, too fast? It scores the last 14 days from 0 to 100.', '55 to 70: buyers lead. Under 30: called oversold', '30 to 45: sellers lead. Over 70: called overbought'],
     macd: ['Is the move gaining or losing speed? It compares a fast average with a slow one.', 'Above 0: turning up', 'Below 0: turning down'],
     stoch: ['Where it closed in its range of the last 14 days: 0 is the bottom, 100 the top.', 'Rising, unless it is over 80 already', 'Falling, unless it is under 20 already'],
-    cci: ['How far the price is from its usual level. Between −100 and 100 is normal.', '100 to 200: strong push up. Under −200: a bounce is more likely', '−200 to −100: strong push down. Over 200: a pullback is more likely'],
-    willr: ['Where it closed in its range of the last 14 days: 0 is the top, −100 the bottom. It looks for extremes.', 'Under −90: a bounce is more likely', 'Over −10: a pullback is more likely'],
+    cci: ['How far the price is from its usual level. Between −100 and 100 is normal.', '100 to 200: strong push up. Under −200: called oversold', '−200 to −100: strong push down. Over 200: called overbought'],
+    willr: ['Where it closed in its range of the last 14 days: 0 is the top, −100 the bottom. It looks for extremes.', 'Under −90: called oversold', 'Over −10: called overbought'],
     roc3m: ['What it returned over the last 3 months.', 'Up more than 5%', 'Down more than 5%'],
-    bb: ['Where the price sits in its usual range: 0 is the bottom edge, 1 the top.', 'Under 0: unusually low, a bounce is more likely', 'Over 1: unusually high, a pullback is more likely'],
+    bb: ['Where the price sits in its usual range: 0 is the bottom edge, 1 the top.', 'Under 0: unusually low', 'Over 1: unusually high'],
     updown: ['Shares traded on days it rose against days it fell, over 50 days.', 'Over 1.2x: more buying', 'Under 0.8x: more selling'],
     obv: ['A running total: shares traded are added on up days and taken off on down days.', 'Rising: buyers are behind the move', 'Falling: sellers are behind the move'],
     cmf: ['Does it close near the day’s high or its low when trading is heavy?', 'Over 0.05: near the high, so buyers lead', 'Under −0.05: near the low, so sellers lead'],
-    mfi: ['RSI that gives busy days more weight, from 0 to 100.', '60 to 80: money coming in. Under 20: a bounce is more likely', '20 to 40: money going out. Over 80: a pullback is more likely'],
+    mfi: ['RSI that gives busy days more weight, from 0 to 100.', '60 to 80: money coming in. Under 20: called oversold', '20 to 40: money going out. Over 80: called overbought'],
     lastvol: ['Shares traded today against a usual day. A move counts for more when trading is heavy.', '1.5x or more on an up day', '1.5x or more on a down day'],
     rs: ['How it did against the S&P 500 over the last 3 to 6 months.', 'Ahead by more than 2 points', 'Behind by more than 2 points'],
     div_rsi: ['The price and its momentum (RSI) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
     div_macd: ['The price and its speed (MACD) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
   };
+  // First the eight people know best; the button adds the rest, and the price changes and swings in numbers
+  const TOLD = [['Trend', ['vs_sma50', 'vs_sma200', 'ma_cross', 'range52']], ['Momentum', ['rsi', 'macd', 'rs', 'updown']]];
+  const EVERY = [['Trend', s => s.cat === 'trend' || s.cat === 'pattern'], ['Volume', s => s.cat === 'volume'], ['Momentum', s => !['trend', 'pattern', 'volume'].includes(s.cat)]];
+  let every = false;
   function signalSec() {
-    const S = pg.signals || []; if (!S.length) return ''; const c = v => S.filter(s => s.verdict === v).length, b = c('bullish'), r = c('bearish'), n = c('neutral'), G = [['trend', 'Trend'], ['momentum', 'Momentum'], ['volume', 'Volume'], ['pattern', 'Patterns'], ['volatility', 'Swings'], ['relative', 'Against the market']];
-    const explain = s => { const [what, good, bad] = EXPLAIN[s.key] || [s.detail]; return what ? ` data-tip="${esc(what)}"${good ? ` data-good="${esc(good)}" data-bad="${esc(bad)}"` : ''} tabindex="0"` : ''; };   // a candle pattern explains itself
-    const row = s => `<div class="tx-sg"${explain(s)}><b>${esc(NAMES[s.key] || s.name)}</b><strong class="${s.verdict === 'bullish' ? 'up' : s.verdict === 'bearish' ? 'dn' : ''}">${esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</strong></div>`, block = ([k, t]) => { const l = S.filter(s => s.cat === k); return l.length ? `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>` : ''; };
-    return `<section class="tx-sec">${head(`The signals are *${b > r + 2 ? 'mostly bullish' : r > b + 2 ? 'mostly bearish' : 'mixed'}*`, b > r + 2 ? 'good' : r > b + 2 ? 'bad' : 'ok', `<span class="sk-dotted" tabindex="0" data-tip="In our tests, single signals like these said little about what came next. Only the technical rating is tested and kept.">Daily, to ${md(pg.as_of)}</span>`)}<div class="tx-tl"><i class="up" style="flex:${b}"></i><i style="flex:${n}"></i><i class="dn" style="flex:${r}"></i></div><div class="tx-tk"><span class="up">${b} bullish</span><span>${n} neutral</span><span class="dn">${r} bearish</span></div>
-      <div class="tx-gs"><div>${[G[0], G[3], G[4]].map(block).join('')}</div><div>${[G[1], G[2], G[5]].map(block).join('')}</div></div></section>`;
+    const S = pg.signals || [], told = TOLD.map(([t, ks]) => [t, ks.map(k => S.find(s => s.key === k)).filter(Boolean)]).filter(g => g[1].length), all = told.flatMap(g => g[1]); if (all.length < 4) return '';
+    const c = v => all.filter(s => s.verdict === v).length, b = c('bullish'), r = c('bearish'), V = { bullish: ['good', 'Bullish'], bearish: ['bad', 'Bearish'], neutral: ['ok', 'Neutral'] }, first = s => { const i = all.indexOf(s); return i < 0 ? 99 : i; };
+    const row = s => { const [what, good, bad] = EXPLAIN[s.key] || [s.detail], [k, w] = V[s.verdict] || V.neutral; return `<div class="tx-sg"${what ? ` data-tip="${esc(what)}"` : ''}${good ? ` data-good="${esc(good)}" data-bad="${esc(bad)}"` : ''} tabindex="0"><span>${NAMES[s.key] || esc(s.name)}</span><b>${s.key === 'ma_cross' ? s.verdict === 'bullish' ? 'Above' : 'Below' : esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</b><em class="${k}">${w}</em></div>`; };
+    const block = ([t, l]) => l.length ? `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>` : '', G = every ? EVERY.map(([t, f]) => [t, S.filter(f).sort((x, y) => first(x) - first(y))]) : told;
+    return `<section class="tx-sec" id="tx-sig">${head(`The signals are *${b > r + 1 ? 'mostly bullish' : r > b + 1 ? 'mostly bearish' : 'mixed'}*`, b > r + 1 ? 'good' : r > b + 1 ? 'bad' : 'ok', `<span class="sk-dotted" tabindex="0" data-tip="In our tests, single signals like these said little about what came next. Only the technical rating is tested and kept.">Daily, to ${md(pg.as_of)}</span>`)}
+      <div class="kv-grid">${every ? `<div>${block(G[0])}${block(G[1])}</div><div>${block(G[2])}${changes()}${swings()}</div>` : G.map(block).join('')}</div>
+      <button type="button" class="sk-link-btn tx-more" data-every aria-expanded="${every}">${every ? 'Show less' : 'Show all signals and price moves'}</button></section>`;
+  }
+  // What it did over each stretch beside the S&P 500 and its sector's usual stock
+  function changes() {
+    const R = pg.relative || {}, sec = opts.sector ? opts.sector() : null, K = [['1M', '1 month', 'perf_1m'], ['3M', '3 months', 'perf_3m'], ['6M', '6 months', 'perf_6m'], ['YTD', 'This year'], ['1Y', '1 year', 'perf_1y']].filter(([k]) => R[k] && fin(R[k].stock)); if (!K.length) return '';
+    const med = k => { const x = sec && k && sec.find(q => q.key === k); return x && fin(x.median) ? x.median * 100 : null; }, spy = K.some(([k]) => fin(R[k].spy)), any = K.some(x => med(x[2]) != null), n = v => fin(v) ? pct(v) : NA;
+    return `<div class="tx-gr"><div class="tx-ch hd"><h3>Price change</h3><b>${esc(tk())}</b>${spy ? '<i>S&amp;P 500</i>' : ''}${any ? '<i>Sector</i>' : ''}</div>${K.map(([k, l, m]) => `<div class="tx-ch"><span>${l}</span><b class="${dir(R[k].stock)}">${n(R[k].stock)}</b>${spy ? `<i>${n(R[k].spy)}</i>` : ''}${any ? `<i>${n(med(m))}</i>` : ''}</div>`).join('')}</div>`;
+  }
+  function swings() {
+    const v = pg.volatility || {}, t = pg.trade || {}, p = pg.price, row = (l, a, b, tip) => `<div class="tx-ch" data-tip="${esc(tip)}" tabindex="0"><span>${l}</span><b>${a}</b>${b ? `<i>${b}</i>` : ''}</div>`, back = x => fin(x) ? pct(Math.min(0, x)) : null;
+    const l = [fin(v.atr) && fin(v.atr_pct) && row('A usual day', `±${own$(v.atr)}`, `${v.atr_pct.toFixed(1)}%`, 'The usual distance between a day’s high and low, over the last 14 days.'), fin(t.move_1m) && row('A usual month', `±${own$(t.move_1m)}`, `${(t.move_1m / p * 100).toFixed(1)}%`, 'If it keeps swinging as it did over the last 20 days, about 2 months in 3 end within this much of today’s price, up or down.'),
+      back(v.dd) && row('From the year’s high', back(v.dd), '', 'The last close against the highest close of the past year.'), back(v.max_dd) && row('Furthest from the high', back(v.max_dd), '', 'The furthest it was below the highest close of the year before, at any time in the past year.')].filter(Boolean);
+    return l.length ? `<div class="tx-gr"><h3>Price swings</h3>${l.join('')}</div>` : '';
+  }
+  // From the page of all sections it opens the page itself
+  function showEvery() {
+    if (opts.alone) opts.alone(); every = !every; const e = $('#tx-sig'); e.outerHTML = signalSec(); const n = $('#tx-sig'); if (!every || n.getBoundingClientRect().top < 0 || n.getBoundingClientRect().top > innerHeight * 0.7) n.scrollIntoView({ block: 'start' });
+    n.querySelector('[data-every]').focus({ preventScroll: true });
   }
 
-  window.KeynTech = { mount, unmount, redraw, intro: codeRain };
+  window.KeynTech = { mount, unmount, redraw, intro: codeRain, rating, ratingFig };
 
   // ── Ambient digit rain behind the page ───────────────────────────────────
   // Starts a few seconds after Technicals opens, across the whole width and behind
