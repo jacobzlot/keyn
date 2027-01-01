@@ -1,5 +1,5 @@
 /* ── Stock page: Options, the profit calculator (stock-options.js) ───────────
-   Titles, axes, tooltips and the table by price and day are those of the other pages (stock-kit.css, stock-pages.css).
+   Titles, axes and tooltips are those of the other pages (stock-kit.css, stock-pages.css).
    Green and red are profit and loss.
    ─────────────────────────────────────────────────────────────────────────── */
 
@@ -14,24 +14,18 @@ select.op-in { appearance: none; -webkit-appearance: none; background-image: url
 .sk-card.busy { opacity: .5; transition: opacity .15s .12s; }
 
 /* The chart, with what the trade can do beside it */
-.op-split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 64px; align-items: center; } .op-b .op-split { grid-template-columns: 320px minmax(0, 1fr); align-items: start; margin-top: 6px; }
+.op-split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 64px; align-items: center; }
 .op-fr { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; border-bottom: 1px solid var(--k-hair); font-size: 14.5px; color: var(--k-mid); } .op-fr:last-child { border-bottom-color: transparent; } .op-fr b { font-size: 15.5px; font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; } .op-fr b.up { color: var(--k-good); } .op-fr b.dn { color: var(--k-bad); }
 .op-up { fill: rgba(var(--pg-up), .14); } .op-dn { fill: rgba(var(--pg-dn), .11); } .op-l { fill: none; stroke-width: 2.75; stroke-linejoin: round; stroke-linecap: round; } .op-l.up { stroke: var(--k-good); } .op-l.dn { stroke: var(--k-bad); }
 .op-now { stroke: #98a2b3; stroke-dasharray: 3 4; } .op-fl { font-size: 13px; fill: var(--k-mute); font-variant-numeric: tabular-nums; } .op-end { fill: none; stroke: #98a2b3; stroke-width: 2; stroke-dasharray: 5 5; } .op-e { fill: var(--bg, #fff); stroke: var(--k-ink); stroke-width: 2; }
-.op-hov { pointer-events: none; } .op-pt { fill: var(--k-ink); stroke: var(--bg, #fff); stroke-width: 2.5; } .op-pt.up { fill: var(--k-good); } .op-pt.dn { fill: var(--k-bad); } #op-fig { cursor: crosshair; touch-action: pan-y; } #op-fig .pg-tip b.up { color: var(--k-good); } #op-fig .pg-tip b.dn { color: var(--k-bad); }
+.op-hov { pointer-events: none; } .op-pt { fill: var(--k-ink); stroke: var(--bg, #fff); stroke-width: 2.5; } .op-pt.up { fill: var(--k-good); } .op-pt.dn { fill: var(--k-bad); } #op-fig { cursor: crosshair; touch-action: pan-y; }
 .op-day { display: grid; grid-template-columns: 210px minmax(0, 1fr); align-items: center; gap: 20px; margin: 12px 64px 0 0; font-size: 14px; color: var(--k-mute); } .op-day b { font-weight: 600; color: var(--k-ink); }
 .op-r { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 8px; margin: 15px 0 9px; background: linear-gradient(90deg, #b692f6, var(--k-v)) left center / calc(11px + (100% - 22px) * var(--u, 0)) 8px no-repeat, linear-gradient(#eef0f3, #eef0f3) center / 100% 8px no-repeat; border-radius: 4px; cursor: pointer; } .op-r:focus { outline: 0; }
 .op-r::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 22px; height: 22px; border: 2px solid var(--k-v); border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(16,24,40,.18); cursor: ew-resize; transition: box-shadow .15s; } .op-r::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border: 2px solid var(--k-v); border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(16,24,40,.18); cursor: ew-resize; }
 .op-r::-webkit-slider-thumb:hover, .op-r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(122,47,230,.14); } .op-r:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 6px rgba(122,47,230,.14); }
 
-/* Profit by price and day */
-.op-sec { margin-top: 56px; } .op-map { min-width: 0; margin: 0; } .op-map .now th { font-weight: 600; color: var(--k-ink); } .op-map .now td { font-weight: 600; } .op-map .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
-@media (max-width: 1100px) { .op-form.one { grid-template-columns: repeat(6, minmax(0, 1fr)); } .op-form.one .op-f { grid-column: span 2; } .op-form.one .op-f.s, .op-form.one .op-f.x { grid-column: span 3; } .op-split { gap: 0 36px; grid-template-columns: minmax(0, 1fr) 250px; } .op-b .op-split { grid-template-columns: 270px minmax(0, 1fr); } .op-day { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
-@media (min-width: 761px) {
-  .op-b .op-form, .op-b .op-form.one { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 18px; } .op-b .op-form .op-f, .op-b .op-form.one .op-f { grid-column: 1 / -1; } .op-b .op-form.one .op-f:not(.s, .x, .c) { grid-column: span 1; } .op-b .op-form .op-legs { grid-template-columns: minmax(0, 1fr); }
-}
+@media (max-width: 1100px) { .op-form.one { grid-template-columns: repeat(6, minmax(0, 1fr)); } .op-form.one .op-f { grid-column: span 2; } .op-form.one .op-f.s, .op-form.one .op-f.x { grid-column: span 3; } .op-split { gap: 0 36px; grid-template-columns: minmax(0, 1fr) 250px; } .op-day { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 @media (max-width: 760px) {
   .op-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .op-form .op-f.s, .op-form .op-f.x { grid-column: 1 / -1; } .op-form .op-legs { grid-template-columns: minmax(0, 1fr); } .op-form, .op-form.one { gap: 14px 12px; margin-bottom: 26px; } .op-form.one .op-f { grid-column: span 2; } .op-form.one .op-f.s, .op-form.one .op-f.x { grid-column: 1 / -1; }
-  .op-split, .op-b .op-split { grid-template-columns: minmax(0, 1fr); gap: 26px; } .op-b .op-side { display: contents; } .op-b .op-facts { order: 3; } .op-b .op-form { margin-bottom: 0; } .op-day { margin-right: 0; } .op-sec { margin-top: 40px; } .op-in { font-size: 16px; } .op-map { font-size: 12.5px; } .op-map th:first-child { width: 54px; }
+  .op-split { grid-template-columns: minmax(0, 1fr); gap: 26px; } .op-day { margin-right: 0; } .op-in { font-size: 16px; }
 }
