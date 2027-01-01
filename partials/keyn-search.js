@@ -101,7 +101,7 @@
     ['filter', 'Stock screener', 'Filter every US stock', 'screener.html', 'filter screens tools'],
     ['candles', 'Technicals', 'Chart any stock on the whole screen', 'technicals.html', 'charts chart draw split candles technical analysis rsi signals tools'],
     ['candles', 'Four charts', 'Four stocks on one screen', 'technicals.html?split=four', 'charts split technicals'],
-    ['payoff', 'Options', 'Look up any stock’s options', 'options.html', 'calls puts chain strategies strategy tools'],
+    ['payoff', 'Options', 'Look up any stock’s options', 'options.html', 'calls puts profit calculator strategies strategy tools'],
     ['payoff', 'Option trade ideas', 'If a stock rises, falls or stays put', 'options.html#ideas', 'suggestions'],
     ['briefcase', 'Portfolio', 'Your holdings and how they are doing', 'portfolio.html', 'holdings positions'],
     ['list', 'Lists', 'Stocks you are keeping an eye on', 'portfolio.html#lists', 'watchlist'],
