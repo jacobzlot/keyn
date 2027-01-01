@@ -33,7 +33,7 @@
   function start(legs, { id = null, free = false } = {}) {
     Object.assign(B, { legs: legs.map(l => ready({ ...l })), id, free, i: 0, dv: 0, range: false }); if (!free) B.mult = 1; range();
   }
-  const show = () => { over = null; if (O.view === 'strategies') O.render(); else O.go('strategies'); };
+  const show = () => { over = null; if (O.only('strategies')) O.render(); else O.go('strategies'); };
   // another day: a ready-made strategy is set up again, one the reader changed keeps the nearest strikes
   O.heard.push(() => {
     if (!B.legs) return; const x = B.id && S.BY[B.id], legs = x && S.place(x, O.opt), free = B.free, m = B.mult;
