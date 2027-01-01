@@ -33,7 +33,7 @@
   // kinds: [[key, name]]; rows(kind): [{ find, url, ... }]; cols: columns to sort by [name, value, html, class, tip]; by: [column, 1 up or -1 down]
   function list(box, { title, tip, find, kinds, rows, cols, by }) {
     let kind = kinds[0][0], q = '', n = 12, sort = by;
-    box.innerHTML = `<div class="ol-top"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h2><span class="kv-sw" role="group" aria-label="${title}">${kinds.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('')}</span><input type="search" class="ow-find" placeholder="${find}" aria-label="${find}" autocomplete="off"></div><div data-l></div><button type="button" class="sk-read-more" data-more></button>`;
+    box.innerHTML = `<div class="ol-top"><h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr(tip)}>${title}</span></h2>${kinds.length < 2 ? '' : `<span class="kv-sw" role="group" aria-label="${title}">${kinds.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('')}</span>`}<input type="search" class="ow-find" placeholder="${find}" aria-label="${find}" autocomplete="off"></div><div data-l></div><button type="button" class="sk-read-more" data-more></button>`;
     const e = x => box.querySelector(x), more = e('[data-more]'), attr = u => K.src(u).replace(' class="k-src"', ''), cls = u => K.src(u) ? ' k-src' : '';
     const paint = () => {
       const f = cols[sort[0]][1], all = rows(kind).filter(r => !q || r.find.includes(q)).sort((a, b) => { const x = f(a), y = f(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * sort[1]; }), l = all.slice(0, n);
@@ -89,7 +89,8 @@
       const has = s => top.some(h => s.includes(h.status));
       const t10 = d.top10_pct;
       put($('ow-funds-key'), `<h2 class="sk-card-title"><span class="sk-dotted"${cx.tipAttr(`The ${top.length} biggest funds. The larger the circle, the more of the company the fund owns. The colour is what it did in the quarter.`)}>${K.said(fin(t10) && top.length > 9 ? `The 10 biggest funds own *${p100(t10, 0)}*` : `The ${top.length} biggest funds`, 'v')}</span></h2><span class="ow-key">${!known ? '' : [[['new', 'increased'], 'v', 'Bought'], [['decreased'], 's', 'Sold'], [['unchanged', null, undefined], 'n', 'No change']].map(([s, c, l]) => has(s) ? `<span><i class="${c}"></i>${l}</span>` : '').join('')}</span>`);
-      chart('ownership', 'ow-funds-chart', b => circles(b, top, q));
+      const tn = { new: 'v', increased: 'v', decreased: 's' };
+      chart('ownership', 'ow-funds-chart', b => circles(b, top.map(x => { const m = MOVE[x.status]; return { n: brief(x.name), v: x.pct_out || x.shares, p: p100(x.pct_out), c: tn[x.status] || '', tip: `<b>${esc(fund(x.name))}</b><span>${p100(x.pct_out, 2)} of the company${x.value ? `, ${cx.big(x.value)}` : ''}</span><small>${!m ? 'Change not known' : x.status === 'new' ? `Bought in during ${q}` : x.status === 'unchanged' ? `No change in ${q}` : `${m[0]} ${big(Math.abs(grew(x))).replace('+', '')} in ${q}`}</small>` }; }), `The biggest funds by how much of the company they own. The largest is ${brief(top[0].name)} with ${p100(top[0].pct_out)}`));
     }
 
     const box = $('ow-funds-all'); show('ow-funds-all', true);
@@ -128,25 +129,26 @@
     });
     return out;
   }
-  function circles(box, list, q) {
+  // list, largest first: [{ n: name, v: size, p: its figure, c: class, tip, s: the symbol of a stock's page to open }]
+  function circles(box, list, label) {
     const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 360 : 400; if (W < 80) return;
-    const c = pack(list.map(h => Math.sqrt(h.pct_out || h.shares) * 100), (H / W) ** 2 * (sm ? 1 : 1.25)), x0 = Math.min(...c.map(o => o.x - o.r)), x1 = Math.max(...c.map(o => o.x + o.r)), y0 = Math.min(...c.map(o => o.y - o.r)), y1 = Math.max(...c.map(o => o.y + o.r));
+    const c = pack(list.map(h => Math.sqrt(h.v) * 100), (H / W) ** 2 * (sm ? 1 : 1.25)), x0 = Math.min(...c.map(o => o.x - o.r)), x1 = Math.max(...c.map(o => o.x + o.r)), y0 = Math.min(...c.map(o => o.y - o.r)), y1 = Math.max(...c.map(o => o.y + o.r));
     const s = Math.min((W - 4) / (x1 - x0), (H - 4) / (y1 - y0)), h = (y1 - y0) * s + 4, X = o => W / 2 + (o.x - (x0 + x1) / 2) * s, Y = o => 2 + (o.y - y0) * s;
-    const tn = x => ({ new: 'v', increased: 'v', decreased: 's' }[x.status] || '');
-    const name = (o, x) => {
+    const name = (o, x) => {   // a name too long for its circle: the stock's symbol, or its first word
       const r = o.r * s; if (r < 25) return '';
-      const words = brief(x.name).split(' '), wide = r * (r > 50 ? 1.7 : 1.62), at = Math.min(15, Math.max(11.5, r / 4.6)), fit = Math.floor(wide / (at * 0.57)), lines = [''];
+      const words = x.n.split(' '), wide = r * (r > 50 ? 1.7 : 1.62), at = Math.min(15, Math.max(11.5, r / 4.6)), fit = Math.floor(wide / (at * 0.57)), lines = [''];
       words.forEach(w => { const l = lines[lines.length - 1]; if (!l) lines[lines.length - 1] = w; else if ((l + ' ' + w).length <= fit) lines[lines.length - 1] += ' ' + w; else lines.push(w); });
-      const ok = lines.length <= (r > 32 ? 2 : 1) && lines.every(l => l.length <= fit), n = ok ? lines : [words[0]], fs = ok ? at : Math.min(at, wide / (n[0].length * 0.57)), y = Y(o) - (n.length - 1) * fs * 0.6 - fs * 0.35;
+      const ok = lines.length <= (r > 32 ? 2 : 1) && lines.every(l => l.length <= fit), n = ok ? lines : [x.s || words[0]], fs = ok ? at : Math.min(at, wide / (n[0].length * 0.57)), y = Y(o) - (n.length - 1) * fs * 0.6 - fs * 0.35;
       if (fs < 9.5) return '';
-      return n.map((l, i) => `<text x="${f1(X(o))}" y="${f1(y + i * fs * 1.2)}" font-size="${f1(fs)}">${esc(l)}</text>`).join('') + `<text x="${f1(X(o))}" y="${f1(y + n.length * fs * 1.2 + fs * 0.12)}" font-size="${f1(at * (r > 60 ? 1.25 : 0.95))}" class="p">${p100(x.pct_out)}</text>`;
+      return n.map((l, i) => `<text x="${f1(X(o))}" y="${f1(y + i * fs * 1.2)}" font-size="${f1(fs)}">${esc(l)}</text>`).join('') + `<text x="${f1(X(o))}" y="${f1(y + n.length * fs * 1.2 + fs * 0.12)}" font-size="${f1(at * (r > 60 ? 1.25 : 0.95))}" class="p">${x.p}</text>`;
     };
-    box.innerHTML = `<svg width="${W}" height="${Math.ceil(h)}" viewBox="0 0 ${W} ${Math.ceil(h)}" class="ow-c" role="img" aria-label="The biggest funds by how much of the company they own. The largest is ${esc(brief(list[0].name))} with ${p100(list[0].pct_out)}">${c.map((o, i) => `<g data-i="${i}" class="${tn(list[i])}"><circle cx="${f1(X(o))}" cy="${f1(Y(o))}" r="${f1(Math.max(2, o.r * s - 1.25))}"/>${name(o, list[i])}</g>`).join('')}</svg>`;
+    box.innerHTML = `<svg width="${W}" height="${Math.ceil(h)}" viewBox="0 0 ${W} ${Math.ceil(h)}" class="ow-c" role="img" aria-label="${esc(label)}">${c.map((o, i) => `<g data-i="${i}" class="${list[i].c}${list[i].s ? ' go' : ''}"><circle cx="${f1(X(o))}" cy="${f1(Y(o))}" r="${f1(Math.max(2, o.r * s - 1.25))}"/>${name(o, list[i])}</g>`).join('')}</svg>`;
     const svg = box.firstChild, tip = tipFor(box, W);
+    svg.onclick = e => { const g = e.target.closest('g.go'); if (g && e.pointerType !== 'touch') location.href = `stock.html?s=${encodeURIComponent(list[+g.dataset.i].s)}`; };   // a tap shows what it is
     svg.onpointermove = svg.onpointerdown = e => {
       const g = e.target.closest('g'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); svg.classList.toggle('hot', !!g); if (!g) return tip.hide();
-      g.classList.add('on'); const i = +g.dataset.i, x = list[i], o = c[i], m = MOVE[x.status];
-      tip.show(X(o), Math.max(0, Y(o) - o.r * s - 84), `<b>${esc(fund(x.name))}</b><span>${p100(x.pct_out, 2)} of the company${x.value ? `, ${cx.big(x.value)}` : ''}</span><small>${!m ? 'Change not known' : x.status === 'new' ? `Bought in during ${q}` : x.status === 'unchanged' ? `No change in ${q}` : `${m[0]} ${big(Math.abs(grew(x))).replace('+', '')} in ${q}`}</small>`);
+      g.classList.add('on'); const i = +g.dataset.i, o = c[i];
+      tip.show(X(o), Math.max(0, Y(o) - o.r * s - 84), list[i].tip);
     };
     svg.onpointerleave = () => { svg.classList.remove('hot'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); tip.hide(); };
   }
@@ -213,7 +215,7 @@
   }
   // What moved, as ribbons as thick as the money: bought in violet, sold in grey. The same rows as the Forecast page
   function river(page, box, title, t, rows) {
-    const id = box.id + '-g', col = r => `var(--k-${r.buy ? 'v' : 'ok'})`;
+    const id = box.id + '-g', col = r => r.c || `var(--k-${r.buy ? 'v' : 'ok'})`;
     put(box, title + `<div class="kmx fcg ow-r" id="${id}"><div class="kmx-tot"><span>${t.k}</span><b>${t.v}</b>${t.s ? `<small>${t.s}</small>` : ''}</div><div class="kmx-s" id="${id}s"></div><div class="kmx-l">${rows.map((r, k) => `<div class="kmx-r" data-i="${k}"><span class="kmx-n">${r.l}${r.sub ? `<small>${r.sub}</small>` : ''}</span><span class="fcg-w"${r.who.length ? cx.tipAttr(r.who.slice(0, 12).join(', ')) : ''}>${esc(r.who.slice(0, 3).join(', '))}</span><b class="${r.buy ? 'v' : ''}">${r.v}</b></div>`).join('')}</div></div>`);
     chart(page, id + 's', b => K.split(b, { rows: rows.map(r => ({ share: r.n })), H: $(id).querySelector('.kmx-l').offsetHeight, shade: k => col(rows[k]) }));
   }
@@ -286,6 +288,6 @@
   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
   const squeeze = (p, d) => Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
 
-  Object.assign(window.KeynPages.kit, { list, brief, since });   // for stock-filings.js and stock-community.js
+  Object.assign(window.KeynPages.kit, { list, brief, since, river, circles });   // for stock-filings.js, stock-community.js and stock-fund.js
   add([funds, insiders, shorts], { ownership: loadFull, insiders: loadTrades });
 })();

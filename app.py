@@ -3296,7 +3296,7 @@ def _load_fund(sym, row, related):
                     "today": fresh, "live": today, "own": round(sum(f["kinds"].get(k, 0) for k in ("stock", "bond", "property", "commodity", "other")), 4), "swaps": f.get("swaps"),
                     "flows": [[k, *v] for k, v in sorted((f.get("flows") or {}).items())],
                     "top": [{"s": h.get("s") if h.get("s") in known else None, "n": (known.get(h.get("s")) or {}).get("name") or h["n"], "w": h["w"], "k": h["k"],
-                             "c": h.get("c"), "sec": (known.get(h.get("s")) or {}).get("sector"), "due": h.get("due"), "rate": h.get("rate")} for h in top]})
+                             "c": h.get("c"), "sec": (known.get(h.get("s")) or {}).get("sector"), "ind": (known.get(h.get("s")) or {}).get("industry"), "due": h.get("due"), "rate": h.get("rate")} for h in top]})
     out["growth"], out["dividends"], out["alike"] = f_grow.result(timeout=25), f_div.result(timeout=25), f_like.result(timeout=25)
     twin = next((r for r in (out["alike"] or {}).get("rows") or [] if out["alike"]["by"] == "stocks" and r["same"] >= 0.7), None)
     if out["times"] and out["times"] > 1 and twin:

@@ -116,6 +116,7 @@
     overview: [['overview']],
     trades: [['trades']],
     holdings: [['holdings', 'Holdings']],
+    performance: [['performance', 'Performance']],
     business: [['business', 'All'], ['about', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
     financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['growth', 'Growth'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks']],
     valuation: [['valuation-all', 'All'], ['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
@@ -262,7 +263,6 @@
     if (window.KeynViews) KeynViews.render();
     if (window.KeynPages) KeynPages.render();
     if (window.KeynOverview) KeynOverview.render();
-    if (window.KeynFund) KeynFund.render();
     if (tabsFinal) applyTabs(); else markMenus();
     const want = location.hash.slice(1);
     if (!hashDone && want && want !== tab && resolve(want) && (stockIn || !NOT_FUNDS.has(TAB_OF[resolve(want)]))) goTo(want, false);
@@ -326,7 +326,6 @@
     if (tab === 'overview') drawChart();
     partsOf(tab).forEach(p => { if (window.KeynViews) KeynViews.draw(p); if (window.KeynPages) KeynPages.draw(p); });
     if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
-    if (window.KeynFund) KeynFund.draw();
   }
 
   // ── Technicals: the page is dark while the tab is open; its Chart page is drawn by technicals.js ──
@@ -1163,7 +1162,7 @@
       fact('Industry', `<a href="list.html?industry=${encodeURIComponent(stock.industry)}">${esc(niceIndustry(stock.industry))}</a>`);
     } else fact('Industry', esc((p && p.industry) || ''));
     if (stock && stock.is_etf) {
-      const f = (prof && prof.fund) || {}, fee = (fund && fund.alike && fund.alike.me && fund.alike.me.fee) ?? f.fee; facts.length = 0;
+      const f = (prof && prof.fund) || {}; facts.length = 0;
       const every = { 52: 'Every week', 12: 'Every month', 4: 'Every quarter', 2: 'Twice a year', 1: 'Once a year' }, dv = (fund && fund.dividends) || {}, x = fund && fund.times, about = (p && p.summary) || '';
       const track = (about.match(/(?:track|performance of|results of) the ((?:[A-Z][\w&.®-]*|ex|of)(?: (?:[A-Z][\w&.®-]*|\d+|ex|of|U\.S\.))* Index)\b/) || [])[1];
       fact('Run by', f.family ? (f.site ? `<a href="https://${esc(f.site)}" target="_blank" rel="noopener">${esc(f.family)}</a>` : esc(f.family)) : '');
@@ -1175,7 +1174,6 @@
       fact('Pays dividends', dv.rows ? (dv.rows.length && (Date.now() - new Date(dv.rows[0][0])) / 864e5 < 410 ? every[dv.every] || 'Now and then' : 'No') : '');
       const beta = fund && fund.growth && fund.growth.beta;
       fact('When stocks rise 1%', beta == null ? '' : Math.abs(beta) < 0.05 ? 'Hardly moves' : `${beta < 0 ? 'Falls' : 'Rises'} about ${num(Math.abs(beta), 1)}%`);
-      fact('Fee on $10,000', fee != null ? `$${num(fee * 1e4, Math.abs(fee * 1e4 - Math.round(fee * 1e4)) > 0.05 ? 2 : 0)} a year` : '');
     }
     const text = (p && p.summary) || '';
     if (!text && !facts.length) return;
@@ -1191,7 +1189,6 @@
       el.querySelector('button').onclick = () => paint(!open);
     };
     paint(false);
-    $('sk-about-card').classList.toggle('fund', !!(stock && stock.is_etf));
     $('sk-facts').innerHTML = facts.join('');
     $('sk-facts').hidden = !facts.length;
     $('sk-about-card').hidden = false;
@@ -1780,7 +1777,6 @@
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
     if (window.KeynOverview) KeynOverview.init(ctx);
-    if (window.KeynFund) KeynFund.init(ctx);
     if (params.get('view') === 'technicals' && !location.hash) goTo('technicals', false);   // links from before Technicals was a tab
     initMenus();
     document.addEventListener('click', e => {

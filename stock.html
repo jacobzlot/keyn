@@ -83,6 +83,7 @@
             <button type="button" class="sk-nav-tab active" data-tab="overview">Overview</button>
             <button type="button" class="sk-nav-tab" data-tab="trades" hidden>Trades</button>
             <button type="button" class="sk-nav-tab" data-tab="holdings" hidden>Holdings</button>
+            <button type="button" class="sk-nav-tab" data-tab="performance" hidden>Performance</button>
             <button type="button" class="sk-nav-tab" data-tab="business">Business</button>
             <button type="button" class="sk-nav-tab" data-tab="financials">Financials</button>
             <button type="button" class="sk-nav-tab" data-tab="valuation">Valuation</button>
@@ -146,34 +147,20 @@
           </div>
         </section>
         <section class="sk-sec sk-about sk-skel" aria-hidden="true"><h2 class="sk-sec-title">About</h2><div class="sk-about-grid"><p class="sk-about-text"><i class="ksk ksk-b" style="width:100%"></i><i class="ksk ksk-b" style="width:97%"></i><i class="ksk ksk-b" style="width:99%"></i><i class="ksk ksk-b" style="width:94%"></i><i class="ksk ksk-b" style="width:58%"></i></p><div class="sk-facts"><div class="sk-fact"><b><i class="ksk" style="width:34px"></i></b><span><i class="ksk" style="width:90px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:78px"></i></b><span><i class="ksk" style="width:60px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:96px"></i></b><span><i class="ksk" style="width:104px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:58px"></i></b><span><i class="ksk" style="width:76px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:50px"></i></b><span><i class="ksk" style="width:84px"></i></span></div><div class="sk-fact"><b><i class="ksk" style="width:62px"></i></b><span><i class="ksk" style="width:140px"></i></span></div></div></div></section>
-        <!-- a fund's own sections (stock-fund.js) -->
-        <section class="sk-sec" id="fd-in" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title">What’s in the fund</h2><span class="sk-card-note" id="fd-asof"></span></div>
-          <div class="fd-two" id="fd-two">
-            <div><div class="fd-h"><h3 id="fd-lt"></h3></div><div class="fd-in"><div id="fd-ring"></div><div id="fd-key"></div></div><p id="fd-note" hidden></p></div>
-            <div id="fd-rt-w"><div class="fd-h"><h3 id="fd-rt"></h3><span id="fd-where" aria-live="polite"></span></div><div id="fd-map" hidden></div><div id="fd-ck" hidden></div><div class="kf-c" id="fd-due" hidden></div></div>
-          </div>
-          <div id="fd-reach" hidden></div>
-        </section>
-        <section class="sk-sec" id="fd-top" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#holdings" data-goto="holdings">Top 10 holdings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span class="sk-card-note" id="fd-top-n"></span></div>
-          <div class="fd-bar" id="fd-bar" aria-hidden="true"></div>
-          <div class="fd-ten" id="fd-ten"></div>
-        </section>
-        <section class="sk-sec" id="fd-ret" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title">Returns</h2><span class="sk-card-note">Dividends counted</span></div>
-          <div class="fd-dv"><div id="fd-ret-f"></div><div><table class="fd-tb" id="fd-ret-t"></table></div></div>
-        </section>
         <section class="sk-sec" id="ov-news" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title">News</h2><a class="ko-more" href="#news" data-goto="news">More news</a></div>
           <div class="ko-news" id="ov-news-list"></div>
         </section>
         <section class="sk-sec sk-skel" aria-hidden="true"><h2 class="sk-sec-title">News</h2><div class="ko-news"><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:92%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:84%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div><div class="ko-n"><i class="ksk" style="width:112px;height:76px"></i><span><b><i class="ksk" style="width:96%"></i></b><em><i class="ksk" style="width:120px"></i></em></span></div></div></section>
+        <section class="sk-sec" id="fd-top" hidden>
+          <div class="sk-sec-hdr" id="fd-top-h"><h2 class="sk-sec-title"><a class="ko-go" href="#holdings" data-goto="holdings">Top holdings<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span class="sk-card-note">Share of the fund, and the past year</span></div>
+          <div id="fd-top-c"></div><div id="fd-top-r" hidden></div>
+        </section>
         <div class="k-ad-slot" data-ad="stock" aria-label="Advertisement"></div>
         <i id="ov-mark" aria-hidden="true"></i>
         <section class="sk-sec" id="ov-yr" hidden><div id="ov-yr-fig"></div></section>
         <section class="sk-sec" id="ov-flow-sec" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="An estimate. Trading is split into buying and selling by how much the price moved, every five minutes for the last two months and every hour before that. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
+          <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" id="ov-flow-t" data-tip="An estimate. Trading is split into buying and selling by how much the price moved, every five minutes for the last two months and every hour before that. Who was behind each trade isn’t public.">Money in and out</span></h2><span id="ov-flow-sw"></span></div>
           <div class="ko-flow"><div id="ov-flow-now" class="kf-c"></div><div id="ov-flow-fig" class="kf-c"></div></div>
         </section>
         <section class="sk-sec ko-dials" id="ov-dials" hidden>
@@ -189,21 +176,20 @@
             <h2 class="sk-sec-title"><a class="ko-go" href="#valuation" data-goto="valuation">Fair value<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2>
             <div class="kd-d"></div><div class="kd-w"></div>
           </div>
+          <div class="kd" id="ov-fee" hidden>
+            <h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="What the fund takes each year, as a share of your money. Under 0.1% is very low, over 0.75% is very high.">Fee</span></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
+          <div class="kd" id="ov-swing" hidden>
+            <h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="How much the price swung up and down over the past year. The S&amp;P 500 is usually moderate.">Risk</span></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
         </section>
         <section class="sk-sec" id="ov-fin" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><a class="ko-go" href="#financials" data-goto="financials">Financials<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></h2><span id="ov-fin-sw"></span></div>
           <div id="ov-fin-g"></div>
         </section>
-        <section class="sk-sec" id="fd-like" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title" id="fd-like-t">Similar funds</h2></div>
-          <table class="fd-tb fd-like-b" id="fd-like-b"></table>
-        </section>
-        <section class="sk-sec" id="fd-lev" hidden></section>
-        <section class="sk-sec" id="fd-div" hidden>
-          <div class="sk-sec-hdr"><h2 class="sk-sec-title">Dividends</h2><span class="sk-card-note" id="fd-div-n"></span></div>
-          <div class="fd-dv"><div id="fd-div-f"></div><div><table class="fd-tb" id="fd-div-t"></table><div id="fd-div-more"></div></div></div>
-        </section>
-        <section class="sk-sec fd-money" id="fd-money" hidden><div id="fd-size"></div><div id="fd-flow"></div></section>
+        <section class="sk-sec" id="fd-like" hidden></section>
         <section class="sk-sec" id="ov-etfs" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
           <div id="ov-etfs-body"></div>
@@ -220,14 +206,16 @@
         </section>
       </div>
 
-      <!-- ══ HOLDINGS (funds only, stock-fund.js) -->
+      <!-- ══ HOLDINGS and PERFORMANCE (funds only, stock-fund.js) -->
       <div class="sk-tab" data-tab="holdings" hidden>
-        <section class="sk-card" id="fd-due2-c" hidden><div class="sk-card-hdr"><h2 class="sk-card-title">Years until the bonds are paid back</h2></div><div class="kf-c" id="fd-due2"></div></section>
-        <section class="sk-card" id="fd-all" hidden>
-          <div class="sk-card-hdr"><h2 class="sk-card-title">Holdings</h2><span class="sk-card-note" id="fd-all-n"></span></div>
-          <table class="fd-tb fd-list" id="fd-tab"></table>
-          <div id="fd-all-more"></div>
-        </section>
+        <section class="sk-card" id="fd-in" hidden><div id="fd-in-b"></div></section>
+        <section class="sk-card" id="fd-big" hidden><div class="sk-card-hdr" id="fd-big-t"></div><div id="fd-big-c"></div></section>
+        <section class="sk-card" id="fd-all" hidden></section>
+      </div>
+      <div class="sk-tab" data-tab="performance" hidden>
+        <section class="sk-card" id="fd-ret" hidden><div id="fd-ret-t"></div><div class="fd-dv"><div id="fd-ret-g"></div><div id="fd-ret-l"></div></div></section>
+        <section class="sk-card" id="fd-lev" hidden><div id="fd-lev-t"></div><div id="fd-lev-g"></div></section>
+        <section class="sk-card" id="fd-div" hidden><div id="fd-div-t"></div><div class="fd-dv"><div id="fd-div-g"></div><div id="fd-div-l"></div></div></section>
       </div>
 
       <!-- ══ TRADES (^KEYN only): the index as a model portfolio -->
