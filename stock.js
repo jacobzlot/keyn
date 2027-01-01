@@ -118,18 +118,20 @@
     holdings: [['holdings', 'Holdings']],
     business: [['business', 'All'], ['about', 'What it does'], ['moat', 'Moat'], ['phase', 'Phase'], ['management', 'Management']],
     financials: [['financials', 'All'], ['summary', 'Summary'], ['statements', 'Statements'], ['ratios', 'Ratios'], ['growth', 'Growth'], ['earnings', 'Earnings'], ['dividends', 'Dividends & buybacks']],
-    valuation: [['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
-    risk: [['risk', 'Risk level'], ['short', 'Short interest']],
-    ownership: [['ownership', 'Funds'], ['insiders', 'Insiders']],
-    technicals: [['technicals', 'Chart'], ['seasonals', 'Seasonals']],
-    options: [['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
-    news: [['news', 'News'], ['filings', 'Filings']],
+    valuation: [['valuation-all', 'All'], ['valuation', 'Fair value'], ['forecast', 'Forecast'], ['score', 'Keyn rating']],
+    risk: [['risk-all', 'All'], ['risk', 'Risk level'], ['short', 'Short interest']],
+    ownership: [['ownership-all', 'All'], ['ownership', 'Funds'], ['insiders', 'Insiders']],
+    technicals: [['technicals-all', 'All'], ['technicals', 'Chart'], ['seasonals', 'Seasonals']],
+    options: [['options-all', 'All'], ['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
+    news: [['news-all', 'All'], ['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
-  // A page made of other pages, one under the other: Business and Financials open on all of them, their menus show one at a time.
-  // Community opens on the ratings with the analysis under them.
-  const PARTS = { business: NAV.business.slice(1).map(([p]) => p), financials: NAV.financials.slice(1).map(([p]) => p), community: ['calls', 'analysis'] };
+  // "All": the pages of a tab one under the other. Every tab with a menu opens on it; the menu shows one at a time.
+  // Community has the ratings first, then the analysis.
+  const PARTS = Object.fromEntries(Object.values(NAV).filter(l => l[0][1] === 'All').map(([[all], ...l]) => [all, l.map(([p]) => p)]));
+  PARTS.community.reverse();
   const partsOf = p => PARTS[p] || [p];
+  const isOpen = p => partsOf(tab).includes(p);
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
   const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the tabs had pages
@@ -307,7 +309,7 @@
     const u = new URL(location.href);
     u.searchParams.delete('view');
     history.replaceState(null, '', u.pathname + u.search + (name === 'overview' ? '' : '#' + name));
-    setTech(top === 'technicals', name === 'technicals');
+    setTech(top === 'technicals', isOpen('technicals'));
     partsOf(name).forEach(p => { if (window.KeynViews) KeynViews.open(p); if (window.KeynPages) KeynPages.open(p); });
     if (scroll) {
       // keep the tab bar where it is unless we're already past it
@@ -319,7 +321,7 @@
   }
 
   function redrawVisible() {
-    if (tab === 'technicals') { if (txLocked) showTechRating(); else if (txOn) KeynTech.redraw(); return; }
+    if (isOpen('technicals')) { if (txLocked) showTechRating(); else if (txOn) KeynTech.redraw(); }
     if (tab === 'overview') drawChart();
     partsOf(tab).forEach(p => { if (window.KeynViews) KeynViews.draw(p); if (window.KeynPages) KeynPages.draw(p); });
     if (window.KeynOverview && tab === 'overview') KeynOverview.draw();
@@ -348,7 +350,7 @@
   function showTechRating() {
     const t = txLocked && ratings && ratings.technical;
     $('sk-tr-card').hidden = !t;
-    if (t && tab === 'technicals') renderTechChart(t);
+    if (t && isOpen('technicals')) renderTechChart(t);
   }
   function selectRange(r) {
     range = r;
@@ -427,8 +429,8 @@
     renderQuick();
     renderRangePerf();
     if (isKeyn && chartData && !morph) drawChart();   // the legend shows this quote
-    if (tab === 'forecast' && window.KeynPages) KeynPages.render();   // targets are read against the live price
-    if ((tab === 'overview' || tab === 'valuation') && window.KeynViews) KeynViews.render();
+    if (isOpen('forecast') && window.KeynPages) KeynPages.render();   // targets are read against the live price
+    if ((tab === 'overview' || isOpen('valuation')) && window.KeynViews) KeynViews.render();
   }
 
   async function loadProfile() {

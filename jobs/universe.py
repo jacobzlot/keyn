@@ -5,7 +5,7 @@ Sources (free, no key):
   - Nasdaq Trader symbol directory: every NASDAQ / NYSE / NYSE American /
     NYSE Arca / Cboe listing, with an ETF flag.
   - SEC company_tickers_exchange.json: ticker -> CIK (needed for filings).
-  - SEC submissions API: SIC code -> industry, and the sector until Yahoo's industry is known (jobs/sectors.py).
+  - SEC submissions API: SIC code -> the industry and sector until Yahoo's are known (jobs/sectors.py).
 Warrants, rights, units, preferreds, notes and test issues are skipped.
 Symbols are stored in Yahoo form (BRK.B -> BRK-B).
 """
@@ -175,7 +175,7 @@ def _write_sic(conn, batch):
     if not batch:
         return 0
     with conn.cursor() as cur:
-        cur.executemany("UPDATE tickers SET sic = %s, sec_sector = %s, industry = %s, "
+        cur.executemany("UPDATE tickers SET sic = %s, sec_sector = %s, sec_industry = %s, "
                         "updated_at = now() WHERE cik = %s", batch)
     conn.commit()
     return len(batch)

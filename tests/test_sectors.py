@@ -34,3 +34,16 @@ def test_the_kind_of_business_stays_with_the_sec_code():
     assert kind("Financial", "Industrials", ratings) == kind("Industrials", "Industrials", ratings) == "company"
     assert kind("Energy", "Utilities", "Natural Gas Transmission") == "utility"
     assert kind("Financial", None, "State Commercial Banks") == "bank"       # a table saved before the column existed
+
+
+def test_every_industry_has_one_name_of_its_own():
+    sql = (ROOT / "migrations/046_yahoo_industries.sql").read_text()
+    names = dict(re.findall(r"\('([^']+)', '([^']+)'\)", sql.split("VALUES")[1].split(") AS v")[0]))
+    assert set(names) <= set(SECTOR)
+    shown = [names.get(i, i) for i in SECTOR]
+    assert len(set(shown)) == len(shown) and not any(" - " in n for n in shown)
+
+
+def test_words_of_the_sec_industry_still_decide():
+    row = {"sector": "Real Estate", "sec_sector": "Real Estate", "industry": "Retail REITs", "sec_industry": "Real Estate Investment Trusts"}
+    assert fair_value.kind(row) == "reit"

@@ -1293,7 +1293,7 @@ def _load_analysts(sym):
 def _find_rivals(sym, k=6):
     """Symbols of the companies sym competes with, closest first: the written list (rivals.py), then the most alike
     business descriptions, and for a company without a description its own industry by size."""
-    me = _db_rows("""SELECT t.symbol, t.industry AS sic, q.market_cap::float8 AS cap, ct.summary, ct.yahoo_industry AS industry,
+    me = _db_rows("""SELECT t.symbol, t.sec_industry AS sic, q.market_cap::float8 AS cap, ct.summary, ct.yahoo_industry AS industry,
                             ct.themes
                      FROM tickers t JOIN quotes q USING (symbol) LEFT JOIN company_text ct USING (symbol)
                      WHERE t.symbol = %s""", (sym,))
@@ -1312,7 +1312,7 @@ def _find_rivals(sym, k=6):
                            FROM tickers t JOIN quotes q USING (symbol) JOIN company_text ct USING (symbol)
                            WHERE t.active AND NOT t.is_etf AND q.price IS NOT NULL AND q.market_cap >= %s
                              AND ct.summary IS NOT NULL AND t.symbol <> ALL(%s)
-                             AND (ct.yahoo_industry = %s OR t.industry = %s OR ct.themes && %s::text[])
+                             AND (ct.yahoo_industry = %s OR t.sec_industry = %s OR ct.themes && %s::text[])
                            ORDER BY ct.yahoo_industry IS DISTINCT FROM %s, abs(ln(q.market_cap) - ln(%s)) LIMIT 400""",
                         (max(5e7, me["cap"] / 200), [sym, *out], me["industry"], me["sic"], me["themes"] or [],
                          me["industry"], me["cap"]))
@@ -1320,7 +1320,7 @@ def _find_rivals(sym, k=6):
     if len(out) < 2 and me["sic"]:
         out += [r["symbol"] for r in _db_rows(
             """SELECT t.symbol FROM tickers t JOIN quotes q USING (symbol)
-               WHERE t.active AND NOT t.is_etf AND t.industry = %s AND t.symbol <> ALL(%s) AND q.price IS NOT NULL
+               WHERE t.active AND NOT t.is_etf AND t.sec_industry = %s AND t.symbol <> ALL(%s) AND q.price IS NOT NULL
                  AND q.market_cap BETWEEN %s AND %s ORDER BY abs(ln(q.market_cap) - ln(%s)) LIMIT %s""",
             (me["sic"], [sym, *out], me["cap"] / 20, me["cap"] * 20, me["cap"], 5 - len(out)))]
     return out
@@ -3567,7 +3567,7 @@ INDEX_NAMES = {"sp500": "S&P 500"}
 def _universe():
     """Every active US-listed stock (no ETFs) with the ranks the tags and lists need."""
     def load():
-        rows = _db_rows("""SELECT t.symbol, t.name, t.sector, t.industry, q.price, q.change_pct,
+        rows = _db_rows("""SELECT t.symbol, t.name, t.sector, t.industry, t.sec_industry, q.price, q.change_pct,
                                   q.market_cap::float8 AS market_cap, q.pe_ttm, q.dividend_yield,
                                   q.high_52w, q.low_52w, f.revenue_growth, f.net_margin,
                                   f.gross_margin, f.operating_margin,
@@ -3603,7 +3603,7 @@ def _universe():
 
 
 def _nice_industry(s):
-    """SEC industry names, tidied: 'Telephone Communications (No Radiotelephone)' -> 'Telephone Communications'."""
+    """Industry names, those from the SEC tidied: 'Telephone Communications (No Radiotelephone)' -> 'Telephone Communications'."""
     if not s:
         return s
     return re.sub(r"\s*\([^)]*\)", "", s).split(";")[0].replace(", NEC", "").strip()
@@ -3684,7 +3684,7 @@ def api_list():
         secs = sorted({r["sector"] for r in u if r["sector"]})
         nav = [{"label": s, "url": _list_url(sector=s, **({"sort": sort} if sort else {})), "active": s == sector} for s in secs]
     if industry:
-        rows = [r for r in rows if r["industry"] == industry]
+        rows = [r for r in rows if r["industry"] == industry] or [r for r in rows if r["sec_industry"] == industry]   # an old link
         title = _nice_industry(industry)
         sec = next((r["sector"] for r in rows if r["sector"]), None)
         sub = f"Industry in {sec}" if sec else "Industry"
@@ -3844,17 +3844,17 @@ def _business_baselines():
                           "WHERE period_end > now() - interval '4 years' ORDER BY cik, period_end"):
             hist.setdefault(r["cik"], []).append(r)
         return business_score.industry_figures(
-            {"industry": t["industry"], "sector": t["sector"], "facts": facts.get(t["cik"]),
+            {"industry": t["industry"], "sec_industry": t["sec_industry"], "sector": t["sector"], "facts": facts.get(t["cik"]),
              "mix": business_score.revenue_mix(rows.get(t["cik"], [])), "hist": hist.get(t["cik"], [])}
-            for t in _db_rows("SELECT DISTINCT cik, industry, sector FROM tickers "
+            for t in _db_rows("SELECT DISTINCT cik, industry, sec_industry, sector FROM tickers "
                               "WHERE active AND NOT is_etf AND cik IS NOT NULL AND industry IS NOT NULL"))
     return cached("business_baselines", 86400, load)
 
 
 def _load_business(sym):
-    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    t = _db_rows("SELECT cik, industry, sector, sec_industry, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
     # funds, BDCs (no industry) and blank-check shells have no operating business to describe
-    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["sec_industry"] in (None, "", "Blank Checks"):
         return None
     cik = t[0]["cik"]
     facts = _db_rows("SELECT * FROM business_facts WHERE cik = %s", (cik,))
@@ -3884,7 +3884,7 @@ def _load_business(sym):
     typical = _safe(_business_baselines) or {}   # the sector stands in where the industry has too few companies
     typical = {**typical.get(("sector", t[0]["sector"]), {}), **typical.get(("industry", t[0]["industry"]), {})}
     score = business_score.scorecard(hist, quarters, facts, mix, peer, [(c["name"], c["fell"], c["market"]) for c in crashes],
-                                     t[0]["sec_sector"], t[0]["industry"],
+                                     t[0]["sec_sector"], t[0]["sec_industry"],
                                      down_capture=down_capture, industry_worst=ind_worst,
                                      fund=fund[0] if fund else None,
                                      industry_base=typical,
@@ -3919,8 +3919,8 @@ def api_stock_business(sym):
 
 
 def _load_phase(sym):
-    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
-    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
+    t = _db_rows("SELECT cik, industry, sector, sec_industry, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["sec_industry"] in (None, "", "Blank Checks"):
         return None
     cik = t[0]["cik"]
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
@@ -3944,7 +3944,7 @@ def _load_phase(sym):
     if cur and (cur[0]["form"] or "").startswith(("20-F", "40-F")):
         hist = [dict(r, shares_diluted=n) for r, n in zip(hist, phase_score.level_splits(
             [r["shares_diluted"] for r in hist], [r.get("net_income") for r in hist]))]
-    out = phase_score.phase(hist, t[0]["sec_sector"], t[0]["industry"], currency)
+    out = phase_score.phase(hist, t[0]["sec_sector"], t[0]["sec_industry"], currency)
     if out:
         # some foreign companies (Alibaba) file dollar figures next to their own: the history is then in dollars, like
         # the financials table, whatever currency the business facts are in
@@ -3980,7 +3980,7 @@ def _moat_all():
         facts = {r["cik"]: r for r in _db_rows(
             "SELECT cik, revenue, rpo, deferred_revenue, customers, currency FROM business_facts")}
         meta = {}
-        for r in _db_rows("SELECT DISTINCT ON (cik) cik, industry, sector, sec_sector FROM tickers "
+        for r in _db_rows("SELECT DISTINCT ON (cik) cik, industry, sector, sec_industry, sec_sector FROM tickers "
                           "WHERE active AND NOT is_etf AND cik IS NOT NULL ORDER BY cik, symbol"):
             # currency only when known: a missing one must not count yen or won sales as dollars
             meta[r["cik"]] = dict(r, currency=(facts.get(r["cik"]) or {}).get("currency"))
@@ -3990,7 +3990,7 @@ def _moat_all():
         def flush():
             if cur_cik in meta and rows:
                 m = meta[cur_cik]
-                stats[cur_cik] = moat_score.stats(rows, moat_score.is_financial(m["sec_sector"], m["industry"]),
+                stats[cur_cik] = moat_score.stats(rows, moat_score.is_financial(m["sec_sector"], m["sec_industry"]),
                                                   facts.get(cur_cik))
         with db.pool().connection() as conn:
             cur = conn.cursor()
@@ -4017,13 +4017,13 @@ def _short_name(s):
 
 
 def _load_moat(sym):
-    t = _db_rows("SELECT cik, industry, sector, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
-    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["industry"] in (None, "", "Blank Checks"):
+    t = _db_rows("SELECT cik, industry, sector, sec_industry, sec_sector, is_etf FROM tickers WHERE symbol = %s", (sym,))
+    if not t or not t[0]["cik"] or t[0]["is_etf"] or t[0]["sec_industry"] in (None, "", "Blank Checks"):
         return None
-    cik, ind, sec = t[0]["cik"], t[0]["industry"], t[0]["sector"]   # sec_sector only tells the banks apart
+    cik, ind, sec = t[0]["cik"], t[0]["industry"], t[0]["sector"]   # the SEC code's only tell the banks apart
     allm = _moat_all()
     hist = _db_rows("SELECT * FROM annual_history WHERE cik = %s ORDER BY period_end", (cik,))
-    st = moat_score.stats(hist, moat_score.is_financial(t[0]["sec_sector"], ind), allm["facts"].get(cik))
+    st = moat_score.stats(hist, moat_score.is_financial(t[0]["sec_sector"], t[0]["sec_industry"]), allm["facts"].get(cik))
     ctx, label = moat_score.pick_context(allm["ctx"], ind, sec, _nice_industry(ind))
     nm = _db_rows("SELECT name FROM tickers WHERE symbol = %s", (sym,))
     out = moat_score.score(st, ctx, label, cik, allm["ref"], st is not None and moat_score.in_dollars(st, allm["meta"].get(cik)),

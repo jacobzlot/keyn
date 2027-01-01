@@ -29,7 +29,7 @@
 
   // ── Loading: the first answer lists the expiries, then the one about a month away opens ──
   const linked = window.KeynChain.fromLink(new URLSearchParams(location.search).get('trade'));   // a trade opened from options.html
-  let opt = null, req = null, want = 0, allReq = null, view = 'options', expiries = [];
+  let opt = null, req = null, want = 0, allReq = null, expiries = [];
   const got = {}, VIEWS = {}, HOST = { options: 'pg-options', chain: 'op-chain', strategies: 'op-build', finder: 'op-find', volatility: 'op-vol', activity: 'op-act' };
   const url = (path, d) => `/api/options${path}?symbol=${encodeURIComponent(cx.SYM)}${d ? '&date=' + d : ''}`, open = e => e * 1000 + CLOSE > Date.now();
   const fetchDay = d => got[d] ? Promise.resolve(got[d]) : cx.getJSON(url('', d)).then(j => {
@@ -45,22 +45,23 @@
     if (!days.length) throw new Error('empty'); return days;
   }).catch(e => { allReq = null; throw e; });
   const GONE = '<div class="pg-load">Options aren’t available right now.</div>', WAIT = '<div class="pg-load">Loading…</div>';
+  const shownNow = () => Object.keys(HOST).filter(v => !$(HOST[v]).parentNode.hidden);   // the pages on the screen: one, or all of them
   function load(v) {
-    view = v; window.KeynViews.loadPrices();
-    if (opt) return render();
+    window.KeynViews.loadPrices();
+    if (opt) return render([v]);
     put($(HOST[v]), WAIT);
     if (!req) req = fetchDay(0).then(first => {
       const d = expiries.reduce((a, e) => Math.abs(e * 1000 - Date.now() - 30 * DAY) < Math.abs(a * 1000 - Date.now() - 30 * DAY) ? e : a, expiries[0] || first.o.expirationDate);
       want = linked && expiries.includes(linked.exp) ? linked.exp : d; return fetchDay(want).catch(() => first);
-    }).then(use).catch(() => { req = null; put($(HOST[view]), GONE); });
+    }).then(use).catch(() => { req = null; shownNow().forEach(w => put($(HOST[w]), GONE)); });
   }
   function pick(d) {
-    if (d === want) return Promise.resolve(); want = d; const host = $(HOST[view]), had = host.contains(document.activeElement) && document.activeElement.matches('[data-exp]'); host.classList.add('busy');
-    return fetchDay(d).then(r => { if (want === d) use(r); }).catch(() => { if (want === d) { want = opt.exp; const b = host.querySelector('[data-exp]'); if (b) b.value = want; } }).then(() => { host.classList.remove('busy'); const b = had && host.querySelector('[data-exp]'); if (b) b.focus({ preventScroll: true }); });
+    if (d === want) return Promise.resolve(); want = d; const at = document.activeElement, hosts = shownNow().map(v => $(HOST[v])), host = hosts.find(h => h.contains(at)) || hosts[0], had = host.contains(at) && at.matches('[data-exp]'); hosts.forEach(h => h.classList.add('busy'));
+    return fetchDay(d).then(r => { if (want === d) use(r); }).catch(() => { if (want === d) { want = opt.exp; hosts.forEach(h => { const b = h.querySelector('[data-exp]'); if (b) b.value = want; }); } }).then(() => { hosts.forEach(h => h.classList.remove('busy')); const b = had && host.querySelector('[data-exp]'); if (b) b.focus({ preventScroll: true }); });
   }
   const heard = [];   // told when another day opens
   function use(r) { opt = read(r); want = opt.exp; heard.forEach(f => f()); render(); }
-  function render() { if (opt) try { VIEWS[view](); } catch (e) { console.error('[stock-options]', view, e); put($(HOST[view]), GONE); } }   // one page's bad data must not take down the others
+  function render(pages = shownNow()) { if (opt) pages.forEach(v => { try { VIEWS[v](); } catch (e) { console.error('[stock-options]', v, e); put($(HOST[v]), GONE); } }); }   // one page's bad data must not take down the others
 
   // ── The expiry day, next to each page's title ───────────────────────────
   function dayBox() {
@@ -159,7 +160,7 @@
 
   window.KeynOpt = {
     $, K, M, S: window.KeynStrategies, cx, chart, tipFor, put, show, pct, fin, state, topline, NA, DAY, f1, money, px, day, full, mid, quoted, cash, gain, tone, LOOKS, GONE, WAIT,
-    linked, get opt() { return opt; }, get view() { return view; }, VIEWS, HOST, heard, pick, all, render, drawCone, spark, words, dayBox, card, real, LATELY, lately,
+    linked, get opt() { return opt; }, only: v => shownNow().join() === v, VIEWS, HOST, heard, pick, all, render, drawCone, spark, words, dayBox, card, real, LATELY, lately,
     word: ms => day(ms, opt.far ? { month: 'short', year: 'numeric' } : undefined),   // a day on charts and in tables
     brief: c => c.far ? `${day(c.exp * 1000, { month: 'short' })} ’${String(new Date(c.exp * 1000).getUTCFullYear()).slice(2)}` : day(c.exp * 1000),   // an expiry day in little room
     go(p) { const a = document.createElement('a'); a.dataset.goto = p; document.body.append(a); a.click(); a.remove(); },   // stock.js opens the page
@@ -171,7 +172,7 @@
 
   function options() {
     const on = !!(state.S.extras && state.S.extras.put_call); Object.values(HOST).forEach(id => show(id, on));
-    if (on && opt && (view === 'options' || view === 'volatility') && !$(HOST[view]).parentNode.hidden) render();   // the prices or the bets have landed
+    if (on && opt) render(shownNow().filter(v => v === 'options' || v === 'volatility'));   // the prices or the bets have landed
   }
   add([options], Object.fromEntries(Object.keys(HOST).map(v => [v, () => load(v)])));
   $('pg-options').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) window.KeynOpt.ready(b.dataset.pick); });

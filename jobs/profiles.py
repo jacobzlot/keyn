@@ -4,7 +4,7 @@ company_profile: country, state, employees, year founded, float, short interest,
 institutional ownership, last split, dividend dates, all-time high/low and quarterly EPS
 against the estimate (Yahoo gives four quarters; earlier ones are kept, up to 20). The business summary and Yahoo industry go to company_text, with the
 investment themes tagged from them (themes.py); every run re-tags all stocks, so rule changes apply at once.
-The industry also gives each stock its sector (jobs/sectors.py).
+It gives each stock its sector and industry (jobs/sectors.py).
 
 Rolling: each run refreshes the stocks whose profile is oldest (never fetched first), up to
 PER_RUN, so every stock is refreshed about every REFRESH_DAYS. Employee counts keep the previous
@@ -169,7 +169,7 @@ def run(conn, limit=None, yahoo_get=None):
                 save(conn, batch)
                 batch = []
     save(conn, batch)
-    log(f"profiles: {done} saved, {failed} failed; themes re-tagged for {retag(conn)} stocks, sector changed for {sectors.update(conn)}")
+    log(f"profiles: {done} saved, {failed} failed; themes re-tagged for {retag(conn)} stocks, sector or industry changed for {sectors.update(conn)}")
     if symbols and failed > max(30, len(symbols) // 2):
         raise RuntimeError(f"{failed} of {len(symbols)} profiles failed")
     return done
