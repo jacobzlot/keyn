@@ -286,5 +286,6 @@
   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
   const squeeze = (p, d) => Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
 
+  Object.assign(window.KeynPages.kit, { list, brief });   // for stock-filings.js
   add([funds, insiders, shorts], { ownership: loadFull, insiders: loadTrades });
 })();

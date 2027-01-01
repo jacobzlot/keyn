@@ -27,6 +27,7 @@ from werkzeug.security import safe_join
 import business_score
 import customer_split
 import earnings_history
+import filings
 import forecast
 import funds
 import leadership
@@ -2749,55 +2750,7 @@ def api_stock_compare(sym):
     return per_viewer(json_response(out, 600), 600)
 
 
-# Filings: the company's recent SEC filings (News > Filings), straight from EDGAR. Insider forms are left
-# out: they have their own page. kind: what the reader filters by.
-FILING_FORMS = {"10-K": ("annual", "Annual report"), "20-F": ("annual", "Annual report"), "40-F": ("annual", "Annual report"),
-                "10-KT": ("annual", "Annual report"), "10-Q": ("quarterly", "Quarterly report"), "10-QT": ("quarterly", "Quarterly report"),
-                "6-K": ("news", "Company update"), "DEF 14A": ("proxy", "Proxy statement: pay, board and votes"),
-                "DEFA14A": ("proxy", "Added proxy material"), "PRE 14A": ("proxy", "Draft proxy statement"),
-                "ARS": ("annual", "Annual report to shareholders"),
-                "S-1": ("offering", "Plan to sell new shares"), "S-3": ("offering", "Registration to sell securities"),
-                "S-3ASR": ("offering", "Registration to sell securities"), "S-4": ("offering", "Shares issued for a merger"),
-                "S-8": ("offering", "Shares for employee plans"), "F-1": ("offering", "Plan to sell new shares"),
-                "F-3": ("offering", "Registration to sell securities"), "424B2": ("offering", "Prospectus for new stock or debt"),
-                "424B3": ("offering", "Prospectus for new stock or debt"), "424B4": ("offering", "Prospectus for new stock or debt"), "424B5": ("offering", "Prospectus for new stock or debt"),
-                "FWP": ("offering", "Offering terms"), "SC 13D": ("holder", "Investor with over 5%, may seek influence"),
-                "SC 13G": ("holder", "Passive investor with over 5%"), "SCHEDULE 13D": ("holder", "Investor with over 5%, may seek influence"),
-                "SCHEDULE 13G": ("holder", "Passive investor with over 5%"), "SD": ("other", "Conflict minerals report"),
-                "NT 10-K": ("annual", "Annual report will be late"), "NT 10-Q": ("quarterly", "Quarterly report will be late")}
-# what an 8-K reports, most telling first
-ITEMS_8K = (("2.02", "Earnings release"), ("1.03", "Bankruptcy"), ("4.02", "Past financials can't be relied on"),
-            ("3.01", "Delisting notice"), ("5.01", "Change of control"), ("2.01", "Bought or sold a business"),
-            ("1.05", "Cybersecurity incident"), ("2.06", "Asset write-down"), ("2.05", "Restructuring or layoffs"),
-            ("4.01", "Changed auditor"), ("5.02", "Executive or board change"), ("1.01", "Major agreement"),
-            ("1.02", "Major agreement ended"), ("2.03", "New debt"), ("2.04", "Debt due early"),
-            ("3.02", "Sold shares privately"), ("3.03", "Change to shareholder rights"), ("5.07", "Shareholder vote results"),
-            ("5.03", "Bylaws changed"), ("7.01", "Investor update"), ("8.01", "Other news"))
-FILINGS_MAX = 150
-
-
-def _filing_rows(recent, cik):
-    """EDGAR's column lists -> the rows the page shows, newest first."""
-    out, col = [], lambda k: recent.get(k) or []
-    for form, filed, period, acc, doc, items in zip(col("form"), col("filingDate"), col("reportDate"),
-                                                     col("accessionNumber"), col("primaryDocument"), col("items")):
-        base, amended = (form[:-2], True) if form.endswith("/A") else (form, False)
-        if base == "8-K":
-            have = set((items or "").split(","))
-            names = [n for k, n in ITEMS_8K if k in have]
-            kind, title = ("earnings" if "2.02" in have else "news"), " and ".join(names[:2]) or "Company update"
-        elif base in FILING_FORMS:
-            kind, title = FILING_FORMS[base]
-        else:
-            continue
-        folder = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/"
-        out.append({"form": form, "kind": kind, "title": title + (" (amended)" if amended else ""), "filed": filed,
-                    "period": period or None, "url": folder + (doc or "")})
-        if len(out) >= FILINGS_MAX:
-            break
-    return out
-
-
+# Filings: the company's recent SEC filings (News > Filings), straight from EDGAR (filings.py says what each one is)
 def _submissions(name):
     """One of EDGAR's lists of a company's filings, or None when there is none."""
     from jobs.common import SEC_UA
@@ -2823,13 +2776,15 @@ def _load_filings(sym):
     d = _submissions(f"CIK{int(cik):010d}.json")
     if d is None:
         return None
-    rows = _filing_rows((d.get("filings") or {}).get("recent") or {}, cik)
+    rows, bonds = filings.rows((d.get("filings") or {}).get("recent") or {}, cik)
     old = _cik_before(cik)
-    if old and len(rows) < FILINGS_MAX:
+    if old and len(rows) < filings.MAX:
         have = {r["url"].split("/")[-2] for r in rows}   # filed under both numbers at once
-        past = _filing_rows(((_submissions(f"CIK{old:010d}.json") or {}).get("filings") or {}).get("recent") or {}, old)
-        rows = sorted(rows + [r for r in past if r["url"].split("/")[-2] not in have], key=lambda r: r["filed"], reverse=True)[:FILINGS_MAX]
-    return {"symbol": sym, "filings": rows,
+        past = filings.rows(((_submissions(f"CIK{old:010d}.json") or {}).get("filings") or {}).get("recent") or {}, old)[0]
+        rows = sorted(rows + [r for r in past if r["url"].split("/")[-2] not in have], key=lambda r: r["filed"], reverse=True)[:filings.MAX]
+    by = sorted({r["by"] for r in rows if r.get("by")})
+    names = _safe(_db_rows, "SELECT filer_cik, max(filer_name) AS name FROM inst_filings WHERE filer_cik = ANY(%s) GROUP BY 1", (by,)) if by else []
+    return {"symbol": sym, "filings": filings.named(rows, {r["filer_cik"]: r["name"] for r in names or []}), "bonds": bonds,
             "all_url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={int(cik):010d}"}
 
 
@@ -2839,7 +2794,7 @@ def api_stock_filings(sym):
     if not db.enabled():
         return jsonify({"error": "database not configured"}), 503
     try:
-        out = cached(f"filings:{sym}", 1800, lambda: _load_filings(sym))
+        out = cached(f"filings:2:{sym}", 1800, lambda: _load_filings(sym))
     except Exception as e:
         log.warning("filings %s: %s: %s", sym, type(e).__name__, e)
         return error_response(e)
