@@ -523,19 +523,17 @@
     const st = MONTHS.map((_, i) => { const v = done.filter(x => x.m === i).map(x => x.r); return { n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, up: v.filter(x => x > 0).length }; });
     const good = st.map((s, i) => ({ ...s, i })).filter(s => s.n >= 3);
     if (good.length < 12) { young = true; cx.changed(); if (location.hash === '#seasonals') location.hash = 'technicals'; return; }   // no such page after all
-    const ci = new Date().getMonth();
-    const mx = Math.max(...seas.map(x => Math.abs(x.r)), 0.01), cap = Math.min(mx, 0.2);
-    const cell = (v, x) => fin(v) ? `<td class="${v >= 0 ? 'up' : 'dn'}${x && x.live ? ' live' : ''}" style="--a:${(Math.min(1, Math.abs(v) / cap) * 0.62 + 0.06).toFixed(2)}"${x && x.live ? ' title="Month so far"' : ''}>${spct(v, 1).replace('%', '')}</td>` : '<td class="na"></td>';
+    const top = good.reduce((a, b) => b.avg > a.avg ? b : a);
+    const cap = Math.min(Math.max(...seas.map(x => Math.abs(x.r)), 0.01), 0.2);
+    const cell = x => x ? `<td class="${x.r >= 0 ? 'up' : 'dn'}${x.live ? ' live' : ''}" style="--a:${(Math.min(1, Math.abs(x.r) / cap) * 0.62 + 0.06).toFixed(2)}"${x.live ? ' title="Month so far"' : ''}>${spct(x.r).replace('%', '')}</td>` : '<td class="na"></td>';
     const total = y => { const v = seas.filter(x => x.y === y); return v.length > 1 ? v.reduce((a, x) => a * (1 + x.r), 1) - 1 : null; };
-    put(el, `${topline('Seasonals')}
-      <div class="kv-panel" id="pg-seas-chart"></div>
-      <div class="kv-panel"><h3 class="kf-t">Every month, in %</h3><div class="sk-table-wrap"><table class="pg-heat"><thead><tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>
-      ${years.map(y => `<tr><th>${y}</th>${MONTHS.map((_, i) => { const x = seas.find(z => z.y === y && z.m === i); return cell(x && x.r, x); }).join('')}${(v => `<td class="pg-yr ${cls(v)}">${spct(v, 0).replace('%', '')}</td>`)(total(y))}</tr>`).join('')}
-      <tr class="avg"><th>Average</th>${st.map(s => cell(s.avg)).join('')}<td></td></tr><tr class="ups"><th>Years up</th>${st.map(s => `<td>${s.n ? Math.round(s.up / s.n * 100) + '%' : ''}</td>`).join('')}<td></td></tr></tbody></table></div></div>`);
-    const back = Math.max(...st.map(x => x.n));
-    chart('seasonals', 'pg-seas-chart', b => K.figure(b, { title: 'Average by month', tip: `The average price change in each month over the last ${back} years, without dividends. What happened before may not happen again.`,
-      read: i => { const k = i == null ? ci : i; return [{ k: FULL[k], v: spct(st[k].avg, 1), c: cls(st[k].avg), d: `up in ${st[k].up} of ${st[k].n} years` }]; },
-      draw: (box, pick) => K.cols(box, { items: MONTHS.map(m => ({ l: box.clientWidth < 460 ? m[0] : m })), series: [{ v: st.map(x => x.avg), look: 'soft' }], axis: v => spct(v), top: k => spct(st[k].avg, 1), H: 250, label: 'Average return by calendar month', pick }) }));
+    const back = Math.max(...st.map(x => x.n)), tip = cx.tipAttr(`The average price change in each month over the last ${back} years, without dividends. What happened before may not happen again.`);
+    put(el, `${topline(top.avg > 0 ? `${cx.SYM} does best in *${FULL[top.i]}*` : `${cx.SYM} usually *falls* in every month`, '', top.avg > 0 ? 'good' : 'bad', `<span class="sk-dotted" tabindex="0"${tip}>Average of ${back} years</span>`)}
+      <div class="kf-c" id="pg-seas-chart"></div>
+      <h3 class="kf-t pg-heat-t">Every month, in %</h3><div class="sk-table-wrap"><table class="pg-heat"><thead><tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>
+      ${years.map(y => `<tr><th>${y}</th>${MONTHS.map((_, i) => cell(seas.find(z => z.y === y && z.m === i))).join('')}${(v => `<td class="pg-yr ${cls(v)}">${spct(v, 0).replace('%', '')}</td>`)(total(y))}</tr>`).join('')}</tbody></table></div>`);
+    const H = () => innerWidth < 760 ? 240 : 320, small = b => b.clientWidth < 460;
+    chart('seasonals', 'pg-seas-chart', b => K.cols(b, { items: MONTHS.map(m => ({ l: small(b) ? m[0] : m })), series: [{ v: st.map(x => x.avg), look: 'move' }], axis: small(b) ? null : v => spct(v), top: k => small(b) ? '' : spct(st[k].avg, 1), H: H(), label: 'Average price change by calendar month' }));
   }
 
   // ── Filings ─────────────────────────────────────────────────────────────

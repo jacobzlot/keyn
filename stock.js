@@ -344,14 +344,14 @@
     txOn = chart;
     hoverI = null; sel = null; setHover(null);
     if (chart) {
-      KeynTech.mount($('tx'), { symbol: SYM, money, onHover: setHover, parts: TECH_PARTS, onLocked: () => { txLocked = true; showTechRating(); } });
+      KeynTech.mount($('tx'), { symbol: SYM, money, onHover: setHover, onLocked: () => { txLocked = true; showTechRating(); } });
     } else KeynTech.unmount();
   }
   // The Technicals view shows the rating itself; where it's locked, the free rating card stands in
   function showTechRating() {
     const t = txLocked && ratings && ratings.technical;
-    $('sk-tr-card').hidden = !t;
-    if (t && isOpen('technicals')) renderTechChart(t);
+    const c = $('sk-tr-card'); c.hidden = !t; if (!t || !isOpen('technicals')) return;
+    if (!c.innerHTML) c.innerHTML = KeynTech.rating(t); KeynTech.ratingFig(t);
   }
   function selectRange(r) {
     range = r;
@@ -1458,25 +1458,10 @@
   let ratings = null;
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
-  // technical rating pillars (technical.py): [name, raw -> text, explanation]; raw is technical_ratings.raw
-  const sgnPct = v => { const n = Math.round(v * 100); return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`; };
-  // no text without the stock's own measure; without the S&P 500's, just no comparison
-  const vsSpy = (v, spy, f, what) => Number.isFinite(v) ? `${f(v)} ${what}${Number.isFinite(spy) ? ` (S&P 500 ${f(spy)})` : ''}` : '';
-  const TECH_PARTS = {
-    trend: ['Trend', r => vsSpy(r.trend200, r.spy_trend200, sgnPct, 'vs its 200-day average'),
-      'Is the price above its long-term average, and is that average rising? Judged next to the S&P 500.'],
-    momentum: ['Momentum', r => vsSpy(r.r6, r.spy_r6, sgnPct, 'over 6 months'),
-      'What it gained over 3, 6 and 12 months. Judged next to the S&P 500.'],
-    high: ['Near its high', r => vsSpy(r.high, r.spy_high, v => `${Math.round(v * 100)}%`, 'of its 52-week high'),
-      'How close the price is to its highest close of the past year. Judged next to the S&P 500.'],
-    risk: ['Risk', r => Number.isFinite(r.vol) ? `Moves ${Math.round(r.vol * 100)}% a year` : '',
-      'Only the wildest fifth of stocks lose points here. Calm ones gain nothing extra.'],
-  };
-
   async function loadRatings() {
     if (isOther) return;
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
-    renderTech(ratings.technical);
+    showTechRating();
     renderBadge(ratings.keyn);
     updateTabs();
   }
@@ -1505,72 +1490,7 @@
     el.setAttribute('aria-label', `Keyn Rating ${k.label}, ${k.score} out of 10`);
     el.hidden = false;
   }
-  function renderTech(t) {
-    if (!t) return;
-    $('sk-tr-asof').textContent = `Updated ${date(t.as_of)}`;
-    $('sk-tr-parts').innerHTML = Object.entries(TECH_PARTS).map(([k, [name, , tip]]) => {
-      const p = t.parts && t.parts[k];
-      if (p == null || !t.raw) return '';
-      // risk only ever takes points away (technical.py), so it isn't a rank against other stocks
-      const rank = k === 'risk' ? (p >= 0.999 ? 'No deduction' : `Docked <b>${Math.round((1 - p) * 100)}%</b>`)
-        : `Beats <b>${Math.round(p * 100)}%</b>`;
-      return `<div class="sk-tx-c"><b class="sk-dotted"${tipAttr(tip)}>${name}</b>
-        <div class="sk-gx-bar ${p >= 0.6 ? 'up' : p < 0.4 ? 'dn' : ''}"><i style="width:${Math.max(2, p * 100)}%"></i></div><span class="sk-gx-p">${rank}</span></div>`;
-    }).join('');
-    const b = t.backtest || {}, br = b.beat_6m || {};
-    $('sk-tr-note').innerHTML = `Uses the share price only, so it says nothing about the business. In ${b.period} tests, stocks rated <b>Strong Buy</b> beat the typical stock over the next 6 months <b>${Math.round((br['Strong Buy'] || 0) * 100)}%</b> of the time and those rated <b>Strong Sell</b> only <b>${Math.round((br['Strong Sell'] || 0) * 100)}%</b>. The edge was smaller among the largest companies.`;
-    showTechRating();
-  }
-
-  function renderTechChart(t) {
-    const h = t.history || [];
-    const box = $('sk-tr-chart');
-    if (h.length < 2) { box.innerHTML = ''; return; }
-    const small = innerWidth < 760;
-    const W = small ? 1000 : Math.max(700, Math.round(box.clientWidth || 1000));   // 1:1 on wide screens so labels keep their size
-    const H = small ? 520 : 260, L = 0, R = small ? 250 : 110, T = 12, B = H - (small ? 60 : 30);
-    const fs = small ? 28 : 12;
-    const n = h.length;
-    const X = i => L + i / (n - 1) * (W - L - R);
-    const Y = v => T + (5 - v) / 4 * (B - T);
-    const line = h.map(([, r], i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join('');
-    const bands = RT_ZONES.map(([l, a, b], i) => `${i ? `<line x1="0" x2="${W - R + 8}" y1="${Y(a)}" y2="${Y(a)}" class="sk-tc-gl"/>` : ''}
-      <text x="${W - R + 18}" y="${(Y(a) + Y(b)) / 2 + fs * 0.35}" class="sk-tc-zl" style="font-size:${fs}px">${l}</text>`).join('');
-    // month ticks: first trading day of each month, thinned on phones
-    const ticks = [];
-    h.forEach(([d], i) => { if (i && d.slice(5, 7) !== h[i - 1][0].slice(5, 7)) ticks.push(i); });
-    const every = small ? 3 : 1;
-    const mon = d => new Date(d + 'T12:00:00Z').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
-    const xl = ticks.filter((_, k) => k % every === every - 1 || every === 1).map(i => `<text x="${X(i)}" y="${H - (small ? 12 : 6)}" class="sk-tc-xl" style="font-size:${fs}px">${mon(h[i][0])}</text>`).join('');
-    const last = h[n - 1];
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Technical rating over the past year">
-      <defs><linearGradient id="sk-tc-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2fe6" stop-opacity="0.14"/><stop offset="1" stop-color="#7a2fe6" stop-opacity="0"/></linearGradient></defs>
-      ${bands}
-      <line x1="0" x2="${W - R + 8}" y1="${B}" y2="${B}" class="sk-tc-gl base"/>
-      <path d="${line}L${X(n - 1)},${B}L${X(0)},${B}Z" fill="url(#sk-tc-area)"/>
-      <path d="${line}" class="sk-tc-line"/>
-      <circle cx="${X(n - 1)}" cy="${Y(last[1])}" r="${small ? 9 : 4.5}" class="sk-tc-pt"/>
-      <line class="sk-tc-x" y1="${T}" y2="${B}" x1="0" x2="0" visibility="hidden"/>
-      ${xl}
-    </svg><div class="sk-moat-tip" hidden></div>`;
-    const svg = box.querySelector('svg'), tip = box.querySelector('.sk-moat-tip'), cross = box.querySelector('.sk-tc-x');
-    box.onmousemove = e => {
-      const r = svg.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width * W;
-      if (x > W - R) { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
-      const i = Math.max(0, Math.min(n - 1, Math.round(x / (W - L - R) * (n - 1))));
-      const [d, v] = h[i];
-      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
-      tip.hidden = false;
-      tip.textContent = `${date(d)}: ${v.toFixed(2)} ${RT_ZONES.find(([, a, b]) => v >= a && (v < b || b === 5))[0]}`;
-      const br = box.getBoundingClientRect();
-      tip.style.left = `${X(i) / W * r.width + r.left - br.left}px`;
-      tip.style.top = `${Y(v) / H * r.height + r.top - br.top - 14}px`;
-    };
-    box.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
-  }
-
-  // ── Sections: every data point against the sector, summed up per section (/api/stock/<sym>/sections) ──
+  // ── Every data point against the sector, summed up per section (/api/stock/<sym>/sections); the rating page reads it ──
   let sections = null;
   async function loadSections(n = 0) {
     if (isOther) return;
@@ -1579,44 +1499,7 @@
       return;
     }
     if (!sections || !(sections.sections || []).some(x => x.score != null)) { sections = null; return; }
-    renderSections();
     updateTabs();
-  }
-  const secCls = v => v == null ? '' : v >= 60 ? 'up' : v < 40 ? 'dn' : 'mid';
-  function dpVal(v, fmt, nm) {
-    if (nm) return '<span class="sk-sx-nm" data-tip="Not meaningful: the earnings or cash flow behind this multiple are negative, which ranks below every profitable peer." tabindex="0">NM</span>';
-    if (v == null || !isFinite(v)) return NA;
-    if (fmt === 'x') return (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(Math.abs(v) >= 10 ? 1 : 2)) + '×';
-    if (fmt === 'pct' || fmt === 'pp') return (Math.abs(v) >= 10 ? (v * 100).toFixed(0) : (v * 100).toFixed(1)).replace(/^-0\.0$/, '0.0') + '%';
-    if (fmt === 'int') return v.toFixed(0);
-    return v.toFixed(2);
-  }
-  function dpDiff(r) {
-    const d = r.diff;
-    if (d == null || !isFinite(d)) return NA;
-    const good = r.better === 'high' ? d > 0 : d < 0, cls = Math.abs(d) < (r.fmt === 'pct' || r.fmt === 'pp' ? 5e-4 : 1e-9) ? '' : good ? 'sk-up' : 'sk-dn';
-    let txt;
-    if (r.fmt === 'pct' || r.fmt === 'pp') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 100 ? Math.abs(d * 100).toFixed(0) : Math.abs(d * 100).toFixed(1)} pts`;
-    else if (r.fmt === 'int') txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(0)}`;
-    else txt = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d * 100) >= 1000 ? num(Math.abs(d * 100), 0) : Math.abs(d * 100).toFixed(0)}%`;
-    return `<span class="${cls}">${txt}</span>`;
-  }
-  // One table per tab: every <section data-sec="…"> holds that section's data points against the sector
-  function renderSections() {
-    const d = sections;
-    document.querySelectorAll('[data-sec]').forEach(el => {
-      const x = (d.sections || []).find(y => y.key === el.dataset.sec), rows = x && x.score != null ? x.rows.filter(r => r.score != null || r.value != null) : [];
-      el.hidden = !rows.length;
-      if (!rows.length) return;
-      const tip = `Each data point is scored 0 to 100 against ${num(d.peers, 0)} ${d.sector} stocks worth $300M or more. 50 is the typical peer and higher is always better, so a low P/E or low debt scores high. NM (a loss) ranks below every profitable peer.`;
-      el.innerHTML = `<div class="sk-card-hdr"><h2 class="sk-card-title">${esc(x.name)} vs. ${esc(d.sector)} stocks</h2>
-          <span class="sk-card-note"><b class="sk-sx-tot ${secCls(x.score)}">${x.score}/100</b> <span class="sk-dotted"${tipAttr(tip)}>better than ${x.score}% of peers</span></span></div>
-        <div class="sk-sx-wrap"><table class="sk-sx-tbl"><thead><tr><th>Data point</th><th class="r">${esc(SYM)}</th><th class="r">Sector median</th><th class="r">Difference</th><th class="sc">Score</th></tr></thead><tbody>`
-        + rows.map(r => `<tr><td><span class="sk-dotted"${tipAttr(r.tip + (r.better === 'low' ? ' Lower scores higher.' : ''))}>${esc(r.name)}</span></td>
-          <td class="r"><b>${dpVal(r.value, r.fmt, r.nm)}</b></td><td class="r sk-flat">${dpVal(r.median, r.fmt)}</td><td class="r">${dpDiff(r)}</td>
-          <td class="sc">${r.score == null ? NA : `<span class="sk-sx-sc ${secCls(r.score)}"><span class="sk-sx-bar"><i style="width:${Math.max(2, r.score)}%"></i></span><b>${r.score}</b></span>`}</td></tr>`).join('')
-        + '</tbody></table></div>';
-    });
   }
 
   // Every metric against the industry; the Ratios, Growth, Fair value, Risk and Moat pages all read it

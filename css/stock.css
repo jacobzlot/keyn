@@ -485,16 +485,6 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 
 /* ── Ratings tab ───────────────────────────────────────────────────────── */
 .sk-tab .sk-score { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
-.sk-tr-chart { position: relative; margin-top: 36px; }
-.sk-tr-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.sk-tc-gl { stroke: #eceef1; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.sk-tc-gl.base { stroke: #d0d5dd; }
-.sk-tc-zl { fill: #a3a8b2; font-family: inherit; }
-.sk-tc-xl { fill: #a3a8b2; font-family: inherit; text-anchor: middle; }
-.sk-tc-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.sk-tc-pt { fill: var(--accent); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.sk-tc-x { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-.sk-tr-parts { margin-top: 28px; }
 .sk-tr-note { font-size: 12.5px; line-height: 1.55; color: #86868b; margin-top: 18px; max-width: 760px; }
 .sk-tr-note b { color: rgba(16,24,40,0.85); }
 
@@ -586,39 +576,13 @@ body { overflow: visible; overflow-x: clip; height: auto; min-height: 100%; }
 .sk-kx-t { font-size: 18px; font-weight: 600; letter-spacing: -0.015em; margin-bottom: 8px; }
 
 /* Technical rating: four measures */
-.sk-tx { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.sk-tx-c { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px; border: 1px solid #e6e8ec; border-radius: 14px; }
-.sk-tx-c > b { align-self: flex-start; font-size: 14px; font-weight: 600; text-decoration-color: rgba(134, 134, 139, 0.6); text-underline-offset: 3px; }
 /* Sections: data points vs. sector */
-.sk-sx-bar { align-self: stretch; display: block; height: 4px; border-radius: 2px; background: #eef0f3; overflow: hidden; }
-.sk-sx-bar i { display: block; height: 100%; border-radius: 2px; background: #98a2b3; }
-.up > .sk-sx-bar i, .sk-sx-sc.up .sk-sx-bar i { background: var(--green); }
-.dn > .sk-sx-bar i, .sk-sx-sc.dn .sk-sx-bar i { background: var(--red); }
-.sk-sx-wrap { overflow-x: auto; }
-.sk-sx-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.sk-sx-tbl th { font-size: 12px; font-weight: 600; color: #86868b; text-align: left; padding: 8px 10px; border-bottom: 1px solid #eceef1; white-space: nowrap; }
-.sk-sx-tbl td { padding: 9px 10px; border-bottom: 1px solid #f2f4f7; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sk-sx-tbl .r { text-align: right; }
-.sk-sx-tbl .sc { width: 150px; }
-.sk-sx-sc { display: flex; align-items: center; gap: 8px; }
-.sk-sx-sc .sk-sx-bar { flex: 1; min-width: 60px; align-self: center; }
-.sk-sx-sc b { width: 24px; text-align: right; font-size: 13px; }
-.sk-sx-sc.up b { color: var(--green); }
-.sk-sx-sc.dn b { color: var(--red); }
-.sk-sx-nm { color: #b42318; font-weight: 600; cursor: help; }
 @media (max-width: 760px) {
-  .sk-sx-tbl .sc { width: 96px; }
-  .sk-sx-tbl th, .sk-sx-tbl td { padding: 8px 6px; }
 }
-.sk-tr-ht { margin: 36px 0 0; }
-.sk-tr-ht + .sk-tr-chart { margin-top: 12px; }
 
 @media (max-width: 1100px) {
-  .sk-tx { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .sk-tx { gap: 8px; }
-  .sk-tx-c { padding: 14px; }
 }
 
 /* ── Keyn Top Rated index: holdings (Overview) ── */

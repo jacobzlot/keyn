@@ -19,8 +19,6 @@ em.dn { color: var(--red); }
 .sk-ranklink { color: var(--k-mute); font-weight: 500; text-decoration: none; margin-left: 12px; }
 .sk-ranklink:hover { color: var(--accent); }
 #pg-fc-firms .sk-ranklink { margin-left: 0; }
-.sk-sx-tot { font-size: 15px; margin-right: 4px; color: var(--text); }
-.sk-sx-tot.up { color: var(--green); } .sk-sx-tot.dn { color: var(--red); }
 
 /* Charts */
 .pg-chart { position: relative; min-height: 200px; }
@@ -79,9 +77,7 @@ em.dn { color: var(--red); }
 .pg-heat td.live { outline: 1.5px dashed var(--k-mute); outline-offset: -2px; }
 .pg-heat td.pg-yr { font-weight: 600; background: none; }
 .pg-heat td.pg-yr.up { color: var(--k-good); } .pg-heat td.pg-yr.dn { color: var(--k-bad); }
-.pg-heat .avg th, .pg-heat .avg td { font-weight: 600; color: var(--k-ink); }
-.pg-heat .avg > * { border-top: 8px solid transparent; background-clip: padding-box; height: 46px; }
-.pg-heat .ups td { color: var(--k-mute); }
+.pg-heat-t { margin-top: 48px; }
 
 /* Filings */
 .pg-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
