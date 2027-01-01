@@ -33,7 +33,12 @@
   }
   const barsURL = (sym, r, iv) => `${path(sym)}/technicals/bars?range=${r}${picked(r, iv) ? '&interval=' + iv : ''}&warm=1`;
   // the nearest two prices each way where it turned before
-  function swings(data) { const L = data.levels, two = (a, side) => a.filter(x => x.kind === 'swing').slice(0, 2).map(x => ({ ...x, side })); return [...two(L.resistances, 'res'), ...two(L.supports, 'sup')]; }
+  // Two prices on each side where it turned before: those it turned at most often within 25%, or the nearest when none is that close.
+  // The lines on the chart, the guide and the page under it all go by this order
+  function swings(data) {
+    const p = data.price, off = x => Math.abs(x.price / p - 1), two = (a, side) => { const l = (a || []).filter(x => x.kind === 'swing' && x.price > 0), near = l.filter(x => off(x) < 0.25).sort((x, y) => (y.touches || 0) - (x.touches || 0) || off(x) - off(y)); return (near.length ? near : l.slice(0, 1)).slice(0, 2).map(x => ({ ...x, side })); };
+    return [...two(data.levels.resistances, 'res'), ...two(data.levels.supports, 'sup')];
+  }
   function fromDays(data, key) {
     const s = data.series, D = s.d, tol = Math.max((data.volatility.atr_pct || 1) * 0.6, 0.8) / 100;
     const turn = (() => { const out = [], n = s.c.length; for (let i = Math.max(5, n - 252); i < n - 4; i++) { const w = (a, f) => f(...a.slice(i - 5, i + 6)); if (s.h[i] === w(s.h, Math.max)) out.push([i, s.h[i]]); if (s.l[i] === w(s.l, Math.min)) out.push([i, s.l[i]]); } return out; })();

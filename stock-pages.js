@@ -528,7 +528,7 @@
     const cell = x => x ? `<td class="${x.r >= 0 ? 'up' : 'dn'}${x.live ? ' live' : ''}" style="--a:${(Math.min(1, Math.abs(x.r) / cap) * 0.62 + 0.06).toFixed(2)}"${x.live ? ' title="Month so far"' : ''}>${spct(x.r).replace('%', '')}</td>` : '<td class="na"></td>';
     const total = y => { const v = seas.filter(x => x.y === y); return v.length > 1 ? v.reduce((a, x) => a * (1 + x.r), 1) - 1 : null; };
     const back = Math.max(...st.map(x => x.n)), tip = cx.tipAttr(`The average price change in each month over the last ${back} years, without dividends. What happened before may not happen again.`);
-    put(el, `${topline(top.avg > 0 ? `${cx.SYM} does best in *${FULL[top.i]}*` : `${cx.SYM} usually *falls* in every month`, '', top.avg > 0 ? 'good' : 'bad', `<span class="sk-dotted" tabindex="0"${tip}>Average of ${back} years</span>`)}
+    put(el, `${topline(top.avg > 0 ? `${cx.SYM} has done best in *${FULL[top.i]}*` : `${cx.SYM} has *fallen* in every month on average`, '', top.avg > 0 ? 'good' : 'bad', `<span class="sk-dotted" tabindex="0"${tip}>Average of ${back} years</span>`)}
       <div class="kf-c" id="pg-seas-chart"></div>
       <h3 class="kf-t pg-heat-t">Every month, in %</h3><div class="sk-table-wrap"><table class="pg-heat"><thead><tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>
       ${years.map(y => `<tr><th>${y}</th>${MONTHS.map((_, i) => cell(seas.find(z => z.y === y && z.m === i))).join('')}${(v => `<td class="pg-yr ${cls(v)}">${spct(v, 0).replace('%', '')}</td>`)(total(y))}</tr>`).join('')}</tbody></table></div>`);

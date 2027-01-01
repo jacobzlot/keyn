@@ -45,7 +45,7 @@
 
   // ── Opening and closing ──────────────────────────────────────────────────
   function mount(el, o) {
-    root = el; opts = { ...o }; solo = !!opts.solo; page = solo ? null : opts.symbol; pg = null; if (!solo) codeRain();
+    root = el; opts = { ...o }; every = false; solo = !!opts.solo; page = solo ? null : opts.symbol; pg = null; if (!solo) codeRain();
     if (solo && !opts.symbol) { if (!asked) split.kind = 'one'; split.cells = []; }   // an empty desk
     root.innerHTML = skeleton(); addEventListener('popstate', onPop); 
     // Several charts come back as they were left, with the one in the address in use. at: which of them it is
@@ -249,7 +249,7 @@
     const t = e.target, d = k => { const b = t.closest(`[data-${k}]`); return b ? b.dataset[k] : null; };
     if (solo && t.closest('.tc.blank')) return find1st();   // an empty chart: the next ticker typed is for it
     const db = t.closest('.tx-db'); if (db) { const id = db.parentNode.dataset.dd; if (id === 'set') studiesMenu(); if (id === 'vs') compareMenu(); if (id === 'al') { say(''); alertsMenu(); if (!menuOpen('al') && KEEP) KEEP.seen(); } menu(id); if (id === 'al' && menuOpen('al') && !narrow() && KEEP.state.on) $('.tx-af input').focus(); if (id === 'vs' && menuOpen('vs') && !vs.length && !narrow()) vsFind.input.focus(); return; }
-    if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
+    if (d('every') != null) return showEvery(); if (d('split')) return setSplit(d('split')); if (d('link')) { const k = d('link'); split[k] = !split[k]; if (split.same && k === 'same') change(cur.sym); if (!split.cross) cells.forEach(c => c.chart && c.chart.cross(null)); save(); return sync(); }
     if (d('noal')) return dropAlert(+d('noal')); if (d('nosay') != null) { const was = noteFor; note(''); if (was) KEEP.seen(); return notice(); } if (d('go') && full && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); menu(); return change(d('go')); }
     if (d('vs')) return against(d('vs'), t.closest('[data-vs]').dataset.n); if (d('unvs')) return against(d('unvs'));
     if (d('range')) return setRange(d('range')); if (d('iv')) return setIv(d('iv'));
@@ -281,9 +281,8 @@
         const c = src.s.c, i = c.length - 1, a = src.s.sma50 && src.iv === '1d' ? src.s.sma50 : M.sma(c, 50), b = src.s.sma200 && src.iv === '1d' ? src.s.sma200 : M.sma(c, 200), u = src.unit, g = (v, n) => { const d = (c[i] / v - 1) * 100; return Math.abs(d) < 0.5 ? `right at its ${n}-${u} average` : `${Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0)}% ${d > 0 ? 'above' : 'below'} its ${n}-${u} average`; };
         if (!fin(a[i])) return { w: 'Too early', c: '', s: `There aren’t enough ${u}s yet for a 50-${u} average.` }; if (!fin(b[i])) { const u1 = c[i] > a[i]; return { w: u1 ? 'Up' : 'Down', c: u1 ? 'up' : 'dn', s: `The price is ${g(a[i], 50)}.` }; }
         const A = c[i] > a[i], B = c[i] > b[i], x = src.cross && src.cross.length ? src.cross[src.cross.length - 1] : null; return { w: A && B ? 'Up' : !A && !B ? 'Down' : B ? 'Pulling back' : 'Recovering', c: A && B ? 'up' : !A && !B ? 'dn' : '', s: `The price is ${g(a[i], 50)} and ${g(b[i], 200)}.${x && src.iv === '1d' ? ` The 50-day line crossed ${x.kind === 'golden' ? 'above the 200-day, a golden cross,' : 'below the 200-day, a death cross,'} on ${src.date(x.i)}.` : ''}` }; } },
-    levels: { t: 'Floors and ceilings', on: ['levels'], what: () => 'A floor (support) is a price where buyers stepped in before. A ceiling (resistance) is where sellers did. The more often it turned there, the more people watch it.', care: 'Levels break. When a ceiling does, it often becomes the new floor.',
-      now: (q = data, money = v => cash(cur, v)) => { const L = Cell.swings(q), p = q.price, r = L.find(x => x.side === 'res'), s = L.find(x => x.side === 'sup'), d = x => Math.abs(x.price / p - 1) * 100, say = x => `${d(x).toFixed(1)}% ${x.price > p ? 'above' : 'below'}`; if (!r && !s) return { w: 'None near', c: '', s: 'It hasn’t turned twice at any price near this one in the past year.' };
-        const w = r && s ? d(s) < d(r) * 0.5 ? ['Near a floor', 'up'] : d(r) < d(s) * 0.5 ? ['Near a ceiling', 'dn'] : ['In between', ''] : r ? ['Under a ceiling', ''] : ['Above every ceiling', 'up']; return { w: w[0], c: w[1], s: [s && `The nearest floor is ${money(s.price)}, ${say(s)}.`, r ? `The nearest ceiling is ${money(r.price)}, ${say(r)}.` : 'Nothing above it from the past year.'].filter(Boolean).join(' ') }; } },
+    levels: { t: 'Support and resistance', on: ['levels'], what: () => 'Support is a price where a fall stopped before. Resistance is a price where a rise did. The more often it turned there, the more people watch it.', care: 'They only describe the past. Either can break at any time, so being near support doesn’t mean it will go up.',
+      now: () => { const { up, dn, w, p } = standing(data), at = (n, x) => `${n} is ${money(x.price)}, ${Math.abs((x.price / p - 1) * 100).toFixed(1)}% ${x.price > p ? 'above' : 'below'}.`; return { w: { up: 'Near resistance', dn: 'Near support', mid: 'In between', over: 'Above resistance', under: 'Below support' }[w] || 'None near', c: '', s: [dn && at('Support', dn), up && at('Resistance', up)].filter(Boolean).join(' ') }; } },
     volume: { t: 'Volume', on: ['vol'], what: () => 'Each bar at the bottom is how many shares traded. A move on heavy trading has more people behind it than the same move on a quiet day.', care: 'Earnings reports bring heavy trading too, whichever way the price goes.',
       now: () => { const s = src.s, n = s.c.length; let a = 0, b = 0; for (let i = Math.max(1, n - 50); i < n; i++) if (s.c[i] > s.c[i - 1]) a += s.v[i]; else if (s.c[i] < s.c[i - 1]) b += s.v[i]; if (!a || !b) return { w: NA, c: '', s: 'No volume is published for it.' }; const r = a / b, u = src.unit; return { w: r > 1.2 ? 'Buyers busier' : r < 0.8 ? 'Sellers busier' : 'Balanced', c: r > 1.2 ? 'up' : r < 0.8 ? 'dn' : '', s: `Over the last 50 ${u}s, ${C.big(a)} shares traded on ${u}s it rose and ${C.big(b)} on ${u}s it fell.` }; } },
     rsi: { t: 'Too far, too fast? (RSI)', on: ['rsi'], what: () => 'RSI weighs recent gains against recent losses, from 0 to 100. Over 70 (shaded red) it has risen unusually fast. Under 30 (shaded green) it has fallen unusually fast.', care: 'In a strong rise it can stay over 70 for weeks. On its own it isn’t a reason to sell.',
@@ -300,7 +299,7 @@
     const box = $('.tx-guide'); if (!box || !guide) return; if (!src || src.error) { box.innerHTML = '<h2>How to read this chart</h2>'; return; }
     box.innerHTML = `<h2>How to read this chart</h2><ol>${ORDER.map((id, k) => {
       const L = LESSONS[id], open = id === lesson, r = L.now(), nx = ORDER[k + 1]; return `<li class="${open ? 'open' : ''}"><button type="button" class="tx-lh" data-lesson="${id}" aria-expanded="${open}"><i>${k + 1}</i><span>${L.t}</span><b class="${r.c}">${esc(r.w)}</b></button>${open ? `<div class="tx-lb"><p>${L.what()}</p>
-        ${id === 'candles' ? '<div class="tx-one" id="tx-one"></div>' : id === 'draw' ? `<div class="tx-try">${[['hline', 'Mark a floor'], ['trend', 'Draw a trend line'], ['meas', 'Measure a move'], ['pos', 'Plan a trade']].map(([t, l]) => `<button type="button" data-draw="${t}">${l}</button>`).join('')}</div>` : r.s ? `<p class="tx-now"><b>${esc(data.symbol)} now</b>${esc(r.s)}</p>` : ''}
+        ${id === 'candles' ? '<div class="tx-one" id="tx-one"></div>' : id === 'draw' ? `<div class="tx-try">${[['hline', 'Mark a price'], ['trend', 'Draw a trend line'], ['meas', 'Measure a move'], ['pos', 'Plan a trade']].map(([t, l]) => `<button type="button" data-draw="${t}">${l}</button>`).join('')}</div>` : r.s ? `<p class="tx-now"><b>${esc(data.symbol)} now</b>${esc(r.s)}</p>` : ''}
         <p class="tx-care">${L.care}</p>${nx ? `<button type="button" class="tx-next" data-next="${nx}">Next: ${LESSONS[nx].t}</button>` : ''}</div>` : ''}</li>`; }).join('')}</ol>`;
     if (lesson === 'candles') oneCandle();
     box.onscroll = more; more(); if (move && box.scrollHeight > box.clientHeight) { const o = box.querySelector('.open'); if (o) box.scrollTop = Math.max(0, o.offsetTop - 60); }
@@ -334,41 +333,82 @@
     const h = (t && t.history) || [], v = h.map(q => q[1]); if (h.length < 20 || Math.max(...v) - Math.min(...v) < 0.1) return b.parentNode.classList.add('one');
     K.lines(b, { items: h.map(q => ({ l: md(q[0]) })), series: [{ name: sm() ? '' : 'Rating', v }], axis: RW, steps: 5, fmt: RW, H: sm() ? 250 : 300, lo: 0.85, hi: 5, zero: false, label: 'Technical rating, past year', when: i => day(h[i][0]) }); }); }
 
-  // ── The floor and the ceiling ────────────────────────────────────────────
-  // Of the prices where it turned before, the ones it turned at most often, the nearest first
-  function edges() {
-    const p = pg.price, near = l => (l || []).filter(x => x.kind === 'swing' && fin(x.price) && Math.abs(x.price / p - 1) < 0.25).sort((a, b) => (b.touches || 0) - (a.touches || 0) || Math.abs(a.price - p) - Math.abs(b.price - p))[0];
-    return { up: near(pg.levels.resistances), dn: near(pg.levels.supports) };
+  // ── Support and resistance ────────────────────────────────────────────
+  // Says where the price is, never what it will do: no green or red, and "near" only within 5%
+  function standing(q) {
+    const L = Cell.swings(q), p = q.price, up = L.find(x => x.side === 'res'), dn = L.find(x => x.side === 'sup'), a = up && up.price / p - 1, b = dn && 1 - dn.price / p;
+    return { up, dn, p, w: !up && !dn ? '' : !up ? 'over' : !dn ? 'under' : Math.min(a, b) > 0.05 || Math.max(a, b) < Math.min(a, b) * 2 ? 'mid' : b < a ? 'dn' : 'up' };
   }
   function levelSec() {
-    const { up, dn } = edges(), p = pg.price; if (!up && !dn || pg.series.c.length < 60) return '';
-    const at = up && dn ? (p - dn.price) / (up.price - dn.price) : null, [t, c] = !up ? ['*above every ceiling*', 'good'] : !dn ? ['*below every floor*', 'bad'] : at < 0.25 ? ['near its *floor*', 'good'] : at > 0.75 ? ['near its *ceiling*', 'bad'] : ['*between* its floor and its ceiling', 'ok'];
-    return `<section class="tx-sec">${head(`${tk()} is ${t}`, c)}<div class="kf-c" id="tx-lv"></div></section>`;
+    const { w } = standing(pg); if (!w || pg.series.c.length < 60) return '';
+    const t = { over: '*above* its past resistance levels', under: '*below* its past support levels', mid: '*between* support and resistance', dn: 'near its *support level*', up: 'near its *resistance level*' }[w];
+    const tip = 'Support is a price where a fall stopped before. Resistance is a price where a rise did. They only describe the past: either can break at any time, so being near one says nothing certain about what comes next.';
+    return `<section class="tx-sec">${head(`${tk()} is ${t}`, 'ok', `<span class="sk-dotted" tabindex="0" data-tip="${esc(tip)}">Past prices, not a prediction</span>`)}<div class="kf-c" id="tx-lv"></div></section>`;
   }
   function levelFig() { fig('tx-lv', (b, K) => {
-    const { up, dn } = edges(), n = Math.min(126, pg.series.c.length), c = pg.series.c.slice(-n), D = pg.series.d.slice(-n), flat = (x, name, col) => x && { name, v: c.map(() => x.price), look: 'edge', c: col };
-    K.lines(b, { items: D.map(d => ({ l: md(d) })), series: [{ name: tk(), v: c, look: 'main' }, flat(up, 'Ceiling', 'var(--red)'), flat(dn, 'Floor', 'var(--green)')].filter(Boolean), tags: own$, axis: null, fmt: own$, H: sm() ? 280 : 340, zero: false, ends: false, when: i => day(D[i]),
-      label: [`${tk()} over the past 6 months`, up && `ceiling at ${own$(up.price)}`, dn && `floor at ${own$(dn.price)}`].filter(Boolean).join(', ') }); }); }
+    const { up, dn } = standing(pg), n = Math.min(126, pg.series.c.length), c = pg.series.c.slice(-n), D = pg.series.d.slice(-n), flat = (x, name) => x && { name, v: c.map(() => x.price), look: 'edge', c: '#98a2b3' };
+    K.lines(b, { items: D.map(d => ({ l: md(d) })), series: [{ name: tk(), v: c, look: 'main' }, flat(up, 'Resistance'), flat(dn, 'Support')].filter(Boolean), tags: own$, axis: null, fmt: own$, H: sm() ? 280 : 340, zero: false, ends: false, when: i => day(D[i]),
+      label: [`${tk()} over the past 6 months`, up && `resistance at ${own$(up.price)}`, dn && `support at ${own$(dn.price)}`].filter(Boolean).join(', ') }); }); }
 
   // ── The signals ─────────────────────────────────────────────────────────
-  const NAMES = { vs_sma50: 'Against its 50-day average', vs_sma200: 'Against its 200-day average', ma_cross: '50-day against 200-day', range52: 'Place in its 52-week range', rsi: 'RSI', macd: 'MACD', rs: 'Against the S&amp;P 500', updown: 'Buying against selling' };
+  const NAMES = { vs_sma20: 'Against its 20-day average', vs_sma50: 'Against its 50-day average', vs_sma200: 'Against its 200-day average', ma_cross: '50-day against 200-day', slope200: 'Slope of the 200-day average', stack: 'Order of the averages', adx: 'Trend strength (ADX)', cloud: 'Ichimoku cloud', structure: 'Highs and lows', range52: 'Place in its 52-week range', rsi: 'RSI', macd: 'MACD', stoch: 'Stochastic', cci: 'CCI', willr: 'Williams %R', roc3m: '3-month return', bb: 'Bollinger %B', updown: 'Buying against selling', obv: 'On-balance volume', cmf: 'Chaikin money flow', mfi: 'Money flow index', lastvol: 'Volume today', rs: 'Against the S&amp;P 500' };
   // What each one is, and what counts for and against the stock: the same limits tech_analysis.py scores by
   const EXPLAIN = {
+    vs_sma20: ['Today’s price against its average over the last month.', 'Above it', 'Below it'],
     vs_sma50: ['Today’s price against its average over the last 10 weeks.', 'Above it', 'Below it'],
     vs_sma200: ['Today’s price against its average over about 10 months: the line long-term investors watch most.', 'Above it', 'Below it'],
     ma_cross: ['Has the price of late been higher than its long-term average?', 'The 50-day average is above the 200-day, known as a golden cross', 'It is below, known as a death cross'],
+    slope200: ['Which way the long-term average is heading.', 'Rising more than 0.5% in 20 days', 'Falling more than 0.5%'],
+    stack: ['Do the short, medium and long averages all point the same way?', 'All rising', 'All falling'],
+    adx: ['How strong the trend is, up or down. Under 20 means there is hardly any trend.', '20 or more with buyers ahead', '20 or more with sellers ahead'],
+    cloud: ['A zone drawn from past highs and lows that people watch as support or resistance. Inside it is undecided.', 'Price above the cloud', 'Price below the cloud'],
+    structure: ['Is each peak and each dip higher or lower than the one before?', 'Uptrend: both are higher', 'Downtrend: both are lower'],
     range52: ['Where the price sits between its lowest (0%) and highest (100%) of the past year.', '80% or more', '20% or less'],
-    rsi: ['Has it moved too far, too fast? It scores the last 14 days from 0 to 100.', '55 to 70: buyers lead. Under 30: a bounce is more likely', '30 to 45: sellers lead. Over 70: a pullback is more likely'],
+    rsi: ['Has it moved too far, too fast? It scores the last 14 days from 0 to 100.', '55 to 70: buyers lead. Under 30: called oversold', '30 to 45: sellers lead. Over 70: called overbought'],
     macd: ['Is the move gaining or losing speed? It compares a fast average with a slow one.', 'Above 0: turning up', 'Below 0: turning down'],
+    stoch: ['Where it closed in its range of the last 14 days: 0 is the bottom, 100 the top.', 'Rising, unless it is over 80 already', 'Falling, unless it is under 20 already'],
+    cci: ['How far the price is from its usual level. Between −100 and 100 is normal.', '100 to 200: strong push up. Under −200: called oversold', '−200 to −100: strong push down. Over 200: called overbought'],
+    willr: ['Where it closed in its range of the last 14 days: 0 is the top, −100 the bottom. It looks for extremes.', 'Under −90: called oversold', 'Over −10: called overbought'],
+    roc3m: ['What it returned over the last 3 months.', 'Up more than 5%', 'Down more than 5%'],
+    bb: ['Where the price sits in its usual range: 0 is the bottom edge, 1 the top.', 'Under 0: unusually low', 'Over 1: unusually high'],
     updown: ['Shares traded on days it rose against days it fell, over 50 days.', 'Over 1.2x: more buying', 'Under 0.8x: more selling'],
+    obv: ['A running total: shares traded are added on up days and taken off on down days.', 'Rising: buyers are behind the move', 'Falling: sellers are behind the move'],
+    cmf: ['Does it close near the day’s high or its low when trading is heavy?', 'Over 0.05: near the high, so buyers lead', 'Under −0.05: near the low, so sellers lead'],
+    mfi: ['RSI that gives busy days more weight, from 0 to 100.', '60 to 80: money coming in. Under 20: called oversold', '20 to 40: money going out. Over 80: called overbought'],
+    lastvol: ['Shares traded today against a usual day. A move counts for more when trading is heavy.', '1.5x or more on an up day', '1.5x or more on a down day'],
     rs: ['How it did against the S&P 500 over the last 3 to 6 months.', 'Ahead by more than 2 points', 'Behind by more than 2 points'],
+    div_rsi: ['The price and its momentum (RSI) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
+    div_macd: ['The price and its speed (MACD) disagree, which can warn of a turn.', 'Bullish: a new low, but with less force', 'Bearish: a new high, but with less force'],
   };
+  // First the eight people know best; the button adds the rest, and the price changes and swings in numbers
   const TOLD = [['Trend', ['vs_sma50', 'vs_sma200', 'ma_cross', 'range52']], ['Momentum', ['rsi', 'macd', 'rs', 'updown']]];
+  const EVERY = [['Trend', s => s.cat === 'trend' || s.cat === 'pattern'], ['Volume', s => s.cat === 'volume'], ['Momentum', s => !['trend', 'pattern', 'volume'].includes(s.cat)]];
+  let every = false;
   function signalSec() {
-    const S = pg.signals || [], G = TOLD.map(([t, ks]) => [t, ks.map(k => S.find(s => s.key === k)).filter(Boolean)]).filter(g => g[1].length), all = G.flatMap(g => g[1]); if (all.length < 4) return '';
-    const c = v => all.filter(s => s.verdict === v).length, b = c('bullish'), r = c('bearish'), V = { bullish: ['good', 'Bullish'], bearish: ['bad', 'Bearish'], neutral: ['ok', 'Neutral'] };
-    const row = s => { const [what, good, bad] = EXPLAIN[s.key], [k, w] = V[s.verdict] || V.neutral; return `<div class="tx-sg" data-tip="${esc(what)}" data-good="${esc(good)}" data-bad="${esc(bad)}" tabindex="0"><span>${NAMES[s.key]}</span><b>${s.key === 'ma_cross' ? s.verdict === 'bullish' ? 'Above' : 'Below' : esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</b><em class="${k}">${w}</em></div>`; };
-    return `<section class="tx-sec">${head(`The signals are *${b > r + 1 ? 'mostly bullish' : r > b + 1 ? 'mostly bearish' : 'mixed'}*`, b > r + 1 ? 'good' : r > b + 1 ? 'bad' : 'ok')}<div class="kv-grid">${G.map(([t, l]) => `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>`).join('')}</div></section>`;
+    const S = pg.signals || [], told = TOLD.map(([t, ks]) => [t, ks.map(k => S.find(s => s.key === k)).filter(Boolean)]).filter(g => g[1].length), all = told.flatMap(g => g[1]); if (all.length < 4) return '';
+    const c = v => all.filter(s => s.verdict === v).length, b = c('bullish'), r = c('bearish'), V = { bullish: ['good', 'Bullish'], bearish: ['bad', 'Bearish'], neutral: ['ok', 'Neutral'] }, first = s => { const i = all.indexOf(s); return i < 0 ? 99 : i; };
+    const row = s => { const [what, good, bad] = EXPLAIN[s.key] || [s.detail], [k, w] = V[s.verdict] || V.neutral; return `<div class="tx-sg"${what ? ` data-tip="${esc(what)}"` : ''}${good ? ` data-good="${esc(good)}" data-bad="${esc(bad)}"` : ''} tabindex="0"><span>${NAMES[s.key] || esc(s.name)}</span><b>${s.key === 'ma_cross' ? s.verdict === 'bullish' ? 'Above' : 'Below' : esc(String(s.value).replace(/^-/, '−').replace(/^[−+]0\.0%$/, '0.0%'))}</b><em class="${k}">${w}</em></div>`; };
+    const block = ([t, l]) => l.length ? `<div class="tx-gr"><h3>${t}</h3>${l.map(row).join('')}</div>` : '', G = every ? EVERY.map(([t, f]) => [t, S.filter(f).sort((x, y) => first(x) - first(y))]) : told;
+    return `<section class="tx-sec" id="tx-sig">${head(`The signals are *${b > r + 1 ? 'mostly bullish' : r > b + 1 ? 'mostly bearish' : 'mixed'}*`, b > r + 1 ? 'good' : r > b + 1 ? 'bad' : 'ok', `<span class="sk-dotted" tabindex="0" data-tip="In our tests, single signals like these said little about what came next. Only the technical rating is tested and kept.">Daily, to ${md(pg.as_of)}</span>`)}
+      <div class="kv-grid">${every ? `<div>${block(G[0])}${block(G[1])}</div><div>${block(G[2])}${changes()}${swings()}</div>` : G.map(block).join('')}</div>
+      <button type="button" class="sk-link-btn tx-more" data-every aria-expanded="${every}">${every ? 'Show less' : 'Show all signals and price moves'}</button></section>`;
+  }
+  // What it did over each stretch beside the S&P 500 and its sector's usual stock
+  function changes() {
+    const R = pg.relative || {}, sec = opts.sector ? opts.sector() : null, K = [['1M', '1 month', 'perf_1m'], ['3M', '3 months', 'perf_3m'], ['6M', '6 months', 'perf_6m'], ['YTD', 'This year'], ['1Y', '1 year', 'perf_1y']].filter(([k]) => R[k] && fin(R[k].stock)); if (!K.length) return '';
+    const med = k => { const x = sec && k && sec.find(q => q.key === k); return x && fin(x.median) ? x.median * 100 : null; }, spy = K.some(([k]) => fin(R[k].spy)), any = K.some(x => med(x[2]) != null), n = v => fin(v) ? pct(v) : NA;
+    return `<div class="tx-gr"><div class="tx-ch hd"><h3>Price change</h3><b>${esc(tk())}</b>${spy ? '<i>S&amp;P 500</i>' : ''}${any ? '<i>Sector</i>' : ''}</div>${K.map(([k, l, m]) => `<div class="tx-ch"><span>${l}</span><b class="${dir(R[k].stock)}">${n(R[k].stock)}</b>${spy ? `<i>${n(R[k].spy)}</i>` : ''}${any ? `<i>${n(med(m))}</i>` : ''}</div>`).join('')}</div>`;
+  }
+  function swings() {
+    const v = pg.volatility || {}, t = pg.trade || {}, p = pg.price, row = (l, a, b, tip) => `<div class="tx-ch" data-tip="${esc(tip)}" tabindex="0"><span>${l}</span><b>${a}</b>${b ? `<i>${b}</i>` : ''}</div>`, back = x => fin(x) ? pct(Math.min(0, x)) : null;
+    const l = [fin(v.atr) && fin(v.atr_pct) && row('A usual day', `±${own$(v.atr)}`, `${v.atr_pct.toFixed(1)}%`, 'The usual distance between a day’s high and low, over the last 14 days.'), fin(t.move_1m) && row('A usual month', `±${own$(t.move_1m)}`, `${(t.move_1m / p * 100).toFixed(1)}%`, 'If it keeps swinging as it did over the last 20 days, about 2 months in 3 end within this much of today’s price, up or down.'),
+      back(v.dd) && row('From the year’s high', back(v.dd), '', 'The last close against the highest close of the past year.'), back(v.max_dd) && row('Furthest from the high', back(v.max_dd), '', 'The furthest it was below the highest close of the year before, at any time in the past year.')].filter(Boolean);
+    return l.length ? `<div class="tx-gr"><h3>Price swings</h3>${l.join('')}</div>` : '';
+  }
+  // From the page of all sections it opens the page itself
+  function showEvery() {
+    if (opts.alone) opts.alone(); every = !every; const e = $('#tx-sig'); e.outerHTML = signalSec(); const n = $('#tx-sig'); if (!every || n.getBoundingClientRect().top < 0 || n.getBoundingClientRect().top > innerHeight * 0.7) n.scrollIntoView({ block: 'start' });
+    n.querySelector('[data-every]').focus({ preventScroll: true });
   }
 
   window.KeynTech = { mount, unmount, redraw, intro: codeRain, rating, ratingFig };

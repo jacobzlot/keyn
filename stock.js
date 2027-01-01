@@ -344,7 +344,7 @@
     txOn = chart;
     hoverI = null; sel = null; setHover(null);
     if (chart) {
-      KeynTech.mount($('tx'), { symbol: SYM, money, onHover: setHover, onLocked: () => { txLocked = true; showTechRating(); } });
+      KeynTech.mount($('tx'), { symbol: SYM, money, onHover: setHover, alone: () => { if (tab !== 'technicals') goTo('technicals'); }, sector: () => { const x = sections && (sections.sections || []).find(y => y.key === 'momentum'); return x ? x.rows : null; }, onLocked: () => { txLocked = true; showTechRating(); } });
     } else KeynTech.unmount();
   }
   // The Technicals view shows the rating itself; where it's locked, the free rating card stands in

@@ -54,7 +54,7 @@
     { id: 'move', name: 'Move', key: 'Esc', say: 'Drag the chart, pick a drawing to change it.', d: 'M5 3.5 15.5 10l-4.6 1.2L8.6 16Z' },
     { id: 'trend', name: 'Trend line', key: 'Alt T', say: 'Join two lows in a rise, or two highs in a fall. A close through the line warns the trend is ending.', d: 'M5.2 14.8 14.8 5.2M4 16a1.6 1.6 0 1 0 0-.01M16 4a1.6 1.6 0 1 0 0-.01' },
     { id: 'ray', name: 'Extended line', key: 'Alt R', say: 'A trend line that carries on into the future.', d: 'M5.2 14.8 17 3M4 16a1.6 1.6 0 1 0 0-.01M10.4 9.6a1.6 1.6 0 1 0 0-.01M17 7V3h-4' },
-    { id: 'hline', name: 'Price line', key: 'Alt H', say: 'Click a price where it turned more than once: a floor under it or a ceiling over it.', d: 'M2.5 10h15M10 10a1.6 1.6 0 1 0 0-.01' },
+    { id: 'hline', name: 'Price line', key: 'Alt H', say: 'Click a price where it turned more than once: support under it, resistance over it.', d: 'M2.5 10h15M10 10a1.6 1.6 0 1 0 0-.01' },
     { id: 'alert', name: 'Price alert', key: 'Alt A', say: 'Click a price. We tell you when the stock gets there.', d: 'M5 14V9.5a5 5 0 0 1 10 0V14l1.5 1.500h-13ZM8.500 17.500h3M10 4.500V3' },
     { id: 'vline', name: 'Date line', key: 'Alt V', say: 'Mark a day, such as an earnings report.', d: 'M10 2.5v15M10 10a1.6 1.6 0 1 0 0-.01' },
     { id: 'chan', name: 'Channel', key: 'Alt C', say: 'Click along the lows, then once at a high. Prices often travel between the two lines.', d: 'M3 12.5 13 4M7 16 17 7.5' },
@@ -336,7 +336,7 @@
       // golden and death crosses, named where they happened
       if (busiest) busiest();
       if (state.ma2.on && state.ma3.on || lesson === 'trend') (src.cross || []).forEach(q => { if (q.i < i0 || q.i > i1) return; const gold = q.kind === 'golden', m = maOf('ma2')[q.i], y = fin(m) ? Y(m) : Y(s.c[q.i]), c = gold ? COL.up : COL.dn; ctx.beginPath(); ctx.arc(X(q.i), y, 5, 0, 7); ctx.fillStyle = COL.bg; ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; if (!small || lesson === 'trend') pill(X(q.i), y + 20, gold ? 'Golden cross' : 'Death cross', c, DARK, { align: 'center', size: 11.5 }); });
-      if (lesson === 'levels') lv.forEach(l => pill(8, Y(l.price) - 13, `${l.side === 'res' ? 'Ceiling' : 'Floor'}: turned here ${l.touches} time${l.touches === 1 ? '' : 's'}`, l.side === 'res' ? COL.dn : COL.up, DARK));
+      if (lesson === 'levels') lv.forEach(l => pill(8, Y(l.price) - 13, `${l.side === 'res' ? 'Resistance' : 'Support'}: turned here ${l.touches} time${l.touches === 1 ? '' : 's'}`, l.side === 'res' ? COL.dn : COL.up, DARK));
       if (lesson && i1 === N0 - 1) { const e = [...over.map(q => ({ y: Y(q.v[i1]), t: maName(q.id), c: q.c })), ...(lesson === 'bands' ? [{ y: Y(bbOf().up[i1]), t: 'Upper band', c: COL.slate }, { y: Y(bbOf().lo[i1]), t: 'Lower band', c: COL.slate }] : [])].filter(q => fin(q.y)).sort((a, b) => a.y - b.y); let y = -1e9; e.forEach(q => { y = Math.max(q.y, y + 22); pill(X(i1) + 8, y, q.t, q.c, DARK); }); }
 
       // price alerts that are waiting
