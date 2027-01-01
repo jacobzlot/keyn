@@ -1,5 +1,5 @@
 /* The Options page (options.html): look up a stock's options, or start from a trade idea. One stock's own options are the
-   Options tab of stock.html, and an idea opens in its strategy builder.
+   Options tab of stock.html, and an idea opens in its profit calculator.
    Which stocks: /api/options/ideas (tool_picks.py). Each trade is put together here from that stock's quotes
    (/api/options/day), at what it really costs: bought at the ask, sold at the bid. */
 (() => {
@@ -30,7 +30,7 @@
   }
   const wait = '<div class="oi wait" aria-hidden="true"><i class="ksk" style="width:40%"></i><i class="ksk" style="width:88%"></i><i class="ksk" style="height:72px"></i><i class="ksk" style="width:62%"></i><i class="ksk" style="width:80%"></i></div>';
   function card(r, why, c, t) {
-    return `<a class="oi" href="stock.html?s=${encodeURIComponent(r.s)}&trade=${C.link(c.exp, t.legs)}#strategies"><span class="oi-h"><b>${esc(r.s)}</b><span>${esc(short(r.n))}</span><em>${money(c.p)}</em></span><span class="oi-w">${esc(why)}</span>
+    return `<a class="oi" href="stock.html?s=${encodeURIComponent(r.s)}&trade=${C.link(c.exp, t.legs)}#options"><span class="oi-h"><b>${esc(r.s)}</b><span>${esc(short(r.n))}</span><em>${money(c.p)}</em></span><span class="oi-w">${esc(why)}</span>
       <span class="oi-p">${C.spark(t.legs, c)}</span><b class="oi-n">${t.x.name}</b><span class="oi-l">${C.words(t.legs, px)}, ${day(c.exp)}</span>
       <span class="oi-f"><span>Can make<b class="up">${cash(t.max * 100)}</b></span><span>Can lose<b class="dn">${cash(t.min * 100)}</b></span><span>Chance<b>${pc(t.chance)}</b></span></span></a>`;
   }

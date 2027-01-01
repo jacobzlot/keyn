@@ -13,7 +13,7 @@
  * The page is split into ten tabs, most with their own pages (see NAV), opened from a menu under the tab;
  * a tab or page only appears when it has data. stock-views.js draws the charts and comparisons (overview,
  * business, moat, financials, growth, fair value), stock-pages.js the forecast, management, short interest,
- * seasonals and filings (options: stock-options*.js).
+ * seasonals and filings (options: stock-options.js).
  * Symbols not in the database (indexes, futures, crypto) still get the
  * header and chart; the data sections are hidden.
  */
@@ -122,7 +122,7 @@
     risk: [['risk-all', 'All'], ['risk', 'Risk level'], ['short', 'Short interest']],
     ownership: [['ownership-all', 'All'], ['ownership', 'Funds'], ['insiders', 'Insiders']],
     technicals: [['technicals-all', 'All'], ['technicals', 'Chart'], ['seasonals', 'Seasonals']],
-    options: [['options-all', 'All'], ['options', 'Overview'], ['chain', 'Chain'], ['strategies', 'Strategy builder'], ['finder', 'Strategy finder'], ['volatility', 'Volatility'], ['activity', 'Activity']],
+    options: [['options']],
     news: [['news-all', 'All'], ['news', 'News'], ['filings', 'Filings']],
     community: [['community', 'All'], ['analysis', 'Analysis'], ['calls', 'Ratings']],
   };
@@ -134,7 +134,8 @@
   const isOpen = p => partsOf(tab).includes(p);
   const TAB_OF = {};
   Object.entries(NAV).forEach(([t, pages]) => pages.forEach(([p]) => { TAB_OF[p] = t; }));
-  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis' };   // links from before the tabs had pages
+  const ALIAS = { ratings: 'score', analysts: 'forecast', comments: 'community', discussion: 'community', ideas: 'analysis',   // links from before the tabs had pages
+    'options-all': 'options', chain: 'options', strategies: 'options', finder: 'options', volatility: 'options', activity: 'options' };   // and from when Options had several
   const pane = name => document.querySelector(`.sk-tab[data-tab="${name}"]`);
   const NOT_FUNDS = new Set(['business', 'financials', 'valuation', 'risk', 'ownership']);   // a fund has no sales, no insiders and no fair value
   const ALWAYS = new Set(['overview', 'analysis', 'calls']);

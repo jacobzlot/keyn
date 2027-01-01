@@ -1,179 +1,168 @@
 /**
- * Stock page: Options, six pages of window.KeynPages (stock-pages.js) that look at one expiry day together.
+ * Stock page: Options, a profit calculator (window.KeynPages in stock-pages.js).
  *
- *   options      #pg-options  how far the price could move, what is behind that range, and a few strategies
- *   chain        #op-chain    every contract; a click on a price adds it to a strategy   (stock-options-pages.js)
- *   strategies   #op-build    the ready-made strategies, and the builder                 (stock-options-build.js)
- *   finder       #op-find     which strategy pays best for the price you expect          (stock-options-pages.js)
- *   volatility   #op-vol      how much movement options are priced for                   (stock-options-pages.js)
- *   activity     #op-act      where the trading is, by price and day                     (stock-options-pages.js)
- *
- * This file loads the data and draws the first page. Each page has the expiry day at the right of its title (dayBox).
- * Contracts come from /api/options (Yahoo, up to 15 minutes old), one day at a time; /api/options/all has every day,
- * and only the pages that compare days ask for it. The split of bets is S.extras.put_call.
+ * The reader picks a trade, an expiry day, a strike, the price paid and how many. The page shows at which share prices that makes
+ * money, on any day until it expires, and what it can make and lose.
+ * Opens on a call about a month out, or on a trade from a link (options.html: ?trade=…), whatever its legs are.
+ * Contracts come from /api/options (Yahoo, up to 15 minutes old), one expiry day at a time. What a trade is worth is worked
+ * out by options-math.js, options-strategies.js and options-chain.js.
  */
 (function () {
   'use strict';
   const { $, chart, tipFor, put, show, pct, fin, priceNow, state, add } = window.KeynPages.kit;
-  const K = window.KeynKit, M = window.KeynOptions, { topline } = window.KeynViews.parts, NA = '–', DAY = 864e5, CLOSE = 21 * 36e5, f1 = v => v.toFixed(1);
-  const cx = new Proxy({}, { get: (_, k) => state.cx[k] }), money = v => cx.money(v), px = v => money(v).replace(/\.00$/, '');
+  const K = window.KeynKit, M = window.KeynOptions, S = window.KeynStrategies, C = window.KeynChain, { topline } = window.KeynViews.parts;
+  const cx = new Proxy({}, { get: (_, k) => state.cx[k] });
+  const DAY = 864e5, CLOSE = 21 * 36e5, SIDE = 100, f1 = v => v.toFixed(1), px = v => cx.money(v).replace(/\.00$/, '');   // SIDE: shares in a contract
   const day = (ms, o = { month: 'short', day: 'numeric' }) => new Date(ms).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' }), full = { month: 'short', day: 'numeric', year: 'numeric' };
-  const { mid, quoted, today } = window.KeynChain;
-  // a sum in whole dollars, shortened from 100,000 up; gain: the same with its sign
   const cash = v => { const a = Math.abs(v); return a === Infinity ? 'Unlimited' : a >= 99999.5 ? K.money(a) : '$' + Math.round(a).toLocaleString('en-US'); };
-  const gain = v => (Math.round(Math.abs(v)) === 0 ? '' : v > 0 ? '+' : '−') + cash(v);
-  const tone = v => Math.round(v) === 0 ? '' : v > 0 ? 'up' : 'dn';
+  const gain = v => (Math.round(Math.abs(v)) === 0 ? '' : v > 0 ? '+' : '−') + cash(v), tone = v => Math.round(v) === 0 ? '' : v > 0 ? 'up' : 'dn';
+  // the trades to pick from, each with one strike; a link can bring any other
+  const PICKS = [['long-call', 'Buy a call', 'bet on a rise'], ['long-put', 'Buy a put', 'bet on a fall'], ['covered-call', 'Covered call', 'get paid on shares you own'], ['short-put', 'Sell a put', 'get paid if the price holds']];
 
-  // One expiry day, with today's share price: options-chain.js
-  const read = r => window.KeynChain.read(r, priceNow());
-
-  // ── Loading: the first answer lists the expiries, then the one about a month away opens ──
-  const linked = window.KeynChain.fromLink(new URLSearchParams(location.search).get('trade'));   // a trade opened from options.html
-  let opt = null, req = null, want = 0, allReq = null, expiries = [];
-  const got = {}, VIEWS = {}, HOST = { options: 'pg-options', chain: 'op-chain', strategies: 'op-build', finder: 'op-find', volatility: 'op-vol', activity: 'op-act' };
-  const url = (path, d) => `/api/options${path}?symbol=${encodeURIComponent(cx.SYM)}${d ? '&date=' + d : ''}`, open = e => e * 1000 + CLOSE > Date.now();
-  const fetchDay = d => got[d] ? Promise.resolve(got[d]) : cx.getJSON(url('', d)).then(j => {
+  // ── Loading: the first answer lists the expiry days, then the one about a month away opens ──
+  const linked = C.fromLink(new URLSearchParams(location.search).get('trade')), got = {};
+  let opt = null, req = null, want = 0, expiries = [], link = linked;
+  const fetchDay = d => got[d] ? Promise.resolve(got[d]) : cx.getJSON(`/api/options?symbol=${encodeURIComponent(cx.SYM)}${d ? '&date=' + d : ''}`).then(j => {
     const r = j && j.optionChain && j.optionChain.result && j.optionChain.result[0], o = r && r.options && r.options[0];
     if (!o || !((o.calls || []).length + (o.puts || []).length)) throw new Error('empty');
-    if (!expiries.length) expiries = (r.expirationDates || [o.expirationDate]).filter(open);
+    if (!expiries.length) expiries = (r.expirationDates || [o.expirationDate]).filter(e => e * 1000 + CLOSE > Date.now());
     return got[o.expirationDate] = { o, quote: r.quote || {} };
   });
-  // every expiry day, nearest first
-  const all = () => allReq = allReq || cx.getJSON(url('/all')).then(j => {
-    const row = r => Object.fromEntries(j.fields.map((f, i) => [f, r[i]]));
-    const days = j.days.filter(d => open(d.exp)).map(d => { const x = { o: { expirationDate: d.exp, calls: d.calls.map(row), puts: d.puts.map(row) }, quote: j.quote || {} }; got[d.exp] = got[d.exp] || x; return read(x); });
-    if (!days.length) throw new Error('empty'); return days;
-  }).catch(e => { allReq = null; throw e; });
-  const GONE = '<div class="pg-load">Options aren’t available right now.</div>', WAIT = '<div class="pg-load">Loading…</div>';
-  const shownNow = () => Object.keys(HOST).filter(v => !$(HOST[v]).parentNode.hidden);   // the pages on the screen: one, or all of them
-  function load(v) {
-    window.KeynViews.loadPrices();
-    if (opt) return render([v]);
-    put($(HOST[v]), WAIT);
-    if (!req) req = fetchDay(0).then(first => {
-      const d = expiries.reduce((a, e) => Math.abs(e * 1000 - Date.now() - 30 * DAY) < Math.abs(a * 1000 - Date.now() - 30 * DAY) ? e : a, expiries[0] || first.o.expirationDate);
+  const host = $('pg-options'), GONE = '<div class="pg-load">Options aren’t available right now.</div>';
+  function load() {
+    if (opt) return B.legs && results(); if (req) return;
+    put(host, '<div class="pg-load">Loading…</div>');
+    req = fetchDay(0).then(first => {
+      const far = e => Math.abs(e * 1000 - Date.now() - 30 * DAY), d = expiries.reduce((a, e) => far(e) < far(a) ? e : a, expiries[0] || first.o.expirationDate);
       want = linked && expiries.includes(linked.exp) ? linked.exp : d; return fetchDay(want).catch(() => first);
-    }).then(use).catch(() => { req = null; shownNow().forEach(w => put($(HOST[w]), GONE)); });
+    }).then(use).catch(e => { console.error('[stock-options]', e); opt = req = null; put(host, GONE); });
   }
   function pick(d) {
-    if (d === want) return Promise.resolve(); want = d; const at = document.activeElement, hosts = shownNow().map(v => $(HOST[v])), host = hosts.find(h => h.contains(at)) || hosts[0], had = host.contains(at) && at.matches('[data-exp]'); hosts.forEach(h => h.classList.add('busy'));
-    return fetchDay(d).then(r => { if (want === d) use(r); }).catch(() => { if (want === d) { want = opt.exp; hosts.forEach(h => { const b = h.querySelector('[data-exp]'); if (b) b.value = want; }); } }).then(() => { hosts.forEach(h => h.classList.remove('busy')); const b = had && host.querySelector('[data-exp]'); if (b) b.focus({ preventScroll: true }); });
+    if (d === want) return; want = d; host.classList.add('busy');
+    fetchDay(d).then(r => { if (want === d) use(r); }).catch(() => { if (want !== d) return; want = opt.exp; const b = host.querySelector('[data-f=exp]'); if (b) b.value = want; }).then(() => host.classList.remove('busy'));
   }
-  const heard = [];   // told when another day opens
-  function use(r) { opt = read(r); want = opt.exp; heard.forEach(f => f()); render(); }
-  function render(pages = shownNow()) { if (opt) pages.forEach(v => { try { VIEWS[v](); } catch (e) { console.error('[stock-options]', v, e); put($(HOST[v]), GONE); } }); }   // one page's bad data must not take down the others
 
-  // ── The expiry day, next to each page's title ───────────────────────────
-  function dayBox() {
-    const days = expiries.includes(opt.exp) ? expiries : [...expiries, opt.exp].sort((a, b) => a - b), now = today(), left = d => { const n = Math.max(0, Math.round((d * 1000 - now) / DAY)); return n === 0 ? 'today' : n === 1 ? '1 day' : n < 100 ? n + ' days' : Math.round(n / 30.4) + ' months'; };
-    return `<label class="op-exp"><span>Expires</span><select data-exp aria-label="Expiry day">${days.map(d => `<option value="${d}"${d === opt.exp ? ' selected' : ''}>${day(d * 1000, full)} (${left(d)})</option>`).join('')}</select></label>`;
+  // ── The trade ───────────────────────────────────────────────────────────
+  // legs: [{ side, n, type, k, paid, vol }]; id: the strategy it is; own: the reader chose the strikes; mult: the whole thing this
+  // many times; i: the day looked at, the last one to begin with; lo, hi: the share prices shown
+  const B = { legs: null, id: null, own: false, mult: 1, i: 0, lo: 0, hi: 0 };
+  const plain = l => l.type !== 'stock', last = () => opt.days.length - 1, near = (type, k) => opt.strikes(type).reduce((a, q) => a == null || Math.abs(q - k) < Math.abs(a - k) ? q : a, null);
+  const ready = l => { l.vol = plain(l) ? opt.swing(l.type, l.k) : 0; if (!(l.paid >= 0) || l.paid == null) l.paid = +(plain(l) ? opt.price(l.type, l.k) : opt.p).toFixed(2); return l; };
+  const worth = (s, t) => B.legs.reduce((a, l) => a + l.side * l.n * ((plain(l) ? M.value(l.type, s, l.k, t, Math.max(0.01, l.vol)) : s) - l.paid), 0) * SIDE * B.mult;
+  const profit = (s, i) => worth(s, opt.left(i));
+  function start(legs, id, own = false) { Object.assign(B, { legs: legs.map(l => ready({ ...l, paid: l.paid == null ? null : +l.paid.toFixed(2) })), id, own, i: last() }); range(); }
+  function range() {
+    const { p, move } = opt, ks = B.legs.filter(plain).map(l => l.k), w = Math.max(2.2 * (move || 0.1), 0.06) * p, st = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100].find(s => s >= w / 12) || 250, nice = v => +(Math.round(v / st) * st).toFixed(4);
+    B.lo = Math.max(0, nice(Math.min(p - w, ...ks.map(k => k - w * 0.3)))); B.hi = nice(Math.max(p + w, ...ks.map(k => k + w * 0.3)));
   }
-  Object.values(HOST).forEach(id => $(id).addEventListener('change', e => { if (e.target.matches('[data-exp]')) pick(+e.target.value); }));
+  // another expiry day: the same strategy is set up again, one with the reader's own strikes keeps the nearest
+  function use(r) {
+    opt = C.read(r, priceNow()); want = opt.exp;
+    const was = B.legs, t = link; link = null;
+    if (t && t.exp === opt.exp) {   // bought at the ask, sold at the bid
+      const legs = t.legs.map(l => ({ ...l, paid: plain(l) ? (l.side > 0 ? opt.buy : opt.sell)(l.type, l.k) : opt.p }));
+      if (legs.every(l => l.paid > 0)) { const x = S.named(legs); start(legs, x && x.id, true); return draw(); }
+    }
+    const fresh = B.own && was ? null : S.place(S.BY[B.id || 'long-call'], opt), kept = !fresh && was && was.map(l => ({ ...l, k: plain(l) ? near(l.type, l.k) : null, paid: null }));
+    if (kept && kept.every(l => !plain(l) || l.k != null)) { const x = S.named(kept); start(kept, x && x.id, true); } else if (fresh) start(fresh, B.id || 'long-call');
+    else { const x = PICKS.map(([id]) => [id, S.place(S.BY[id], opt)]).find(([, l]) => l); if (!x) { B.legs = null; return bare(); } start(x[1], x[0]); }
+    draw();
+  }
 
-  // ── Overview: how far could it move? ────────────────────────────────────
-  const LOOKS = { up: 'A rise', flat: 'Little movement', down: 'A fall', move: 'A big move' };
-  // one question: its bars, then the answer on a scale
-  const bar = (l, w, c, v) => `<div class="kb-r"><span>${l}</span><span class="kb-t"><i style="background:var(--k-${c});width:${Math.max(1.5, Math.min(100, w * 100)).toFixed(1)}%"></i></span><b>${v}</b></div>`;
-  const block = (says, tip, bars, on, tones, a, b) => `<div class="kb"><h3><span class="sk-dotted"${cx.tipAttr(tip)}>${K.said(says[on], tones[on])}</span></h3><div class="kb-m">${bars}</div>${K.meter(5, on, tones[on], '', a, b)}</div>`;
-  const step = (v, l) => l.filter(x => v > x).length, OK = ['ok', 'ok', 'ok', 'ok', 'ok'];
-  // how much the price really moved: the yearly swing of the last 21 trading days, for every day of the past year
-  function real() {
-    const h = window.KeynViews.prices() || [], n = 21; if (h.length < n + 40) return null; const r = h.slice(1).map((x, i) => Math.log(x[1] / h[i][1])), out = [];
-    for (let i = Math.max(n, r.length - 252); i <= r.length; i++) { const s = r.slice(i - n, i), m = s.reduce((a, b) => a + b, 0) / n; out.push([h[i][0], Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1) * 252)]); }
+  // ── The fields ──────────────────────────────────────────────────────────
+  const sel = (f, list, on, name) => `<select class="op-in" data-f="${f}" aria-label="${name}">${list.map(([v, l, off]) => `<option value="${v}"${v === on ? ' selected' : ''}${off ? ' disabled' : ''}>${l}</option>`).join('')}</select>`;
+  const box = (f, v, name, pre) => `<span class="op-num">${pre ? `<i>${pre}</i>` : ''}<input class="op-in" data-f="${f}" type="text" inputmode="decimal" autocomplete="off" maxlength="8" value="${v}" aria-label="${name}"></span>`;
+  const field = (l, html, c = '', tip) => `<div class="op-f ${c}"><span class="op-fn">${tip ? `<span class="sk-dotted"${cx.tipAttr(tip)}>${l}</span>` : l}</span>${html}</div>`;
+  const dec = v => (+v).toFixed(2), PRICE = 'For one share. A contract covers 100 shares, so it costs 100 times this.';
+  function expiry() {
+    const now = C.today(), left = d => { const n = Math.max(0, Math.round((d * 1000 - now) / DAY)); return n === 0 ? 'today' : n === 1 ? '1 day' : n < 100 ? n + ' days' : Math.round(n / 30.4) + ' months'; }, l = expiries.includes(opt.exp) ? expiries : [...expiries, opt.exp].sort((a, b) => a - b);
+    return field('Expires', sel('exp', l.map(d => [d, `${day(d * 1000, full)} (${left(d)})`]), opt.exp, 'Expiry day'), 'x');
+  }
+  function form() {
+    const at = B.legs.findIndex(plain), l1 = B.legs[at], one = B.legs.filter(plain).length === 1, known = PICKS.some(([id]) => id === B.id), x = S.BY[B.id];
+    const list = [...(known ? [] : [['', x ? x.name : 'Your trade']]), ...PICKS.map(([id, l, w]) => [id, `${l} (${w})`, !S.place(S.BY[id], opt)])];
+    const strike = (l, i) => sel('k' + i, opt.strikes(l.type).map(k => [k, px(k)]), l.k, 'Strike'), name = l => !plain(l) ? `${l.side > 0 ? 'Own' : 'Short'} ${l.n * SIDE} shares` : `${l.side > 0 ? 'Buy' : 'Sell'} ${l.n > 1 ? `${l.n} ${l.type}s` : l.type}`;
+    return `<div class="op-form${one ? ' one' : ''}">${field('Trade', sel('id', list, known ? B.id : '', 'Trade'), 's')}${expiry()}${one ? field('Strike', strike(l1, at), '', l1.type === 'call' ? 'The price at which a call lets you buy the shares.' : 'The price at which a put lets you sell the shares.') + field('Price', box('p' + at, dec(l1.paid), 'Price of the option', '$'), '', PRICE) : ''}${field('Contracts', box('mult', B.mult, 'Contracts'), 'c')}
+      ${one ? '' : `<div class="op-legs">${B.legs.map((l, i) => field(name(l), `<span class="op-two">${plain(l) ? strike(l, i) : ''}${box('p' + i, dec(l.paid), plain(l) ? 'Price of the option' : 'Price of a share', '$')}</span>`, '', plain(l) ? `The strike, then the price. ${PRICE}` : 'The price of a share.')).join('')}</div>`}</div>`;
+  }
+  const bare = () => put(host, topline('Profit calculator') + `<div class="op-form">${expiry()}</div><div class="pg-load">No prices for this day yet. Try another day.</div>`);
+  function draw() {
+    const at = document.activeElement, f = host.contains(at) && at.dataset.f;
+    put(host, `<div id="op-title"></div>${form()}<div class="op-split"><div><div class="kf-c" id="op-fig"></div><label class="op-day"><span>Profit on <b id="op-on"></b></span><input type="range" class="op-r" id="op-i" min="0"></label></div><div id="op-facts"></div></div>`);
+    $('op-i').max = last(); $('op-i').value = B.i; if (f) { const e = host.querySelector(`[data-f="${f}"]`); if (e) e.focus({ preventScroll: true }); }
+    results();
+  }
+
+  // ── What comes out ──────────────────────────────────────────────────────
+  const evens = () => S.evens(B.legs).filter(x => x > 0).sort((a, b) => a - b), cent = x => px(+x.toFixed(2));
+  // the share prices that make money on the last day, as [from, to]
+  function wins() {
+    const e = [0, ...evens(), Infinity], out = [];
+    for (let i = 1; i < e.length; i++) { const m = e[i] === Infinity ? e[i - 1] * 2 + 1 : (e[i - 1] + e[i]) / 2; if (S.payoff(B.legs, m) > 1e-7) { const p = out[out.length - 1]; if (p && p[1] === e[i - 1]) p[1] = e[i]; else out.push([e[i - 1], e[i]]); } }
     return out;
   }
-  const LATELY = ['far smaller', 'smaller', 'the usual', 'bigger', 'far bigger'].map(x => `Options expect *${x} swings*`), lately = r => step(r, [0.55, 0.8, 1.25, 1.8]);
-  function behind() {
-    const pc = state.S.extras && state.S.extras.put_call, c = pc && pc.call_oi, q = pc && pc.put_oi, up = c / (c + q), h = real(), hv = h && h[h.length - 1][1], iv = window.KeynOpt.mean(opt), sk = window.KeynOpt.skew(opt), out = [];
-    if (c > 0 && q > 0) out.push(block(['a fall', 'a fall more than a rise', 'both ways equally', 'a rise more than a fall', 'a rise'].map(x => `People bet on *${x}*`), 'Open options over the next six expiry days. A call gains when the price rises, a put when it falls. Some are bought as insurance.', bar('A rise (calls)', up, 'good', pct(up)) + bar('A fall (puts)', 1 - up, 'bad', pct(1 - up)), step(up, [0.35, 0.45, 0.55, 0.65]), ['worst', 'bad', 'ok', 'good', 'best'], 'A fall', 'A rise'));
-    if (iv && hv) out.push(block(LATELY, 'The yearly swing that option prices point to, next to how much the price swung over the last 21 trading days.', bar('Priced in', iv / Math.max(iv, hv), 'v', pct(iv)) + bar('Past 30 days', hv / Math.max(iv, hv), 'g', pct(hv)), lately(iv / hv), OK, 'Less', 'More'));
-    if (sk) { const top = Math.max(sk.low, sk.high), d = sk.low - sk.high; out.push(block(['Betting on *a rise* costs more', 'Betting on *a rise* costs a bit more', 'Both bets cost *the same*', 'Betting on *a fall* costs a bit more', 'Betting on *a fall* costs more'], 'The swing priced into options that gain in a fall, and into options that gain in an equally big rise.', bar('A rise', sk.high / top, 'g', pct(sk.high)) + bar('A fall', sk.low / top, 'g', pct(sk.low)), step(d, [-0.08, -0.02, 0.02, 0.08]), OK, 'A rise', 'A fall')); }
-    return out;
+  function results() {
+    const L = B.legs, n = SIDE * B.mult, c = S.cost(L) * n, b = S.bounds(L), odds = opt.vol ? S.chance(L, opt) : null, w = wins(), { p } = opt, back = b.min < 0 && b.min > -Infinity && b.max < Infinity ? b.max / -b.min : null;
+    const where = w.map(([lo, hi]) => hi === Infinity ? `above ${cent(lo)}` : lo === 0 ? `below ${cent(hi)}` : `between ${cent(lo)} and ${cent(hi)}`).join(' or ');
+    put($('op-title'), topline(!w.length ? 'This trade *can’t make money*' : w[0][0] === 0 && w[0][1] === Infinity ? 'This trade makes money *at any price*' : `You profit if ${cx.SYM} ends *${where}*`, '', w.length ? 'good' : 'bad'));
+    const row = (l, v, tip, c2 = '') => `<div class="op-fr"${cx.tipAttr(tip)}><span>${l}</span><b class="${c2}">${v}</b></div>`, inside = w.some(([lo, hi]) => p > lo && p < hi), gap = inside || !w.length ? null : w.flat().filter(x => x > 0 && x < Infinity).reduce((a, x) => Math.abs(x - p) < Math.abs(a - p) ? x : a) / p - 1;
+    // for most purchases what you pay is the most you can lose, which says enough
+    put($('op-facts'), (c > 0 && Math.abs(c + b.min * n) < 0.5 ? '' : row(c >= 0 ? 'You pay' : 'You collect', cash(c), c >= 0 ? 'What it costs to open, before fees.' : 'What you are paid for opening it. You need money set aside for the most you can lose.'))
+      + row('Most you can lose', b.min >= 0 ? 'Nothing' : cash(b.min * n), b.min === -Infinity ? 'The loss keeps growing as the price rises, without a limit.' : c > 0 && Math.abs(c + b.min * n) < 0.5 ? 'All you pay for it, before fees.' : 'If you hold until the last day.', b.min < 0 ? 'dn' : '')
+      + row('Most you can make', b.max <= 0 ? 'Nothing' : cash(b.max * n), `If you hold until the last day.${back ? ` That is ${pct(back)} of what you can lose.` : ''}`, b.max > 0 ? 'up' : '')
+      + (fin(gap) ? row(gap > 0 ? 'Rise needed' : 'Fall needed', pct(Math.abs(gap), 1), `How far ${cx.SYM} has to move from ${px(p)} by ${day(opt.exp * 1000, full)} for you to start making money.`) : '')
+      + (fin(odds) ? row('Chance of a profit', pct(odds), `If ${cx.SYM} moves as much as option prices expect, and you hold until the last day.`) : ''));
+    chart('options', 'op-fig', graph);
   }
-  VIEWS.options = function () {
-    const m = opt.move, S = window.KeynStrategies, b = behind(), cards = [['bull-call-spread', 'If it rises'], ['bear-put-spread', 'If it falls'], ['short-iron-condor', 'If it stays put'], ['long-straddle', 'If it moves a lot']].map(([id, l]) => [S.BY[id], l, S.place(S.BY[id], opt)]).filter(x => x[2]);
-    put($('pg-options'), topline(fin(m) ? `${cx.SYM} could move *±${pct(m, m < 0.1 ? 1 : 0)}*` : `How far ${cx.SYM} could move`, '', 'v', dayBox()) + `<div class="kf-c" id="op-cone"></div>
-      ${b.length ? `<div class="op-sec">${topline('Behind the range')}<div class="kv-grid n${b.length}">${b.join('')}</div></div>` : ''}
-      ${cards.length ? `<div class="op-sec">${topline('Strategies', '', '', '<a href="#strategies" data-goto="strategies">All strategies</a>')}<div class="op-cards">${cards.map(([x, l, legs]) => card(x, legs, l)).join('')}</div></div>` : ''}`);
-    cone();
-  };
-  // a strategy on a card: its name, what it is for, what it costs and its payoff on the last day
-  function card(x, legs, words) {
-    if (!legs) return `<div class="kcd-c op-card off"><span class="kcd-h"><b>${x.name}</b></span><span class="kcd-n"><span>No prices for this day</span></span></div>`;
-    const S = window.KeynStrategies, c = S.cost(legs) * 100, b = S.bounds(legs);
-    return `<button type="button" class="kcd-c op-card" data-pick="${x.id}"><span class="kcd-h"><b>${x.name}</b></span><span class="op-card-t">${words || x.text}</span><span class="kcd-n"><span>${c >= 0 ? 'Costs' : 'Pays'} ${cash(c)}</span><span>${b.min >= 0 ? 'No risk' : b.min === -Infinity ? 'Unlimited risk' : `Risk ${cash(b.min * 100)}`}</span></span><span class="kcd-p">${spark(legs)}</span></button>`;
-  }
-  function cone() { if (opt && $('op-cone')) chart('options', 'op-cone', b => drawCone(b)); }
-  // The price so far, then the range it could end up in, which widens with time.
-  // aim (the strategy finder): { lo, hi, scale } the prices the reader expects on the last day, as a wedge with handles
-  const shown = {};   // the expiry last drawn in each box: a new one opens like a fan
-  function drawCone(box, aim) {
-    const W = Math.round(box.clientWidth), H = aim ? 320 : 300, id = box.id, small = W < 460; if (W < 80) return;
-    const { p, move: m } = opt, now = opt.days[0], end = opt.exp * 1000, D = Math.max(1, (end - now) / DAY), back = Math.max(aim ? 8 : 12, D * (aim ? 0.75 : 1.7));   // the finder is about what comes: less of the past
-    if (!fin(m)) return put(box, '<div class="pg-load">No prices for this day yet.</div>');
-    // the last close stands at today, so a weekend leaves no flat piece; a long history is thinned to what the width can show
-    let h = (window.KeynViews.prices() || []).filter(([t]) => t >= now - back * DAY && t < now + DAY); const n = Math.ceil(h.length / (small ? 60 : 130)); h = h.filter((_, i) => (h.length - 1 - i) % n === 0);
-    const gap = h.length ? now - h[h.length - 1][0] : 0; h = h.map(([t, q], i) => [t + gap, i === h.length - 1 ? p : q, t]); if (!h.length) h = [[now, p, now]];
-    const t0 = h.length > 1 ? h[0][0] : now - back * DAY * 0.2, hi = p * (1 + m), lo = p * (1 - m), v = h.map(x => x[1]), T = 8, B = H - 30, OUT = 1.15, x1 = W - Math.max(small ? 116 : 128, px(hi).length * 9.4 + 68);
-    let a = Math.min(p * (1 - m * OUT), ...v), b = Math.max(p * (1 + m * OUT), ...v); if (aim) { a = Math.min(a, aim.lo); b = Math.max(b, aim.hi); } const pad = (b - a) * 0.03; a = Math.max(0, a - pad); b += pad;
-    if (aim) { if (aim.scale) [a, b] = aim.scale; else aim.last = [a, b]; }   // the scale stands still while a handle is pulled
-    const X = t => 1 + (t - t0) / (end - t0) * (x1 - 1), Y = q => T + (b - q) / (b - a) * (B - T), xn = X(now), N = 40;
-    const side = s => Array.from({ length: N + 1 }, (_, i) => { const u = (i / N) ** 2; return `${f1(xn + (x1 - xn) * u)},${f1(Y(p * (1 + s * m * i / N)))}`; });   // widens with the square root of time
-    const fan = s => `M${side(s).join('L')}L${side(-s).reverse().join('L')}Z`;
-    const pts = h.map(([t, q]) => [X(t), Y(q)]), line = xn / h.length > 10 ? K.curve(pts) : 'M' + pts.map(q => q.map(f1).join()).join('L');
-    // the three prices on the right stay a line apart, however narrow the range
-    const top = aim ? aim.hi : hi, low = aim ? aim.lo : lo, R = [[Y(top), top, 'High'], [Y(p), p, 'Today'], [Y(low), low, 'Low']].sort((x, y) => x[0] - y[0]), GAP = 42;
-    for (let i = 0; i < 3; i++) R[i][0] = Math.max(R[i][0], i ? R[i - 1][0] + GAP : T + 16);
-    for (let i = 2; i >= 0; i--) R[i][0] = Math.min(R[i][0], i < 2 ? R[i + 1][0] - GAP : B - 8);
-    const word = ([y, q, l]) => `<text class="op-m" x="${x1 + 16}" y="${f1(y - 4)}">${l}<tspan class="v" x="${x1 + 16}" dy="18">${px(q)}</tspan>${l === 'Today' ? '' : `<tspan class="${q >= p ? 'up' : 'dn'}" dx="6">${K.spct(q / p - 1, Math.abs(q / p - 1) < 0.095 ? 1 : 0)}</tspan>`}</text>`;
-    const side0 = !aim ? '' : aim.lo >= p ? 'up' : aim.hi <= p ? 'dn' : '';
-    // dates under it: the first of a month (or a few), as long as they keep clear of today and the last day
-    const far1 = opt.far, brief = ms => day(ms, opt.far ? { month: 'short', year: 'numeric' } : undefined), xs = [[xn, 'Today', 'cur'], [x1, brief(end), 'cur']], months = (end - t0) / DAY / 30.4 / (small ? 4 : 9), every = [1, 2, 3, 4, 6].find(k => k >= months) || 12, d = new Date(t0), w = far1 ? 66 : 50;
-    for (let k = 1; k < 200; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1); if (t >= end) break; if (new Date(t).getUTCMonth() % every) continue; const x = X(t); if (x > w / 2 && xs.every(([z]) => Math.abs(z - x) > w)) xs.push([x, day(t, far1 ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' }), '']); }
-    if (xs.length < 3 && h.length > 1 && xn > 110) xs.push([1, brief(h[0][2]), 'first']);
-    const html = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Traders expect the price to stay between ${money(lo)} and ${money(hi)} until ${day(end, full)}">
-      <defs><linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="op-g0"/><stop offset="1" class="op-g1"/></linearGradient><clipPath id="${id}-c"><rect class="op-open" x="${f1(xn)}" y="0" width="${f1(x1 - xn + 8)}" height="${H}"/></clipPath></defs>
-      ${K.ticks(a, b, 4).filter(q => Y(q) > T + 4 && Y(q) < B - 6).map(q => `<line class="kx-g" x1="0" x2="${x1}" y1="${f1(Y(q))}" y2="${f1(Y(q))}"/>`).join('')}<line class="kx-g z" x1="0" x2="${x1}" y1="${B}" y2="${B}"/>
-      ${h.length > 1 ? `<path fill="url(#${id}-g)" d="${line}L${f1(xn)},${B}L${f1(X(h[0][0]))},${B}Z"/>` : ''}
-      <g clip-path="url(#${id}-c)"><path class="op-fan" d="${fan(1)}"/>${aim ? '' : `<path class="op-edge" d="M${side(1).join('L')}"/><path class="op-edge" d="M${side(-1).join('L')}"/>`}<line class="op-mid" x1="${f1(xn)}" x2="${x1}" y1="${f1(Y(p))}" y2="${f1(Y(p))}"/></g>
-      <path class="op-line" d="${line}"/>${aim ? `<path class="op-aim ${side0}" d="M${f1(xn)},${f1(Y(p))}L${x1},${f1(Y(aim.hi))}L${x1},${f1(Y(aim.lo))}Z"/>` : ''}<circle class="op-dot" cx="${f1(xn)}" cy="${f1(Y(p))}" r="5.5"/>${R.map(word).join('')}
-      ${xs.map(([x, l, c]) => `<text class="kx-x ${c}" x="${f1(x)}" y="${H - 7}"${c === 'first' ? ' style="text-anchor:start"' : ''}>${l}</text>`).join('')}
-      <g class="op-hov" hidden><line class="kx-cross on" y1="${T}" y2="${B}"/><circle class="op-dot" r="5"/><circle class="op-dot" r="5"/></g>
-      ${aim ? `<rect class="op-pull" data-pull="both" x="${x1 - 14}" y="${f1(Y(aim.hi))}" width="28" height="${f1(Math.max(1, Y(aim.lo) - Y(aim.hi)))}"/>` + [['hi', aim.hi], ['lo', aim.lo]].map(([w2, q]) => `<g class="op-pull ${side0}" data-pull="${w2}"><circle class="hit" cx="${x1}" cy="${f1(Y(q))}" r="18"/><circle class="op-h" cx="${x1}" cy="${f1(Y(q))}" r="10"/></g>`).join('') : ''}</svg>`;
-    const same = box._h === html; put(box, html); if (same) return;
-    const svg = box.firstChild; if (shown[id] !== opt.exp) { shown[id] = opt.exp; svg.classList.add('go'); }
-    if (aim) box._price = y => Math.max(a, b - (y - box.getBoundingClientRect().top - T) / (B - T) * (b - a));
-    // pointing at the past shows the price that day, at the future the range by then
-    const g = svg.querySelector('.op-hov'), [c, d1, d2] = g.children, tip = tipFor(box, W), set = (e, x, y) => { e.setAttribute('cx', x); e.setAttribute('cy', y); }, clear = () => { g.setAttribute('hidden', ''); tip.hide(); };
+
+  // Profit up, share price across, for the day chosen. The dashed line is the last day
+  function graph(hostBox) {
+    const W = Math.round(hostBox.clientWidth), small = W < 460, H = small ? 300 : 400, end = last(), { lo, hi } = B, { p } = opt; if (W < 80) return;
+    const at = B.i ? day(opt.days[B.i], opt.far ? full : undefined) : 'today', name = at + (B.i === end && end ? ', the last day' : ''), r = $('op-i'); $('op-on').textContent = name; r.setAttribute('aria-valuetext', name); r.style.setProperty('--u', B.i / Math.max(1, end));
+    const x1 = W - (small ? 50 : 64), T = 26, Bt = H - 30, X = q => 2 + (q - lo) / (hi - lo) * (x1 - 2), N = 160, xs = [...new Set([...Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N), ...B.legs.filter(plain).map(l => l.k).filter(q => q > lo && q < hi)])].sort((a, b) => a - b), L = xs.map(q => profit(q, B.i)), E = xs.map(q => profit(q, end));
+    let a = Math.min(0, ...L, ...E), b = Math.max(0, ...L, ...E); const pad = (b - a) * 0.08 || 1; a -= pad; b += pad;
+    const Y = q => T + (b - q) / (b - a) * (Bt - T), z = Y(0), d = l => 'M' + l.map((q, i) => `${f1(X(xs[i]))},${f1(Y(q))}`).join('L'), area = `${d(L)}L${f1(x1)},${f1(z)}L2,${f1(z)}Z`;
+    const cross = []; for (let i = 1; i < L.length; i++) if (L[i - 1] * L[i] < 0) cross.push(xs[i - 1] + (xs[i] - xs[i - 1]) * L[i - 1] / (L[i - 1] - L[i]));
+    const marks = []; cross.forEach(q => { const w = cent(q).length * 8 + 10, x = Math.max(w / 2, Math.min(x1 - w / 2, X(q))); if (marks.every(m => Math.abs(m.x - x) > (m.w + w) / 2)) marks.push({ x, w, t: cent(q) }); });
+    const now = `Now ${px(p)}`, nx = X(p), nr = nx + now.length * 7 + 12 > x1;
+    put(hostBox, `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit on ${name} at every share price from ${px(lo)} to ${px(hi)}."><defs><clipPath id="op-a"><rect x="0" y="0" width="${W}" height="${f1(z)}"/></clipPath><clipPath id="op-b"><rect x="0" y="${f1(z)}" width="${W}" height="${H}"/></clipPath></defs>
+      ${K.ticks(a, b, 4).filter(q => q && Y(q) > T - 4 && Y(q) < Bt - 2 && Math.abs(Y(q) - z) > 15).map(q => `<line class="kx-g" x1="0" x2="${x1}" y1="${f1(Y(q))}" y2="${f1(Y(q))}"/><text class="kx-y" x="${x1 + 8}" y="${f1(Y(q) + 4)}">${K.money(q)}</text>`).join('')}
+      <path class="op-up" clip-path="url(#op-a)" d="${area}"/><path class="op-dn" clip-path="url(#op-b)" d="${area}"/>
+      <line class="kx-g z" x1="0" x2="${x1}" y1="${f1(z)}" y2="${f1(z)}"/><text class="kx-y" x="${x1 + 8}" y="${f1(z + 4)}">$0</text>
+      <line class="op-now" x1="${f1(nx)}" x2="${f1(nx)}" y1="${T - 10}" y2="${Bt}"/><text class="op-fl" x="${f1(nr ? nx - 7 : nx + 7)}" y="${T - 8}" style="text-anchor:${nr ? 'end' : 'start'}">${now}</text>
+      ${B.i < end ? `<path class="op-end" d="${d(E)}"/>` : ''}<path class="op-l up" clip-path="url(#op-a)" d="${d(L)}"/><path class="op-l dn" clip-path="url(#op-b)" d="${d(L)}"/>
+      ${cross.map(q => `<circle class="op-e" cx="${f1(X(q))}" cy="${f1(z)}" r="5"/>`).join('')}
+      ${K.ticks(lo, hi, small ? 3 : 7).filter(q => X(q) > 16 && X(q) < x1 - 8 && marks.every(m => Math.abs(m.x - X(q)) > m.w / 2 + 24)).map(q => `<text class="kx-x" x="${f1(X(q))}" y="${H - 7}">${px(q)}</text>`).join('')}${marks.map(m => `<text class="kx-x cur" x="${f1(m.x)}" y="${H - 7}">${m.t}</text>`).join('')}
+      <g class="op-hov" hidden><line class="kx-cross on" y1="${T}" y2="${Bt}"/><circle class="op-pt" r="6.5"/></g></svg>`);
+    const svg = hostBox.firstChild, g = svg.querySelector('.op-hov'), [l, c] = g.children, tip = tipFor(hostBox, W), st = (hi - lo) / 100 >= 1 ? 1 : p >= 20 ? 0.1 : 0.01, risk = S.bounds(B.legs).min * -SIDE * B.mult;
     svg.onpointermove = svg.onpointerdown = e => {
-      const mx = e.clientX - svg.getBoundingClientRect().left; if (mx < 0 || mx > x1 + 4 || (aim && (aim.scale || mx > x1 - 14))) return clear();
-      let x, y, y2, text;
-      if (mx <= xn) { const r = h.reduce((q, z) => Math.abs(X(z[0]) - mx) < Math.abs(X(q[0]) - mx) ? z : q); x = X(r[0]); y = y2 = Y(r[1]); text = `<b>${money(r[1])}</b><small>${day(r[2], full)}</small>`; }
-      else { const t = Math.min(end, now + Math.max(1, Math.round((now + (mx - xn) / (x1 - xn) * (end - now) - now) / DAY)) * DAY), w2 = m * Math.sqrt((t - now) / (end - now)); x = X(t); y = Y(p * (1 + w2)); y2 = Y(p * (1 - w2)); text = `<b>${px(p * (1 - w2))} to ${px(p * (1 + w2))}</b><small>Expected by ${day(t, full)}</small>`; }
-      g.removeAttribute('hidden'); c.setAttribute('x1', x); c.setAttribute('x2', x); set(d1, x, y); set(d2, x, y2); tip.show(x < W / 2 ? x + 14 : x - 14, Math.max(0, Math.min(B - 60, y - 62)), text);
+      const mx = e.clientX - svg.getBoundingClientRect().left; if (mx < 0 || mx > x1 + 4) return svg.onpointerleave();
+      const q = Math.max(lo, Math.min(hi, +(Math.round((lo + (mx - 2) / (x1 - 2) * (hi - lo)) / st) * st).toFixed(2))), v = profit(q, B.i), x = X(q); g.removeAttribute('hidden'); l.setAttribute('x1', x); l.setAttribute('x2', x); c.setAttribute('cx', x); c.setAttribute('cy', Y(v)); c.setAttribute('class', 'op-pt ' + tone(v));
+      tip.show(x < W / 2 ? x + 14 : x - 14, Math.max(0, Math.min(Bt - 64, Y(v) - 70)), `<b>${gain(v)}${risk > 0 && risk < Infinity ? ` (${K.spct(v / risk)})` : ''}</b><small>${cx.SYM} at ${px(q)} ${B.i ? 'on ' : ''}${at}</small>`);
     };
-    svg.onpointerleave = svg.onpointercancel = clear;
+    svg.onpointerleave = svg.onpointercancel = () => { g.setAttribute('hidden', ''); tip.hide(); };
   }
 
+  // ── What the reader does ────────────────────────────────────────────────
+  const num = e => { const t = e.value.replace(/[$,\s]/g, ''); return /^(\d+\.?\d*|\.\d+)$/.test(t) ? +t : null; };
+  const legAt = f => B.legs[+f.slice(1)], named = () => { const x = S.named(B.legs); B.id = x && x.id; };
+  host.addEventListener('change', e => {
+    const f = e.target.dataset.f, v = e.target.value; if (!f || !e.target.matches('select')) return;
+    if (f === 'exp') return pick(+v);
+    if (f === 'id') { const legs = S.BY[v] && S.place(S.BY[v], opt); if (legs) start(legs, v); }
+    else { const l = legAt(f), i = B.i; l.k = +v; l.paid = null; ready(l); B.own = true; named(); range(); B.i = i; }
+    draw();
+  });
+  host.addEventListener('input', e => {
+    const t = e.target, f = t.dataset.f; if (!B.legs) return;
+    if (t.id === 'op-i') { B.i = +t.value; return chart('options', 'op-fig', graph); }
+    if (!f || t.matches('select')) return;
+    const v = num(t), bad = v == null || (f === 'mult' && (!(v >= 1) || v % 1 !== 0)); if (bad) return t.setAttribute('aria-invalid', 'true'); t.removeAttribute('aria-invalid');
+    if (f === 'mult') B.mult = v; else legAt(f).paid = v; results();
+  });
+  // text that isn't a number goes back to the last one that was
+  host.addEventListener('focusout', e => { const t = e.target, f = t.dataset && t.dataset.f; if (!f || !t.hasAttribute('aria-invalid')) return; t.value = f === 'mult' ? B.mult : dec(legAt(f).paid); t.removeAttribute('aria-invalid'); });
+  host.addEventListener('focusin', e => { if (e.target.matches('.op-num input')) e.target.select(); });
 
-  const spark = (legs, o) => window.KeynChain.spark(legs, opt, o), words = legs => window.KeynChain.words(legs, px);
-
-  window.KeynOpt = {
-    $, K, M, S: window.KeynStrategies, cx, chart, tipFor, put, show, pct, fin, state, topline, NA, DAY, f1, money, px, day, full, mid, quoted, cash, gain, tone, LOOKS, GONE, WAIT,
-    linked, get opt() { return opt; }, only: v => shownNow().join() === v, VIEWS, HOST, heard, pick, all, render, drawCone, spark, words, dayBox, card, real, LATELY, lately,
-    word: ms => day(ms, opt.far ? { month: 'short', year: 'numeric' } : undefined),   // a day on charts and in tables
-    brief: c => c.far ? `${day(c.exp * 1000, { month: 'short' })} ’${String(new Date(c.exp * 1000).getUTCFullYear()).slice(2)}` : day(c.exp * 1000),   // an expiry day in little room
-    go(p) { const a = document.createElement('a'); a.dataset.goto = p; document.body.append(a); a.click(); a.remove(); },   // stock.js opens the page
-    // three ways to choose, each a list of [value, words]: chips to filter, words to sort, a switch between two views
-    chips: (name, list, on, label) => `<div class="pg-chips" role="group" aria-label="${label}">${list.map(([v, l]) => `<button type="button" class="pg-chip${v === on ? ' on' : ''}" data-${name}="${v}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`,
-    sort: (name, list, on, label) => `<div class="fr-sort" role="group" aria-label="${label}">${list.map(([v, l]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`,
-    sw: (name, list, on, label) => `<span class="kv-sw" role="group" aria-label="${label}">${list.map(([v, l]) => `<button type="button" data-${name}="${v}"${String(v) === String(on) ? ' class="on"' : ''} aria-pressed="${String(v) === String(on)}">${l}</button>`).join('')}</span>`,
-  };
-
-  function options() {
-    const on = !!(state.S.extras && state.S.extras.put_call); Object.values(HOST).forEach(id => show(id, on));
-    if (on && opt) render(shownNow().filter(v => v === 'options' || v === 'volatility'));   // the prices or the bets have landed
-  }
-  add([options], Object.fromEntries(Object.keys(HOST).map(v => [v, () => load(v)])));
-  $('pg-options').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) window.KeynOpt.ready(b.dataset.pick); });
+  add([() => show('pg-options', !!(state.S.extras && state.S.extras.put_call))], { options: load });
 })();
