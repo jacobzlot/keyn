@@ -1,174 +1,75 @@
 /**
  * Stock page: Community (window.KeynPages, pages "calls" and "analysis"; the tab opens on both).
  *
- *   Ratings    how members rate the stock: the split as a ring, and every call pinned on the price where it was made
- *   Analysis   members' articles, newest first, as cards; comments are on the article itself (thesis.html)
+ *   Ratings    how members rate the stock, in the same ribbons as Wall Street's on Forecast, then every rating in the
+ *              same list as every trade. Until someone rates it, the three ribbons are how to be the first;
+ *              after that, the buttons above the tabs are
+ *   Analysis   members' articles, newest first, one under the other like the news
  *
- * Data: /api/ratings and /api/theses by symbol, and a year or two of daily closes for the pictures.
+ * Data: /api/ratings and /api/theses by symbol.
  */
 (function () {
   'use strict';
-  const { $, chart, tipFor, put, spct, fin, add, state } = window.KeynPages.kit;
-  const K = window.KeynKit, { topline } = window.KeynViews.parts;
-  const DAY = 864e5, rad = Math.PI / 180, f1 = v => v.toFixed(1);
+  const { $, chart, put, spct, fin, add, state, list, since, priceNow } = window.KeynPages.kit;
+  const K = window.KeynKit, { topline } = window.KeynViews.parts, cx = new Proxy({}, { get: (_, k) => state.cx[k] });
   const WORD = { buy: 'Buy', hold: 'Hold', sell: 'Sell' }, KINDS = ['buy', 'hold', 'sell'], TONE = { buy: 'good', hold: 'ok', sell: 'bad' };
+  const MEANS = { buy: 'Will beat the S&P 500', hold: 'Will roughly match the S&P 500', sell: 'Will do worse than the S&P 500' };
   const MARK = { buy: 'M3 7.6L6 4.4l3 3.2', hold: 'M3 6h6', sell: 'M3 4.4l3 3.2 3-3.2' };
   const esc = s => state.cx.esc(s), money = v => state.cx.money(v), sym = () => state.cx.SYM;
   const whenKC = fn => (window.KC ? fn() : document.addEventListener('DOMContentLoaded', () => window.KC && fn(), { once: true }));
-  const url = q => `${q}${encodeURIComponent(sym())}`;
-  const rate = () => window.KC.rate(sym());
-  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
-  // ── Prices, shared by both pages ────────────────────────────────────────
-  let px = null, pxReq = null;
-  function prices() {
-    return pxReq = pxReq || state.cx.getJSON(url('/api/chart?interval=1d&range=2y&symbol=')).then(j => {
-      const r = j.chart.result[0], c = r.indicators.quote[0].close;
-      px = r.timestamp.map((t, i) => ({ d: t * 1000, p: c[i] })).filter(q => fin(q.p));
-    }).catch(() => { px = []; });
-  }
-  const last = () => { const l = state.S.live, q = l && l.price, p = q ?? (state.S.stock && state.S.stock.quote && state.S.stock.quote.price); return p ?? (px && px.length ? px[px.length - 1].p : null); };
+  const url = q => `${q}${encodeURIComponent(sym())}`, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const pill = r => `<span class="an-pill ${r}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${MARK[r]}"/></svg>${WORD[r]}</span>`;
+  const person = by => by.handle ? `<a class="cm-who" href="${window.KC.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<span class="cm-who">${esc(by.displayName)}</span>`;
 
   // ── Ratings ─────────────────────────────────────────────────────────────
-  let rt = null, rtFail = false, rtReq = null, rtAll = false;
+  let rt = null, rtReq = null;
   function loadRatings(again) {
     if (rtReq && !again) return;
-    const api = window.KC.api(url('/api/ratings?limit=100&symbol='), { auth: window.KC.signedIn() }).then(d => { rt = d; rtFail = false; }, () => { rtFail = !rt; });
-    rtReq = Promise.all([api, prices()]).then(() => { if (rtFail) rtReq = null; ratings(); });
-  }
-  // what members say together: the most common call, or Split where Buys and Sells cancel out
-  function verdict(d) {
-    const c = d.counts, k = d.consensus; if (!k) return null;
-    return c[k] === Math.max(c.buy, c.hold, c.sell) ? { k, w: WORD[k] } : { k: null, w: 'Split' };
+    rtReq = window.KC.api(url('/api/ratings?limit=100&symbol='), { auth: window.KC.signedIn() }).then(d => { rt = d; ratings(); }, () => { if (rt) return; rtReq = null; put($('rc-ratings'), '<div class="pg-load">Ratings aren’t available right now.</div>'); });
   }
   function ratings() {
-    const el = $('rc-ratings');
-    if (rtFail) return put(el, '<div class="pg-load">Ratings aren’t available right now.</div>');
-    const n = rt.members, v = verdict(rt), mine = rt.mine, today = mine && Date.now() - new Date(mine.createdAt) < DAY;
-    put(el, topline(!v ? 'What members think' : v.k ? `Members say *${v.w}*` : 'Members are *split*', '', v && (TONE[v.k] || 'ok'), n ? `<button type="button" class="cm-btn" data-rate${today ? ' disabled title="You can rate it again tomorrow"' : ''}>${mine ? 'Update your rating' : `Rate ${esc(sym())}`}</button>` : '')
-      + `<div class="rc"><div class="rc-l"><div class="rc-ring">${ring(rt, v)}</div><div class="rc-k">${KINDS.map(k => `<span class="${k}"><b>${rt.counts[k]}</b>${WORD[k]}</span>`).join('')}</div></div><div class="rc-c" id="rc-chart"></div></div>`);
-    if (px && px.length > 1) chart('calls', 'rc-chart', pins);
-    calls();
+    const n = rt.members, c = rt.counts, k = rt.consensus, split = k && c[k] !== Math.max(c.buy, c.hold, c.sell);   // Buys and Sells that cancel out
+    const p = priceNow(), up = rt.avgTarget && p ? rt.avgTarget / p - 1 : null, who = r => [...new Set(rt.recent.filter(x => x.rating === r && !x.by.anonymous).map(x => x.by.displayName))], rows = n ? KINDS.filter(r => c[r]) : KINDS;
+    const row = (r, i) => n ? `<div class="kmx-r" data-i="${i}"><span class="kmx-n">${WORD[r]}</span><span class="fcg-w"${who(r).length ? cx.tipAttr(who(r).slice(0, 12).join(', ')) : ''}>${esc(who(r).slice(0, 3).join(', '))}</span><b>${plural(c[r], 'member')}</b></div>`
+      : `<button type="button" class="kmx-r" data-i="${i}" data-rate="${r}"><span class="kmx-n">${WORD[r]}</span><span class="fcg-w">${MEANS[r]}</span><b>Rate ${WORD[r]}</b></button>`;
+    put($('rc-ratings'), topline(!n ? `Nobody has rated ${sym()} *yet*` : split ? 'Members are *split*' : `Members say *${WORD[k]}*`, '', !n ? 'v' : split ? 'ok' : TONE[k])
+      + `<div class="kmx fcg ow-r rc${n ? '' : ' none'}" id="rc-g"><div class="kmx-tot">${n ? `<span>Members</span><b>${n}</b>${rt.avgTarget ? `<small>Average target <em>${money(rt.avgTarget)}</em>${fin(up) ? ` <i class="${up > 0 ? 'up' : up < 0 ? 'dn' : ''}">${spct(up)}</i>` : ''}</small>` : ''}` : p ? `<span>Today</span><b>${money(p)}</b>` : ''}</div><div class="kmx-s" id="rc-gs"></div><div class="kmx-l">${rows.map(row).join('')}</div></div>`);
+    chart('calls', 'rc-gs', b => K.split(b, { rows: rows.map(r => ({ share: n ? c[r] : 1 })), H: $('rc-g').querySelector('.kmx-l').offsetHeight, shade: i => `var(--k-${n ? TONE[rows[i]] : 'g'})` }));
+    every();
   }
-  // Half a ring, shared out between Buy, Hold and Sell
-  function ring(d, v) {
-    const W = 300, R = 128, cy = 146, c = W / 2, n = d.members, on = KINDS.filter(k => d.counts[k]), GAP = 9, room = 180 - GAP * (on.length - 1);
-    const at = a => `${f1(c - Math.cos(a * rad) * R)},${f1(cy - Math.sin(a * rad) * R)}`; let a = 0;
-    // a share too thin to see still gets a sliver; the others give up the room
-    const w = on.map(k => Math.max(5, d.counts[k] / n * room)), k0 = room / w.reduce((x, y) => x + y, 0);
-    const arcs = n ? on.map((k, i) => { const z = a + w[i] * k0, s = `<path d="M${at(a)}A${R},${R} 0 0 1 ${at(z)}" class="rc-a ${k}"/>`; a = z + GAP; return s; }).join('') : `<path d="M${at(0)}A${R},${R} 0 0 1 ${at(180)}" class="rc-a"/>`;
-    const big = !n ? '0' : v.k ? (n < 10 ? `${d.counts[v.k]} of ${n}` : Math.round(d.counts[v.k] / n * 100) + '%') : n, sub = !n ? 'ratings so far' : v.k ? `${n > 1 ? 'say' : 'says'} ${WORD[v.k]}` : 'members';
-    return `<svg viewBox="0 0 ${W} 156" role="img" aria-label="${plural(n, 'member rating')}: ${KINDS.map(k => `${d.counts[k]} ${WORD[k]}`).join(', ')}">${arcs}<text x="${c}" y="${cy - 34}" class="rc-n">${big}</text><text x="${c}" y="${cy - 8}" class="rc-s">${sub}</text></svg>`;
+  // The Ratings page also lists them (the tab's first page leaves that out, css/stock-community.css)
+  function every() {
+    const box = $('rc-calls'), l = rt.recent; box.hidden = !l.length; if (!l.length) return;
+    const gain = r => r.outcome && r.outcome.return != null ? r.outcome.return / 100 : null, why = r => r.thesisId ? `<a href="thesis.html?id=${r.thesisId}">Read the analysis</a>` : r.note ? window.KC.linkify(r.note) : '';
+    const cols = [['Member', r => r.by.displayName.toLowerCase(), r => `<b>${person(r.by)}</b>${window.KC.kscore(r.by)}${why(r) ? `<small>${why(r)}</small>` : ''}`, 'n'], ['Rated', r => r.createdAt, r => cx.date(r.createdAt.slice(0, 10))], ['Price then', r => r.priceAt, r => money(r.priceAt), 'om'], ['Target', r => r.priceTarget, r => r.priceTarget ? money(r.priceTarget) : '–', 'om'],
+      ['Price since', gain, r => since(gain(r)), '', 'How much the price has moved since the rating.'], ['Rating', r => KINDS.indexOf(r.rating), r => pill(r.rating)]]; cols.cls = 'rt';
+    const has = KINDS.filter(k => l.some(r => r.rating === k)), rows = l.map(r => ({ ...r, find: `${r.by.displayName} ${r.by.handle || ''} ${r.note || ''}`.toLowerCase() }));
+    list(box, { title: 'Every rating', find: 'Find a member', cols, by: [1, -1], kinds: [['', 'All'], ...(has.length > 1 ? has.map(k => [k, WORD[k]]) : [])], rows: k => k ? rows.filter(r => r.rating === k) : rows,
+      tip: `A rating can’t be changed or deleted once it is posted, so the record stays honest.${l.length > 99 ? ' These are the newest 100.' : ''}` });
   }
-
-  // Every call on the price: the member's picture where they made it, and where members think it goes from here
-  function pins(box) {
-    const W = Math.round(box.clientWidth); if (W < 80) return;
-    const sm = W < 560, H = sm ? 270 : 310, B = H - 30, now = Date.now(), p = last(), avg = rt.avgTarget, side = Math.max(sm ? 88 : 128, Math.ceil(34 + Math.max(money(p).length, avg ? money(avg).length : 0) * (innerWidth > 760 ? 9.8 : 8.2))), x1 = W - side, KCx = window.KC;
-    const list = [...rt.recent].reverse().map(r => ({ r, d: Date.parse(r.createdAt), p: r.priceAt })).filter(q => fin(q.p) && q.d > px[0].d);
-    const first = list.length ? list[0].d : now, from = Math.max(px[0].d, Math.min(now - 183 * DAY, first - (now - first) * 0.15));
-    const pts = [...px.filter(q => q.d >= from && q.d < now - DAY / 4), { d: now, p }], t0 = pts[0].d, X = d => (d - t0) / (now - t0) * x1;
-    const many = list.length > 24, D = many ? 14 : sm ? 26 : 30;
-    let vs = pts.map(q => q.p).concat(list.map(q => q.p)); const lo0 = Math.min(...vs), hi0 = Math.max(...vs);
-    if (avg) vs = vs.concat(Math.max(lo0 * 0.6, Math.min(hi0 * 1.6, avg)));   // a far-off target must not flatten the year
-    const lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.06 || hi * 0.05; let T = 18, Y;
-    // pictures sit above the line and climb over each other where calls are close together
-    const lay = () => { Y = v => T + (hi + pad - Math.max(lo - pad, Math.min(hi + pad, v))) / (hi - lo + 2 * pad) * (B - T); const set = []; list.forEach(q => { q.x = Math.max(D / 2, Math.min(x1 - 4, X(q.d))); q.y0 = Y(q.p); q.y = q.y0 - D / 2 - (many ? 5 : 13); for (let hit; (hit = set.find(s => Math.abs(s.x - q.x) < D + 2 && Math.abs(s.y - q.y) < D + 2));) q.y = hit.y - D - 3; set.push(q); }); return Math.min(...list.map(q => q.y), T + D); };
-    const over = D / 2 + 6 - lay(); if (over > 0) { T = Math.min(H * 0.45, T + over * 1.35); lay(); list.forEach(q => { q.y = Math.max(D / 2 + 2, q.y); }); }
-    const line = K.curve(pts.map(q => [X(q.d), Y(q.p)])), y = Y(p), up = avg ? avg / p - 1 : 0;
-    let ya = avg ? Y(avg) : 0, yl = y; if (avg && Math.abs(ya - y) < 46) { const m = up >= 0 ? -1 : 1; yl = y - m * 12; ya = yl + m * 46; }   // the two labels stay apart
-    const shift = Math.max(0, 16 - Math.min(ya || 99, yl)) - Math.max(0, Math.max(ya, yl) - (B - 14)); ya += shift; yl += shift;
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="The price of ${esc(sym())} with ${plural(list.length, 'member call')} on it">
-      <defs><linearGradient id="rc-g" class="kg-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
-      <path d="${line}L${f1(x1)},${B}L0,${B}Z" fill="url(#rc-g)"/><path d="${line}" class="kn-l on"/>
-      ${avg ? `<path d="M${f1(x1)},${f1(y)}L${W - side + 26},${f1(ya)}" class="rc-to ${up >= 0 ? 'up' : 'dn'}"/>` : ''}
-      ${list.map(q => `<line x1="${f1(q.x)}" x2="${f1(q.x)}" y1="${f1(q.y)}" y2="${f1(q.y0)}" class="rc-st"/>`).join('')}
-      <line class="kx-cross" y1="${T}" y2="${B}"/><circle cx="${f1(x1)}" cy="${f1(y)}" r="5" class="rc-now"/><circle r="4.5" class="kx-hd main"/>
-      <text x="${W - side + 32}" y="${f1(yl - 4)}" class="pt-l">Today</text><text x="${W - side + 32}" y="${f1(yl + 15)}" class="pt-v">${money(p)}</text>
-      ${avg ? `<text x="${W - side + 32}" y="${f1(ya - 4)}" class="pt-l">${sm ? 'Target' : 'Average target'}</text><text x="${W - side + 32}" y="${f1(ya + 15)}" class="pt-v">${money(avg)}</text>` : ''}
-      ${[0, 0.5].map(f => { const d = new Date(t0 + (now - t0) * f); return `<text x="${f1(x1 * f)}" y="${H - 7}" class="pt-l"${f ? ' text-anchor="middle"' : ''}>${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</text>`; }).join('')}<text x="${f1(x1)}" y="${H - 7}" text-anchor="end" class="pt-l">Now</text></svg>`
-      + list.map((q, i) => `<${q.r.by.handle ? `a href="${KCx.profileUrl(q.r.by.handle)}"` : 'span tabindex="0"'} class="rc-p ${q.r.rating}${many ? ' tiny' : ''}" data-i="${i}" style="left:${f1(q.x)}px;top:${f1(q.y)}px;--d:${D}px" aria-label="${esc(q.r.by.displayName)}: ${WORD[q.r.rating]} at ${esc(money(q.p))}">${many ? '' : `${KCx.avatar(q.r.by, { size: D, link: false })}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${MARK[q.r.rating]}"/></svg>`}</${q.r.by.handle ? 'a' : 'span'}>`).join('')
-      + (list.length ? '' : `<button type="button" class="rc-add" data-rate style="left:${f1(x1)}px;top:${f1(y)}px"><span>Make the first call</span></button>`);
-    // pointing at the line gives the price that day, at a picture the call
-    const svg = box.querySelector('svg'), cross = svg.querySelector('.kx-cross'), dot = svg.querySelector('.kx-hd'), tip = tipFor(box, W), set = (el, o) => Object.entries(o).forEach(([k, v]) => el.setAttribute(k, v));
-    const day = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), clear = () => { cross.classList.remove('on'); dot.classList.remove('on'); tip.hide(); };
-    svg.onpointermove = svg.onpointerdown = ev => {
-      const mx = ev.clientX - svg.getBoundingClientRect().left; if (mx > x1) return clear();
-      const q = pts.reduce((m, n) => Math.abs(X(n.d) - mx) < Math.abs(X(m.d) - mx) ? n : m), xq = X(q.d);
-      set(cross, { x1: xq, x2: xq }); set(dot, { cx: xq, cy: Y(q.p) }); cross.classList.add('on'); dot.classList.add('on');
-      tip.show(xq < W / 2 ? xq + 12 : xq - 12, Math.min(B - 50, Y(q.p) + 14), `<b>${money(q.p)}</b><small>${day(q.d)}</small>`);
-    };
-    svg.onpointerleave = clear;
-    box.querySelectorAll('.rc-p').forEach(e => {
-      const { r, x, y: yq } = list[+e.dataset.i], o = r.outcome;
-      const on = () => { clear(); tip.show(x < W / 2 ? x + D / 2 + 8 : x - D / 2 - 8, Math.max(0, Math.min(H - 96, yq - 18)), `<b>${esc(r.by.displayName)}</b><span>${WORD[r.rating]} at ${money(r.priceAt)}</span>${r.priceTarget ? `<span>Target ${money(r.priceTarget)}</span>` : ''}<small>${day(r.createdAt)}${o && o.return != null ? `, ${spct(o.return / 100, 1)} since` : ''}</small>`); };
-      e.onpointerenter = e.onfocus = on; e.onpointerleave = e.onblur = () => tip.hide();
-    });
-  }
-
-  // The Ratings page also lists the calls (the tab's first page leaves that out, css/stock-community.css)
-  function calls() {
-    const el = $('rc-calls'), l = rt.recent, KCx = window.KC, SHOW = 12;
-    el.hidden = !l.length; if (!l.length) return;
-    put(el, `<div class="sk-card-hdr"><h2 class="sk-card-title">Every call</h2></div><div class="rc-t">${(rtAll ? l : l.slice(0, SHOW)).map(r => {
-      const by = r.by, o = r.outcome, nm = by.handle ? `<a href="${KCx.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : `<b>${esc(by.displayName)}</b>`;
-      return `<div class="rc-r">${KCx.avatar(by, { size: 38 })}<div class="rc-w"><span class="rc-nm">${nm}${KCx.kscore(by)}</span><small>${KCx.date(r.createdAt)}</small></div>${pill(r.rating)}
-        <span class="rc-v"><small>Rated at</small>${money(r.priceAt)}</span><span class="rc-v"><small>Target</small>${r.priceTarget ? money(r.priceTarget) : '–'}</span><span class="rc-v"><small>Since then</small>${o && o.return != null ? `<em class="${o.return > 0 ? 'up' : o.return < 0 ? 'dn' : ''}">${spct(o.return / 100, 1)}</em>` : '–'}</span>
-        ${r.thesisId ? `<a class="rc-x" href="thesis.html?id=${r.thesisId}">Read the analysis</a>` : r.note ? `<p class="rc-x">${KCx.linkify(r.note)}</p>` : ''}</div>`;
-    }).join('')}</div>${l.length > SHOW ? `<button type="button" class="sk-read-more" data-all>${rtAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}`);
-    const b = el.querySelector('[data-all]'); if (b) b.onclick = () => { rtAll = !rtAll; calls(); };
-  }
-  const pill = r => `<span class="an-pill ${r}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${MARK[r]}"/></svg>${WORD[r]}</span>`;
 
   // ── Analysis ────────────────────────────────────────────────────────────
-  let an = null, anNext = null, anReq = null, anFail = false;
+  let an = null, anNext = null, anReq = null;
   function loadAnalysis(more) {
     if (anReq && !more) return;
-    const q = url(`/api/theses?limit=10${more && anNext ? '&before=' + anNext : ''}&symbol=`);
-    anReq = Promise.all([window.KC.api(q, { auth: window.KC.signedIn() }).then(d => { an = more ? an.concat(d.theses) : d.theses; anNext = d.next; anFail = false; }), prices()])
-      .catch(e => { if (more) window.KC.toast(window.KC.errMsg(e)); else { anFail = true; anReq = null; } }).then(analysis);
+    anReq = window.KC.api(url(`/api/theses?limit=10${more && anNext ? '&before=' + anNext : ''}&symbol=`), { auth: window.KC.signedIn() }).then(d => { an = more ? an.concat(d.theses) : d.theses; anNext = d.next; analysis(); })
+      .catch(e => { if (more) { window.KC.toast(window.KC.errMsg(e)); return analysis(true); } anReq = null; put($('an-list'), '<div class="pg-load">Analysis isn’t available right now.</div>'); });
   }
-  const SPEAK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.6c0-2.8 2.4-4.6 5.5-4.6s5.5 1.8 5.5 4.6-2.4 4.6-5.5 4.6c-.7 0-1.3-.1-1.9-.2L3 13.2l.8-2.5c-.8-.8-1.3-1.9-1.3-3.1z"/></svg>';
-  function analysis() {
-    const el = $('an-list'), write = `<a class="cm-btn ink" href="${url('thesis.html?s=')}">Write analysis</a>`;
-    if (anFail) return put(el, '<div class="pg-load">Analysis isn’t available right now.</div>');
-    put(el, `<div class="sk-card-hdr"><h2 class="sk-card-title">Analysis</h2>${an.length ? write : ''}</div><div class="an">${an.length ? an.map(card).join('') : blank(write)}</div>
-      ${anNext ? '<button type="button" class="sk-read-more" data-more>Show more</button>' : ''}`);
+  function analysis(again) {
+    const el = $('an-list'), write = `<a class="cm-btn" href="${url('thesis.html?s=')}">Write analysis</a>`; if (again) el._h = null;
+    put(el, topline(an.length ? 'Analysis' : `Nobody has written about ${sym()} *yet*`, '', 'v') + (an.length ? `<div class="an">${an.map(row).join('')}</div>${anNext ? '<button type="button" class="sk-read-more" data-more>Show more</button>' : ''}` : '<p class="ow-no">Make the case for buying, holding or selling. Members can comment on it.</p>' + write));
     const b = el.querySelector('[data-more]'); if (b) b.onclick = () => { b.disabled = true; loadAnalysis(true); };
-    el.querySelectorAll('.an-cv img').forEach(i => { i.onerror = () => { const t = an.find(x => String(x.id) === i.dataset.id); i.parentNode.innerHTML = scene(t); }; });
+    el.querySelectorAll('.an-r img').forEach(i => { i.onerror = () => i.remove(); });
   }
-  function card(t) {
-    const by = t.by || {}, KCx = window.KC, to = `thesis.html?id=${encodeURIComponent(t.id)}`, up = t.priceTarget && t.priceAt ? t.priceTarget / t.priceAt - 1 : null;
-    return `<article class="an-c"><div class="an-cv">${t.cover && /^\/api\/images\/[0-9a-f]{32}$/.test(t.cover) ? `<img src="${t.cover}" alt="" loading="lazy" data-id="${t.id}">` : scene(t)}</div><div class="an-b">
-      <div class="an-tags">${pill(t.rating)}${t.priceTarget ? `<span class="an-pt">Target <b>${money(t.priceTarget)}</b>${fin(up) ? `<em class="${up > 0 ? 'up' : up < 0 ? 'dn' : ''}">${spct(up)}</em>` : ''}</span>` : ''}</div>
-      <h3><a href="${to}">${esc(t.title || `${WORD[t.rating]} ${sym()}: the case`)}</a></h3>${t.excerpt ? `<p>${esc(t.excerpt)}</p>` : ''}
-      <div class="an-by">${KCx.avatar(by, { size: 28 })}<span class="an-nm">${by.handle ? `<a href="${KCx.profileUrl(by.handle)}">${esc(by.displayName)}</a>` : esc(by.displayName)}</span>${KCx.kscore(by)}<span>${KCx.date(t.createdAt)}</span>${t.minutes ? `<span class="an-min">${t.minutes} min read</span>` : ''}
-        <a class="an-cm" href="${to}#comments" aria-label="${plural(t.comments || 0, 'comment')}">${SPEAK}${t.comments || 0}</a></div></div></article>`;
-  }
-  // The picture of a card without one: the price up to the day it was written, and where the author sees it going
-  const SW = 300, SH = 190;
-  function track(until, x1, extra) {
-    const l = (px || []).filter(q => q.d <= until && q.d > until - 183 * DAY); if (l.length < 12) return null;
-    const vs = l.map(q => q.p).concat(extra), lo = Math.min(...vs), hi = Math.max(...vs), Y = v => 34 + (hi - v) / (hi - lo || 1) * (SH - 78), X = i => i / (l.length - 1) * x1;
-    const line = K.curve(l.map((q, i) => [X(i), Y(q.p)]));
-    return { Y, y: Y(l[l.length - 1].p), svg: `<path d="${line}L${x1},${SH * 2}L0,${SH * 2}Z" class="an-f"/><path d="${line}" class="an-l"/>` };
-  }
-  const frame = inner => `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inner}</svg>`;
-  function scene(t) {
-    const until = Date.parse(t.createdAt), x1 = t.priceTarget ? 176 : 214, near = (px || []).filter(q => q.d <= until).slice(-1)[0], cap = near && t.priceTarget ? Math.max(near.p * 0.5, Math.min(near.p * 1.7, t.priceTarget)) : null, s = track(until, x1, cap ? [cap] : []);
-    if (!s) return frame(`<text x="${SW / 2}" y="${SH / 2 + 12}" class="an-sy">${esc(sym())}</text>`);
-    const y2 = cap ? s.Y(cap) : 0;
-    return frame(`${s.svg}${cap ? `<path d="M${x1},${f1(s.y)}L236,${f1(y2)}" class="an-go ${t.rating}"/><circle cx="236" cy="${f1(y2)}" r="5" class="an-e ${t.rating}"/><text x="236" y="${f1(cap < near.p ? y2 + 23 : y2 - 13)}" class="an-tx">${esc(money(t.priceTarget).replace(/\.00$/, ''))}</text>` : ''}<circle cx="${x1}" cy="${f1(s.y)}" r="6" class="an-o"/>`);
-  }
-  // Nobody has written yet: the same card, waiting for its author
-  function blank(write) {
-    const s = track(Date.now(), 168, []), y = s ? Math.max(62, Math.min(SH - 62, s.y)) : SH / 2;
-    const pic = frame((s ? `<g transform="translate(0 ${f1(y - s.y)})">${s.svg}</g>` : '') + KINDS.map((k, i) => { const y2 = y + (i - 1) * 46; return `<path d="M168,${f1(y)}L222,${f1(y2)}" class="an-go ${k}"/><text x="231" y="${f1(y2 + 5)}" class="an-w">${WORD[k]}</text>`; }).join('') + `<circle cx="168" cy="${f1(y)}" r="6" class="an-o"/>`);
-    return `<article class="an-c none"><div class="an-cv">${pic}</div><div class="an-b"><h3>Write the first analysis of ${esc(sym())}</h3><p>Buy, hold or sell: make your case, add pictures, and let members comment on it.</p><div class="an-act">${write}</div></div></article>`;
+  function row(t) {
+    const by = t.by || {}, to = `thesis.html?id=${encodeURIComponent(t.id)}`, up = t.priceTarget && t.priceAt ? t.priceTarget / t.priceAt - 1 : null;
+    return `<article class="an-r">${t.cover && /^\/api\/images\/[0-9a-f]{32}$/.test(t.cover) ? `<img src="${t.cover}" alt="" loading="lazy">` : ''}<div class="an-b"><h3><a href="${to}">${esc(t.title || `${WORD[t.rating]} ${sym()}: the case`)}</a></h3>${t.excerpt ? `<p>${esc(t.excerpt)}</p>` : ''}
+      <div class="an-by">${person(by)}${window.KC.kscore(by)}<span>${window.KC.date(t.createdAt)}</span>${t.minutes ? `<span>${t.minutes} min read</span>` : ''}${t.comments ? `<a href="${to}#comments">${plural(t.comments, 'comment')}</a>` : ''}</div></div>
+      <div class="an-t">${pill(t.rating)}${t.priceTarget ? `<span>Target ${money(t.priceTarget)}${fin(up) ? ` <em class="${up > 0 ? 'up' : up < 0 ? 'dn' : ''}">${spct(up)}</em>` : ''}</span>` : ''}</div></article>`;
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
   add([], { calls: () => whenKC(() => loadRatings()), analysis: () => whenKC(() => loadAnalysis()) });
-  document.addEventListener('click', e => { if (e.target.closest('#rc-ratings [data-rate]')) rate(); });
+  document.addEventListener('click', e => { const b = e.target.closest('#rc-ratings [data-rate]'); if (b) window.KC.rate(sym(), { preset: { rating: b.dataset.rate } }); });
   document.addEventListener('keyn:rated', () => { if (rtReq) loadRatings(true); });
 })();
