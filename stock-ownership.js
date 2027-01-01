@@ -173,7 +173,7 @@
     if (!sum || (trades && !rows.length)) put($('ow-ins-in'), title + `<p class="ow-no">${sm.trades ? 'No insider has bought or sold shares on the market. The changes below come from pay, options, taxes and gifts.' : 'No insider has reported a change in their shares.'}</p>`);
     else if (!trades) put($('ow-ins-in'), title + wait);
     else {
-      put($('ow-ins-in'), title + '<div class="pg-chart" id="ow-ins-chart"></div>'); if (line) chart('insiders', 'ow-ins-chart', x => trail(x, px, rows.map(t => ({ d: t.trade_date, c: t.code === 'P' ? 'up' : 'dn', v: t.value, who: t.owner_name })), { ...traded, from }));
+      put($('ow-ins-in'), title + '<div class="pg-chart" id="ow-ins-chart"></div>'); if (line) chart('insiders', 'ow-ins-chart', x => trail(x, px, rows, from));
     }
     show('ow-ins-kept', who.length > 0);
     if (who.length) {
@@ -218,41 +218,34 @@
     chart(page, id + 's', b => K.split(b, { rows: rows.map(r => ({ share: r.n })), H: $(id).querySelector('.kmx-l').offsetHeight, shade: k => col(rows[k]) }));
   }
 
-  // The price with a dot on the days that matter: on: [{ d: day, c: up, dn or ok, v: size, ... }]. Dots close together become one.
-  // label(has): what the picture shows; tip(dot, price): the text for a dot, whose l are its days; open(dot): what a click does; lift: no dot may cover another
-  function trail(box, px, on, { from, label, tip: says, open, lift }) {
+  // The price with a dot wherever insiders traded: green bought, red sold. Trades close together share a dot
+  function trail(box, px, rows, from) {
     const W = Math.round(box.clientWidth), sm = W < 620, H = sm ? 250 : 320, T = 18, B = H - 32, end = Date.now(); if (W < 80) return;
     const t0 = Math.max(end - YEAR, Math.min(end - 120 * 864e5, from ? Date.parse(from) - 21 * 864e5 : 0)), pts = px.filter(x => x[0] >= t0); if (pts.length < 5) return;
     const last = pts[pts.length - 1], vs = pts.map(p => p[1]), a = Math.min(...vs), z = Math.max(...vs), low = a - (z - a) * 0.16, X = d => 9 + (d - pts[0][0]) / (last[0] - pts[0][0]) * (W - 18), Y = v => T + (z - v) / ((z - low) || 1) * (B - T);
-    const near = d => pts.reduce((m, p, i) => Math.abs(p[0] - d) < Math.abs(pts[m][0] - d) ? i : m, 0), ms = t => Date.parse(t.d + 'T16:00:00Z');
+    const near = d => pts.reduce((m, p, i) => Math.abs(p[0] - d) < Math.abs(pts[m][0] - d) ? i : m, 0), ms = t => Date.parse(t.trade_date + 'T16:00:00Z');
     const dots = [], GAP = sm ? 17 : 20;   // each kind has its own dots, so a purchase never hides among the sales
-    ['ok', 'dn', 'up'].forEach(c => on.filter(t => t.c === c && ms(t) >= pts[0][0] - 4 * 864e5).sort((x, y) => ms(x) - ms(y)).forEach(t => {
-      const i = near(ms(t)), x = X(pts[i][0]), o = dots[dots.length - 1]; if (o && o.c === c && x - o.x0 < GAP) { o.l.push(t); o.v += t.v; return; } dots.push({ c, i, x0: x, l: [t], v: t.v });
+    ['S', 'P'].forEach(code => rows.filter(t => t.code === code && ms(t) >= pts[0][0] - 4 * 864e5).sort((x, y) => ms(x) - ms(y)).forEach(t => {
+      const i = near(ms(t)), x = X(pts[i][0]), o = dots[dots.length - 1]; if (o && o.code === code && x - o.x0 < GAP) { o.l.push(t); o.v += t.value; return; } dots.push({ code, i, x0: x, l: [t], v: t.value });
     }));
-    dots.forEach(o => { o.top = o.l.reduce((m, t) => t.v > m.v ? t : m); o.i = near(ms(o.top)); o.x = X(pts[o.i][0]); o.y = Y(pts[o.i][1]); });
-    if (lift) dots.filter(o => o.c === 'up').forEach(o => { if (dots.some(s => s.c === 'dn' && Math.hypot(s.x - o.x, s.y - o.y) < 15)) o.y -= 16; });
-    const has = c => dots.some(o => o.c === c), stepBy = Math.ceil(pts.length / (W / (sm ? 4 : 6))), keep = new Set(dots.map(o => o.i)), shown = pts.filter((_, i) => i % stepBy === 0 || i === pts.length - 1 || keep.has(i)), line = K.curve(shown.map(p => [X(p[0]), Y(p[1])]));
+    dots.forEach(o => { const big = o.l.reduce((m, t) => t.value > m.value ? t : m); o.i = near(ms(big)); o.x = X(pts[o.i][0]); o.y = Y(pts[o.i][1]); });
+    dots.filter(o => o.code === 'P').forEach(o => { if (dots.some(s => s.code === 'S' && Math.hypot(s.x - o.x, s.y - o.y) < 15)) o.y -= 16; });
+    const has = c => dots.some(o => o.code === c), stepBy = Math.ceil(pts.length / (W / (sm ? 4 : 6))), keep = new Set(dots.map(o => o.i)), shown = pts.filter((_, i) => i % stepBy === 0 || i === pts.length - 1 || keep.has(i)), line = K.curve(shown.map(p => [X(p[0]), Y(p[1])]));
     const mons = []; for (let d = new Date(pts[0][0]), m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); +m < last[0]; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))) mons.push(m);
-    const every = [1, 2, 3, 4].find(n => (W - 18) / 12 * n >= (sm ? 46 : 88)) || 6, id = box.id + '-g';
-    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="ow-tr" role="img" aria-label="The price over the past year with ${dots.length} dots where ${label(has)}"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--k-v)" stop-opacity=".2"/><stop offset="1" stop-color="var(--k-v)" stop-opacity=".04"/></linearGradient></defs>
-      <path d="${line}L${f1(X(last[0]))},${B}L${f1(X(pts[0][0]))},${B}Z" fill="url(#${id})"/><path d="${line}" class="l"/>${mons.filter((_, i) => (mons.length - 1 - i) % every === 0).filter(m => X(+m) > 16 && X(+m) < W - 16).map(m => `<text x="${f1(X(+m))}" y="${H - 8}" text-anchor="middle" class="pt-l">${m.getUTCMonth() ? m.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }) : m.getUTCFullYear()}</text>`).join('')}
-      <line class="kx-cross" y1="${T}" y2="${B}"/>${dots.map((o, i) => `<circle data-i="${i}" cx="${f1(o.x)}" cy="${f1(o.y)}" r="${sm ? 6 : 7}" class="${o.c}"/>`).join('')}</svg>`;
+    const every = [1, 2, 3, 4].find(n => (W - 18) / 12 * n >= (sm ? 46 : 88)) || 6, D = { month: 'short', day: 'numeric', year: 'numeric' };
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="ow-tr" role="img" aria-label="The price over the past year with ${dots.length} dots where insiders ${has('P') && has('S') ? 'bought or sold' : has('P') ? 'bought' : 'sold'}"><defs><linearGradient id="ow-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--k-v)" stop-opacity=".2"/><stop offset="1" stop-color="var(--k-v)" stop-opacity=".04"/></linearGradient></defs>
+      <path d="${line}L${f1(X(last[0]))},${B}L${f1(X(pts[0][0]))},${B}Z" fill="url(#ow-g)"/><path d="${line}" class="l"/>${mons.filter((_, i) => (mons.length - 1 - i) % every === 0).filter(m => X(+m) > 16 && X(+m) < W - 16).map(m => `<text x="${f1(X(+m))}" y="${H - 8}" text-anchor="middle" class="pt-l">${m.getUTCMonth() ? m.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }) : m.getUTCFullYear()}</text>`).join('')}
+      <line class="kx-cross" y1="${T}" y2="${B}"/>${dots.map((o, i) => `<circle data-i="${i}" cx="${f1(o.x)}" cy="${f1(o.y)}" r="${sm ? 6 : 7}" class="${o.code === 'P' ? 'up' : 'dn'}"/>`).join('')}</svg>`;
     const svg = box.firstChild, cross = svg.querySelector('.kx-cross'), tip = tipFor(box, W), off = () => { cross.classList.remove('on'); svg.querySelectorAll('.on').forEach(n => n.classList.remove('on')); tip.hide(); };
-    const under = e => { const R = svg.getBoundingClientRect(), mx = e.clientX - R.left, my = e.clientY - R.top; return [mx, dots.filter(d => Math.abs(d.x - mx) < 11).sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my))[0]]; };
     svg.onpointermove = svg.onpointerdown = e => {
-      const [mx, o] = under(e), i = o ? o.i : pts.reduce((m, p, j) => Math.abs(X(p[0]) - mx) < Math.abs(X(pts[m][0]) - mx) ? j : m, 0), x = o ? o.x : X(pts[i][0]);
+      const R = svg.getBoundingClientRect(), mx = e.clientX - R.left, my = e.clientY - R.top, o = dots.filter(d => Math.abs(d.x - mx) < 11).sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my))[0], i = o ? o.i : pts.reduce((m, p, j) => Math.abs(X(p[0]) - mx) < Math.abs(X(pts[m][0]) - mx) ? j : m, 0), x = o ? o.x : X(pts[i][0]);
       off(); cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.classList.add('on'); if (o) svg.querySelector(`[data-i="${dots.indexOf(o)}"]`).classList.add('on');
-      tip.show(x < W / 2 ? x + 16 : x - 16, T, o ? says(o, pts[i][1]) : `<b>${cx.money(pts[i][1])}</b><small>${when(new Date(pts[i][0]).toISOString().slice(0, 10), DAY)}</small>`);
-      if (open) svg.style.cursor = o ? 'pointer' : '';
+      const at = x < W / 2 ? x + 16 : x - 16, day = when(new Date(pts[i][0]).toISOString().slice(0, 10), D); if (!o) return tip.show(at, T, `<b>${cx.money(pts[i][1])}</b><small>${day}</small>`);
+      const by = [...o.l.reduce((m, t) => m.set(t.owner_name, (m.get(t.owner_name) || 0) + t.value), new Map())].sort((p, q) => q[1] - p[1]), d0 = o.l[0].trade_date, d1 = o.l[o.l.length - 1].trade_date;
+      tip.show(at, T, `<b>${o.code === 'P' ? 'Bought' : 'Sold'} ${cx.big(o.v)}</b>${by.slice(0, 3).map(([n, v]) => `<span>${esc(filed(n))}${by.length > 1 ? ` ${cx.big(v)}` : ''}</span>`).join('')}${by.length > 3 ? `<span>and ${by.length - 3} more</span>` : ''}<small>${d0 === d1 ? when(d0, D) : `${when(d0, { month: 'short', day: 'numeric' })} to ${when(d1, D)}`}, price ${cx.money(pts[o.i][1])}</small>`);
     };
-    if (open) svg.onclick = e => { const o = under(e)[1]; if (o && e.pointerType !== 'touch') open(o); };   // a tap only shows the text
     svg.onpointerleave = off;
   }
-  const DAY = { month: 'short', day: 'numeric', year: 'numeric' };
-  const traded = { lift: true, label: has => `insiders ${has('up') && has('dn') ? 'bought or sold' : has('up') ? 'bought' : 'sold'}`, tip(o, p) {
-    const by = [...o.l.reduce((m, t) => m.set(t.who, (m.get(t.who) || 0) + t.v), new Map())].sort((p, q) => q[1] - p[1]), d0 = o.l[0].d, d1 = o.l[o.l.length - 1].d;
-    return `<b>${o.c === 'up' ? 'Bought' : 'Sold'} ${cx.big(o.v)}</b>${by.slice(0, 3).map(([n, v]) => `<span>${esc(filed(n))}${by.length > 1 ? ` ${cx.big(v)}` : ''}</span>`).join('')}${by.length > 3 ? `<span>and ${by.length - 3} more</span>` : ''}<small>${d0 === d1 ? when(d0, DAY) : `${when(d0, { month: 'short', day: 'numeric' })} to ${when(d1, DAY)}`}, price ${cx.money(p)}</small>`;
-  } };
 
   // ── Short interest ──────────────────────────────────────────────────────
   // Of the shares that trade freely: under 2% is next to nothing, over 20% is among the most bet against
@@ -293,6 +286,6 @@
   // both have to be high: a small short position can't move the price, a large one that is bought back in a day hardly does
   const squeeze = (p, d) => Math.min(p >= 20 ? 3 : p >= 10 ? 2 : p >= 5 ? 1 : 0, d >= 7 ? 3 : d >= 4 ? 2 : d >= 2 ? 1 : 0);
 
-  Object.assign(window.KeynPages.kit, { list, trail, brief });   // for stock-filings.js
+  Object.assign(window.KeynPages.kit, { list, brief });   // for stock-filings.js
   add([funds, insiders, shorts], { ownership: loadFull, insiders: loadTrades });
 })();

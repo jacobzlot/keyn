@@ -4,10 +4,6 @@ What the Filings page shows, from EDGAR's list of a company's filings. Pure func
 Insider forms are left out (they have their own page), and so is what a company files about others: a bank reports its
 stakes in hundreds of companies under its own number, and those rows carry no file number of their own.
 """
-import datetime
-from zoneinfo import ZoneInfo
-
-NY = ZoneInfo("America/New_York")
 MAX = 150
 BONDS = 40      # a company with more routine prospectuses than this is a bank selling notes every day: they would hide the rest
 ROUTINE = {"424B2", "424B3", "424B8", "FWP"}
@@ -50,22 +46,13 @@ ITEMS = (("2.02", "Earnings release"), ("1.03", "Bankruptcy"), ("4.02", "Past fi
          ("5.03", "Bylaws changed"), ("7.01", "Investor update"), ("8.01", "Company news"))
 
 
-def first_day(accepted):
-    """The first day the market could trade on it: the next one for anything that came after the close, in New York."""
-    try:
-        t = datetime.datetime.fromisoformat(accepted.replace("Z", "+00:00")).astimezone(NY)
-    except (AttributeError, ValueError):
-        return None
-    return (t.date() + datetime.timedelta(days=t.hour >= 16)).isoformat()
-
-
 def rows(recent, cik):
     """EDGAR's column lists -> (the rows the page shows, newest first; how many routine prospectuses were left out)."""
     n, out = len(recent.get("form") or []), []
     col = lambda k: recent.get(k) or [""] * n
     bonds = sum(f in ROUTINE for f in col("form"))
-    for form, filed, period, acc, doc, items, at, number in zip(*map(col, (
-            "form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "items", "acceptanceDateTime", "fileNumber"))):
+    for form, filed, period, acc, doc, items, number in zip(*map(col, (
+            "form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "items", "fileNumber"))):
         base = form.removesuffix("/A")
         if base in ROUTINE and bonds > BONDS:
             continue
@@ -74,7 +61,7 @@ def rows(recent, cik):
         if base == "8-K":
             have = set((items or "").split(","))
             names = [t for k, t in ITEMS if k in have] or ["Company update"]
-            r.update(kind="earnings" if "2.02" in have else "news", title=names[0], about=" and ".join(n if i == 0 else n[0].lower() + n[1:] for i, n in enumerate(names[1:3])), day=first_day(at))
+            r.update(kind="earnings" if "2.02" in have else "news", title=names[0], about=" and ".join(n if i == 0 else n[0].lower() + n[1:] for i, n in enumerate(names[1:3])))
         elif base in FORMS:
             kind, title, about = FORMS[base]
             if kind == "holder" and not number:
@@ -82,8 +69,6 @@ def rows(recent, cik):
             r.update(kind=kind, title=title or "A big investor reported its stake", about=about)
             if kind == "holder":
                 r["by"] = int(acc[:10]) if acc[:10].isdigit() else None   # who sent it in: the investor, or a filing agent
-            if base == "6-K":
-                r["day"] = first_day(at)
             if base in ("10-K", "20-F", "40-F", "10-Q") and period:
                 r["period"] = period
         else:

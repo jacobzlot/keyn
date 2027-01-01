@@ -3,7 +3,7 @@ import filings as F
 
 
 def listed(*rows):
-    keys = ("form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "items", "acceptanceDateTime", "fileNumber")
+    keys = ("form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "items", "fileNumber")
     return {k: [r.get(k, "") for r in rows] for k in keys}
 
 
@@ -12,22 +12,14 @@ def row(form, day="2026-12-17", **more):
 
 
 def test_an_announcement_says_the_most_telling_thing_first():
-    (r,), left = F.rows(listed(row("8-K", items="5.02,2.05,2.02,9.01", acceptanceDateTime="2026-12-17T21:15:11.000Z")), 320187)
+    (r,), left = F.rows(listed(row("8-K", items="5.02,2.05,2.02,9.01")), 320187)
     assert (r["kind"], r["title"], r["about"]) == ("earnings", "Earnings release", "Restructuring or layoffs and executive or board change") and left == 0
     assert r["url"] == "https://www.sec.gov/Archives/edgar/data/320187/000032018726000001/a.htm"
 
 
-def test_the_market_reacts_the_next_day_to_what_comes_after_the_close():
-    assert F.first_day("2026-12-17T21:15:11.000Z") == "2026-12-18"   # 4:15 pm in winter
-    assert F.first_day("2026-07-14T20:05:00.000Z") == "2026-07-15"   # 4:05 pm in summer
-    assert F.first_day("2026-07-14T10:30:38.000Z") == "2026-07-14"   # before the open
-    assert F.first_day("2026-07-15T01:00:00.000Z") == "2026-07-15"   # the evening before in New York
-    assert F.first_day("") is None and F.first_day(None) is None
-
-
-def test_reports_carry_their_period_and_no_reaction():
-    (r,), _ = F.rows(listed(row("10-Q/A", reportDate="2026-11-30", acceptanceDateTime="2026-12-17T21:15:11.000Z")), 1)
-    assert r["title"] == "Quarterly report" and r["amended"] and r["period"] == "2026-11-30" and "day" not in r
+def test_reports_carry_their_period():
+    (r,), _ = F.rows(listed(row("10-Q/A", reportDate="2026-11-30")), 1)
+    assert r["title"] == "Quarterly report" and r["amended"] and r["period"] == "2026-11-30"
 
 
 def test_stakes_the_company_reports_in_others_are_left_out():
