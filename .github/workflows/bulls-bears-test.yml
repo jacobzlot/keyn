@@ -1,0 +1,42 @@
+# The 20-company test of Bulls say / Bears say (research/cases/write.py). Nothing it makes goes on the
+# site. Runs only when research/cases/run.txt changes on a branch of this repository; that file says what
+# to do. The AI is paid for with the repository owner's own key, in the KEYN_AI_KEY secret.
+name: Bulls and bears test
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: [research/cases/run.txt]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bulls-bears-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'KEYN Dashboard keyn-admin@example.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install -q requests anthropic==2.25.0
+      - name: Run
+        env:
+          KEYN_AI_KEY: ${{ secrets.KEYN_AI_KEY }}
+        run: python -m research.cases.write
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cases
+          path: cases-out
+          retention-days: 14
+          if-no-files-found: ignore
