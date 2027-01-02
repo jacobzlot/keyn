@@ -153,11 +153,15 @@ def run(api, found):
 
     def step(title, system, schema, asks, most, effort):
         nonlocal spent
-        got = {}
+        got, tried = {}, False
         for go in (effort, "low"):   # once more with less thinking for any that ran out of room
             left = {s: t for s, t in asks.items() if s not in got}
             if not left:
                 break
+            if tried and len(left) > len(asks) / 3:   # not bad luck but a wrong setting: don't pay twice
+                report.append(f"{title}: {len(left)} of {len(asks)} got no answer, not asked again")
+                break
+            tried = True
             reqs, worst = [], 0
             for sym, text in left.items():
                 q = {"model": model, "system": system, "output_config": {"effort": go, "format": {"type": "json_schema", "schema": schema}},
@@ -182,10 +186,10 @@ def run(api, found):
 
     full = {s: papers(c["docs"]) for s, c in found.items() if c["docs"]}
     name = {s: f"{c['name']} ({s})" for s, c in found.items()}
-    sheets = step("facts", FACTS, SHEET, {s: f"{t}\n\nFill in the fact sheet for {name[s]}." for s, t in full.items()}, 16_000, "medium")
-    wrote = step("write", WRITER, write.SCHEMA, {s: f"<sheet>\n{packed(x['subjects'])}\n</sheet>\n\nWrite the cards for {name[s]}." for s, x in sheets.items()}, 10_000, "medium")
+    sheets = step("facts", FACTS, SHEET, {s: f"{t}\n\nFill in the fact sheet for {name[s]}." for s, t in full.items()}, 16_000, "low")
+    wrote = step("write", WRITER, write.SCHEMA, {s: f"<sheet>\n{packed(x['subjects'])}\n</sheet>\n\nWrite the cards for {name[s]}." for s, x in sheets.items()}, 10_000, "low")
     cards = {s: [{"id": f"{x}{i}", "side": x[:-1], **p, "notes": notes(p)} for x in ("bulls", "bears") for i, p in enumerate(a[x], 1)] for s, a in wrote.items()}
-    ended = step("challenge", CHALLENGE, FINAL, {s: f"{full[s]}\n\n<cards>\n{packed(c)}\n</cards>\n\nCheck every card for {name[s]}, in the same order." for s, c in cards.items() if c}, 16_000, "high")
+    ended = step("challenge", CHALLENGE, FINAL, {s: f"{full[s]}\n\n<cards>\n{packed(c)}\n</cards>\n\nCheck every card for {name[s]}, in the same order." for s, c in cards.items() if c}, 24_000, "medium")
 
     out = {}
     for s, a in ended.items():
