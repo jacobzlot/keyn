@@ -36,13 +36,17 @@
   }
 
   // ── Bulls say, Bears say: the arguments being made for and against the company, each with where it comes from ──
-  let cases = null, askedCases = false;
+  let cases = null, askedCases = false, casesOn = false;
   function sides() {
     if (!askedCases && S.stock && !S.stock.is_etf && !cx.isOther) { askedCases = true; cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/cases`).then(j => { cases = j; sides(); }, () => {}); }
-    const side = (who, l) => `<h2 class="sk-sec-title"><em class="${who === 'Bulls' ? 'up' : 'down'}">${who}</em> say</h2><ul>`
-      + l.map(p => `<li><b>${esc(p.lead)}</b><p>${esc(p.text)}</p><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">${esc(p.src)}<span>${esc(p.day)}</span></a></li>`).join('') + '</ul>';
-    const on = cases && cases.bulls && cases.bulls.length && cases.bears.length;
-    show('ov-cases', !!on); if (on) { put($('ov-bulls'), side('Bulls', cases.bulls)); put($('ov-bears'), side('Bears', cases.bears)); }
+    const on = cases && cases.bulls && cases.bulls.length && cases.bears.length; show('ov-cases', !!on); if (!on || casesOn) return; casesOn = true;
+    [['ov-bulls', 'Bulls', 'bull', cases.bulls], ['ov-bears', 'Bears', 'bear', cases.bears]].forEach(([id, who, animal, l]) => {
+      const el = $(id); el.innerHTML = `<h2 class="sk-sec-title"><em>${who}</em> say</h2><div class="ss-art"></div><ul>`
+        + l.map((p, i) => `<li><button type="button" aria-expanded="${!i}">${esc(p.lead)}</button><div class="ss-t"><div><p>${esc(p.text)}</p><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">${esc(p.src)}<span>${esc(p.day)}</span></a></div></div></li>`).join('') + '</ul>';
+      const art = el.querySelector('.ss-art'); KeynSides.art(art, animal); ['pointerenter', 'focusin'].forEach(e => el.addEventListener(e, () => KeynSides.act(art)));
+      // One point open at a time on each side, so the two halves stay about as tall
+      el.addEventListener('click', e => { const b = e.target.closest('button'), open = b && b.getAttribute('aria-expanded') !== 'true'; if (b) el.querySelectorAll('button').forEach(x => x.setAttribute('aria-expanded', x === b && open)); });
+    });
   }
 
   // ── Currencies and indexes: each year's change ───────────────────

@@ -1,0 +1,16 @@
+/* Bulls say, Bears say: two halves, each with its animal made of chart bars (stock-sides.js) over its points */
+.ss { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .ss[hidden] { display: none; }
+.ss > div { --c: var(--k-good); box-sizing: border-box; min-width: 0; padding: 28px 32px 14px; border-radius: 18px; background: linear-gradient(color-mix(in srgb, var(--c) 9%, transparent), color-mix(in srgb, var(--c) 2.5%, transparent)); } .ss > .ss-r { --c: var(--k-bad); }
+.ss h2 { margin: 0; } .ss h2 em { font-style: normal; color: var(--c); }
+.ss-art { width: 100%; max-width: 440px; margin: -30px auto 14px; color: var(--c); } .ss-art canvas { display: block; width: 100%; }
+.ss ul { list-style: none; margin: 0; padding: 0; } .ss li { border-top: 1px solid color-mix(in srgb, var(--c) 16%, transparent); }
+.ss button { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; padding: 16px 0; border: 0; background: none; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--k-ink); text-align: left; cursor: pointer; transition: color .15s; }
+.ss button:hover { color: var(--c); }
+.ss button::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 3px 0 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .45; transition: transform .22s, margin .22s; }
+.ss button[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+.ss-t { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s, visibility .28s; } .ss-t > div { overflow: hidden; }
+.ss button[aria-expanded="true"] + .ss-t { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.ss p { margin: -4px 0 8px; font-size: 15px; line-height: 1.55; color: var(--k-mid); }
+.ss a { display: inline-block; margin-bottom: 18px; font-size: 13px; color: var(--k-mute); text-decoration: none; } .ss a span { margin-left: 12px; } .ss a:hover { color: var(--accent); }
+@media (max-width: 760px) { .ss { grid-template-columns: minmax(0, 1fr); } .ss > div { padding: 22px 20px 8px; } }
+@media (prefers-reduced-motion: reduce) { .ss-t, .ss button::after { transition: none; } }
