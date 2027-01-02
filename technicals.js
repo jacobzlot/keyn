@@ -6,7 +6,7 @@
    technicals.html is the full view and nothing else (solo): it opens empty, and typing a ticker fills it. */
 (() => {
   'use strict';
-  const C = window.KeynChart, M = window.KeynMath, Cell = window.KeynCell, { RANGES, IVS, IV_NAME, FIT, nearest, day, esc } = Cell, { fin } = M, { px, pct } = C, NA = '–';
+  const C = window.KeynChart, M = window.KeynMath, Cell = window.KeynCell, { RANGES, IVS, IV_NAME, FIT, nearest, day, daily, esc } = Cell, { fin } = M, { px, pct } = C, NA = '–';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dir = v => !fin(v) || Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'dn';
   const store = { get(k, d) { try { const v = localStorage.getItem('keyn.tx.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('keyn.tx.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
   const CHEV = '<svg class="tx-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>', ico = d => `<svg class="tx-i" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -19,6 +19,8 @@
   let type = store.get('type', 'candle'), log = !!store.get('log', false), guide = false, lesson = store.get('lesson', 'candles'), full = false;
   // The guide always starts closed, with its button glowing; it opens again on the lesson the visitor left
   if (!TYPES.some(t => t[0] === type)) type = 'candle';
+  // A mutual fund has one price a day: no day to draw, and its candles would be dots
+  const drawnAs = s => daily(s) && type !== 'area' ? 'line' : type;
 
   // The full view split into more charts: each with its own stock, range and candle size; the studies and the look are shared.
   // same: one stock on all of them. cross: the pointer on one shows on the others. cells: what each showed last
@@ -193,9 +195,9 @@
   }
   function sync() {
     if (!$('.tx-main')) return; const range = cur.range, iv = src && !src.error ? src.iv : cur.size();
-    root.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.range === range)));
-    root.querySelectorAll('[data-iv]').forEach(b => { const k = b.dataset.iv, fits = FIT[k].includes(range); b.setAttribute('aria-pressed', String(k === iv)); b.classList.toggle('far', !fits); b.title = fits ? '' : `Switches to ${nearest(k, range)}`; });
-    $('[data-dd="iv"] .tx-db span').textContent = IV_NAME[iv]; $('[data-dd="type"] .tx-db span').textContent = TYPES.find(t => t[0] === type)[1];
+    root.querySelectorAll('[data-range]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.range === range)); b.hidden = daily(cur.sym) && ['1D', '5D'].includes(b.dataset.range); });
+    root.querySelectorAll('[data-iv]').forEach(b => { const k = b.dataset.iv, fits = FIT[k].includes(range); b.setAttribute('aria-pressed', String(k === iv)); b.hidden = daily(cur.sym) && !['1d', '1wk', '1mo'].includes(k); b.classList.toggle('far', !fits); b.title = fits ? '' : `Switches to ${nearest(k, range)}`; });
+    $('[data-dd="iv"] .tx-db span').textContent = IV_NAME[iv]; $('[data-dd="type"] .tx-db span').textContent = TYPES.find(t => t[0] === drawnAs(cur && cur.sym))[1];
     root.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === type))); $('[data-log]').setAttribute('aria-pressed', String(log));
     $('[data-dd="set"] .tx-n').textContent = Object.values(mine).filter(q => q.on).length; { const b = $('[data-dd="vs"] .tx-n'); b.textContent = vs.length; b.hidden = !vs.length; }
     const kind = cells.length > 1 ? split.kind : 'one'; $('[data-dd="lay"] .tx-db svg').innerHTML = LAY[kind].replace(/^<svg[^>]*>|<\/svg>$/g, ''); root.querySelectorAll('[data-split]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.split === kind))); root.querySelectorAll('[data-link]').forEach(b => { b.setAttribute('aria-pressed', String(split[b.dataset.link])); b.disabled = kind === 'one'; });
@@ -205,7 +207,7 @@
   // A chart shows the visitor's own studies, or the lesson that is open
   function look(c) {
     if (!c.chart) return; const on = guide && c === cur && LESSONS[lesson], q = c.src;
-    c.chart.look({ type: on && lesson !== 'draw' ? 'candle' : type, log: log || c.range === 'ALL' && !!q && !q.error && q.s.h[q.s.h.length - 1] / q.s.l[0] > 8, full, lead: c === cur }); c.chart.studies(on ? { ...C.fresh(LESSONS[lesson].on) } : mine); c.chart.lesson(on ? lesson : null);
+    c.chart.look({ type: on && lesson !== 'draw' && !daily(c.sym) ? 'candle' : drawnAs(c.sym), log: log || c.range === 'ALL' && !!q && !q.error && q.s.h[q.s.h.length - 1] / q.s.l[0] > 8, full, lead: c === cur }); c.chart.studies(on ? { ...C.fresh(LESSONS[lesson].on) } : mine); c.chart.lesson(on ? lesson : null);
   }
   function apply() { cells.forEach(look); size(); }
   function size() {

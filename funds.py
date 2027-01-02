@@ -109,6 +109,8 @@ class Report:
         kind = "swap" if DERIVATIVE.match(cat or "") else KIND.get(cat, "other")
         if kind in ("other", "stock") and _CASH.search(f"{f.get('name')} {f.get('title')}"):
             kind = "cash"   # a money market fund, filed as anything
+        if kind == "stock" and kind_of == "RF":
+            kind = "other"   # shares of another fund
         self.kinds[kind] += w
         self.n += 1
         if kind in ("cash", "swap") or w <= 0:
@@ -170,6 +172,27 @@ def newest(facts, daily):
     f["issuers"] = f.get("issuers") or daily["issuers"]
     f["due"] = daily["due"] if any(daily["due"]) else f.get("due") or daily["due"]
     return f
+
+
+def settle(adj, raw, market, year, asof):
+    """A mutual fund's closes with its payouts in, put right when Yahoo has not booked the newest one yet. Most pay out the year's
+    gains in December and the price falls by as much that day, 10% is common: it reads as a loss until the payout is in, weeks later.
+    One is missing when, on a day of the last two months, the price fell 3% more than the market with no payout booked, and the
+    fund's published return for the year is higher too (it is only good to a point or two, so the size is taken from the day).
+    adj, raw, market: {day: close}, adj with the payouts known; year: the published return to asof."""
+    days = sorted(d for d in adj if d in raw and d in market)
+    if len(days) < 200 or year is None or not asof:
+        return adj
+    recent = (date.fromisoformat(days[-1]) - timedelta(days=60)).isoformat()
+    steps = [(raw[y] / raw[x] / (market[y] / market[x]), x, y) for x, y in zip(days, days[1:]) if y > recent]
+    fell, x, y = min(steps, default=(1, None, None))
+    if fell > 0.97 or adj[y] / adj[x] > raw[y] / raw[x] + (1 - fell) / 2:
+        return adj   # an ordinary day, or the payout is in
+    start, end = (max(0, bisect.bisect_right(days, d) - 1) for d in (f"{int(asof[:4]) - 1}{asof[4:]}", asof))
+    short = (1 + year) * adj[days[start]] / adj[days[end]] - 1   # what the closes are missing of the published year
+    if not 0.5 < short / (1 / fell - 1) < 2:
+        return adj
+    return {d: c * fell if d < y else c for d, c in adj.items()}
 
 
 def moves_with(fund, stocks):
@@ -279,7 +302,7 @@ def site(family):
 def about(r, raw):
     """What Yahoo knows about a fund; r is its quoteSummary result, raw unwraps a figure. None for a company."""
     fp, th, ks, sd = (r.get(k) or {} for k in ("fundProfile", "topHoldings", "defaultKeyStatistics", "summaryDetail"))
-    if not (fp or th.get("sectorWeightings") or ks.get("fundFamily")):
+    if not (fp or th.get("sectorWeightings") or ks.get("fundFamily") or sd.get("yield")):
         return None
     fees = fp.get("feesExpensesInvestment") or {}
     sectors = [[SECTORS[k], round(raw(v) or 0, 5)] for x in th.get("sectorWeightings") or [] for k, v in x.items() if k in SECTORS]
@@ -287,6 +310,7 @@ def about(r, raw):
     return {"family": fp.get("family") or ks.get("fundFamily"), "category": fp.get("categoryName") or ks.get("category"),
             "fee": raw(fees.get("annualReportExpenseRatio")) or raw(sd.get("expenseRatio")) or raw(ks.get("annualReportExpenseRatio")),
             "nav": raw(sd.get("navPrice")), "yield": raw(ks.get("yield")) or raw(sd.get("yield")),
+            "min": raw(fp.get("initInvestment")) or None,   # the least a mutual fund takes from a new buyer; Yahoo's 0 can also mean not known
             "started": born if isinstance(born, (int, float)) else None, "site": site(fp.get("family") or ks.get("fundFamily")),
             "sectors": sorted([s for s in sectors if s[1] >= 0.0005], key=lambda s: -s[1])}
 

@@ -29,7 +29,7 @@
   function dials() {
     const Z = cx.zones, spot = x => { const k = x && fin(x.rating) ? Z.findIndex(z => z[0] === x.label) : -1; return k < 0 ? null : k + Math.max(0, Math.min(0.99, (x.rating - Z[k][1]) / (Z[k][2] - Z[k][1]))); };
     const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, a = spot(t), b = w && w.analysts > 0 ? spot(w) : null, v = window.KeynViews.worth();
-    face('ov-tech', a != null, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
+    face('ov-tech', a != null && !(S.stock && S.stock.steady), a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
     const own = window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-swing', own.swing);
     const n = [a, b, v, own.fee, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
   }
