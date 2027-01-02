@@ -3,6 +3,7 @@
   python -m research.cases.write        # does what research/cases/run.txt says
 
 run.txt holds one line: `gather` (collect the papers, no AI), `write` (collect, ask, check),
+`haiku` (the cheap model alone in three steps, research/cases/haiku.py),
 `edit <batch id>` (have the points of a `write` batch gone over by a second call, an editor),
 `cheap <batch id>` (the same for less, research/cases/cheap.py) or `collect <batch id>` (fetch the answers to a batch again).
 
@@ -190,14 +191,20 @@ def show(name, data):
 def main():
     line = (HERE / "run.txt").read_text().split()
     todo = line[0] if line else ""
-    if todo not in ("gather", "write", "edit", "cheap", "collect") or (todo in ("edit", "cheap", "collect") and not (len(line) == 2 and re.fullmatch(r"msgbatch_\w+", line[1]))):
-        sys.exit("run.txt must say gather, write, edit <batch id>, cheap <batch id> or collect <batch id>")
+    if todo not in ("gather", "write", "haiku", "edit", "cheap", "collect") or (todo in ("edit", "cheap", "collect") and not (len(line) == 2 and re.fullmatch(r"msgbatch_\w+", line[1]))):
+        sys.exit("run.txt must say gather, write, haiku, edit <batch id>, cheap <batch id> or collect <batch id>")
     api = client() if todo != "gather" else None   # no key: stop before the slow part
     OUT.mkdir(exist_ok=True)
     found = gather(COMPANIES)
     if todo == "gather":
         show("papers", found)
         return
+    if todo == "haiku":
+        from research.cases import haiku
+        sides, report = haiku.run(api, found)
+        for name, s in sides.items():
+            show(name, s)
+        return log("\n" + "\n".join(report))
     if todo == "cheap":
         from research.cases import cheap
         sides, report = cheap.run(api, found, {k.rsplit("-", 1)[0]: a for k, a in answers(api, line[1])[0].items() if k.endswith("-haiku")})

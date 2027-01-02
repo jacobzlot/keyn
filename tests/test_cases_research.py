@@ -175,3 +175,31 @@ def test_the_cheap_way_stops_at_its_budget(monkeypatch):
     api = Api(40_000_000)
     out, report = cheap.run(api, FOUND, {"IREN": {"bulls": [point()], "bears": []}})
     assert api.sent is None and out["mixed"] == {} and "not sent" in report[0]
+
+
+def test_haiku_cards_need_their_reason_in_the_papers():
+    from research.cases import haiku
+    docs = [{**DOC, "text": "Revenue fell to $1,014 million in the quarter.\nThe decrease was primarily due to lower prices in China."}]
+    card = {"id": "bears1", "measures": "", "against": "", "cause": "", "verdict": "right", "lead": "Sales are falling.", "doc": docs[0]["id"],
+            "text": "Sales fell to $1,014 million because prices dropped in China.", "quotes": ["Revenue fell to $1,014 million in the quarter."]}
+    where = {"bears1": "bears"}
+    assert haiku.final([card], where, docs)[1][0][2] == "gives a reason the papers don't"
+    told = {**card, "cause": "The decrease was primarily due to lower prices in China."}
+    sides, gone = haiku.final([told], where, docs)
+    assert not gone and sides["bears"][0]["lead"] == "Sales are falling" and "$1.0 billion" in sides["bears"][0]["text"]
+    kept, dropped = check(sides, docs)
+    assert len(kept["bears"]) == 1 and not dropped
+    assert haiku.final([{**told, "verdict": "drop"}], where, docs)[1]
+
+
+def test_haiku_writes_amounts_the_way_people_read_them():
+    from research.cases import haiku
+    assert haiku.tidy("from $60,573 thousand to $999.6 million and $20.3 billion") == "from $61 million to $1.0 billion and $20.3 billion"
+    assert haiku.notes({"lead": "ARR rose 5% to $3 billion", "text": "The papers give no reason."}) == ["hard word: arr", "more than one figure in the lead", "mentions the papers"]
+
+
+def test_haiku_stops_at_its_budget():
+    from research.cases import haiku
+    api = Api(200_000_000)
+    out, report = haiku.run(api, FOUND)
+    assert api.sent is None and out["haiku3"] == {} and "not sent" in report[0]
