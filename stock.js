@@ -51,9 +51,11 @@
     KeynKit.SIGN[c.code] = KeynKit.SIGN[c.code] || c.sign;
     return c.code;
   }
+  const small = v => v.toLocaleString('en-US', { maximumSignificantDigits: 3, maximumFractionDigits: 20 });   // some coins cost a tiny part of a cent
   function money(v) {
     if (v == null || !isFinite(v)) return NA;
     const dp = Math.abs(v) >= 1000 ? 2 : Math.abs(v) < 1 ? 4 : 2;
+    if (v && Math.abs(v) < 0.01) return cur.price(small(v));
     const s = v.toLocaleString('en-US', { minimumFractionDigits: cur.whole && !POINTS ? 0 : dp, maximumFractionDigits: dp });
     return POINTS ? s : cur.price(s);
   }
@@ -95,7 +97,9 @@
   let compare = null;         // /api/stock/<sym>/compare (every metric against its industry)
   const isIndex = SYM.startsWith('^');
   const isKeyn = SYM === '^KEYN';   // our own index, served from /api/index/keyn
-  const isOther = isIndex || SYM.includes('=') || SYM.endsWith('-USD');
+  const isCoin = SYM.endsWith('-USD');
+  const isOther = isIndex || SYM.includes('=') || isCoin;
+  const TK = isCoin ? SYM.replace(/\d{0,6}-USD$/, '') || SYM : SYM;   // what it is called on the page: BTC, not BTC-USD; UNI, not UNI7083-USD
   // ^KEYN in dollars: $10,000 put into it and into the S&P 500 on its first day (both start at 100).
   // Shown from 2016 on (ALL) with both lines at their own value; no intraday view.
   const KEYN_USD = 100;
@@ -103,6 +107,7 @@
   if (isKeyn) range = 'ALL';
   const isMutual = /^[A-Z]{4}X$/.test(SYM);   // a mutual fund: priced once a day, so nothing to draw of a day
   if (isMutual) range = '1Y';
+  if (isCoin) document.documentElement.classList.add('coin');   // css/stock-coin.css
   // the header's value (the live quote), so the chart legend never disagrees with it
   const keynNow = () => { const p = headerQuote().price; return p == null ? null : p * KEYN_USD; };
 
@@ -148,7 +153,7 @@
     if (isOther && TAB_OF[name] === 'community') return false;   // an index, a currency or a coin can't be rated or written about
     if (stock && stock.is_etf && NOT_FUNDS.has(TAB_OF[name])) return false;
     if (stock && stock.mutual && TAB_OF[name] === 'community') return false;   // members rate what trades
-    if (stock && stock.steady && TAB_OF[name] === 'technicals') return false;   // a money market fund: always $1
+    if ((stock || coin || {}).steady && TAB_OF[name] === 'technicals') return false;   // a money market fund: always $1
     if (name === 'technicals') return !!window.KeynTech;
     if (PARTS[name]) return PARTS[name].some(paneHasContent);
     return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
@@ -419,6 +424,21 @@
     if (fund.reading && n < 8) setTimeout(() => loadFund(n + 1), 2500 + n * 500);
   }
 
+  // What a coin is, how it did and how risky it is (stock-coin.js). Its page reads like a fund's or a stock's from here on
+  let coin = null;
+  async function loadCoin() {
+    if (!isCoin) return;
+    try { coin = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/coin`); } catch (e) { return; }
+    compare = coin.compare; glance = { risk: coin.risk };
+    $('co-logo').innerHTML = coin.about.logo ? `<img src="svg/coins/${esc(TK.toLowerCase())}.svg" alt="">` : esc(TK.slice(0, 1));
+    if (coin.starts) loadChart(true);   // what came before belongs to another coin
+    if (coin.steady) {
+      document.querySelector('.sk-top-l').hidden = true;
+      showNotice(`<b>${esc(TK)}</b> is a dollar coin: one is meant to be worth $1 at all times, so there is no price to follow. It pays no interest.`);
+    }
+    renderHeader(); renderQuick(); renderAbout(); updateTabs();
+  }
+
   // Indexes and coins: Yahoo's chart and quote can name different days as the previous close. The chart follows the
   // quote, so the line and the change under the price never disagree.
   const dayBase = () => !isKeyn && (isIndex || /-USD$/.test(SYM)) && live && live.price != null && live.change != null ? live.price - live.change : null;
@@ -468,7 +488,10 @@
   }
 
   async function loadNews() {
-    try { newsItems = (await getJSON(`/api/stock/${encodeURIComponent(SYM)}/news`)).news || []; } catch (e) { return; }
+    try {
+      const j = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/news`); newsItems = j.news || [];
+      if (j.wide) document.querySelectorAll('#ov-news h2,[data-tab="news"] .sk-card-title').forEach(h => { h.textContent = 'Crypto news'; });   // hardly any about this coin
+    } catch (e) { return; }
     renderNews();
     updateTabs();
   }
@@ -482,7 +505,7 @@
     return t + ', ' + d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', year: 'numeric' });
   }
   // Figma style: "-0.98 -0.28%"
-  function deltaPair(chg, pct, fa = v => (cur.whole && !POINTS ? String(+v.toFixed(2)) : v.toFixed(2))) {
+  function deltaPair(chg, pct, fa = v => (cur.whole && !POINTS ? String(+v.toFixed(2)) : isCoin ? v && v < 0.01 ? small(v) : num(v, v < 1 ? 4 : 2) : v.toFixed(2))) {
     if (chg == null || pct == null || !isFinite(pct)) return '';
     const sgn = v => v > 0 ? '+' : v < 0 ? '-' : '';
     return `<span class="${dirCls(chg)}">${sgn(chg)}${fa(Math.abs(chg))}</span><span class="${dirCls(chg)}">${sgn(pct)}${Math.abs(pct).toFixed(2)}%</span>`;
@@ -501,7 +524,7 @@
 
   function renderHeader() {
     const name = (stock && stock.name) || (live && live.name !== SYM ? live.name : '') || '';
-    if (name) $('sk-name').textContent = name.replace(/\s+(American depositary shares|Common Stock|Class [A-C] Common Stock|Ordinary Shares).*$/i, '').replace(/[.,]$/, '');
+    if (name) $('sk-name').textContent = coin ? coin.about.name : isCoin ? name.replace(/ USD$/, '') : name.replace(/\s+(American depositary shares|Common Stock|Class [A-C] Common Stock|Ordinary Shares).*$/i, '').replace(/[.,]$/, '');
     else if (stock !== null || live) $('sk-name').textContent = SYM;
 
     let { price, chg, pct } = headerQuote();
@@ -514,7 +537,7 @@
       return;
     }
     $('sk-price').textContent = fp(price);
-    document.title = price == null ? `Keyn | ${SYM}` : `Keyn | ${SYM} - ${fp(price)}`;
+    document.title = price == null ? `Keyn | ${TK}` : `Keyn | ${TK} - ${fp(price)}`;
     // a range other than 1D replaces the daily change; the status line names the range
     $('sk-delta').innerHTML = price == null ? '' : rangePerf ? deltaPair(rangePerf.chg, rangePerf.pct) : deltaPair(chg, pct, fd);
 
@@ -528,6 +551,7 @@
       if (cp != null) parts.push(`S&amp;P 500 <b>${usd0(cp)}</b>`);
     }
     else if (rangePerf) parts.push(esc(rangePerf.label));
+    else if (isCoin) parts.push('Past 24 hours', 'Trades day and night');
     else if (st === 'REGULAR') parts.push('Live');
     else if (live && live.time) parts.push('at ' + esc(etStamp(live.time)));
     else if (stock?.quote?.market_time) parts.push('as of ' + date(stock.quote.market_time, { month: 'numeric', day: 'numeric', year: 'numeric' }));
@@ -538,10 +562,10 @@
       parts.push(`After hours <b>${money(live.postPrice)}</b> ${deltaPair(live.postChange, live.postPct)}`);
     }
     if (stock && !stock.active) parts.push('No longer listed');
-    $('sk-sub-line').innerHTML = stock && stock.steady ? '' : parts.join('<span class="sk-sep"></span>');
+    $('sk-sub-line').innerHTML = (stock || coin || {}).steady ? '' : parts.join('<span class="sk-sep"></span>');
 
     $('sk-nav-mini').innerHTML = price == null ? ''
-      : `<b>${esc(SYM)}</b> <span>${fp(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
+      : `<b>${esc(TK)}</b> <span>${fp(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
   }
 
   // ── Stats column (next to the chart) ──────────────────────────────────────
@@ -605,6 +629,14 @@
         fig('Dividend yield', y != null ? (y ? pctFrac(y) : 'None') : dy ? pctPts(dy) : null, (y || dy) && P ? `${money((y ?? dy / 100) * P)} a share each year.` : '');
         if (stock.mutual && f.min) fig('Minimum to buy', `${cur.sign}${num(f.min, 0)}`, 'The least the fund takes from a new investor. Brokers and retirement plans may ask for less.');
         const pv = premium(f.nav, L, q), [pn, pw] = pv ? pv.split(' ') : []; fig('Price vs value', pw ? `${pw === 'above' ? '+' : '−'}${pn}` : pn, 'What a share costs against what the fund holds for it, at the last close.');
+      } else if (isCoin) {
+        const c = coin || {}, n = v => KeynKit.short(v), hi = Math.max(c.high || 0, P || 0), under = P && hi ? 1 - P / hi : 0;
+        fig('Market cap', cap ? big(cap, true, cur.sign) : null, 'What all the coins are worth together.');
+        if (coin) {
+          if (!c.steady) fig('All-time high', hi ? money(hi) : null, under > 0.001 ? `${c.high_day ? `Reached in ${date(c.high_day, { month: 'long', year: 'numeric' })}. ` : ''}${TK} is ${pctFrac(under)} below it now.` : 'That is now.');
+          fig('Coins issued', c.supply ? n(c.supply) : null, 'How many there are today.');
+          fig('Limit', c.most ? n(c.most) : c.about.endless ? 'None' : null, c.most ? `There will never be more.${c.supply < c.most * 0.999 ? ` ${Math.floor(c.supply / c.most * 100)}% of them are out.` : ''}` : 'New coins can be made without end.');
+        }
       } else if (!isIndex) {
         fig('Market cap', cap ? big(cap, true, cur.sign) : null, cap && !isOther && cur.code === 'USD' ? `What all its shares are worth together. That makes it a ${SIZES.find(x => cap >= x[0])[1].toLowerCase()} company.` : '');
         fig('P/E ratio', pe > 0 ? num(pe, 1) : q.eps_ttm < 0 ? 'Loss' : null, 'The share price for each dollar of yearly profit.');
@@ -617,7 +649,7 @@
         line('Today', money(lo), money(hi), f(P), `Low and high of the day.${ok(open) ? ` Opened at ${money(open)}.` : ''}${ok(close) ? ` Closed at ${money(close)} the day before.` : ''}`, ok(close) ? { from: Math.max(0, Math.min(1, f(close))), tone: up ? 'up' : 'dn' } : {});
       }
       if (ok(P) && ok(l52) && h52 > l52) { const d = 1 - P / h52; line('52 weeks', money(l52), money(h52), (P - l52) / (h52 - l52), `Low and high of the past year. ${d < 0.001 ? 'It is at its high now.' : `Now ${pctFrac(d)} below the high.`}`); }
-      if (vol > 0 && avg > 0) { const top = Math.max(vol, avg * 1.25); line('Volume', big(vol, false), `${big(avg, false)} avg`, vol / top, `${L.state === 'REGULAR' ? 'So far today it' : 'It last'} traded ${Math.round(vol / avg * 100)}% of a normal day. The tick is the average day.`, { mark: avg / top }); }
+      if (vol > 0 && avg > 0) { const top = Math.max(vol, avg * 1.25); line('Volume', big(vol, isCoin), `${big(avg, isCoin)} avg`, vol / top, `${L.state === 'REGULAR' ? 'So far today it' : 'It last'} traded ${Math.round(vol / avg * 100)}% of a normal day. The tick is the average day.`, { mark: avg / top }); }
       const si = extras && extras.short_interest, sh = isEtf || isOther || isIndex ? null : si ? si.current_pct : ok(st.short_pct_float) ? st.short_pct_float * 100 : null, days = (si && si.days) ?? st.short_ratio;
       if (ok(sh)) { const k = SHORTED.findIndex(x => sh < x[0]), lo = k ? SHORTED[k - 1][0] : 0, top = k < 4 ? SHORTED[k][0] : 40, [, w, tn] = SHORTED[k];   // the five steps of the Short interest page, each a fifth of the line
         line('<a href="#short" data-goto="short">Sold short</a>', `${(+sh).toFixed(sh < 2 ? 2 : 1)}%`, w, (k + Math.min(1, (sh - lo) / (top - lo))) / 5, `Shares sold by people betting the price will fall, out of all that trade freely.${ok(days) ? ` Buying them back would take ${(+days).toFixed(1)} normal days of trading.` : ''}`, { tone: tn, word: tn }); }
@@ -654,7 +686,7 @@
   let chartReq = 0;
   async function loadChart(silent) {
     const id = ++chartReq;
-    const [fine, r, , coarse] = RANGES[range];
+    const day24 = isCoin && range === '1D', [fine, r, , coarse] = day24 ? RANGES['5D'] : RANGES[range];   // a coin never closes: its day is the past 24 hours
     if (!silent && !chartData) { $('sk-chart-skel').hidden = false; $('sk-chart-msg').hidden = true; }   // placeholder chart
     try {
       let result = null, err = null;
@@ -668,6 +700,8 @@
       const cmpR = result?.comparisons?.[0], cmpC = (cmpR && cmpR.close) || [];   // e.g. the S&P 500 under ^KEYN
       let pts = ts.map((t, i) => ({ t, p: close[i], v: vol[i] || 0, c: cmpC[i] })).filter(x => x.p != null);
       if (isKeyn) pts = pts.map(x => ({ ...x, p: x.p * KEYN_USD, c: x.c == null ? null : x.c * KEYN_USD }));
+      if (day24) pts = pts.filter(x => x.t >= pts[pts.length - 1].t - 86400);
+      if (coin && coin.starts) pts = pts.filter(x => x.t >= Date.parse(coin.starts) / 1000);
       const meta = result?.meta || {};
       setCurrency(meta.currency);
       const usEquity = meta.exchangeTimezoneName === 'America/New_York'
@@ -695,7 +729,7 @@
       }
       if (pts.length < 2) throw new Error('no data');
       const day = range === '1D' && !prior;
-      base = (day ? dayBase() : null) ?? base ?? (day ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
+      base = (day ? dayBase() : null) ?? base ?? (day && !isCoin ? (meta.chartPreviousClose ?? meta.previousClose ?? pts[0].p) : pts[0].p);
       const intraday = pts.length > 2 && etDay(pts[1].t) === etDay(pts[2].t);
       if (session) {   // the chart runs from the first trade to the last; only a day still trading keeps room for what is to come
         session.from = pts[0].t;
@@ -736,7 +770,7 @@
   const canvas = $('sk-chart');
   const chartLabel = $('sk-chart-label');
   let geom = null, hoverI = null, sel = null, dragging = false;
-  const BG = '#ffffff', PADX = 5;   // side room: just enough for the dot at the end of the line
+  const COIN = '#f7931a', BG = '#ffffff', PADX = 5;   // side room: just enough for the dot at the end of the line
 
   // Straight from price to price, so every move shows
   function linePath(ctx, xs, ys) { ctx.moveTo(xs[0], ys[0]); for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]); }
@@ -763,7 +797,7 @@
 
     const { pts, base, session, cmp } = chartData;
     const n = pts.length;
-    const PADT = 40, PADB = 16;      // top room for the hover date label
+    const clock = isCoin && range === '1D', PADT = 40, PADB = clock ? 34 : 16;      // top room for the hover date label
     const plotW = W - PADX * 2;
     let xs = session
       ? pts.map(p => PADX + dayFrac(session, p.t) * plotW)
@@ -790,7 +824,7 @@
     lastShape = { xs: xs.slice(), ys: ys.slice(), baseY };
     const last = pts[n - 1].p;
     const up = last >= base;
-    const color = up ? '#0a9f3c' : '#d92d20';
+    const color = isCoin ? COIN : up ? '#0a9f3c' : '#d92d20';   // coins have a colour of their own
 
     // previous close / range start: dotted line (^KEYN: only from the start, where both began at $10,000)
     if (base != null && !(isKeyn && range !== 'ALL')) {
@@ -814,8 +848,8 @@
     // light fill under the line, fading to nothing at the bottom
     const top = Math.min(...ys);
     const grad = ctx.createLinearGradient(0, top, 0, H);
-    grad.addColorStop(0, up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)');
-    grad.addColorStop(1, 'rgba(16,24,40,0.0)');
+    grad.addColorStop(0, isCoin ? 'rgba(247,147,26,0.2)' : up ? 'rgba(10,159,60,0.14)' : 'rgba(217,45,32,0.14)');
+    grad.addColorStop(1, isCoin ? 'rgba(247,147,26,0)' : 'rgba(16,24,40,0.0)');
     ctx.save();
     if (hv != null && hv < n - 1) { ctx.beginPath(); ctx.rect(0, 0, xs[hv], H); ctx.clip(); }
     ctx.beginPath(); linePath(ctx, xs, ys);
@@ -859,6 +893,18 @@
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(xs[n - 1], ys[n - 1], 4, 0, Math.PI * 2); ctx.fill();
     }
+
+    if (clock) {   // the hours along the bottom: a day without an open or a close
+      ctx.font = '500 11.5px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = 'rgba(102,112,133,0.9)';
+      const every = W < 560 ? 6 : 3; let was = null;
+      pts.forEach((p, i) => {
+        const h = Math.floor(etMinutes(p.t) / 60), first = was != null && h !== was; was = h;
+        if (first && h % every === 0 && xs[i] > 26 && xs[i] < W - 26) ctx.fillText(h === 0 ? 'Midnight' : h === 12 ? 'Noon' : `${h % 12} ${h < 12 ? 'AM' : 'PM'}`, xs[i], H - 4);
+      });
+      ctx.textAlign = 'start';
+    }
+    const dot = $('co-live'); dot.hidden = !clock || hv != null || a != null || !!morph;
+    if (!dot.hidden) { dot.style.left = xs[n - 1] + 'px'; dot.style.top = ys[n - 1] + 'px'; }
 
     geom = { xs, ys, W, H, pts };
 
@@ -966,8 +1012,8 @@
 
   function tipLabel(t) {
     const d = new Date(t * 1000);
-    if (range === '1D') return (chartData && chartData.prior
-      ? d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }) + ', ' : '')
+    if (range === '1D') return (chartData && (chartData.prior || isCoin)
+      ? d.toLocaleDateString('en-US', { timeZone: 'America/New_York', ...(isCoin ? { weekday: 'short' } : { month: 'short', day: 'numeric' }) }) + ', ' : '')
       + d.toLocaleTimeString('en-US', ET_TIME) + ' ET';
     return chartData && chartData.intraday
       ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', ...(range === '1Y' ? { year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' })
@@ -1153,8 +1199,9 @@
     $('sk-about-card').hidden = false;
   }
 
+  const moves = beta => beta == null ? '' : Math.abs(beta) < 0.05 ? 'Hardly moves' : `${beta < 0 ? 'Falls' : 'Rises'} about ${num(Math.abs(beta), 1)}%`;
   function renderAbout() {
-    const p = prof && prof.profile;
+    const p = coin ? { website: coin.about.site, summary: coin.about.text } : prof && prof.profile;
     if (!p && !stock) return;
     const facts = [];
     const fact = (l, v) => { if (v) facts.push(`<div class="sk-fact"><b>${l}</b><span>${v}</span></div>`); };
@@ -1171,6 +1218,12 @@
     if (stock && stock.industry) {
       fact('Industry', `<a href="list.html?industry=${encodeURIComponent(stock.industry)}">${esc(niceIndustry(stock.industry))}</a>`);
     } else fact('Industry', esc((p && p.industry) || ''));
+    if (coin) {
+      const a = coin.about, beta = coin.growth && coin.growth.beta, site = facts.pop();
+      fact('Kind', a.kind && esc(a.kind)); fact('Launched', a.launched && String(a.launched));
+      fact('New coins', a.made === 'Mining' ? 'From mining' : a.made === 'Staking' ? 'From staking' : a.made);
+      fact('When stocks rise 1%', moves(beta)); if (site) facts.push(site);
+    }
     if (stock && stock.is_etf) {
       const f = (prof && prof.fund) || {}; facts.length = 0;
       const every = { 52: 'Every week', 12: 'Every month', 4: 'Every quarter', 2: 'Twice a year', 1: 'Once a year' }, dv = (fund && fund.dividends) || {}, x = fund && fund.times, about = (p && p.summary) || '';
@@ -1183,13 +1236,17 @@
       fact('Launched', f.started && !stock.mutual ? date(new Date(f.started * 1000).toISOString()) : '');
       fact('Pays dividends', dv.rows && !stock.steady ? (dv.rows.length && (Date.now() - new Date(dv.rows[0][0])) / 864e5 < 410 ? every[dv.every] || 'Now and then' : 'No') : '');
       const beta = fund && fund.growth && fund.growth.beta;
-      fact('When stocks rise 1%', beta == null ? '' : Math.abs(beta) < 0.05 ? 'Hardly moves' : `${beta < 0 ? 'Falls' : 'Rises'} about ${num(Math.abs(beta), 1)}%`);
+      fact('When stocks rise 1%', moves(beta));
     }
     const text = (p && p.summary) || '';
     if (!text && !facts.length) return;
-    $('sk-about-title').textContent = `About ${SYM}`;
+    $('sk-about-title').textContent = `About ${TK}`;
     const el = $('sk-about-text');
     el.hidden = !text;
+    if (coin && coin.about.words) {   // what it is, how it works, why people buy it, what backs it, and whether it is hype
+      el.innerHTML = `<dl class="co-ask">${coin.about.words.map(([a, w]) => `<div><dt>${esc(a)}</dt><dd>${esc(w)}</dd></div>`).join('')}</dl>`;
+      $('sk-facts').innerHTML = facts.join(''); $('sk-about-card').hidden = false; return;
+    }
     const LIM = innerWidth < 760 ? 240 : 480;   // preview; the rest opens in place
     const paint = open => {
       if (text.length <= LIM + 60) { el.textContent = text; return; }
@@ -1466,7 +1523,7 @@
   const RT_CLS = { 'Strong Sell': 'ss', 'Sell': 's', 'Hold': 'h', 'Buy': 'b', 'Strong Buy': 'sb' };
   const RT_ZONES = [['Strong Sell', 1, 1.5], ['Sell', 1.5, 2.5], ['Hold', 2.5, 3.5], ['Buy', 3.5, 4.5], ['Strong Buy', 4.5, 5]];
   async function loadRatings() {
-    if (isOther) return;
+    if (isOther && !isCoin) return;   // a coin has the technical one
     try { ratings = await getJSON(`/api/stock/${encodeURIComponent(SYM)}/ratings`); } catch (e) { return; }
     showTechRating();
     renderBadge(ratings.keyn);
@@ -1751,9 +1808,10 @@
       showNotice(SYM ? `“${esc(SYM)}” isn’t a valid ticker.` : 'Search for a stock in the bar above to open its page.');
       return;
     }
-    document.title = `Keyn | ${SYM}`;
-    $('sk-symbol').textContent = (POINTS ? '' : '$') + SYM;   // a cashtag, not a currency
-    document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = SYM; });
+    document.title = `Keyn | ${TK}`;
+    if (isCoin) { $('co-logo').hidden = $('co-tag').hidden = false; document.querySelector('#sk-tabs [data-range="1D"]').textContent = '24H'; }
+    $('sk-symbol').textContent = (POINTS ? '' : '$') + TK;   // a cashtag, not a currency
+    document.querySelectorAll('.sk-sym-fill').forEach(el => { el.textContent = TK; });
 
     const livePromise = loadLive();
     const first = [loadStock(livePromise)];   // what the placeholders wait for
@@ -1776,7 +1834,7 @@
         if (e.target.closest('[data-goto="trades"]')) { e.preventDefault(); showTab('trades'); }
       });
     } else {
-      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance(), loadSections(), loadCompare());
+      first.push(loadProfile(), loadBusiness(), loadPhase(), loadMoat(), loadRatings(), loadNews(), loadScore(), loadGlance(), loadSections(), loadCompare(), loadCoin());
     }
     Promise.allSettled(first).then(loaded);
     setTimeout(settleTabs, 4000);   // a slow call must not hold the tab bar
@@ -1785,8 +1843,8 @@
     setInterval(() => { if (range === '1D') loadChart(true); }, 60000);
 
     document.querySelectorAll('#sk-tabs .sk-range').forEach(t => t.addEventListener('click', () => selectRange(t.dataset.range)));
-    const ctx = { SYM, isOther, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, goTo, zones: RT_ZONES,
-      get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, score: scoreData, extras, compare, moat: moatData, fund }) };
+    const ctx = { SYM, TK, isOther, isCoin, isKeyn, money, big, homeCur, pay, num, esc, date, tipAttr, dirCls, signed, getJSON, lockNote, changed: updateTabs, goTo, zones: RT_ZONES,
+      get: () => ({ stock, live, prof, biz, phase: phaseData, glance, sections, ratings, score: scoreData, extras, compare, moat: moatData, fund, coin }) };
     if (window.KeynViews) { KeynViews.init(ctx); KeynViews.open('overview'); }
     if (window.KeynPages) KeynPages.init(ctx);
     if (window.KeynOverview) KeynOverview.init(ctx);

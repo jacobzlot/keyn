@@ -1,0 +1,21 @@
+/* ── Stock page: what only a coin has (stock-coin.js, co-). Orange stands where a stock has violet or its green and red line ── */
+html.coin { --k-v: #f7931a; --co-ink: #b54708; --co-tint: #fff4e5; }
+html.coin .kg-v stop { stop-color: #f7931a; } html.coin .kv-said.v { color: var(--co-ink); }
+
+/* header: the coin's logo and a tag that says what this is */
+.co-logo { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -2px; border-radius: 50%; overflow: hidden; background: #f2f4f7; color: #475467; font-size: 18px; font-weight: 600; }
+.co-logo img { display: block; width: 100%; height: 100%; } .co-logo[hidden], .co-tag[hidden] { display: none; }
+.co-tag { padding: 6px 12px; border-radius: 999px; background: var(--co-tint); color: var(--co-ink); font-size: 13px; font-weight: 600; line-height: 1.2; }
+
+.kcd-h b img { width: 22px; height: 22px; margin: -4px 8px -6px 0; border-radius: 50%; background: #e4e7ec; }
+
+/* the past 24 hours: the last price is happening now */
+.co-live { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #f7931a; box-shadow: 0 0 0 2px #fff; pointer-events: none; } .co-live[hidden] { display: none; }
+.co-live::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #f7931a; animation: co-beat 2.2s ease-out infinite; }
+@keyframes co-beat { from { transform: scale(1); opacity: .55; } 70%, to { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .co-live::after { animation: none; opacity: 0; } }
+
+/* what it is, how it works, why people buy it, what backs it, real or hype */
+.co-ask { margin: 0; } .co-ask div { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 20px; padding: 15px 0; border-bottom: 1px solid #eceef1; } .co-ask div:first-child { padding-top: 0; } .co-ask div:last-child { border-bottom: 0; padding-bottom: 0; }
+.co-ask dt { font-weight: 600; color: #101828; } .co-ask dd { margin: 0; }
+@media (max-width: 760px) { .co-logo { width: 36px; height: 36px; font-size: 15px; } .co-ask div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 14px 0; } }

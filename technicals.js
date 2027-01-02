@@ -316,7 +316,7 @@
   }
 
   // ── Sections ─────────────────────────────────────────────────────────────
-  const tk = () => pg.symbol.replace(/^\^/, '');
+  const tk = () => pg.symbol.replace(/^\^/, '').replace(/\d{0,6}-USD$/, '');   // BTC, not BTC-USD; UNI, not UNI7083-USD
   const head = (t, c, note = '') => `<div class="kv-top"><h2 class="sk-card-title">${KeynKit.said(t, c)}</h2>${note ? `<span class="sk-card-note">${note}</span>` : ''}</div>`;
   const RATED = [['Strong Sell', 'worst'], ['Sell', 'bad'], ['Hold', 'ok'], ['Buy', 'good'], ['Strong Buy', 'best']], RW = v => RATED[v >= 4.5 ? 4 : v >= 3.5 ? 3 : v >= 2.5 ? 2 : v >= 1.5 ? 1 : 0][0];
   const sm = () => innerWidth < 760, md = d => day(d, { month: 'short', day: 'numeric' });

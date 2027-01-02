@@ -25,6 +25,7 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from werkzeug.security import safe_join
 
 import business_score
+import coins
 import customer_split
 import earnings_history
 import filings
@@ -132,7 +133,7 @@ STALE_FOR = 3600       # serve a stale value up to 1h old if upstream fails
 # Responses from outside sources (keys starting with these) are also saved to Postgres, so the
 # last good copy survives restarts and is served when the source is down, however long ago it was.
 PERSIST = ("quote:", "chart:", "screener:", "options:", "ipos:", "feargreed", "news:", "live:", "tech:",
-           "profile:", "extras:", "snews:", "marketmap:", "fred:", "sentiment:", "trending:", "filings:", "mfund:")
+           "profile:", "extras:", "snews:", "marketmap:", "fred:", "sentiment:", "trending:", "filings:", "mfund:", "coins:")
 PERSIST_MAX_BYTES = 2_000_000
 PERSIST_KEEP_DAYS = 45
 _saved_at = {}           # key -> when we last wrote it to Postgres
@@ -3263,6 +3264,8 @@ def _fund_quotes(syms):
         for q in (d.get("quoteResponse") or {}).get("result") or []:
             if q.get("quoteType") in ("ETF", "MUTUALFUND"):
                 fee, year = _yraw(q.get("netExpenseRatio")), _yraw(q.get("fiftyTwoWeekChangePercent"))
+                if (_yraw(q.get("firstTradeDateMilliseconds")) or 0) / 1000 > time.time() - 360 * 86400:
+                    year = None   # started less than a year ago: Yahoo's figure is since then
                 out[q["symbol"]] = {"name": q.get("longName") or q.get("shortName"), "size": _yraw(q.get("netAssets")), "fee": fee / 100 if fee is not None else None, "year": year / 100 if year is not None else None}
     return out
 
@@ -3429,6 +3432,103 @@ def api_stock_fund(sym):
         return json_response(dict(out, reading=reading), 5 if reading else 1800)
     except Exception as e:
         return error_response(e)
+
+
+# ── A coin's own page (coins.py) ─────────────────────────────────────────────
+
+def _coin_closes(sym):
+    """{day: close}, all Yahoo has. Asked for as "max", days come back as weeks or months."""
+    def read(interval, since):
+        d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": interval, "period1": int(since), "period2": int(time.time())}, timeout=10)
+        r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+        px = (((r.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+        return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): c for t, c in zip(r.get("timestamp") or [], px) if c}
+    out = read("1d", 1262304000)
+    if out and out[max(out)] < coins.TINY:   # days are rounded to 6 decimals, hours aren't: the last two years from those
+        out = dict(coins.exact(out), **(_safe(lambda: read("1h", time.time() - 729 * 86400)) or {}))
+    return coins.clean({d: c for d, c in out.items() if d >= coins.STARTS.get(sym, "")})
+
+
+def _coin_facts(q, launched=None):
+    """Size, trading, age and coins still to come, from a Yahoo quote."""
+    cap, now, most = _yraw(q.get("marketCap")), _yraw(q.get("circulatingSupply")), _yraw(q.get("maxSupply"))
+    traded, start = _yraw(q.get("averageDailyVolume3Month")), _yraw(q.get("startDate"))
+    year = launched or (datetime.datetime.fromtimestamp(start, datetime.timezone.utc).year if start else None)
+    return {"cap": cap or None, "traded": traded or None, "age": datetime.date.today().year - year if year else None,
+            "left": max(0.0, most / now - 1) if most and now else None}
+
+
+def _coin_group():
+    """{coin: its figures and a small picture of its year}: the big coins, to hold one against the others."""
+    syms, spy = coins.GROUP, _safe(lambda: cached_swr("closes10:SPY", 6 * 3600, lambda: _total_closes("SPY", "10y"))) or {}
+    spark = {}
+    for i in range(0, len(syms), 20):
+        spark.update(yahoo_get("/v8/finance/spark", {"symbols": ",".join(syms[i:i + 20]), "range": "5y", "interval": "1d"}, timeout=12) or {})
+    quotes = {q["symbol"]: q for q in (yahoo_get("/v7/finance/quote", {"symbols": ",".join(syms)}, crumb=True, timeout=10).get("quoteResponse") or {}).get("result") or []}
+    out = {}
+    for s in syms:
+        v, q = spark.get(s) if isinstance(spark.get(s), dict) else {}, quotes.get(s)
+        if not q:
+            continue
+        t = coins.BY_SYMBOL[s]
+        px = coins.clean({datetime.datetime.fromtimestamp(x, datetime.timezone.utc).date().isoformat(): c for x, c in zip(v.get("timestamp") or [], v.get("close") or []) if c})
+        if px and px[max(px)] < coins.TINY:
+            px = _safe(lambda: _coin_closes(s)) or {}
+        year = [px[d] for d in sorted(px)[-366:]]
+        line = year[::max(1, len(year) // 60)] + year[-1:] if len(year) > 300 else None
+        out[s] = dict(coins.figures(px, spy), **_coin_facts(q, coins.COINS[t][3]), ticker=t, name=coins.COINS[t][1],
+                      year=year[-1] / year[0] - 1 if line else None, line=[float(f"{c / year[0]:.4g}") for c in line] if line else None)
+    if len(out) < 10:
+        raise UpstreamError("coins not available", 502)
+    return out
+
+
+def _coin_funds(name):
+    """The ETFs that hold the coin, the biggest first."""
+    rows = _db_rows("SELECT symbol, name FROM tickers WHERE is_etf AND active AND name ILIKE %s", (f"%{name}%",)) if db.enabled() else []
+    syms = coins.held_by(name, rows)
+    got = _fund_quotes(syms[:50]) if syms else {}
+    l = sorted((dict(q, symbol=s) for s, q in got.items() if q.get("size")), key=lambda r: -r["size"])[:6]
+    return [dict(r, name=_fund_name(r["name"] or r["symbol"])) for r in l]
+
+
+def _load_coin(sym):
+    r = (((yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "assetProfile,summaryDetail,price"}, crumb=True, timeout=10)
+           .get("quoteSummary") or {}).get("result")) or [None])[0] or {}
+    if (r.get("price") or {}).get("quoteType") != "CRYPTOCURRENCY":
+        return None
+    sd, about = r.get("summaryDetail") or {}, coins.about(sym, r.get("assetProfile") or {})
+    f_px, f_group = _pool.submit(_coin_closes, sym), _pool.submit(_safe, lambda: cached_swr("coins:group", 6 * 3600, _coin_group))
+    f_spy = _pool.submit(_safe, lambda: cached_swr("closes10:SPY", 6 * 3600, lambda: _total_closes("SPY", "10y")))
+    f_funds = _pool.submit(_safe, _coin_funds, about["name"])
+    px, spy, group, t = f_px.result(timeout=25), f_spy.result(timeout=25) or {}, f_group.result(timeout=25) or {}, coins.ticker(sym)
+    now, most = _yraw(sd.get("circulatingSupply")), _yraw(sd.get("maxSupply"))
+    high, steady = _yraw(sd.get("allTimeHigh")), coins.is_steady(px) or about["kind"] == "Dollar coin"
+    top = max(px, key=px.get) if px else None
+    year = [px[d] for d in sorted(px)[-366:]]
+    line = year[::max(1, len(year) // 60)] + year[-1:] if len(year) > 300 else None
+    out = {"symbol": sym, "ticker": t, "about": about, "starts": coins.STARTS.get(sym), "line": [float(f"{c / year[0]:.4g}") for c in line] if line else None, "steady": steady, "supply": now or None, "most": most or None,
+           "high": max(high or 0, px[top]) if top else high, "high_day": top, "etfs": f_funds.result(timeout=25) or [],
+           "like": [dict({k: g[k] for k in ("ticker", "name", "cap", "year", "line")}, symbol=s)
+                    for s, g in sorted(group.items(), key=lambda x: -(x[1]["cap"] or 0)) if s != sym and g["line"]][:10]}
+    if steady:
+        return out
+    mine = dict(coins.figures(px, spy), **_coin_facts(dict(sd, averageDailyVolume3Month=sd.get("averageVolume")), about["launched"]))
+    return dict(out, growth=coins.growth({d: c for d, c in px.items() if d >= (datetime.date.today() - datetime.timedelta(days=3660)).isoformat()}, spy),
+                falls=coins.falls(px, coins.BEFORE.get(t) if sym in coins.BY_SYMBOL else None), years=coins.years(px, spy, datetime.date.today()), vol=mine["vol_1y"], risk=coins.risk(mine["vol_1y"]),
+                compare=coins.compare(mine, [g for s, g in group.items() if s != sym]) if len(group) > 10 else None)
+
+
+@app.route("/api/stock/<sym>/coin")
+def api_stock_coin(sym):
+    sym = valid_symbol(sym).upper()
+    if not sym.endswith("-USD"):
+        return jsonify({"error": "not a coin"}), 404
+    try:
+        out = cached(f"coin:{sym}", 1800, lambda: _load_coin(sym))
+    except Exception as e:
+        return error_response(e)
+    return json_response(out, 600) if out else (jsonify({"error": "not a coin"}), 404)
 
 
 @app.route("/api/stock/<sym>/flow")
@@ -4192,10 +4292,27 @@ def api_stock_news(sym):
     """Latest headlines mentioning the symbol (Yahoo search)."""
     sym = valid_symbol(sym).upper()
 
+    def found(q):
+        return yahoo_get("/v1/finance/search", {"q": q, "newsCount": 20, "quotesCount": 0}, timeout=8).get("news") or []
+
     def load():
-        d = yahoo_get("/v1/finance/search", {"q": sym, "newsCount": 20, "quotesCount": 0}, timeout=8)
+        if sym.endswith("-USD"):   # a coin is found by its name; for a small one, also among the news of the big ones
+            t = coins.ticker(sym)
+            name = coins.COINS[t][1] if sym in coins.BY_SYMBOL else t
+            asked = [name] + [n for n in ("Bitcoin", "Ethereum", "Solana", "XRP") if n != name]
+            l = [n for r in _pool.map(lambda q: _safe(found, q), asked) for n in r or []]
+            about = re.compile(rf"\b{re.escape(name)}\b", re.I)
+            l = {n.get("link"): n for n in l if sym in (n.get("relatedTickers") or [])[:8] or about.search(n.get("title") or "")}.values()
+            when = lambda n: -(n.get("providerPublishTime") or 0)
+            l = sorted(l, key=when)[:20]
+            wide = len(l) < 5
+            if wide:   # too little about this one: filled up with what the crypto market is reading
+                seen = {n.get("link") for n in l}
+                l += sorted([n for n in _safe(found, "Bitcoin") or [] if n.get("link") not in seen and "BTC-USD" in (n.get("relatedTickers") or [])], key=when)[:12]
+        else:
+            l, wide = found(sym), False
         out = []
-        for n in d.get("news") or []:
+        for n in l:
             if not n.get("link") or not n.get("title"):
                 continue
             res = sorted(((n.get("thumbnail") or {}).get("resolutions") or []),
@@ -4205,7 +4322,7 @@ def api_stock_news(sym):
             out.append({"title": n["title"], "publisher": n.get("publisher"), "link": n["link"],
                         "time": n.get("providerPublishTime"), "thumb": thumb, "img": full,
                         "tickers": (n.get("relatedTickers") or [])[:6]})
-        return {"news": out}
+        return {"news": out, "wide": True} if wide else {"news": out}
     try:
         return json_response(cached(f"snews:{sym}", 600, load), 300)
     except Exception as e:
@@ -4385,7 +4502,7 @@ MAP_CRYPTO = [
     ("BTC-USD", "BTC", "Bitcoin"),
     *[(f"{s}-USD", s, "Smart-contract platforms") for s in ("ETH", "SOL", "BNB", "TRX", "ADA", "AVAX", "DOT", "NEAR", "ICP", "ETC", "ATOM", "ALGO", "OP")],
     ("SUI20947-USD", "SUI", "Smart-contract platforms"), ("APT21794-USD", "APT", "Smart-contract platforms"),
-    ("TON11419-USD", "TON", "Smart-contract platforms"), ("ARB11841-USD", "ARB", "Smart-contract platforms"),
+    ("GRAM-USD", "GRAM", "Smart-contract platforms"), ("ARB11841-USD", "ARB", "Smart-contract platforms"),
     *[(f"{s}-USD", s, "Payments") for s in ("XRP", "XLM", "LTC", "BCH", "XMR", "HBAR")],
     *[(f"{s}-USD", s, "DeFi & infrastructure") for s in ("LINK", "AAVE", "INJ", "FIL", "RENDER")],
     ("UNI7083-USD", "UNI", "DeFi & infrastructure"), ("HYPE32196-USD", "HYPE", "DeFi & infrastructure"),
