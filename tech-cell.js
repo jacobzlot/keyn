@@ -20,6 +20,7 @@
   const IVS = [['1m', '1 min'], ['5m', '5 min'], ['15m', '15 min'], ['30m', '30 min'], ['1h', '1 hour'], ['4h', '4 hour'], ['1d', '1 day'], ['1wk', '1 week'], ['1mo', '1 month']], IV_NAME = Object.fromEntries(IVS);
   const FIT = { '1m': ['1D', '5D'], '5m': ['1D', '5D'], '15m': ['1D', '5D', '1M'], '30m': ['1D', '5D', '1M'], '1h': ['5D', '1M', '3M', '6M'], '4h': ['1M', '3M', '6M', 'YTD', '1Y'], '1d': ['1M', '3M', '6M', 'YTD', '1Y', '5Y'], '1wk': ['6M', 'YTD', '1Y', '5Y', 'ALL'], '1mo': ['1Y', '5Y', 'ALL'] };
   const AUTO = { '1D': '5m', '5D': '15m', '1M': '1h', '3M': '1d', '6M': '1d', 'YTD': '1d', '1Y': '1d', '5Y': '1wk', 'ALL': '1mo' };
+  const daily = s => /^[A-Z]{4}X$/.test(s || '');   // a mutual fund has one price a day: no candle shorter than that, and no day or week of them to draw
   const UNIT = { '1d': 'day', '1wk': 'week', '1mo': 'month' }, STEP = { '1d': 1, '1wk': 7, '1mo': 30 };   // STEP: days in a candle, nothing under a day
   const picked = (r, iv) => !!iv && FIT[iv].includes(r), sizeOf = (r, iv) => picked(r, iv) ? iv : AUTO[r];
   const nearest = (iv, range) => FIT[iv].slice().sort((a, b) => Math.abs(RANGES.indexOf(a) - RANGES.indexOf(range)) - Math.abs(RANGES.indexOf(b) - RANGES.indexOf(range)))[0];
@@ -105,9 +106,15 @@
     const me = { el, sym: '', range: o.range, iv: o.iv || null, data: null, src: null, live: null, chart: null, hover: null, next: null };
     const size = () => sizeOf(me.range, me.iv), extKey = () => `${me.sym}:${me.range}:${picked(me.range, me.iv) ? me.iv : 'auto'}`;
 
+    let lent;   // the candle size a mutual fund could not use, for the next stock
+    function fit() {
+      if (!daily(me.sym)) { if (lent !== undefined) { me.iv = lent; lent = undefined; } return; }
+      if (['1D', '5D'].includes(me.range)) me.range = '1M';
+      if (!UNIT[me.iv] && (me.iv || me.range === '1M')) { lent = me.iv; me.iv = '1d'; }
+    }
     // Another stock: its candles first, then what is drawn on and beside them
     function open(sym) {
-      const id = ++req; clearTimeout(beat); fails = 0; Object.assign(me, { sym, data: null, src: null, live: null, hover: null, next: null }); message(''); head(); el.classList.toggle('blank', !sym);
+      const id = ++req; clearTimeout(beat); fails = 0; Object.assign(me, { sym, data: null, src: null, live: null, hover: null, next: null }); fit(); message(''); head(); el.classList.toggle('blank', !sym);
       if (!sym) return blank(); if (me.chart) me.chart.source(null); load(); pulse();
       reported(sym).then(r => { if (id !== req || dead) return; me.next = r && r.next ? `${r.sure ? '' : 'around '}${day(dayIn(r.next), { month: 'short', day: 'numeric' })}` : null; me.report = r; o.report(me); if (me.src && !me.src.error && me.chart) { dress(); me.chart.tick(); } });
       readings(sym).then(d => {
@@ -200,11 +207,11 @@
     const awake = () => { if (!document.hidden) pulse(); }; document.addEventListener('visibilitychange', awake);
     return Object.assign(me, {
       open, show, frame, message, size, head, compare() { if (me.src && me.chart) { compare(); me.chart.tick(); } },
-      set(x) { Object.assign(me, x); show(); head(); },
+      set(x) { if (x.iv) lent = undefined; Object.assign(me, x); fit(); show(); head(); },
       // where the pointer is, in a form a chart with another candle size can find: the moment, and the day it falls on
       spot(i, v) { const q = me.src; return i == null || !q || q.error ? null : { t: q.T[i], day: daysOf(q)[i], step: q.step, v }; },
       destroy() { dead = true; req++; clearTimeout(beat); document.removeEventListener('visibilitychange', awake); if (me.chart) me.chart.destroy(); me.chart = null; el.remove(); },
     });
   }
-  window.KeynCell = { create, swings, day, sizeOf, nearest, daysOf, RANGES, IVS, IV_NAME, FIT, esc };
+  window.KeynCell = { create, swings, day, daily, sizeOf, nearest, daysOf, RANGES, IVS, IV_NAME, FIT, esc };
 })();

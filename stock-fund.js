@@ -167,17 +167,23 @@
   const usd = v => '$' + v.toFixed(v < 10 ? 3 : 2).replace(/(\.\d\d)0$/, '$1');
   function dividends() {
     const d = F.dividends || {}, rows = d.rows || [], now = Date.now(), age = x => (now - new Date(x[0] + 'T12:00:00')) / 864e5, on = rows.length > 2 && age(rows[0]) < 410; show('fd-div', on); if (!on) return;
-    const sum = (a, b) => rows.filter(x => age(x) >= a && age(x) < b).reduce((t, x) => t + x[1], 0), year = sum(-400, 364), oldest = age(rows[rows.length - 1]), q = state.S.stock.quote || {}, price = (state.S.live && state.S.live.price) || q.price, y = price ? year / price : null;
+    const sum = (a, b) => rows.filter(x => age(x) >= a && age(x) < b).reduce((t, x) => t + x[1], 0), oldest = age(rows[rows.length - 1]), q = state.S.stock.quote || {}, price = (state.S.live && state.S.live.price) || q.price;
+    // a mutual fund: the newest payment can be weeks late in the figures, so a year is its last payments, not the last 12 months. Most
+    // also pay out, once a year, what they gained by selling: with that in, the payments say nothing about the dividend
+    const mutual = state.S.stock.mutual, times = mutual && d.every && d.every < 50 && rows.length >= d.every ? d.every : 0, lot = k => rows.slice(k * times, (k + 1) * times).reduce((t, x) => t + x[1], 0);
+    const year = times ? lot(0) : sum(-400, 364), known = mutual ? (state.S.prof && state.S.prof.fund || {}).yield : null, gains = mutual && price && year / price > (known || 0) + 0.005, y = gains || !price ? null : mutual && known != null ? known : year / price;
     // over three years, a shorter record over one; payouts of funds are uneven, so small moves count as steady
-    const back = oldest > 1455 ? 3 : oldest > 728 ? 1 : 0, then = back ? sum(364 * back, 364 * (back + 1)) : 0, g = then > 0 ? Math.pow(year / then, 1 / back) - 1 : null, way = !fin(g) ? null : g > 0.02 ? ['rising', 'good'] : g < -0.03 ? ['falling', 'bad'] : ['steady', 'good'];
-    put($('fd-div-t'), topline(way ? `The dividend is *${way[0]}*` : `${cx.SYM} *pays* a dividend`, '', way ? way[1] : 'good', EVERY[d.every] || ''));
+    const back = oldest > 1455 ? 3 : oldest > 728 ? 1 : 0, then = !back ? 0 : times ? lot(back) : sum(364 * back, 364 * (back + 1)), g = then > 0 && !gains ? Math.pow(year / then, 1 / back) - 1 : null, way = !fin(g) ? null : g > 0.02 ? ['rising', 'good'] : g < -0.03 ? ['falling', 'bad'] : ['steady', 'good'];
+    put($('fd-div-t'), topline(gains ? `${cx.SYM} pays out its *gains*` : way ? `The dividend is *${way[0]}*` : `${cx.SYM} *pays* a dividend`, '', way ? way[1] : gains ? 'v' : 'good', EVERY[d.every] || ''));
     const by = {}; rows.forEach(([x, a]) => { by[x.slice(0, 4)] = (by[x.slice(0, 4)] || 0) + a; });
-    const first = rows[rows.length - 1][0].slice(0, 4), ty = String(new Date().getFullYear()), from = +first + (rows.length >= 120 ? 1 : 0), ys = Array.from({ length: Math.max(0, +ty - from) }, (_, i) => String(from + i)).slice(-9), fy = ys[ys.length - 1], part = by[ty] > 0;   // a year without one keeps its place
+    const first = rows[rows.length - 1][0].slice(0, 4), ty = String(new Date().getFullYear()), from = +first + (rows.length >= 120 ? 1 : 0), ys = Array.from({ length: Math.max(0, +ty - from) }, (_, i) => String(from + i)).slice(-9);   // a year without one keeps its place
+    const due = ys.length && times > 1 && rows.filter(x => x[0].slice(0, 4) === ys[ys.length - 1]).length < times; if (due) ys.pop();   // its last payment is not in yet
+    const fy = ys[ys.length - 1], part = by[ty] > 0 || due;
     const items = [...ys.map(k => ({ l: `’${k.slice(2)}`, t: k, bars: [{ n: '', c: 'v', v: by[k] || null }], ...(by[k] ? {} : { told: [['', '', 'None']] }) })), ...(part || !ys.length ? [{ l: 'Now', t: 'Past 12 months', bars: [{ n: '', c: 'l', v: year }], told: [['l', '', usd(year)]] }] : [])];
-    graphs('performance', 'fd-div-g', 'fy', [{ key: 'div', name: 'Dividend per share', word: y ? `${pct(y, 1)} yield` : '', tone: 'v', say: 'What one share was paid in each calendar year.', card: y ? [['A year on $10,000', '$' + Math.round(y * 1e4).toLocaleString('en-US')], ...(fin(g) ? [[`Growth a year, over ${back === 1 ? '1 year' : '3 years'}`, spct(g, 1)]] : [])] : [],
+    graphs('performance', 'fd-div-g', 'fy', [{ key: 'div', name: gains ? 'Paid out per share' : 'Dividend per share', word: y ? `${pct(y, 1)} yield` : '', tone: 'v', say: `What one share was paid in each calendar year${gains ? ': dividends, and what the fund gained by selling holdings. The price falls by as much on the day, so a payout is not extra money' : ''}.`, card: y ? [['A year on $10,000', '$' + Math.round(y * 1e4).toLocaleString('en-US')], ...(fin(g) ? [[`Growth a year, over ${back === 1 ? '1 year' : '3 years'}`, spct(g, 1)]] : [])] : [],
       g: { H: 250, bw: 46, fmt: usd, key: [...(by[fy] ? [['v', fy, usd(by[fy])]] : []), ...(part || !ys.length ? [['l', 'Past 12 months', usd(year)]] : [])], items } }]);
     const per = d.every && d.every < 50 ? d.every : 0, prev = i => { const o = per && rows.slice(i + 1).find(r => Math.abs((new Date(rows[i][0]) - new Date(r[0])) / 864e5 - 365) < Math.min(26, 180 / per)); return o ? rows[i][1] / o[1] - 1 : null; };
-    const l = rows.slice(0, 6), even = v => v < 10 ? `$${v.toFixed(3)}` : usd(v), cmp = l.some((_, i) => prev(i) != null);
+    const l = rows.slice(0, 6), even = v => v < 10 ? `$${v.toFixed(3)}` : usd(v), cmp = !gains && l.some((_, i) => prev(i) != null);
     put($('fd-div-l'), table([`<span class="sk-dotted"${cx.tipAttr('The ex-dividend date: own the fund before this day to get the payment.')}>Own it before</span>`, 'Paid a share', ...(cmp ? ['In a year'] : [])], l.map((x, i) => [day(x[0]), `<b>${even(x[1])}</b>`, ...(cmp ? [em(prev(i))] : [])])));
   }
 

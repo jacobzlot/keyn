@@ -101,6 +101,8 @@
   const KEYN_USD = 100;
   const usd0 = v => v == null || !isFinite(v) ? NA : '$' + Math.round(v).toLocaleString('en-US');
   if (isKeyn) range = 'ALL';
+  const isMutual = /^[A-Z]{4}X$/.test(SYM);   // a mutual fund: priced once a day, so nothing to draw of a day
+  if (isMutual) range = '1Y';
   // the header's value (the live quote), so the chart legend never disagrees with it
   const keynNow = () => { const p = headerQuote().price; return p == null ? null : p * KEYN_USD; };
 
@@ -145,6 +147,8 @@
     if (isKeyn) return name === 'overview';   // the server takes no ratings of our own index
     if (isOther && TAB_OF[name] === 'community') return false;   // an index, a currency or a coin can't be rated or written about
     if (stock && stock.is_etf && NOT_FUNDS.has(TAB_OF[name])) return false;
+    if (stock && stock.mutual && TAB_OF[name] === 'community') return false;   // members rate what trades
+    if (stock && stock.steady && TAB_OF[name] === 'technicals') return false;   // a money market fund: always $1
     if (name === 'technicals') return !!window.KeynTech;
     if (PARTS[name]) return PARTS[name].some(paneHasContent);
     return ALWAYS.has(name) || !!pane(name).querySelector('.sk-card:not([hidden])');
@@ -392,6 +396,10 @@
     renderHeader();
     renderQuick();
     renderEstimates();
+    if (stock.steady) {   // a money market fund
+      document.querySelector('.sk-top-l').hidden = true;
+      showNotice(`<b>${esc(SYM)}</b> is a money market fund: a share is always worth $1. What it earns is paid out as interest, which is the yield below.`);
+    }
     if (stock.is_etf) { $('sk-biz-about').hidden = true; if (NOT_FUNDS.has(TAB_OF[tab])) showTab('overview', false); }   // opened before it was known to be a fund
     renderPeers();
     if (prof) renderRelated();   // the profile came first: drop what Similar companies now shows
@@ -530,7 +538,7 @@
       parts.push(`After hours <b>${money(live.postPrice)}</b> ${deltaPair(live.postChange, live.postPct)}`);
     }
     if (stock && !stock.active) parts.push('No longer listed');
-    $('sk-sub-line').innerHTML = parts.join('<span class="sk-sep"></span>');
+    $('sk-sub-line').innerHTML = stock && stock.steady ? '' : parts.join('<span class="sk-sep"></span>');
 
     $('sk-nav-mini').innerHTML = price == null ? ''
       : `<b>${esc(SYM)}</b> <span>${fp(price)}</span> ${pct != null ? `<span class="${dirCls(pct)}">${signed(pct, v => v.toFixed(2) + '%')}</span>` : ''}`;
@@ -560,6 +568,7 @@
 
   // A year of a fund's dividends over its price; 0 when it paid none
   function fundYield() {
+    if (stock && stock.mutual) return prof && prof.fund ? prof.fund.yield : null;   // its payouts have its gains in them too
     const d = fund && fund.dividends, p = headerQuote().price; if (!d || !p) return null;
     const from = new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10);
     return d.rows.filter(r => r[0] > from).reduce((a, r) => a + r[1], 0) / p;
@@ -591,9 +600,10 @@
       const ne = prof && prof.earnings && prof.earnings.next_date, close = L.price != null && L.change != null ? L.price - L.change : L.prevClose ?? q.prev_close;   // the close the price above is measured from
       if (isEtf) {
         const f = (prof && prof.fund) || {}, me = (fund && fund.alike && fund.alike.me) || {}, size = me.size || st.net_assets, fee = me.fee ?? f.fee, y = fundYield();
-        fig('Net assets', size ? big(size, true, cur.sign) : null, f.started ? `The fund started in ${date(new Date(f.started * 1000).toISOString(), { month: 'long', year: 'numeric' })}.` : '');
+        fig('Net assets', size ? big(size, true, cur.sign) : null, f.started && !stock.mutual ? `The fund started in ${date(new Date(f.started * 1000).toISOString(), { month: 'long', year: 'numeric' })}.` : '');
         fig('Yearly fee', fee != null ? pctFrac(fee) : null, fee > 0 ? `${cur.sign}${(fee * 1e4).toFixed(2)} a year on ${cur.sign}10,000.` : '');
         fig('Dividend yield', y != null ? (y ? pctFrac(y) : 'None') : dy ? pctPts(dy) : null, (y || dy) && P ? `${money((y ?? dy / 100) * P)} a share each year.` : '');
+        if (stock.mutual && f.min) fig('Minimum to buy', `${cur.sign}${num(f.min, 0)}`, 'The least the fund takes from a new investor. Brokers and retirement plans may ask for less.');
         const pv = premium(f.nav, L, q), [pn, pw] = pv ? pv.split(' ') : []; fig('Price vs value', pw ? `${pw === 'above' ? '+' : '−'}${pn}` : pn, 'What a share costs against what the fund holds for it, at the last close.');
       } else if (!isIndex) {
         fig('Market cap', cap ? big(cap, true, cur.sign) : null, cap && !isOther && cur.code === 'USD' ? `What all its shares are worth together. That makes it a ${SIZES.find(x => cap >= x[0])[1].toLowerCase()} company.` : '');
@@ -718,7 +728,7 @@
       const { pts, base } = chartData;
       const last = headerQuote().price ?? pts[pts.length - 1].p;   // live price, so it ticks with the header
       const chg = last - base, pct = base ? chg / base * 100 : null;
-      rangePerf = { chg, pct, label: RANGES[range][2] };
+      rangePerf = { chg, pct, label: RANGES[range][2] + (isMutual ? ', before payouts' : '') };   // a fund's price falls by what it pays out
     }
     renderHeader();
   }
@@ -1170,8 +1180,8 @@
       if (track && !x) fact('Follows', esc(track.replace(/ Index$/, '').replace(/®/g, '')));
       fact('Kind', esc((f.category || '').replace(/^Trading--/, '').replace(/--/g, ' ')));
       fact('Holdings', fund && fund.n ? num(fund.n, 0) : '');
-      fact('Launched', f.started ? date(new Date(f.started * 1000).toISOString()) : '');
-      fact('Pays dividends', dv.rows ? (dv.rows.length && (Date.now() - new Date(dv.rows[0][0])) / 864e5 < 410 ? every[dv.every] || 'Now and then' : 'No') : '');
+      fact('Launched', f.started && !stock.mutual ? date(new Date(f.started * 1000).toISOString()) : '');
+      fact('Pays dividends', dv.rows && !stock.steady ? (dv.rows.length && (Date.now() - new Date(dv.rows[0][0])) / 864e5 < 410 ? every[dv.every] || 'Now and then' : 'No') : '');
       const beta = fund && fund.growth && fund.growth.beta;
       fact('When stocks rise 1%', beta == null ? '' : Math.abs(beta) < 0.05 ? 'Hardly moves' : `${beta < 0 ? 'Falls' : 'Rises'} about ${num(Math.abs(beta), 1)}%`);
     }
@@ -1658,7 +1668,7 @@
     actionsReady = true;
     const listBtn = $('sk-list-btn'), call = $('sk-call'), sub = $('sk-call-sub');
     const type = () => (stock && stock.is_etf ? 'etf' : 'stock');
-    call.hidden = $('sk-thesis-btn').hidden = isOther;
+    call.hidden = $('sk-thesis-btn').hidden = isOther || !!(stock && stock.mutual);
     $('sk-thesis-btn').href = `thesis.html?s=${encodeURIComponent(SYM)}`;
 
     const paintList = () => {
@@ -1716,7 +1726,7 @@
       sub.title = 'See every member\u2019s call';
     }
     const load = () => {
-      if (isOther) return;
+      if (call.hidden) return;
       KC.api('/api/ratings?symbol=' + encodeURIComponent(SYM) + '&limit=1').then(paint).catch(() => {});
     };
     document.addEventListener('keyn:rated', load);
@@ -1748,6 +1758,9 @@
     const livePromise = loadLive();
     const first = [loadStock(livePromise)];   // what the placeholders wait for
     loadChart();
+    if (isMutual) {
+      document.querySelectorAll('#sk-tabs .sk-range').forEach(x => { if (/^(1D|5D)$/.test(x.dataset.range)) x.remove(); else x.classList.toggle('active', x.dataset.range === range); });
+    }
     if (isKeyn) {
       $('sk-nav').classList.remove('sk-loading');   // the index page has no other tabs to hold a place for
       document.querySelector('#sk-tabs .sk-range[data-range="1D"]')?.remove();   // today's change is in the header

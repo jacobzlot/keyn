@@ -429,7 +429,7 @@
       html = `<h4>${esc(x.querySelector('.khs-nm').textContent || s)}</h4><p>${esc(x.querySelector('b').textContent)} · ${k}</p><div class="khs-now"><strong>${priceTxt(v.price) || '–'}</strong><span class="khs-ch ${pctCls(v.pct)}">${pctTxt(v.pct)}</span></div>
         <div class="khs-yr">${y ? `${yearLine(y)}<p><span>Past year</span><span class="khs-ch ${pctCls(over)}">${pctTxt(over)}</span></p>` : y === null ? '' : '<i class="ksk"></i>'}</div>
         ${facts.length ? `<dl>${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}
-        <nav aria-label="Pages of ${esc(s)}">${(LINKS[k] || LINKS['']).map(([n, h]) => `<a href="${esc(stockHref(s) + (h && '#' + h))}">${n}</a>`).join('')}</nav>`;
+        <nav aria-label="Pages of ${esc(s)}">${(LINKS[k] || LINKS['']).filter(([n]) => n !== 'Options' || !/^[A-Z]{4}X$/.test(s)).map(([n, h]) => `<a href="${esc(stockHref(s) + (h && '#' + h))}">${n}</a>`).join('')}</nav>`;
       clearTimeout(looking);
       if (y === undefined) looking = setTimeout(async () => {
         const want = [s, ...[...body.querySelectorAll('[data-s]')].map(r => r.dataset.s)].filter((r, i, l) => YEAR[r] === undefined && l.indexOf(r) === i).slice(0, 8);

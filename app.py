@@ -132,7 +132,7 @@ STALE_FOR = 3600       # serve a stale value up to 1h old if upstream fails
 # Responses from outside sources (keys starting with these) are also saved to Postgres, so the
 # last good copy survives restarts and is served when the source is down, however long ago it was.
 PERSIST = ("quote:", "chart:", "screener:", "options:", "ipos:", "feargreed", "news:", "live:", "tech:",
-           "profile:", "extras:", "snews:", "marketmap:", "fred:", "sentiment:", "trending:", "filings:")
+           "profile:", "extras:", "snews:", "marketmap:", "fred:", "sentiment:", "trending:", "filings:", "mfund:")
 PERSIST_MAX_BYTES = 2_000_000
 PERSIST_KEEP_DAYS = 45
 _saved_at = {}           # key -> when we last wrote it to Postgres
@@ -1428,12 +1428,30 @@ def _splits(sym):
     return cached(f"splits:{sym}", 1800, load)
 
 
+MUTUAL_RE = re.compile(r"^[A-Z]{4}X$")   # every US mutual fund: five letters, the last an X
+
+
+def _load_mutual(sym):
+    """A mutual fund, which is not among our tickers: its name and price from Yahoo. None for anything else."""
+    if not MUTUAL_RE.match(sym):
+        return None
+    q = ((yahoo_get("/v7/finance/quote", {"symbols": sym}, crumb=True, timeout=8).get("quoteResponse") or {}).get("result") or [{}])[0]
+    if q.get("quoteType") not in ("MUTUALFUND", "MONEYMARKET"):
+        return None
+    of = {"price": "regularMarketPrice", "change": "regularMarketChange", "change_pct": "regularMarketChangePercent",
+          "prev_close": "regularMarketPreviousClose", "high_52w": "fiftyTwoWeekHigh", "low_52w": "fiftyTwoWeekLow", "dividend_yield": "dividendYield"}
+    # steady: a money market fund, always $1 a share
+    return {"symbol": sym, "name": q.get("longName") or q.get("shortName") or sym, "exchange": None, "active": True, "is_etf": True, "mutual": True,
+            "steady": q["quoteType"] == "MONEYMARKET", "sector": None, "sec_sector": None, "industry": None, "fundamentals": None, "ratios": {},
+            "financials": [], "insiders": [], "institutions": None, "peers": [], "quote": {k: _yraw(q.get(v)) for k, v in of.items()}}
+
+
 def _load_stock(sym):
     rows = _db_rows("""SELECT t.symbol, t.name, t.exchange, t.is_etf, t.sector, t.sec_sector, t.industry,
                               t.cik, t.active
                        FROM tickers t WHERE t.symbol = %s""", (sym,))
     if not rows:
-        return None
+        return _load_mutual(sym)
     out = _jsonable(rows[0])
     cik = out.pop("cik")
     q = _db_rows("SELECT * FROM quotes WHERE symbol = %s", (sym,))
@@ -3193,6 +3211,42 @@ def _read_fund_report(sym):
     _cache.pop("fund:" + sym, None)
 
 
+def _mutual_report(sym):
+    """What a mutual fund holds, from its newest report to the SEC: {"read": when, "period", "facts", "own": {stock we cover: share}}.
+    None while it is being read in the background. Kept a week, in Postgres too; period None = it files no such report."""
+    key, now = "mfund:" + sym, time.time()
+    have = _cache.get(key, (0, None))[1] or _snapshot(key)
+    if have:
+        _cache[key] = (now + 7 * 86400, have)
+    if not have or now - have["read"] > 7 * 86400:
+        warm_in_background("readfund:" + sym, lambda: _read_mutual(sym))
+    return have
+
+
+def _read_mutual(sym):
+    from jobs import etf_holdings
+    with _fund_reading:
+        known = cached("secfunds", 86400, etf_holdings.funds)
+        period = holdings = facts = err = None
+        if sym in known:
+            _, _, period, holdings, facts, err = etf_holdings.fetch((sym, *known[sym], None, None))
+        if err is not None:
+            raise err
+    own = {}
+    if facts:
+        want = list(set(holdings) | {h["cusip"] for h in facts["top"] if h.get("cusip")})
+        cusips = {r["cusip"]: r["symbol"] for r in _db_rows("SELECT cusip, symbol FROM cusip_map WHERE symbol IS NOT NULL AND cusip = ANY(%s)", (want,))}
+        for cusip, (w, _) in holdings.items():
+            if cusip in cusips:
+                own[cusips[cusip]] = round(own.get(cusips[cusip], 0) + w, 7)
+        for h in facts["top"]:
+            h["s"] = cusips.get(h.pop("cusip", None)) or h.get("s")
+    out = json.loads(json.dumps({"read": time.time(), "period": period.isoformat() if period else None, "facts": facts, "own": own}))
+    _cache["mfund:" + sym] = (time.time() + 7 * 86400, out)
+    _persist("mfund:" + sym, 600, out)
+    _cache.pop("fund:" + sym, None)
+
+
 def _moves(syms, since):
     """{symbol: price now / price on the day} from stored closes."""
     rows = _db_rows("""SELECT s.symbol, a.close AS a, b.close AS b FROM unnest(%s::text[]) AS s(symbol)
@@ -3202,14 +3256,14 @@ def _moves(syms, since):
 
 
 def _fund_quotes(syms):
-    """{fund: size, yearly fee, past year} from Yahoo, 50 at a time."""
+    """{fund: name, size, yearly fee, past year} from Yahoo, 50 at a time."""
     out = {}
     for i in range(0, len(syms), 50):
         d = yahoo_get("/v7/finance/quote", {"symbols": ",".join(syms[i:i + 50])}, crumb=True, timeout=8)
         for q in (d.get("quoteResponse") or {}).get("result") or []:
-            if q.get("quoteType") == "ETF":
+            if q.get("quoteType") in ("ETF", "MUTUALFUND"):
                 fee, year = _yraw(q.get("netExpenseRatio")), _yraw(q.get("fiftyTwoWeekChangePercent"))
-                out[q["symbol"]] = {"size": _yraw(q.get("netAssets")), "fee": fee / 100 if fee is not None else None, "year": year / 100 if year is not None else None}
+                out[q["symbol"]] = {"name": q.get("longName") or q.get("shortName"), "size": _yraw(q.get("netAssets")), "fee": fee / 100 if fee is not None else None, "year": year / 100 if year is not None else None}
     return out
 
 
@@ -3219,15 +3273,15 @@ def _fund_mixes():
         'countries', facts->'countries') AS f FROM etf_reports r JOIN tickers t USING (symbol) WHERE facts IS NOT NULL AND t.active""")}
 
 
-def _funds_alike(sym, name, facts, related):
+def _funds_alike(sym, name, facts, related, own=None):
     """The funds that hold most of the same; with nothing to compare, the ones people look at next.
-    by: what "the same" is made of, or None."""
-    mine = {r["symbol"]: r["weight"] for r in _db_rows("SELECT symbol, weight FROM etf_holdings WHERE etf = %s", (sym,))}
+    by: what "the same" is made of, or None. own: a mutual fund's stocks, which are not in etf_holdings."""
+    mine = own if own is not None else {r["symbol"]: r["weight"] for r in _db_rows("SELECT symbol, weight FROM etf_holdings WHERE etf = %s", (sym,))}
     bet, by, shares = bool(funds.BET_FUND.search(name)), None, {}
     if sum(mine.values()) >= (0.15 if bet else 0.5):
-        near = _db_rows("""SELECT h.etf, t.name FROM etf_holdings m JOIN etf_holdings h ON h.symbol = m.symbol AND h.etf <> m.etf
-                           JOIN tickers t ON t.symbol = h.etf AND t.active WHERE m.etf = %s
-                           GROUP BY h.etf, t.name ORDER BY sum(least(m.weight, h.weight)) DESC LIMIT 120""", (sym,))
+        near = _db_rows("""SELECT h.etf, t.name FROM unnest(%s::text[], %s::real[]) AS m(symbol, weight) JOIN etf_holdings h ON h.symbol = m.symbol AND h.etf <> %s
+                           JOIN tickers t ON t.symbol = h.etf AND t.active
+                           GROUP BY h.etf, t.name ORDER BY sum(least(m.weight, h.weight)) DESC LIMIT 120""", (list(mine), list(mine.values()), sym))
         near, others = [r["etf"] for r in near if not funds.BET_FUND.search(r["name"] or "")][:60], {}
         for r in _db_rows("SELECT etf, symbol, weight FROM etf_holdings WHERE etf = ANY(%s)", (near,)):
             others.setdefault(r["etf"], {})[r["symbol"]] = r["weight"]
@@ -3242,7 +3296,17 @@ def _funds_alike(sym, name, facts, related):
     if len(rows) < 3:
         by, rows = None, [{"symbol": s, "same": None, **quotes[s]} for s in also if s in quotes][:6]
     names = {r["symbol"]: _fund_name(r["name"]) for r in _db_rows("SELECT symbol, name FROM tickers WHERE symbol = ANY(%s)", ([r["symbol"] for r in rows],))}
-    return {"by": by, "me": quotes.get(sym), "rows": [dict(r, name=names.get(r["symbol"]) or r["symbol"]) for r in rows]}
+    rows = [dict(r, name=names.get(r["symbol"]) or r.get("name") or r["symbol"]) for r in rows]
+    me = quotes.get(sym)
+    # Yahoo's past year leaves out what a fund paid, which for a bond fund, or one that paid out its gains, is most of it
+    for r in rows + ([dict(me, symbol=sym)] if me else []):
+        c = _safe(lambda: cached("closes1:" + r["symbol"], 6 * 3600, lambda: _total_closes(r["symbol"])))
+        if c and len(c) > 240:
+            v = c[max(c)] / c[min(c)] - 1
+            r["year"] = v
+            if r["symbol"] == sym:
+                me = dict(me, year=v)
+    return {"by": by, "me": me, "rows": rows}
 
 
 VALID_ETF = re.compile(r"^[A-Z]{1,5}$")
@@ -3252,23 +3316,40 @@ def _total_closes(sym, span="1y"):
     """{day: close with dividends in}"""
     d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "1d", "range": span}, timeout=8)
     r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
-    adj = (((r.get("indicators") or {}).get("adjclose") or [{}])[0] or {}).get("adjclose") or []
-    return {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): c for t, c in zip(r.get("timestamp") or [], adj) if c}
+    ind = r.get("indicators") or {}
+    adj = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose") or []
+    by_day = lambda l: {datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat(): c for t, c in zip(r.get("timestamp") or [], l) if c}
+    out = by_day(adj)
+    if out and MUTUAL_RE.match(sym):
+        year, asof = _safe(lambda: cached("fundyear:" + sym, 6 * 3600, lambda: _published_year(sym))) or (None, None)
+        market = _safe(lambda: cached_swr("closes10:SPY", 6 * 3600, lambda: _total_closes("SPY", "10y"))) or {}
+        out = funds.settle(out, by_day(((ind.get("quote") or [{}])[0] or {}).get("close") or []), market, year, asof)
+    return out
+
+
+def _published_year(sym):
+    """(a fund's published return over the past year with its payouts in, the day it is of)"""
+    d = yahoo_get(f"/v10/finance/quoteSummary/{sym}", {"modules": "fundPerformance"}, crumb=True, timeout=8)
+    t = ((((d.get("quoteSummary") or {}).get("result") or [{}])[0] or {}).get("fundPerformance") or {}).get("trailingReturns") or {}
+    year, asof = _yraw(t.get("oneYear")), _yraw(t.get("asOfDate"))
+    return year, datetime.datetime.fromtimestamp(asof, datetime.timezone.utc).date().isoformat() if asof else None
 
 
 def _fund_dividends(sym):
-    d = yahoo_get(f"/v8/finance/chart/{sym}", {"interval": "3mo", "range": "max", "events": "div"}, timeout=8)
+    # asked for everything, Yahoo leaves out years of some mutual funds' payouts; asked for ten years of days, it does not
+    ask = {"interval": "1d", "range": "10y"} if MUTUAL_RE.match(sym) else {"interval": "3mo", "range": "max"}
+    d = yahoo_get(f"/v8/finance/chart/{sym}", dict(ask, events="div"), timeout=8)
     ev = (((((d or {}).get("chart") or {}).get("result") or [None])[0] or {}).get("events") or {}).get("dividends") or {}
     rows = sorted(((datetime.datetime.fromtimestamp(x["date"], datetime.timezone.utc).date().isoformat(), x["amount"])
                    for x in ev.values() if x.get("amount")), reverse=True)
     return {"every": funds.often([r[0] for r in rows]), "rows": rows[:120]}
 
 
-def _fund_growth(sym, facts):
+def _fund_growth(sym, facts, same_index=False):
     """How it did against the S&P 500, a bond fund against all US bonds; nothing beside a fund of the index itself."""
     twin = ("AGG", "US bonds") if ((facts or {}).get("kinds") or {}).get("bond", 0) >= 0.7 else ("SPY", "S&P 500")
     of = lambda s: _safe(lambda: cached_swr("closes10:" + s, 6 * 3600, lambda: _total_closes(s, "10y")))
-    alone = sym == twin[0] or sym in ("IVV", "VOO", "SPYM", "SPLG")
+    alone = sym == twin[0] or sym in ("IVV", "VOO", "SPYM", "SPLG") or same_index
     index, mine = None if alone else of(twin[0]), _total_closes(sym, "10y")
     out = funds.growth(mine, index)
     return dict(out, against=twin[1] if index else None, beta=funds.moves_with(mine, of("SPY") or {})) if out else None
@@ -3278,14 +3359,19 @@ def _load_fund(sym, row, related):
     f, name = funds.newest(row["facts"], row["daily"]), row["name"] or ""
     today = bool(f and f.get("day"))
     out = {"period": f["day"] if today else row["period"].isoformat() if row["period"] else None, "times": funds.times(name)}
-    f_grow = _pool.submit(_safe, _fund_growth, sym, f)
-    f_div, f_like = _pool.submit(_safe, _fund_dividends, sym), _pool.submit(_safe, _funds_alike, sym, name, f, related)
+    own, steady = row.get("own"), row.get("steady")   # own: a mutual fund, whose stocks are not in etf_holdings
+    f_grow = _pool.submit(_safe, (lambda *_: None) if steady else _fund_growth, sym, f, own is not None and bool(re.search(r"\b500 (index|idx)\b", name, re.I)))
+    f_div, f_like = _pool.submit(_safe, _fund_dividends, sym), _pool.submit(_safe, _funds_alike, sym, name, f, related, own)
     big_first = lambda d: [[k, v] for k, v in sorted(d.items(), key=lambda x: -x[1])]
     if f:
         top, bet, fresh = f["top"], bool(funds.BET_FUND.search(name)), False
         syms = sorted({h["s"] for h in top if h.get("s")})
         if not bet and not today:   # brought to today's prices, as on the stock pages
             moved = _moves(syms + [sym], row["period"])
+            if own is not None:
+                c = _safe(_total_closes, sym) or {}
+                then = max((d for d in c if d <= row["period"].isoformat()), default=None)
+                moved = dict(moved, **{sym: c[max(c)] / c[then]}) if then else {}
             fresh = sum(h["w"] for h in top if moved.get(h.get("s"))) >= 0.5 * sum(h["w"] for h in top)
             if fresh:   # not for a fund whose stocks we mostly have no prices of
                 funds.to_today(top, moved, moved.get(sym))
@@ -3314,7 +3400,19 @@ def api_stock_fund(sym):
     try:
         row = (_db_rows("""SELECT t.name, t.is_etf, r.period, r.facts, r.daily, r.daily_at FROM tickers t LEFT JOIN etf_reports r USING (symbol)
                            WHERE t.symbol = %s""", (sym,)) or [None])[0]
-        if not row or not row["is_etf"]:
+        if not row:
+            fund = cached(f"stock:{sym}", 60, lambda: _load_stock(sym))   # a mutual fund, or nothing we know
+            if not fund or not fund.get("mutual"):
+                return jsonify({"error": "not a fund"}), 404
+            got = {"read": 0, "period": None, "facts": None, "own": {}} if fund["steady"] else _mutual_report(sym)
+            d = got and got["period"] and datetime.date.fromisoformat(got["period"])
+            row = {"name": fund["name"], "period": d or None, "facts": got and got["facts"], "daily": None, "own": (got or {}).get("own") or {}, "steady": fund["steady"]}
+            prof = _safe(lambda: cached(f"profile:{sym}", 3600, lambda: _load_profile(sym))) or {}
+            # the cached holdings are changed in place (brought to today): work on a copy
+            load = lambda: _load_fund(sym, dict(row, facts=json.loads(json.dumps(row["facts"]))), prof.get("related") or [])
+            out = cached(("fund:" if got else "fundpart:") + sym, 3600, load)
+            return json_response(dict(out, reading=not got), 1800 if got else 5)
+        if not row["is_etf"]:
             return jsonify({"error": "not a fund"}), 404
         reading = row["facts"] is None and not (_cache.get("nofund:" + sym, (0,))[0] > time.time())
         if reading:
@@ -4141,9 +4239,16 @@ def api_search():
                      (t.symbol LIKE %(p)s OR t.name ILIKE %(n)s) DESC,
                      COALESCE(q.market_cap, q.volume * q.price) DESC NULLS LAST, t.symbol """
         if by_type:
-            return {k: _db_rows(cols + where + f"AND {cond} " + order + "LIMIT 10", args)
-                    for k, cond in (("stocks", "t.is_etf IS NOT TRUE"), ("etfs", "t.is_etf"))}
-        return _db_rows(cols + where + order + "LIMIT 12", args)
+            out = {k: _db_rows(cols + where + f"AND {cond} " + order + "LIMIT 10", args)
+                   for k, cond in (("stocks", "t.is_etf IS NOT TRUE"), ("etfs", "t.is_etf"))}
+        else:
+            out = _db_rows(cols + where + order + "LIMIT 12", args)
+        found = (out["stocks"] + out["etfs"]) if by_type else out
+        if MUTUAL_RE.match(sym) and not any(r["symbol"] == sym for r in found):   # a mutual fund's ticker, which our list does not have
+            m = _safe(_load_mutual, sym)
+            if m:
+                (out["etfs"] if by_type else out).insert(0, {"symbol": sym, "name": m["name"], "is_etf": True, "price": m["quote"]["price"], "change_pct": m["quote"]["change_pct"]})
+        return out
     try:
         rows = cached(f"search:{'type:' if by_type else ''}{q.lower()}", 60, load)
     except Exception as e:
