@@ -112,7 +112,7 @@ def wait(api, batch):
 
 def collect(api, batch, found):
     """The checked answers of each model, as the page takes them: {model: {symbol: {bulls, bears}}}."""
-    sides, spent, report = {m: {} for m in MODELS}, dict.fromkeys(MODELS, 0), []
+    sides, spent, report, raw = {m: {} for m in MODELS}, dict.fromkeys(MODELS, 0), [], {}
     for r in api.messages.batches.results(batch):
         sym, name = r.custom_id.rsplit("-", 1)
         if r.result.type != "succeeded":
@@ -129,11 +129,13 @@ def collect(api, batch, found):
         if not answer:
             report.append(f"{sym} {name}: no usable answer ({m.stop_reason})")
             continue
+        raw[r.custom_id] = answer
         sides[name][sym], dropped = check(answer, found[sym]["docs"])
         report.append(f"{sym} {name}: kept {len(sides[name][sym]['bulls'])} for, {len(sides[name][sym]['bears'])} against"
                       + "".join(f"\n    dropped ({side}) {lead}: {why}" for side, lead, why in dropped))
     for name, usd in spent.items():
         report.append(f"{name}: ${usd:.3f} in all, {100 * usd / max(1, len(sides[name])):.2f} cents a company")
+    show("answers", raw)   # before the check, to see what it throws away
     return sides, sorted(report)
 
 
