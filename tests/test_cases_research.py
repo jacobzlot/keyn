@@ -156,3 +156,22 @@ def test_a_comparison_can_quote_a_second_paper_but_not_only_that():
     p = point(text="Signed contracts are worth $20.3 billion, against a $3 billion forecast.", quotes=[*point()["quotes"], other["text"]])
     assert not check({"bulls": [p], "bears": []}, [DOC, other])[1]
     assert check({"bulls": [point(quotes=[other["text"]], text="Forecast $3 billion.")], "bears": []}, [DOC, other])[1]
+
+
+def test_excerpts_keep_the_marked_lines_whole_enough_to_quote():
+    from research.cases import cheap
+    far = "\n".join(f"Filler line number {i} about nothing much." for i in range(2000))
+    d = {**DOC, "text": DOC["text"] + "\n" + far + "\nThe plant in Texas lost its permit in October.\nA court hears the case in March."}
+    cut = cheap.excerpts([d], [{"subject": "permit", "side": "bear", "passages": ["The plant in Texas lost its permit", "made up"]}])
+    text = cut[0]["text"]
+    assert "lost its permit in October." in text and "A court hears the case" in text and "$20.3 billion" in text
+    assert len(text) < cheap.ROOM and "number 900" not in text
+    for x in text.split("\n"):
+        assert x in d["text"]
+
+
+def test_the_cheap_way_stops_at_its_budget(monkeypatch):
+    from research.cases import cheap
+    api = Api(40_000_000)
+    out, report = cheap.run(api, FOUND, {"IREN": {"bulls": [point()], "bears": []}})
+    assert api.sent is None and out["mixed"] == {} and "not sent" in report[0]
