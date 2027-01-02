@@ -31,6 +31,8 @@ def test_a_point_the_paper_bears_out_is_kept():
     (dict(doc="D9"), "names a paper we didn't give"),
     (dict(quotes=[]), "rests on nothing"),
     (dict(lead="x" * 61), "too long"),
+    (dict(text="Signed contracts run to 2031."), "a year isn't in the paper"),
+    (dict(text="Contracts are worth $2,031 million."), "a figure isn't in the quotes"),
 ])
 def test_points_that_are_thrown_away(bad, why):
     assert dropped(point(**bad))[0][2] == why
@@ -46,9 +48,20 @@ def test_points_that_are_thrown_away(bad, why):
     ("3 plants", "three plants", True),
     ("381 million shares", "381 million", True),
     ("381 billion shares", "381 million", False),
+    ("$7.3 billion, up 78%", "Data Center and AI (DCAI) 7.3 up 78%", True),   # a table in billions
+    ("its 14A process", "such technologies", True),                            # a name, not a figure
+    ("grew 6x", "up 6x", True),
+    ("grew 6x", "up 5x", False),
 ])
 def test_figures(said, quote, ok):
     assert borne_out(said, quote) is ok
+
+
+def test_a_year_and_a_row_of_a_table_hold():
+    assert not dropped(point(text="Signed contracts were worth $20.3 billion on September 30, 2026."))
+    assert not dropped(point(lead="Debt has gone up", text="Debt rose to $4,150 million from $3,020 million.", quotes=["Total debt 4,150 3,020"]))
+    # a made-up passage can't carry a figure, even next to a real one
+    assert dropped(point(text="Contracts are worth $30 billion.", quotes=[*point()["quotes"], "Contracts are worth $30 billion in all."]))
 
 
 def test_curly_quotes_and_dashes_in_a_filing_still_match():
@@ -112,3 +125,34 @@ def test_only_the_projects_own_key_is_used(monkeypatch):
         write.client()
     monkeypatch.setenv("KEYN_AI_KEY", "mine")
     assert write.client().api_key == "mine"
+
+
+def reply(key, text, stop="end_turn", kind="succeeded"):
+    m = types.SimpleNamespace(stop_reason=stop, content=[types.SimpleNamespace(type="text", text=text)], usage=types.SimpleNamespace(input_tokens=1_000_000, output_tokens=0))
+    return types.SimpleNamespace(custom_id=key, result=types.SimpleNamespace(type=kind, message=m))
+
+
+def test_unusable_answers_are_reported_and_the_rest_checked(tmp_path, monkeypatch):
+    monkeypatch.setattr(write, "OUT", tmp_path)
+    good = write.json.dumps({"bulls": [point()], "bears": [point(quotes=["made up words, not in there"])]})
+    api = Api(1)
+    api.results = lambda batch: [reply("IREN-sonnet", good), reply("IREN-haiku", "{", stop="max_tokens"), reply("NKE-haiku", "", kind="errored")]
+    sides, report = write.collect(api, "msgbatch_1", FOUND)
+    assert len(sides["sonnet"]["IREN"]["bulls"]) == 1 and sides["sonnet"]["IREN"]["bears"] == [] and not sides["haiku"]
+    text = "\n".join(report)
+    assert "max_tokens" in text and "NKE-haiku: errored" in text and "sonnet: $1.000" in text
+
+
+def test_the_editor_gets_the_draft_and_only_the_drafts_model():
+    api = Api(40_000)
+    write.submit(api, FOUND, {"IREN-sonnet": {"bulls": [point()], "bears": []}})
+    assert [q["custom_id"] for q in api.sent] == ["IREN-sonnet"]
+    q = api.sent[0]["params"]
+    assert q["system"] == write.EDITOR and "<draft>" in q["messages"][0]["content"]
+
+
+def test_a_comparison_can_quote_a_second_paper_but_not_only_that():
+    other = {**DOC, "id": "D2", "text": "In July the forecast for the full year was $3 billion."}
+    p = point(text="Signed contracts are worth $20.3 billion, against a $3 billion forecast.", quotes=[*point()["quotes"], other["text"]])
+    assert not check({"bulls": [p], "bears": []}, [DOC, other])[1]
+    assert check({"bulls": [point(quotes=[other["text"]], text="Forecast $3 billion.")], "bears": []}, [DOC, other])[1]
