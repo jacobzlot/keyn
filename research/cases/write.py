@@ -7,11 +7,13 @@ run.txt holds one line: `gather` (collect the papers, no AI), `write` (collect, 
 
 The key is read from KEYN_AI_KEY only, never from the usual ANTHROPIC_API_KEY, so that a run can't be
 charged to whichever account happens to be signed in where it runs."""
+import base64
 import json
 import os
 import re
 import sys
 import time
+import zlib
 from pathlib import Path
 
 from jobs.common import log
@@ -135,6 +137,14 @@ def collect(api, batch, found):
     return sides, sorted(report)
 
 
+def show(name, data):
+    """Keeps a result with the run, and in its log: packed, as the log is what can be read from elsewhere."""
+    (OUT / f"{name}.json").write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    packed = base64.b64encode(zlib.compress(json.dumps(data).encode(), 9)).decode()
+    for i in range(0, len(packed), 8000):
+        print(f"@@{name} {packed[i:i + 8000]}")
+
+
 def main():
     line = (HERE / "run.txt").read_text().split()
     todo = line[0] if line else ""
@@ -143,15 +153,14 @@ def main():
     api = client() if todo != "gather" else None   # no key: stop before the slow part
     OUT.mkdir(exist_ok=True)
     found = gather(COMPANIES)
-    (OUT / "papers.json").write_text(json.dumps(found))
     if todo == "gather":
+        show("papers", found)
         return
     batch = line[1] if todo == "collect" else submit(api, found)
     wait(api, batch)
     sides, report = collect(api, batch, found)
     for name, s in sides.items():
-        (OUT / f"{name}.json").write_text(json.dumps(s, indent=1, ensure_ascii=False))
-    (OUT / "report.txt").write_text("\n".join(report))
+        show(name, s)
     log("\n" + "\n".join(report))
 
 

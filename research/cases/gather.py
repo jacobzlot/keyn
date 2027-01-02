@@ -19,6 +19,9 @@ KEEP = {"results": 36_000, "results before": 22_000, "slides": 14_000, "news": 7
 TOTAL = 150_000
 NEWS_ITEMS = {"1.01", "1.02", "1.03", "2.01", "2.03", "2.05", "2.06", "3.01", "4.02", "7.01", "8.01"}
 
+# under a new number since a new parent company was put on top; the site keeps this list itself (jobs/renumbered.py)
+BEFORE = {"XOM": 34088, "SYY": 96021}
+
 BLOCK = re.compile(r"</?(?:p|div|tr|li|h[1-6]|br|table)\b[^>]*>", re.I)
 ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.I | re.S)
 CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.I | re.S)
@@ -72,30 +75,33 @@ def ciks(symbols):
     return {s: have[s] for s in symbols if s in have}
 
 
-def _rows(recent):
-    return [{k: (recent.get(k) or [None] * len(recent["form"]))[i] for k in COLS} for i in range(len(recent["form"]))]
+def _rows(cik):
+    recent = sec_get(SUBMISSIONS.format(cik)).json()["filings"]["recent"]
+    return [{"cik": cik, **{k: (recent.get(k) or [None] * len(recent["form"]))[i] for k in COLS}} for i in range(len(recent["form"]))]
 
 
-def _folder(cik, f):
-    return FOLDER.format(cik, f["accessionNumber"].replace("-", ""))
+def _folder(f):
+    return FOLDER.format(f["cik"], f["accessionNumber"].replace("-", ""))
 
 
-def _exhibits(cik, f):
+def _exhibits(f):
     """The press releases and slides attached to a filing: [(type, url, lines)]."""
-    base = _folder(cik, f)
+    base = _folder(f)
     page = sec_get(f"{base}{f['accessionNumber']}-index.htm").text
     return [(kind, base + name, lines(sec_get(base + name).text)) for kind, name in attachments(page) if kind.startswith("EX-99")][:3]
 
 
-def company(cik, today=None):
-    """[{id, what, day, url, text}] for one company, most telling first."""
+def company(numbers, today=None):
+    """[{id, what, day, url, text}] for one company, most telling first. numbers: today's SEC number and any earlier one."""
     today = today or date.today()
-    rows = _rows(sec_get(SUBMISSIONS.format(cik)).json()["filings"]["recent"])
+    rows = sorted((f for n in numbers for f in _rows(n)), key=lambda f: f["filingDate"], reverse=True)
     docs = []
 
-    def add(what, f, url, text):
+    def add(what, f, url, text, source=None):
         room = TOTAL - sum(len(d["text"]) for d in docs)
         text = clip(text, min(KEEP[what], room)) if isinstance(text, list) else text[:room]
+        if len(text) < 3000 and source:
+            missed(what, source)
         if len(text) > 400:
             docs.append({"id": f"D{len(docs) + 1}", "what": what, "form": f["form"], "day": f["filingDate"], "url": url, "text": text})
 
@@ -103,7 +109,7 @@ def company(cik, today=None):
     foreign = not results
     if foreign:   # a foreign company's releases come as 6-K, with nothing to say which one holds the results
         for f in [f for f in rows if f["form"] == "6-K"][:12]:
-            ex = _exhibits(cik, f) or [("6-K", _folder(cik, f) + f["primaryDocument"], lines(sec_get(_folder(cik, f) + f["primaryDocument"]).text))]
+            ex = _exhibits(f) or [("6-K", _folder(f) + f["primaryDocument"], lines(sec_get(_folder(f) + f["primaryDocument"]).text))]
             hit = [e for e in ex if re.search(r"(first|second|third|fourth|half|full)[- ](quarter|year)|\bQ[1-4]\b", " ".join(e[2][:40]), re.I)]
             if hit:
                 results.append(f)
@@ -112,7 +118,7 @@ def company(cik, today=None):
                 break
     else:
         for n, f in enumerate(results):
-            for j, (_, url, text) in enumerate(_exhibits(cik, f)):
+            for j, (_, url, text) in enumerate(_exhibits(f)):
                 if j == 0:
                     add("results before" if n else "results", f, url, text)
                 elif not n:
@@ -121,22 +127,23 @@ def company(cik, today=None):
     since = (today - timedelta(days=180)).isoformat()
     news = [f for f in rows if f["form"] == "8-K" and f not in results and f["filingDate"] >= since and NEWS_ITEMS & set((f["items"] or "").split(","))]
     for f in news[:4]:
-        ex = _exhibits(cik, f)
-        url = ex[0][1] if ex else _folder(cik, f) + f["primaryDocument"]
+        ex = _exhibits(f)
+        url = ex[0][1] if ex else _folder(f) + f["primaryDocument"]
         add("news", f, url, ex[0][2] if ex else lines(sec_get(url).text))
 
     annual = next((f for f in rows if f["form"] in ANNUAL), None)
     quarter = next((f for f in rows if f["form"] in QUARTER and (not annual or f["filingDate"] > annual["filingDate"])), None)
     if quarter:
-        url = _folder(cik, quarter) + quarter["primaryDocument"]
-        add("quarter", quarter, url, section(lines(sec_get(url).text), r"(item\s*2\.?\s*)?management.s discussion and analysis", r"item\s*3\b"))
-    if annual:
-        url = _folder(cik, annual) + annual["primaryDocument"]
+        url = _folder(quarter) + quarter["primaryDocument"]
         text = lines(sec_get(url).text)
-        add("risks", annual, url, section(text, r"(item\s*(1a|3\.?\s*d)\.?\s*)?risk factors", r"item\s*(1b|1c|2|4)\b|unresolved staff"))
-        add("business", annual, url, section(text, r"item\s*(1|4)\.?\s*(our )?(business|information on)|^business$", r"item\s*(1a|4a|5)\b|risk factors"))
+        add("quarter", quarter, url, section(text, r"(item\s*2\.?\s*)?management.s discussion and analysis", r"item\s*3\b"), text)
+    if annual:
+        url = _folder(annual) + annual["primaryDocument"]
+        text = lines(sec_get(url).text)
+        add("risks", annual, url, section(text, r"(item\s*(1a|3\.?\s*d)\.?\s*)?risk factors", r"item\s*(1b|1c|2|4)\b|unresolved staff"), text)
+        add("business", annual, url, section(text, r"item\s*(1|4)\.?\s*(our )?(business|information on)|^business$", r"item\s*(1a|4a|5)\b|risk factors"), text)
         if not quarter:
-            add("outlook", annual, url, section(text, r"(item\s*(7|5)\.?\s*)?(management.s discussion and analysis|operating and financial review)", r"item\s*(7a|8|6)\b"))
+            add("outlook", annual, url, section(text, r"(item\s*(7|5)\.?\s*)?(management.s discussion and analysis|operating and financial review)", r"item\s*(7a|8|6)\b"), text)
     return docs
 
 
@@ -144,7 +151,7 @@ def gather(symbols):
     out = {}
     for sym, (cik, name) in ciks(symbols).items():
         try:
-            docs = company(cik)
+            docs = company([cik] + ([BEFORE[sym]] if sym in BEFORE else []))
         except Exception as e:   # one company's odd filing mustn't stop the others
             log(f"{sym}: {type(e).__name__} {e}")
             continue
@@ -154,3 +161,9 @@ def gather(symbols):
         if s not in out:
             log(f"{s}: nothing collected")
     return out
+
+
+def missed(what, rows):
+    """The headings of a paper whose section wasn't found, for the log."""
+    hits = [f"{i} {x[:80]}" for i, x in enumerate(rows) if len(x) < 200 and re.search(r"risk factors|discussion and analysis|^(part \w+\W*)?item\s*\d|^(our )?business|operating and financial review|^risks?\b", x, re.I)]
+    log(f"  no {what} in {len(rows)} lines: " + " | ".join(hits)[:1500])
