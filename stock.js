@@ -1243,7 +1243,7 @@
     $('sk-about-title').textContent = `About ${TK}`;
     const el = $('sk-about-text');
     el.hidden = !text;
-    if (coin && coin.about.words) {   // what it is, how it works, why people buy it, what backs it, and whether it is hype
+    if (coin && coin.about.words) {   // what it is, how it works, why people buy it, what backs it, and its real-world use
       el.innerHTML = `<dl class="co-ask">${coin.about.words.map(([a, w]) => `<div><dt>${esc(a)}</dt><dd>${esc(w)}</dd></div>`).join('')}</dl>`;
       $('sk-facts').innerHTML = facts.join(''); $('sk-about-card').hidden = false; return;
     }

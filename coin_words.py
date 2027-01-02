@@ -1,10 +1,10 @@
-"""The coins in plain words, written by us: what each is, how it works, why people buy it, what is behind it, and whether it is hype.
+"""The coins in plain words, written by us: what each is, how it works, why people buy it, what is behind it, and how much real-world use it has.
 
-WORDS: ticker -> (use, what, how, why, back, hype). use: 0 to 4, how much the coin is used for anything besides betting on
+WORDS: ticker -> (use, what, how, why, back, use in words). use: 0 to 4, how much the coin is used for anything besides betting on
 its price (USE). It is a judgement, and it says nothing about where the price goes. Facts checked January 2027."""
 
-USE = ["Pure hype", "Mostly hype", "Some real use", "Real use", "Widely used"]
-ASKS = ["What it is", "How it works", "Why people buy it", "What backs it", "Use or hype"]
+USE = ["No real use", "Little real use", "Some real use", "Real use", "Widely used"]
+ASKS = ["What it is", "How it works", "Why people buy it", "What backs it", "Real-world use"]
 
 WORDS = {
     "BTC": (3,
@@ -12,13 +12,13 @@ WORDS = {
         "Thousands of computers keep the same list of who owns what. Some of them, the miners, spend electricity to add new payments to it and are paid in new bitcoin. That pay is cut in half about every four years.",
         "There will never be more than 21 million, so many hold it the way others hold gold: as something no government can print more of. Funds, companies and some countries now own it too.",
         "No assets and no profits. It is worth what the next buyer pays. What holds it up is the fixed limit, the biggest network of any coin, and more than 15 years without the network being broken into.",
-        "Real, but not as money to spend: few people pay with it. Its use is holding it, and that lasts only as long as others want to hold it too."),
+        "People use it to store money, not to spend it: few pay with it. That works only as long as others want to hold it too."),
     "ETH": (4,
         "The network most crypto apps run on, started in 2015 by Vitalik Buterin and others. Its coin is called ether.",
         "Programs on it handle lending, trading and other coins without a company in between. Every use is paid for in ether, and part of that fee is destroyed. Holders can lock up ether to help run the network and are paid for it.",
         "To own a piece of the plumbing: if more finance moves onto Ethereum, more ether is needed and destroyed. Others buy it for what locking it up pays.",
         "The fees people pay to use it. There is no limit to how many can be made, and much of the activity has moved to cheaper networks on top of it, which pay it less.",
-        "Real. More dollar coins, loans and trades run on it than on any other network. Whether that makes the coin worth its price is another question."),
+        "More dollar coins, loans and trades run on it than on any other network. Whether that makes the coin worth its price is another question."),
     "SOL": (3,
         "A network for apps, like Ethereum, built to be fast and cheap. It went live in 2020.",
         "One fast network does all the work, so most payments cost well under a cent. Holders can lock up their coins to help run it and are paid in new ones.",
@@ -48,7 +48,7 @@ WORDS = {
         "It works like an older, simpler Bitcoin. Miners add the payments and are paid in new coins: about 5 billion a year, without end.",
         "For fun, and in the hope that attention pushes the price up. Posts by Elon Musk have moved it more than once.",
         "Nothing but its fame. No limit to how many are made, few people improving it, and hardly anything that needs it.",
-        "Mostly hype, and it never claimed otherwise. Some shops take it, but the price follows attention."),
+        "Little. Some shops take it, but it began as a joke and the price follows attention."),
     "ADA": (1,
         "A network for apps led by Charles Hoskinson, one of the founders of Ethereum.",
         "Holders lock up coins to help run it and are paid for it. Each change is first worked out in published research, which makes it careful and slow.",
@@ -60,13 +60,13 @@ WORDS = {
         "Traders borrow to bet on coins and other prices. Nearly all the fees go to buying the coin in the market.",
         "As a bet on the exchange: the more people trade there, the more coins are bought back.",
         "Real fees from real traders, which few coins have. They dry up when trading does, and rivals and regulators can take them away.",
-        "More than its name suggests: the income is real. So is the danger of one young business doing one risky thing."),
+        "The trading on it and the income are real. So is the danger of one young business doing one risky thing."),
     "LINK": (3,
         "The coin of Chainlink, which brings facts from the outside world to apps on Ethereum and other networks.",
         "Apps can’t look things up themselves. Chainlink’s computers supply prices and other facts, and are paid for it in the coin.",
         "As a bet on the whole field: whichever network wins, the apps on it still need good prices.",
         "The fees apps pay for the facts. They are small beside what all the coins are worth, and the company still holds many coins to sell.",
-        "Real. A large part of crypto lending depends on it. The coin earns less from that than you might think."),
+        "A large part of crypto lending depends on it. The coin earns less from that than you might think."),
     "XLM": (2,
         "A network for cheap payments across borders, started in 2014 by Jed McCaleb, one of the founders of Ripple.",
         "Chosen computers agree on each payment within seconds, without mining. A payment costs a tiny part of a cent.",
@@ -120,7 +120,7 @@ WORDS = {
         "A simple coin that runs on Ethereum. There are hundreds of trillions of them, which is why one costs a tiny part of a cent.",
         "In the hope that it takes off again as it did in 2021. Owning millions of something feels like a lot.",
         "Nothing. Its makers have added a small network and a game, and few people use either.",
-        "Hype. A low price per coin doesn’t make it cheap: what counts is what all of them together are worth."),
+        "Almost none. A low price per coin doesn’t make it cheap: what counts is what all of them together are worth."),
     "DOT": (1,
         "A project to tie separate networks together so they can work with each other, led by Gavin Wood, one of the founders of Ethereum.",
         "Smaller networks share the safety of the main one. Holders lock up coins to help run it and are paid in new ones.",
@@ -132,13 +132,13 @@ WORDS = {
         "People trade with a pool of coins that others put in. Since the end of 2025, part of the fees buys coins and destroys them. Holders vote on how it is run.",
         "As something close to a share in the exchange.",
         "A cut of the fees on a very large amount of trading. That money could go elsewhere: anyone can copy the program.",
-        "Real. The exchange is heavily used, and the coin now gets something from it. For years it got nothing."),
+        "The exchange is heavily used, and the coin now gets something from it. For years it got nothing."),
     "AAVE": (3,
         "The coin of Aave, the biggest place to lend and borrow coins without a bank.",
         "People put in coins and earn interest. Others borrow, leaving more than they borrow as security. If that falls too far in value, the program sells it.",
         "As a bet on lending: part of what Aave earns has been used to buy the coin back. Holders vote on how it is run.",
         "Interest paid by borrowers, which is real income. A mistake in the program or a sudden crash could wipe out part of it.",
-        "Real. It earns money the way a bank does, without the protection a bank account has."),
+        "Widely used for loans. It earns money the way a bank does, without the protection a bank account has."),
     "NEAR": (2,
         "A network for apps that wants to be easy to use, with names instead of long codes for accounts. It went live in 2020.",
         "The work is spread over many parts at once to stay fast and cheap. Holders lock up coins to help run it.",
@@ -210,17 +210,17 @@ WORDS = {
         "A simple coin that runs on Ethereum. There are hundreds of trillions of them, which is why one costs a tiny part of a cent.",
         "As a gamble that the joke catches on again and someone pays more.",
         "Nothing. Its makers said from the start that it has no value of its own.",
-        "Pure hype, and open about it. The price follows attention and nothing else."),
+        "None, and its makers say so. The price follows attention and nothing else."),
     "USDT": (4,
         "The biggest dollar coin. One is meant to be worth one US dollar at all times.",
         "You give Tether, the company behind it, a dollar and get a coin. Large holders can hand coins back for dollars.",
         "Not to get rich: to trade other coins, or to hold and send dollars where banks make that hard.",
         "Tether’s reserves: mostly short-term US government debt, and also gold, bitcoin and loans. An accounting firm checks them every quarter. A first full audit was only begun in 2026.",
-        "Real, and widely used. The risk is the company: you are trusting that the money is there. Tether keeps the interest it earns on it."),
+        "Widely used. The risk is the company: you are trusting that the money is there. Tether keeps the interest it earns on it."),
     "USDC": (4,
         "A dollar coin made by Circle, a US company whose shares trade in New York.",
         "You give Circle a dollar and get a coin. Hand it back and you get your dollar.",
         "To trade other coins, or to hold and send dollars at any hour.",
         "Cash and short-term US government debt, checked every month by Deloitte.",
-        "Real, and widely used. It slipped to about 87 cents for a weekend in 2023, when a bank that held part of the cash failed. It was back at a dollar on Monday."),
+        "Widely used. It slipped to about 87 cents for a weekend in 2023, when a bank that held part of the cash failed. It was back at a dollar on Monday."),
 }

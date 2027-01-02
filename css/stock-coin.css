@@ -15,7 +15,7 @@ html.coin .kg-v stop { stop-color: #f7931a; } html.coin .kv-said.v { color: var(
 @keyframes co-beat { from { transform: scale(1); opacity: .55; } 70%, to { transform: scale(3.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .co-live::after { animation: none; opacity: 0; } }
 
-/* what it is, how it works, why people buy it, what backs it, real or hype */
+/* what it is, how it works, why people buy it, what backs it, real-world use */
 .co-ask { margin: 0; } .co-ask div { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 20px; padding: 15px 0; border-bottom: 1px solid #eceef1; } .co-ask div:first-child { padding-top: 0; } .co-ask div:last-child { border-bottom: 0; padding-bottom: 0; }
 .co-ask dt { font-weight: 600; color: #101828; } .co-ask dd { margin: 0; }
 @media (max-width: 760px) { .co-logo { width: 36px; height: 36px; font-size: 15px; } .co-ask div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 14px 0; } }
