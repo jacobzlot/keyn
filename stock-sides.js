@@ -60,7 +60,7 @@
   // The pawing hoof: up under the chest, forward, down, then dragged back. [x, y, tilt]
   const PAW = [[264, 222, 6], [284, 215, -18], [303, 229, -48], [295, 238, -40], [262, 239, -8], [246, 229, 20], [264, 222, 6]];
   function pawing(u) { const n = PAW.length - 1, x = clamp(u) * n, i = min(n - 1, x | 0), f = x - i, k = f * f * (3 - 2 * f); return [0, 1, 2].map(j => mix(PAW[i][j], PAW[i + 1][j], k)); }
-  function bull(c, st, ink, dark, deep, pale) {
+  function bull(c, st, ink, dark, deep, pale, only) {
     const { t, k } = st, B = BULL, br = sin(t * 1.9), low = bump(k, 0, .2, .42, .54), toss = bump(k, .44, .58, .64, .9), cyc = (t % 3.2) / 3.2, u = k < 1 ? clamp(k / .42) : clamp((cyc - .35) / .5), drag = bump(u, .42, .52, .66, .78);
     const pitch = .35 * br + 2.5 * low - 3.5 * toss + .8 * drag, nod = 1.6 * sin(t * 1.9 - .8) + 8 * low - 19 * toss + 2.5 * drag, go = -7 * low + 9 * toss - 2 * drag, sink = 4 * low - 2 * toss;
     // Hooves stay planted: the higher a point, the more it moves with the body
@@ -68,8 +68,8 @@
     const full = p => { const q = turn(p, [110, 150], pitch); return [q[0] + go, q[1] + sink - .9 * br]; }, head = p => { const w = up(p[0] + (p[1] - 60) * .12, 268, 330); return w ? blend(body(p), full(turn(p, [290, 96], nod)), w) : body(p); }, skull = p => full(turn(p, [290, 96], nod));
     const tail = p => { const a = up(82 - p[0], 0, 50), b = up(p[1], 96, 160); return body([p[0] + a * (5 * sin(t * 1.6) + b * 9 * sin(t * 1.6 - 1)) - 10 * a * toss, p[1] - a * (2 * sin(t * 1.6 + 1) + 16 * toss * (1 - .3 * b) + 5 * low)]); };
     const h = pawing(u), near = leg(B.leg, [h[0] + go * .5, h[1]], h[2], full);
-    c.fillStyle = dark; fill(c, B.farHind, body); fill(c, B.farFore, body); fill(c, B.farHorn, skull);
-    c.fillStyle = ink; fill(c, B.tail, tail); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); c.fillStyle = ink; fill(c, B.fore, near); c.fillStyle = pale(.42); fill(c, B.horn, skull); c.fillStyle = dark; fill(c, B.hoof, body); fill(c, B.forehoof, near);
+    c.fillStyle = dark; if (!only) { fill(c, B.farHind, body); fill(c, B.farFore, body); } fill(c, B.farHorn, skull);
+    c.fillStyle = ink; fill(c, B.tail, tail); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); c.fillStyle = ink; if (!only) fill(c, B.fore, near); c.fillStyle = pale(.42); fill(c, B.horn, skull); c.fillStyle = dark; fill(c, B.hoof, body); fill(c, B.forehoof, near);
     c.fillStyle = dark; B.crease.forEach((q, i) => fill(c, q, i ? body : near.line)); face(c, B, skull, ink, dark, deep, pale); // ears over the head, then eye, nose and mouth
   }
 
@@ -98,31 +98,23 @@
     const T = [L.at + x, L.toe[1] - y * m], c = turn([T[0] + L.c[0] - L.toe[0], T[1] + L.c[1] - L.toe[1]], T, turned * m); return [c[0], c[1], turned * m];
   }
   function bearPose(st) { const k = st.k; return { go: 1 - bump(k, 0, .14, .84, 1), low: bump(k, .06, .2, .26, .38), roar: bump(k, .28, .42, .7, .86) }; }
-  function bear(c, st, ink, dark, deep, pale) {
+  function bear(c, st, ink, dark, deep, pale, only) {
     const { t, step, k } = st, B = BEAR, v = bearPose(st), wave = at => cos(4 * PI * (step - at)) * v.go, br = sin(t * 1.5), shake = v.roar * sin(k * 60);
     // The body rides highest over a straight leg: shoulders and hips rise in turn, and the head swings just behind the shoulders
     const go = -5 * v.low + 7 * v.roar, pitch = -2.6 * v.roar + 1.4 * v.low, hipY = -2.2 * wave(.32) + 2 * v.roar, chestY = -2.4 * wave(.04) + .7 * br + 3 * v.low;
     const nod = 2.4 * wave(.15) + br + 10 * v.low - 9 * v.roar + 1.1 * shake, open = 25 * v.roar + 1.5 * shake, blade = 3 * cos(2 * PI * (step - .54)) * v.go;
     const body = p => { const q = turn(p, [110, 130], pitch); return [q[0] + go, q[1] + mix(hipY, chestY, up(p[0], 120, 280)) - blade * bump(p[0], 205, 255, 275, 320) * (1 - up(p[1], 50, 120))]; }, head = p => { const w = up(p[0], 292, 346); return body(w ? blend(p, turn(p, [306, 84], nod), w) : p); }, jaw = p => head(blend(p, turn(p, B.hinge, open), up(p[0], 350, 372)));
     const at = (L, o, far) => { const f = foot(L, step + o, v.go); f[0] += far; return leg(L, f, f[2], far ? p => { const q = body(p); return [q[0] + far, q[1]]; } : body); }, nb = at(B.B, 0, 0), nf = at(B.F, .78, 0), fb = at(B.B, .5, 5), ff = at(B.F, .28, 7), claw = f => p => { const q = f(p); return [q[0], min(q[1], 250)]; };
-    c.fillStyle = dark; fill(c, B.hind, fb); fill(c, B.fore, ff); fill(c, B.farEar, head); B.claws.forEach(q => fill(c, q, claw(ff))); if (open > .5) fill(c, B.mouth, p => blend(head(p), jaw(p), up(p[1], 108, 120)));
-    c.fillStyle = '#fff'; fill(c, [[403, 112.5, 1], [398.5, 105, 1], [396, 112.5, 1]], jaw); c.fillStyle = ink; fill(c, B.jaw, jaw); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); B.claws.forEach(q => fill(c, q, claw(nf))); c.fillStyle = ink; fill(c, B.hind, nb); fill(c, B.fore, nf);
+    c.fillStyle = dark; fill(c, B.farEar, head); if (!only) { fill(c, B.hind, fb); fill(c, B.fore, ff); B.claws.forEach(q => fill(c, q, claw(ff))); } if (open > .5) fill(c, B.mouth, p => blend(head(p), jaw(p), up(p[1], 108, 120)));
+    c.fillStyle = '#fff'; fill(c, [[403, 112.5, 1], [398.5, 105, 1], [396, 112.5, 1]], jaw); c.fillStyle = ink; fill(c, B.jaw, jaw); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); B.claws.forEach(q => fill(c, q, claw(nf))); c.fillStyle = ink; if (!only) { fill(c, B.hind, nb); fill(c, B.fore, nf); }
     c.fillStyle = dark; B.crease.forEach((q, i) => fill(c, q, (i ? nb : nf).line)); face(c, B, head, ink, dark, deep, pale); c.fillStyle = deep; if (open < 2) fill(c, B.lip, head); else { c.fillStyle = '#fff'; fill(c, [[405, 108.6, 1], [401.5, 109.2, 1], [402, 115.5, 1]], head); }
   }
 
-  // ── Just the heads, as plain shapes, leaning in from the top right corner of their card ──
-  const LOOK = 'full', HW = 150, HH = 132;
-  const BUST = {
-    bull: [[190, -20, 1], [230, 14], [258, 28], [284, 39], [306, 50], [322, 64], [332.3, 71.8], [343.5, 76.0], [350.7, 85.0], [355.0, 97.3], [358.1, 111.0], [362.2, 124.4], [367.3, 137.4], [371.4, 146.5], [375.2, 153.6], [377.2, 160.3], [375.9, 166.7], [369.9, 171.7], [362.2, 174.1], [356.9, 174.1], [352.6, 176.8], [344.8, 176.1], [337.8, 170.2], [332.3, 161.7], [326.4, 153.3], [320, 156], [306, 154], [286, 146], [262, 136], [236, 126], [190, 110, 1]],
-    bear: [[190, -30, 1], [236, 6], [262, 24], [284, 40], [304, 51], [320, 56], [334, 56], [350, 55], [362, 59], [371, 66], [378, 74], [385, 79.5], [393, 82], [402, 83.5], [409, 85], [415, 88], [418, 93], [417, 98], [414, 102.5], [412, 109], [408, 115.5], [400, 120.5], [389, 124], [377, 128], [367, 136], [357, 146], [344, 155], [326, 160], [308, 160], [286, 153], [262, 142], [190, 118, 1]],
-  };
-  function bust(c, who, st, ink, dark, pale) {
-    const { t, k } = st, B = who === 'bull' ? BULL : BEAR, come = still ? 1 : 1 - (1 - clamp(st.t / .9)) ** 3, o = [262, 84], dip = bump(k, 0, .28, .4, .56), rise = bump(k, .4, .6, .68, 1);
-    const tilt = (who === 'bull' ? -1 : 12) + 1.3 * sin(t * 1.3) + (who === 'bull' ? 7 * dip - 13 * rise : 6 * dip - 9 * rise) + 14 * (1 - come), f = p => turn(p, o, tilt);
-    c.save(); c.translate(HW, 0); c.scale(-1, 1); const s = who === 'bull' ? .8 : .8; c.scale(s, s); c.translate(-250 - 70 * (1 - come), (who === 'bull' ? -24 : -28) - 60 * (1 - come));
-    c.fillStyle = dark; if (who === 'bull') fill(c, B.farHorn, f); else fill(c, B.farEar, f);
-    c.fillStyle = ink; fill(c, BUST[who], f); if (who === 'bull') { c.fillStyle = pale(.42); fill(c, B.horn, f); c.fillStyle = dark; fill(c, B.earsh, f); c.fillStyle = pale(.14); fill(c, B.ear, f); } else fill(c, B.ear, f);
-    c.fillStyle = dark; fill(c, B.earin, f); c.restore();
+  // Just the head and neck of the same animals, same faces and same movement, leaning in from the right edge at the top of their card. Both face left.
+  const LOOK = 'corner', HW = 150, HH = 152, HEAD = { bull: { from: 287, size: .7, top: 2 }, bear: { from: 314, size: .74, top: -10 } };
+  function bust(c, who, st, ...inks) {
+    const h = HEAD[who], come = still ? 1 : 1 - (1 - clamp(st.t / .8)) ** 3;
+    c.save(); c.translate(HW + 110 * (1 - come), h.top); c.scale(-h.size, h.size); c.translate(-h.from, 0); (who === 'bull' ? bull : bear)(c, st, ...inks, true); c.restore();
   }
 
   const all = new WeakMap(), MOVE = { bull: 2.8, bear: 3.2 }, REST = 3.4, PACE = .62;
@@ -135,7 +127,7 @@
       cv.width = w * d; cv.height = h * d; cv.style.height = h + 'px'; c.setTransform(d * w / CW, 0, 0, d * w / CW, 0, 0); ink = `rgb(${rgb})`; dark = `rgb(${rgb.map(v => Math.round(v * .7))})`; deep = `rgb(${rgb.map(v => Math.round(v * .22))})`; pale = k => `rgb(${rgb.map(v => Math.round(+v + (255 - v) * k))})`; paint();
     }
     function paint() {
-      if (!w) return; c.clearRect(0, 0, W, H); if (corner) return bust(c, who, st, ink, dark, pale); const seen = still ? 1 : up(st.t, 0, .7);
+      if (!w) return; c.clearRect(0, 0, W, H); if (corner) return bust(c, who, st, ink, dark, deep, pale); const seen = still ? 1 : up(st.t, 0, .7);
       const mid = who === 'bull' ? 190 : W - 240, wide = who === 'bull' ? 175 : 205, g = c.createRadialGradient(0, 0, 0, 0, 0, wide); g.addColorStop(0, `rgba(16,24,40,.24)`); g.addColorStop(.55, `rgba(16,24,40,.13)`); g.addColorStop(1, 'rgba(16,24,40,0)');
       c.save(); c.translate(mid, GROUND + 1); c.scale(1, .05); c.fillStyle = g; c.fillRect(-wide, -wide, wide * 2, wide * 2); c.restore();
       cv.style.opacity = seen; c.save(); c.translate((who === 'bull' ? -26 : 26) * (1 - seen), 0); if (who === 'bear') { c.translate(W, 0); c.scale(-1, 1); } else { c.translate(24, GROUND * .05); c.scale(.95, .95); }

@@ -1,4 +1,4 @@
-/* Bulls say, Bears say: two halves, each with its animal (stock-sides.js) over its points */
+/* Bulls say, Bears say: two halves, each with its animal leaning in from the right (stock-sides.js) */
 .ss { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .ss[hidden] { display: none; }
 .ss > div { --c: var(--k-good); box-sizing: border-box; min-width: 0; padding: 28px 32px 14px; border-radius: 18px; background: linear-gradient(color-mix(in srgb, var(--c) 9%, transparent), color-mix(in srgb, var(--c) 2.5%, transparent)); } .ss > .ss-r { --c: var(--k-bad); }
 .ss h2 { margin: 0; } .ss h2 em { font-style: normal; color: var(--c); }
@@ -12,6 +12,6 @@
 .ss button[aria-expanded="true"] + .ss-t { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
 .ss p { margin: -4px 0 8px; font-size: 15px; line-height: 1.55; color: var(--k-mid); }
 .ss a { display: inline-block; margin-bottom: 18px; font-size: 13px; color: var(--k-mute); text-decoration: none; } .ss a span { margin-left: 12px; } .ss a:hover { color: var(--accent); }
-.ss > div { position: relative; overflow: hidden; } .ss-art.ss-corner { position: absolute; top: 0; right: 0; width: 150px; margin: 0; } .ss > div:has(.ss-corner) h2 { margin-bottom: 66px; }
-@media (max-width: 760px) { .ss { grid-template-columns: minmax(0, 1fr); } .ss > div { padding: 22px 20px 8px; } .ss-art { margin-top: 4px; } .ss-art.ss-corner { width: 136px; margin: 0; } }
+.ss > div { position: relative; overflow: hidden; } .ss-art.ss-corner { position: absolute; top: 0; right: 0; width: 150px; margin: 0; } .ss > div:has(.ss-corner) h2 { margin-bottom: 86px; }
+@media (max-width: 760px) { .ss { grid-template-columns: minmax(0, 1fr); } .ss > div { padding: 22px 20px 8px; } .ss-art { margin-top: 4px; } .ss-art.ss-corner { margin: 0; } .ss > div:has(.ss-corner) h2 { margin-bottom: 92px; } }
 @media (prefers-reduced-motion: reduce) { .ss-t, .ss button::after { transition: none; } }
