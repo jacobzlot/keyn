@@ -2769,45 +2769,6 @@ def api_stock_compare(sym):
     return per_viewer(json_response(out, 600), 600)
 
 
-# Bulls say, Bears say: the strongest points for and against a company, from figures the page already shows (cases.py)
-def _load_cases(sym):
-    t = _screen_table_now()
-    if t is None:
-        return None
-    import cases
-    import fair_value
-    import industry_compare
-    at = _table_index(t)
-    i = at.get(sym)
-    stock = cached(f"stock:{sym}", 60, lambda: _load_stock(sym))
-    if i is None or not stock or stock.get("is_etf"):
-        return {}
-    cols = {k: v[i] for k, v in t["cols"].items()}
-    compare = industry_compare.for_stock(t, sym, at, _plain_industry) or {"groups": []}
-    compare["fair"] = _safe(fair_value.for_stock, cols, t.get("rates"), {m["key"]: m for g in compare["groups"] for m in g["rows"]}) or {}
-    return cases.build(sym, stock, compare,
-                       _safe(lambda: cached(f"moat:{sym}", 3600, lambda: _load_moat(sym))), cols,
-                       _safe(lambda: cached(f"business:{sym}", 3600, lambda: _load_business(sym))),
-                       {"short_interest": _safe(_short_interest, sym)}) or {}
-
-
-@app.route("/api/stock/<sym>/cases")
-def api_stock_cases(sym):
-    sym = valid_symbol(sym).upper()
-    if not db.enabled():
-        return jsonify({"error": "database not configured"}), 503
-    try:
-        out = cached(f"cases:{sym}", 1800, lambda: _load_cases(sym))
-    except Exception as e:
-        return error_response(e)
-    if out is None:   # the table of every stock is still being built
-        _cache.pop(f"cases:{sym}", None)
-        resp = jsonify({"error": "warming up"})
-        resp.headers["Retry-After"] = "5"
-        return resp, 503
-    return json_response(out, 900) if out else (jsonify({"error": "not available"}), 404)
-
-
 # Filings: the company's recent SEC filings (News > Filings), straight from EDGAR (filings.py says what each one is)
 def _submissions(name):
     """One of EDGAR's lists of a company's filings, or None when there is none."""

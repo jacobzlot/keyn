@@ -1,7 +1,6 @@
 /**
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
- *   Bulls say, Bears say   the strongest points for and against a company (cases.py)
  *   Technicals, Analysts, Fair value   a dial each; for a fund Technicals, Fee and Risk
  *   Year by year           what the price did each year, for coins, currencies and indexes
  *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the latest day, week or month, a bar for each
@@ -33,19 +32,6 @@
     face('ov-tech', a != null && !(S.stock || S.coin || {}).steady, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
     const own = S.coin ? KeynCoin.dials(S.coin) : window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-use', own.use); one('ov-swing', own.swing);
     const n = [a, b, v, own.fee, own.use, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
-  }
-
-  // ── Bulls say, Bears say: the strongest points on each side (cases.py), each opening the page that shows its figure ──
-  const CASE_TIP = 'The strongest points on this side, found by our own rules in the company’s filings, its price and analysts’ forecasts. They quote no one and are not advice.';
-  let cases = null, askedCases = false;
-  function loadCases(again = 2) {
-    cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/cases`).then(j => { cases = j; sides(); }, e => { if (e.status === 503 && again) setTimeout(loadCases, 6000, again - 1); });
-  }
-  function sides() {
-    if (!askedCases && S.stock && !S.stock.is_etf && !cx.isOther) { askedCases = true; loadCases(); }
-    const side = (who, l) => `<h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="${esc(CASE_TIP)}"><em class="${who === 'Bulls' ? 'up' : 'down'}">${who}</em> say</span></h2>`
-      + (l.length ? `<ul>${l.map(p => `<li><a href="#${p.go}" data-goto="${p.go}"><b>${esc(p.lead)}</b><span>${esc(p.text)}</span></a></li>`).join('')}</ul>` : '<p>Nothing in the figures stands out on this side.</p>');
-    show('ov-cases', !!cases); if (cases) { put($('ov-bulls'), side('Bulls', cases.bulls)); put($('ov-bears'), side('Bears', cases.bears)); }
   }
 
   // ── Currencies and indexes: each year's change ───────────────────
@@ -111,7 +97,7 @@
   let near = false;
   function render() {
     if (!cx || cx.isKeyn) return; S = cx.get();
-    [sides, dials, years, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
+    [dials, years, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
     if (near) ask();
   }
   window.KeynOverview = {
