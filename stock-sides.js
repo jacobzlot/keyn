@@ -46,7 +46,7 @@
     lid: [[335.0, 109.3, 1], [339.9, 108.0], [345.6, 108.4], [348.9, 111.9, 1], [344.9, 110.6], [341.2, 110.1], [338.2, 110.5]],
     earsh: [[329.8, 93.1], [323.5, 98.8], [313.0, 105.0], [297.0, 113.3, 1], [306.2, 115.1], [318.1, 112.6], [327.6, 106.8], [332.0, 98.7]],
     earin: [[325.2, 94.9], [317.9, 95.6], [309.2, 100.6], [300.2, 110.5, 1], [309.7, 107.3], [319.7, 102.9], [325.5, 98.5]],
-    body: [[66, 92], [78, 79], [98, 72], [126, 76], [154, 82], [182, 79], [208, 68], [232, 51], [256, 39], [282, 38], [306, 49], [322, 64], [332.3, 71.8], [343.5, 76.0], [350.7, 85.0], [355.0, 97.3], [358.1, 111.0], [362.2, 124.4], [367.3, 137.4], [371.4, 146.5], [375.2, 153.6], [377.2, 160.3], [375.9, 166.7], [369.9, 171.7], [362.2, 174.1], [356.9, 174.1], [352.6, 176.8], [344.8, 176.1], [337.8, 170.2], [332.3, 161.7], [326.4, 153.3], [320, 156], [315, 168], [308, 180], [297, 189], [282, 192], [262, 196], [236, 192], [206, 185], [178, 176], [156, 167], [142, 168], [132, 182], [118, 195], [108, 206], [104, 220], [104, 231], [108, 239], [114, 250, 1], [88, 250, 1], [90, 240], [88, 230], [87, 217], [84, 206], [76, 196], [78, 185], [72, 170], [62, 152], [55, 130], [56, 108]],
+    body: [[66, 92], [78, 79], [98, 72], [126, 76], [154, 82], [182, 79], [208, 68], [232, 51], [256, 39], [282, 38], [306, 49], [322, 64], [332.3, 71.8], [343.5, 76.0], [350.7, 85.0], [355.0, 97.3], [358.1, 111.0], [362.2, 124.4], [367.3, 137.4], [371.4, 146.5], [375.2, 153.6], [377.2, 160.3], [375.9, 166.7], [369.9, 171.7], [362.2, 174.1], [356.9, 174.1], [352.6, 176.8], [344.8, 176.1], [337.8, 170.2], [332.3, 161.7], [326.4, 153.3], [319, 154], [310, 161], [300, 169], [289, 178], [276, 187], [262, 196], [236, 192], [206, 185], [178, 176], [156, 167], [142, 168], [132, 182], [118, 195], [108, 206], [104, 220], [104, 231], [108, 239], [114, 250, 1], [88, 250, 1], [90, 240], [88, 230], [87, 217], [84, 206], [76, 196], [78, 185], [72, 170], [62, 152], [55, 130], [56, 108]],
     fore: [[274, 92], [294, 112], [303, 140], [305, 166], [309, 184], [309, 197], [302, 208], [292, 218], [286, 227], [285, 235], [280, 247, 1], [262, 237, 1], [266, 226], [271, 215], [277, 204], [273, 196], [260, 186], [246, 172], [238, 150], [242, 118], [256, 98]],
     farFore: [[270, 150], [308, 140], [311, 168], [310, 188], [311, 200], [307, 211], [306, 226], [308, 237], [314, 249, 1], [289, 249, 1], [291, 237], [289, 226], [289, 211], [286, 198], [282, 184]],
     farHind: [[120, 140], [176, 150], [170, 172], [158, 188], [151, 202], [149, 218], [150, 230], [154, 238], [159, 248, 1], [137, 248, 1], [139, 238], [136, 229], [135, 216], [132, 204], [126, 195], [128, 182], [118, 164]],
@@ -69,8 +69,8 @@
     const tail = p => { const a = up(82 - p[0], 0, 50), b = up(p[1], 96, 160); return body([p[0] + a * (5 * sin(t * 1.6) + b * 9 * sin(t * 1.6 - 1)) - 10 * a * toss, p[1] - a * (2 * sin(t * 1.6 + 1) + 16 * toss * (1 - .3 * b) + 5 * low)]); };
     const h = pawing(u), near = leg(B.leg, [h[0] + go * .5, h[1]], h[2], full);
     c.fillStyle = dark; if (!only) { fill(c, B.farHind, body); fill(c, B.farFore, body); } fill(c, B.farHorn, skull);
-    c.fillStyle = ink; fill(c, B.tail, tail); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); c.fillStyle = ink; if (!only) fill(c, B.fore, near); c.fillStyle = pale(.42); fill(c, B.horn, skull); c.fillStyle = dark; fill(c, B.hoof, body); fill(c, B.forehoof, near);
-    c.fillStyle = dark; B.crease.forEach((q, i) => fill(c, q, i ? body : near.line)); face(c, B, skull, ink, dark, deep, pale); // ears over the head, then eye, nose and mouth
+    c.fillStyle = ink; fill(c, B.tail, tail); fill(c, B.body, head); if (!only) { c.fillStyle = dark; fill(c, B.belly, body); c.fillStyle = ink; fill(c, B.fore, near); } c.fillStyle = pale(.42); fill(c, B.horn, skull); if (!only) { c.fillStyle = dark; fill(c, B.hoof, body); fill(c, B.forehoof, near); }
+    c.fillStyle = dark; if (!only) B.crease.forEach((q, i) => fill(c, q, i ? body : near.line)); face(c, B, skull, ink, dark, deep, pale); // ears over the head, then eye, nose and mouth
   }
 
   // ── The bear: a grizzly walking with its head up, drawn facing right and mirrored onto the page ──
@@ -106,12 +106,12 @@
     const body = p => { const q = turn(p, [110, 130], pitch); return [q[0] + go, q[1] + mix(hipY, chestY, up(p[0], 120, 280)) - blade * bump(p[0], 205, 255, 275, 320) * (1 - up(p[1], 50, 120))]; }, head = p => { const w = up(p[0], 292, 346); return body(w ? blend(p, turn(p, [306, 84], nod), w) : p); }, jaw = p => head(blend(p, turn(p, B.hinge, open), up(p[0], 350, 372)));
     const at = (L, o, far) => { const f = foot(L, step + o, v.go); f[0] += far; return leg(L, f, f[2], far ? p => { const q = body(p); return [q[0] + far, q[1]]; } : body); }, nb = at(B.B, 0, 0), nf = at(B.F, .78, 0), fb = at(B.B, .5, 5), ff = at(B.F, .28, 7), claw = f => p => { const q = f(p); return [q[0], min(q[1], 250)]; };
     c.fillStyle = dark; fill(c, B.farEar, head); if (!only) { fill(c, B.hind, fb); fill(c, B.fore, ff); B.claws.forEach(q => fill(c, q, claw(ff))); } if (open > .5) fill(c, B.mouth, p => blend(head(p), jaw(p), up(p[1], 108, 120)));
-    c.fillStyle = '#fff'; fill(c, [[403, 112.5, 1], [398.5, 105, 1], [396, 112.5, 1]], jaw); c.fillStyle = ink; fill(c, B.jaw, jaw); fill(c, B.body, head); c.fillStyle = dark; fill(c, B.belly, body); B.claws.forEach(q => fill(c, q, claw(nf))); c.fillStyle = ink; if (!only) { fill(c, B.hind, nb); fill(c, B.fore, nf); }
-    c.fillStyle = dark; B.crease.forEach((q, i) => fill(c, q, (i ? nb : nf).line)); face(c, B, head, ink, dark, deep, pale); c.fillStyle = deep; if (open < 2) fill(c, B.lip, head); else { c.fillStyle = '#fff'; fill(c, [[405, 108.6, 1], [401.5, 109.2, 1], [402, 115.5, 1]], head); }
+    c.fillStyle = '#fff'; fill(c, [[403, 112.5, 1], [398.5, 105, 1], [396, 112.5, 1]], jaw); c.fillStyle = ink; fill(c, B.jaw, jaw); fill(c, B.body, head); if (!only) { c.fillStyle = dark; fill(c, B.belly, body); B.claws.forEach(q => fill(c, q, claw(nf))); c.fillStyle = ink; fill(c, B.hind, nb); fill(c, B.fore, nf); }
+    c.fillStyle = dark; if (!only) B.crease.forEach((q, i) => fill(c, q, (i ? nb : nf).line)); face(c, B, head, ink, dark, deep, pale); c.fillStyle = deep; if (open < 2) fill(c, B.lip, head); else { c.fillStyle = '#fff'; fill(c, [[405, 108.6, 1], [401.5, 109.2, 1], [402, 115.5, 1]], head); }
   }
 
   // Just the head and neck of the same animals, same faces and same movement, leaning in from the right edge at the top of their card. Both face left.
-  const LOOK = 'corner', HW = 150, HH = 152, HEAD = { bull: { from: 287, size: .7, top: 2 }, bear: { from: 314, size: .74, top: -10 } };
+  const LOOK = 'corner', HW = 150, HH = 152, HEAD = { bull: { from: 272.5, size: .7, top: 2 }, bear: { from: 314, size: .74, top: -10 } };
   function bust(c, who, st, ...inks) {
     const h = HEAD[who], come = still ? 1 : 1 - (1 - clamp(st.t / .8)) ** 3;
     c.save(); c.translate(HW + 110 * (1 - come), h.top); c.scale(-h.size, h.size); c.translate(-h.from, 0); (who === 'bull' ? bull : bear)(c, st, ...inks, true); c.restore();
