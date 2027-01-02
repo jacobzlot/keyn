@@ -29,15 +29,15 @@
   function dials() {
     const Z = cx.zones, spot = x => { const k = x && fin(x.rating) ? Z.findIndex(z => z[0] === x.label) : -1; return k < 0 ? null : k + Math.max(0, Math.min(0.99, (x.rating - Z[k][1]) / (Z[k][2] - Z[k][1]))); };
     const t = S.ratings && S.ratings.technical, w = S.ratings && S.ratings.wall_street, a = spot(t), b = w && w.analysts > 0 ? spot(w) : null, v = window.KeynViews.worth();
-    face('ov-tech', a != null && !(S.stock && S.stock.steady), a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
-    const own = window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-swing', own.swing);
-    const n = [a, b, v, own.fee, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
+    face('ov-tech', a != null && !(S.stock || S.coin || {}).steady, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
+    const own = S.coin ? KeynCoin.dials(S.coin) : window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-use', own.use); one('ov-swing', own.swing);
+    const n = [a, b, v, own.fee, own.use, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
   }
 
-  // ── Coins, currencies and indexes: each year's change ───────────────────
+  // ── Currencies and indexes: each year's change ───────────────────
   function years() {
-    const p = cx.isOther && window.KeynViews.prices(); if (!p || p.length < 251) return show('ov-yr', false);
-    const end = {}, many = cx.SYM.endsWith('-USD') ? 9 : 15; p.forEach(([ms, c]) => { end[new Date(ms).getFullYear()] = c; });   // a coin's first years would flatten all the others
+    const p = cx.isOther && !cx.isCoin && window.KeynViews.prices(); if (!p || p.length < 251) return show('ov-yr', false);
+    const end = {}, many = 15; p.forEach(([ms, c]) => { end[new Date(ms).getFullYear()] = c; });
     const l = Object.keys(end).map(Number).sort((a, b) => a - b).slice(-many - 1), rows = l.slice(1).map((y, i) => ({ y, v: end[y] / end[l[i]] - 1 })), n = rows.length - 1;
     show('ov-yr', n > 1); if (n < 2) return; const now = new Date().getFullYear(), s = v => K.spct(v, Math.abs(v) < 0.1 ? 1 : 0);
     chart('ov-yr-fig', b => K.figure(b, { title: 'Year by year', when: i => { const r = rows[i == null ? n : i]; return r.y === now ? `${r.y} so far` : String(r.y); }, read: i => [{ k: 'Change', v: s(rows[i == null ? n : i].v), c: rows[i == null ? n : i].v < 0 ? 'dn' : 'up' }],

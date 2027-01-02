@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/stock-options.css" />
 <link rel="stylesheet" href="css/stock-kit.css" />
 <link rel="stylesheet" href="css/stock-fund.css" />
+<link rel="stylesheet" href="css/stock-coin.css" />
 <link rel="stylesheet" href="css/community.css" />
 <link rel="stylesheet" href="css/stock-community.css" />
 <link rel="stylesheet" href="css/technicals.css" />
@@ -28,7 +29,9 @@
       <!-- ── Title row ──────────────────────────────────────────────────── -->
       <header class="sk-hero" id="sk-hero">
         <div class="sk-hero-id">
+          <span class="co-logo" id="co-logo" aria-hidden="true" hidden></span>
           <h1 class="sk-title"><span class="sk-name" id="sk-name"><i class="ksk" style="width:230px"></i></span> <span class="sk-symbol" id="sk-symbol"></span></h1>
+          <span class="co-tag" id="co-tag" hidden>Crypto</span>
           <a class="sk-kr" id="sk-kr" href="#score" data-goto="score" hidden></a>
         </div>
         <div class="sk-cta" id="sk-actions" hidden>
@@ -124,6 +127,7 @@
           <div class="sk-chart-wrap" id="sk-chart-wrap">
             <canvas id="sk-chart"></canvas>
             <div class="sk-chart-label" id="sk-chart-label" hidden></div>
+            <i class="co-live" id="co-live" aria-hidden="true" hidden></i>
             <div class="sk-chart-skel" id="sk-chart-skel" aria-hidden="true"><svg viewBox="0 0 400 100" preserveAspectRatio="none"><path d="M0 86 C20 92 30 70 48 64 S70 44 88 40 104 52 122 30 C150 12 170 16 196 14 S230 22 262 20 300 26 330 18 372 20 400 16 V100 H0Z"/></svg></div>
             <div class="sk-chart-msg" id="sk-chart-msg" hidden></div>
           </div>
@@ -142,7 +146,7 @@
         <section class="sk-sec sk-about" id="sk-about-card" hidden>
           <h2 class="sk-sec-title" id="sk-about-title">About</h2>
           <div class="sk-about-grid">
-            <p class="sk-about-text" id="sk-about-text"></p>
+            <div class="sk-about-text" id="sk-about-text"></div>
             <div class="sk-facts" id="sk-facts"></div>
           </div>
         </section>
@@ -180,6 +184,10 @@
             <h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="What the fund takes each year, as a share of your money. Under 0.1% is very low, over 0.75% is very high.">Fee</span></h2>
             <div class="kd-d"></div><div class="kd-w"></div>
           </div>
+          <div class="kd" id="ov-use" hidden>
+            <h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="Our view of how much the coin is used for anything besides betting on its price. It says nothing about where the price goes.">Real-world use</span></h2>
+            <div class="kd-d"></div><div class="kd-w"></div>
+          </div>
           <div class="kd" id="ov-swing" hidden>
             <h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="How much the price swung up and down over the past year. The S&amp;P 500 is usually moderate.">Risk</span></h2>
             <div class="kd-d"></div><div class="kd-w"></div>
@@ -190,6 +198,7 @@
           <div id="ov-fin-g"></div>
         </section>
         <section class="sk-sec" id="fd-like" hidden></section>
+        <section class="sk-sec" id="co-etfs" hidden></section>
         <section class="sk-sec" id="ov-etfs" hidden>
           <div class="sk-sec-hdr"><h2 class="sk-sec-title"><span class="sk-dotted" tabindex="0" data-tip="The funds that own the most of it. The percentage is how much of the fund’s money is in this stock, and the picture is the fund’s biggest holdings with this one in violet. From the funds’ latest reports to the SEC, brought to today’s prices.">ETFs that hold it</span></h2><span class="kcd-k" id="ov-etfs-n"></span></div>
           <div id="ov-etfs-body"></div>
@@ -214,6 +223,7 @@
       </div>
       <div class="sk-tab" data-tab="performance" hidden>
         <section class="sk-card" id="fd-ret" hidden><div id="fd-ret-t"></div><div class="fd-dv"><div id="fd-ret-g"></div><div id="fd-ret-l"></div></div></section>
+        <section class="sk-card" id="co-yr" hidden><div id="co-yr-t"></div><div id="co-yr-g"></div></section>
         <section class="sk-card" id="fd-lev" hidden><div id="fd-lev-t"></div><div id="fd-lev-g"></div></section>
         <section class="sk-card" id="fd-div" hidden><div id="fd-div-t"></div><div class="fd-dv"><div id="fd-div-g"></div><div id="fd-div-l"></div></div></section>
       </div>
@@ -378,6 +388,7 @@
           <div id="rk-why-top"></div>
           <div class="kts" id="rk-body"></div>
         </section>
+        <section class="sk-card" id="co-fall" hidden><div id="co-fall-t"></div><div class="fd-dv"><div id="co-fall-g"></div><div id="co-fall-l"></div></div></section>
         <section class="sk-card" id="rk-crash" hidden><div id="rk-crash-top"></div><div class="kbq" id="rk-crash-g"></div></section>
       </div>
 
@@ -467,6 +478,7 @@
 <script src="stock-community.js"></script>
 <script src="stock-overview.js"></script>
 <script src="stock-fund.js"></script>
+<script src="stock-coin.js"></script>
 <script src="stock.js"></script>
 <script src="partials/keyn-community.js"></script>
 <script src="partials/keyn-ads.js"></script>

@@ -136,8 +136,8 @@
   const gain = v => v < -0.9945 ? '−' + Math.min(99.9, -v * 100).toFixed(1) + '%' : K.spct(v, Math.abs(v) < 0.0995 ? 1 : 0);   // never quite all of it
   const em = v => v == null ? NA : `<em class="${dir(v)}">${gain(v)}</em>`;
   function returns() {
-    const g = F.growth, on = !!(g && g.since.length > 2 && Object.keys(g.starts).length); show('fd-ret', on); if (!on) return;
-    const spans = ['1Y', '3Y', '5Y', '10Y', 'ALL'].filter(k => g.starts[k]), vs = g.against, usd = v => '$' + Math.round((1 + v) * 1e4).toLocaleString('en-US'), sym = cx.SYM;
+    const g = F.growth, coin = state.cx.isCoin, on = !!(g && g.since.length > 2 && Object.keys(g.starts).length); show('fd-ret', on); if (!on) return;
+    const spans = ['1Y', '3Y', '5Y', '10Y', 'ALL'].filter(k => g.starts[k]), vs = g.against, usd = v => '$' + Math.round((1 + v) * 1e4).toLocaleString('en-US'), sym = cx.TK;
     if (!spans.includes(span)) span = spans.includes('5Y') ? '5Y' : spans[spans.length - 1];
     const from = g.starts[span], long = span !== '1Y', all = g.path.filter(x => x[0] >= from), edge = new Date(new Date(all[all.length - 1][0]) - 366 * 864e5).toISOString().slice(0, 10);
     // the last year has more points than the ones before: thinned to the same pace
@@ -147,7 +147,7 @@
     put($('fd-ret-t'), word ? topline(`${sym} did *${word[0]}* ${word[0] === 'about as well' ? 'as' : 'than'} ${other} ${time}`, '', word[1], spans.length > 1 ? sw(span, spans.map(k => [k, k === 'ALL' ? 'All' : k]), 'ret', 'How far back') : '')
       : topline(`${sym} *${a >= 0 ? 'made' : 'lost'} money* ${time}`, '', a >= 0 ? 'good' : 'bad', spans.length > 1 ? sw(span, spans.map(k => [k, k === 'ALL' ? 'All' : k]), 'ret', 'How far back') : ''));
     let was = ''; const items = p.map((x, i) => { const m = x[0].slice(0, long ? 4 : 7), l = m !== was && i ? long ? `’${m.slice(2)}` : day(m + '-15', { month: 'short' }) : ''; was = m; return { l, t: day(x[0]) }; });
-    graphs('performance', 'fd-ret-g', 'fr', [{ key: 'ten', name: '$10,000 invested', word: `Biggest fall ${gain(g.falls[span])}`, tone: '', say: 'With every dividend put back into the fund. Past returns say nothing certain about the next ones.', card: [], g: { H: 300, dates: true, fmt: usd, items, lines: [{ n: sym, c: 'v', v: own }, ...(vs ? [{ n: vs, c: 'g', v: idx }] : [])] } }]);
+    graphs('performance', 'fd-ret-g', 'fr', [{ key: 'ten', name: '$10,000 invested', word: `Biggest fall ${gain(g.falls[span])}`, tone: '', say: `${coin ? 'The S&P 500 with its dividends put back in.' : 'With every dividend put back into the fund.'} Past returns say nothing certain about the next ones.`, card: [], g: { H: 300, dates: true, fmt: usd, items, lines: [{ n: sym, c: 'v', v: own }, ...(vs ? [{ n: vs, c: 'g', v: idx }] : [])] } }]);
     put($('fd-ret-l'), table(['Past', sym, ...(vs ? [vs] : [])], g.since.map(x => [SINCE[x[0]], em(x[1]), ...(vs ? [em(x[2])] : [])])));
   }
   const table = (head, rows) => `<div class="ot pf c${head.length}"><div class="ot-h">${head.map((h, i) => `<span class="${i ? '' : 'n'}">${h}</span>`).join('')}</div>${rows.map(r => `<div class="ot-r">${r.map((c, i) => `<span class="${i ? '' : 'n'}">${c}</span>`).join('')}</div>`).join('')}</div>`;
@@ -191,5 +191,5 @@
   add([within, top, biggest, every, similar, returns, lever, dividends].map(f => ({ [f.name]() { F = state.S.fund; if (F && state.S.stock) f(); } })[f.name]));
   $('fd-in').addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (b) { look = b.dataset.look; within(); if (e.detail === 0) $('fd-in').querySelector('.kv-sw .on').focus(); } });
   $('fd-ret').addEventListener('click', e => { const b = e.target.closest('[data-ret]'); if (b) { span = b.dataset.ret; returns(); if (e.detail === 0) $('fd-ret').querySelector('.kv-sw .on').focus(); } });
-  window.KeynFund = { alikeOn, flowsOn: f => !!(f && f.flows && f.flows.length > 5), dials: f => { F = f; return f ? dials() : {}; } };
+  window.KeynFund = { alikeOn, gain, em, table, swing: v => at(v, SWING, 1.2), returns: f => { F = f; returns(); }, flowsOn: f => !!(f && f.flows && f.flows.length > 5), dials: f => { F = f; return f ? dials() : {}; } };
 })();

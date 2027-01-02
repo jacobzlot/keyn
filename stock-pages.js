@@ -536,13 +536,13 @@
   }
 
   // ── Driver ──────────────────────────────────────────────────────────────
-  const PAGES = [forecast, rating, management];
+  const PAGES = [forecast, rating, management], COIN = [];
   const OPEN = { score: loadPast, forecast: loadForecast, management: loadLeaders, seasonals: loadSeasonals };
   function render() {
-    if (!cx || cx.isOther) return;
+    if (!cx || (cx.isOther && !cx.isCoin)) return;
     S = cx.get();
-    PAGES.forEach(f => { try { f(); } catch (e) { console.error('[stock-pages]', f.name, e); } });   // one page's bad data must not take down the rest
-    show('pg-seasonals', seasonal());
+    (cx.isCoin ? COIN : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-pages]', f.name, e); } });   // one page's bad data must not take down the rest
+    if (!cx.isCoin) show('pg-seasonals', seasonal());
   }
   function draw(page) { Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) fn(b); }); }
   window.KeynPages = {
@@ -550,7 +550,7 @@
     init(c) { cx = c; esc = c.esc; },
     render, draw, seasonal,
     // for the pages kept in their own file (stock-ownership.js, stock-options.js, stock-community.js, stock-filings.js)
-    kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); } },
+    kit: { $, chart, tipFor, put, show, pct, spct, fin, T5, step, priceNow, filed, state: { get S() { return S; }, get cx() { return cx; } }, add(pages, open) { PAGES.push(...pages); Object.assign(OPEN, open); }, coin(pages) { COIN.push(...pages); } },   // coin: for a coin, in place of all the others
     open(page) { if (!cx) return; S = cx.get(); if (OPEN[page]) OPEN[page](); draw(page); },
   };
 })();

@@ -408,7 +408,7 @@
       s.addEventListener('scroll', at, { passive: true }); if ('ResizeObserver' in window) new ResizeObserver(at).observe(s);
       [l, r].forEach((b, k) => { b.onclick = () => s.scrollBy({ left: (k ? 1 : -1) * (s.clientWidth + 16), behavior: 'smooth' }); });
     }
-    const h = list.map(x => `<a class="kcd-c" href="stock.html?s=${encodeURIComponent(x.sym)}"><span class="kcd-h"><b>${esc(x.sym)}</b><b class="${x.c || ''}">${x.v || ''}</b></span><span class="kcd-n"><span title="${esc(x.name || '')}">${esc(x.name || '')}</span><span>${esc(x.s || '')}</span></span><span class="kcd-p" aria-hidden="true">${x.pic || ''}</span></a>`).join('');
+    const h = list.map(x => `<a class="kcd-c" href="stock.html?s=${encodeURIComponent(x.sym)}"><span class="kcd-h"><b>${x.logo ? `<img src="${esc(x.logo)}" alt="" loading="lazy">` : ''}${esc(x.tk || x.sym)}</b><b class="${x.c || ''}">${x.v || ''}</b></span><span class="kcd-n"><span title="${esc(x.name || '')}">${esc(x.name || '')}</span><span>${esc(x.s || '')}</span></span><span class="kcd-p" aria-hidden="true">${x.pic || ''}</span></a>`).join('');
     if (host._h !== h) { host._h = h; host._row.innerHTML = h; host._at(); }
   }
   // Pictures for the cards, stretched to the card's width. Violet is the company this page is about.

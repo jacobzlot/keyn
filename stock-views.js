@@ -40,10 +40,10 @@
 
   // ── The card behind every metric ────────────────────────────────────────
   // What it is, where this company sits on its industry's hill, and what is normal
-  const than = m => (m && m.of) || (S.compare && S.compare.kind === 'sector') ? 'Sector' : 'Industry';   // who it is compared with
+  const than = m => (m && m.of) || (S.compare && S.compare.kind === 'sector') ? 'Sector' : S.compare && S.compare.kind === 'coins' ? 'Coins' : 'Industry';   // who it is compared with
   function metricBody(m) {
     if (!m || !m.key) return '';
-    const t = tone(m), cur = cx.SYM;
+    const t = tone(m), cur = cx.TK;
     return `<div class="kp-hill"></div>
       <div class="kp-two"><span><i>${esc(cur)}</i><b class="${t}">${m.loss ? 'Loss' : val(m.value, m.fmt)}</b></span>${fin(m.median) ? `<span><i>${than(m)}</i><b>${val(m.median, m.fmt)}</b></span>` : ''}
         ${m.rank != null ? `<span class="r"><i>${m.better ? 'Better than' : 'Higher than'}</i><b class="${t}">${m.rank >= 100 ? 'all' : m.rank + '%'}</b></span>` : ''}</div>`;
@@ -192,8 +192,8 @@
   // ── Financials: Ratios ──────────────────────────────────────────────────
   const rowHtml = m => { const t = tone(m); return `<div class="kt-r ${t}" data-m="${m.key}" tabindex="0"><span class="kt-n" data-at>${esc(m.name)}</span><b class="kt-v">${m.loss ? 'Loss' : val(m.value, m.fmt)}</b><span class="kt-i"${m.of ? ` title="${esc(m.of)} sector"` : ''}>${fin(m.median) ? val(m.median, m.fmt) : NA}${m.of ? '<i>*</i>' : ''}</span>${K.rail(m)}</div>`; };
   const ledger = g => { const j = g.rows.filter(m => m.better && m.rank != null), c = t => j.filter(m => tone(m) === t).length;
-    return `<section class="kt"><div class="kt-h"><h3>${esc(g.name)}</h3><span class="kt-c">${esc(cx.SYM)}</span><span class="kt-c i">${than()}</span><span class="kt-tl" title="${c('good')} better than most, ${c('ok')} around the middle, ${c('bad')} worse than most">${j.length ? ['bad', 'ok', 'good'].map(t => c(t) ? `<i class="${t}" style="flex:${c(t)}"></i>` : '').join('') : ''}</span></div>${g.rows.map(rowHtml).join('')}</section>`; };
-  const ledgerTop = (title, gs) => { const c = S.compare; return `<div class="kv-top"><h2 class="sk-card-title">${title}</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Worst<span></span>Best<i class="good"></i></span></div><p class="kv-sub">Against ${c.peers} ${c.kind === 'sector' ? 'companies in the ' + esc(c.group) + ' sector' : 'companies in ' + esc(c.group)}${gs.some(g => g.rows.some(m => m.of)) ? ', * against its sector' : ''}</p>`; };
+    return `<section class="kt"><div class="kt-h"><h3>${esc(g.name)}</h3><span class="kt-c">${esc(cx.TK)}</span><span class="kt-c i">${than()}</span><span class="kt-tl" title="${c('good')} better than most, ${c('ok')} around the middle, ${c('bad')} worse than most">${j.length ? ['bad', 'ok', 'good'].map(t => c(t) ? `<i class="${t}" style="flex:${c(t)}"></i>` : '').join('') : ''}</span></div>${g.rows.map(rowHtml).join('')}</section>`; };
+  const ledgerTop = (title, gs) => { const c = S.compare; return `<div class="kv-top"><h2 class="sk-card-title">${title}</h2><span class="kt-key" aria-hidden="true"><i class="bad"></i>Worst<span></span>Best<i class="good"></i></span></div><p class="kv-sub">Against ${c.peers} ${c.kind === 'coins' ? 'of the biggest coins' : c.kind === 'sector' ? 'companies in the ' + esc(c.group) + ' sector' : 'companies in ' + esc(c.group)}${gs.some(g => g.rows.some(m => m.of)) ? ', * against its sector' : ''}</p>`; };
   function ratios() {
     const c = S.compare, gs = c && c.groups ? c.groups.filter(g => g.key !== 'risk') : [];
     show('rt-card', gs.length > 0); if (!gs.length) return;
@@ -292,12 +292,12 @@
   function risk() {
     const g = S.glance || {}, k = RISKS.indexOf(g.risk);
     show('rk-card', k >= 0);
-    if (k >= 0) { put($('rk-top'), topline(`The risk is *${RISKS[k].toLowerCase()}*`, '', RISK_TN[k])); chart('risk', 'rk-hill', b => widening(b, RISKS, k, RISK_TN[k], `${cx.SYM}: ${RISKS[k]} risk`)); }
+    if (k >= 0) { put($('rk-top'), topline(`The risk is *${RISKS[k].toLowerCase()}*`, '', RISK_TN[k])); chart('risk', 'rk-hill', b => widening(b, RISKS, k, RISK_TN[k], `${cx.TK}: ${RISKS[k]} risk`)); }
     // the same table as Key statistics. The chance of failing has no industry figure: its dot stands where its level is on the scale
     const of = l => l.map(M).filter(m => m.key), stock = of(['vol_1y', 'beta_1y', 'mdd_1y', 'mdd_5y', 'short_float']), biz = of([...(isBank() ? [] : ['debt_ebitda', 'int_cover', 'altman_z']), 'profit_years']);
     if (fails()) biz.push(fails());
-    const gs = [{ name: 'The stock', rows: stock }, { name: 'The business', rows: biz }].filter(x => x.rows.length);
-    show('rk-why', !!S.compare && stock.length + biz.length > 1);
+    const gs = cx.isCoin ? (S.compare && S.compare.groups) || [] : [{ name: 'The stock', rows: stock }, { name: 'The business', rows: biz }].filter(x => x.rows.length);
+    show('rk-why', !!S.compare && gs.reduce((n, x) => n + x.rows.length, 0) > 1);
     if (S.compare && gs.length) { put($('rk-why-top'), ledgerTop('What makes it risky or safe', gs)); put($('rk-body'), gs.map(x => `<div>${ledger(x)}</div>`).join('')); }
     crashes();
   }
@@ -769,7 +769,7 @@
   // ── Driver ──────────────────────────────────────────────────────────────
   const PAGES = [overview, mix, customers, quality, moat, phase, statements, ratios, earnings, dividends, risk, growth, valuation];
   function sync() { S = cx.get(); if (S.compare !== cmpSeen) { cmpSeen = S.compare; byKey = {}; ((S.compare && S.compare.groups) || []).forEach(g => g.rows.forEach(m => { byKey[m.key] = m; })); } }
-  function render() { if (!cx) return; sync(); (cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
+  function render() { if (!cx) return; sync(); (cx.isCoin ? [overview, risk] : cx.isOther ? [overview] : PAGES).forEach(f => { try { f(); } catch (e) { console.error('[stock-views]', f.name, e); } }); }   // one page's bad data must not take down the rest
   function draw(page) { if (!cx) return; Object.entries(drawn).forEach(([id, [p, fn]]) => { const b = $(id); if (p === page && b && b.offsetParent) try { fn(b); } catch (e) { console.error('[stock-views]', id, e); } }); }
   window.KeynViews = {
     init(c) {
