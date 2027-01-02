@@ -75,6 +75,8 @@ Then:
 
 The cards must still follow the writer's rules:
 - lead: a full short sentence, at most 55 characters. text: one to three short sentences, at most 240 characters, in plain everyday words with any hard term explained.
+- One or two figures a card, in the lead and text together; a third only when a comparison needs it. Tell the missing half in words ("after being cut in July", "though payment timing helped", "still down for the year") rather than with more figures. If a card is right but crowded, take figures out.
+- Written for someone new to investing: one idea a card, no accounting terms that could be said plainly.
 - Specific to this company now. Nothing about the share price or whether to buy or sell. Never "we" or "our", and not "it" at the start of a sentence.
 - doc: the id of the main paper the card rests on.
 - quotes: one to four passages copied from the papers character for character, each within a single line, at least one of them from that main paper. Every figure in the lead and the text must appear in them. Don't work out new figures. A card whose quotes don't match is thrown away.
