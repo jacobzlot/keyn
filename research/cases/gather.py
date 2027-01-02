@@ -40,6 +40,8 @@ def clip(rows, room):
     out, n = [], 0
     for x in rows:
         if n + len(x) + 1 > room:
+            if room - n > 1500:   # a slide deck's text can be one enormous line: keep its start, up to a full stop
+                out.append(x[:room - n].rpartition(". ")[0] + ".")
             break
         out.append(x)
         n += len(x) + 1
@@ -55,6 +57,11 @@ def section(rows, start, end):
             if stop - i > len(best):
                 best = rows[i + 1:stop]
     return best
+
+
+def past_cover(rows):
+    """A notice without its cover page: from the first "Item 8.01" on."""
+    return rows[next((i for i, x in enumerate(rows) if re.match(r"item\s*\d\.\d\d", x, re.I)), 0):]
 
 
 def attachments(page):
@@ -100,9 +107,11 @@ def company(numbers, today=None):
     def add(what, f, url, text, source=None):
         room = TOTAL - sum(len(d["text"]) for d in docs)
         text = clip(text, min(KEEP[what], room)) if isinstance(text, list) else text[:room]
+        if any(text[:2000] == d["text"][:2000] for d in docs):
+            return
         if len(text) < 3000 and source:
             missed(what, source)
-        if len(text) > 400:
+        if len(text) > 1000:
             docs.append({"id": f"D{len(docs) + 1}", "what": what, "form": f["form"], "day": f["filingDate"], "url": url, "text": text})
 
     results = [f for f in rows if f["form"] == "8-K" and "2.02" in (f["items"] or "").split(",")][:2]
@@ -129,21 +138,21 @@ def company(numbers, today=None):
     for f in news[:4]:
         ex = _exhibits(f)
         url = ex[0][1] if ex else _folder(f) + f["primaryDocument"]
-        add("news", f, url, ex[0][2] if ex else lines(sec_get(url).text))
+        add("news", f, url, ex[0][2] if ex else past_cover(lines(sec_get(url).text)))
 
     annual = next((f for f in rows if f["form"] in ANNUAL), None)
     quarter = next((f for f in rows if f["form"] in QUARTER and (not annual or f["filingDate"] > annual["filingDate"])), None)
     if quarter:
         url = _folder(quarter) + quarter["primaryDocument"]
         text = lines(sec_get(url).text)
-        add("quarter", quarter, url, section(text, r"(item\s*2\.?\s*)?management.s discussion and analysis", r"item\s*3\b"), text)
+        add("quarter", quarter, url, section(text, r"(item\s*2[.:]?\s*)?management.s discussion and analysis", r"item\s*3\b"), text)
     if annual:
         url = _folder(annual) + annual["primaryDocument"]
         text = lines(sec_get(url).text)
-        add("risks", annual, url, section(text, r"(item\s*(1a|3\.?\s*d)\.?\s*)?risk factors", r"item\s*(1b|1c|2|4)\b|unresolved staff"), text)
-        add("business", annual, url, section(text, r"item\s*(1|4)\.?\s*(our )?(business|information on)|^business$", r"item\s*(1a|4a|5)\b|risk factors"), text)
+        add("risks", annual, url, section(text, r"(item\s*(1a|3\.?\s*d)[.:]?\s*)?risk factors", r"item\s*(1b|1c|2|4)\b|unresolved staff"), text)
+        add("business", annual, url, section(text, r"item\s*(1|4)[.:]?\s*(our )?(business|information on)|^business$", r"item\s*(1a|4a|5)\b|risk factors"), text)
         if not quarter:
-            add("outlook", annual, url, section(text, r"(item\s*(7|5)\.?\s*)?(management.s discussion and analysis|operating and financial review)", r"item\s*(7a|8|6)\b"), text)
+            add("outlook", annual, url, section(text, r"(item\s*(7|5)[.:]?\s*)?(management.s discussion and analysis|operating and financial review)", r"item\s*(7a|8|6)\b"), text)
     return docs
 
 

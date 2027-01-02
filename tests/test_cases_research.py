@@ -5,7 +5,7 @@ import pytest
 
 from research.cases import write
 from research.cases.check import borne_out, check
-from research.cases.gather import attachments, clip, lines, section
+from research.cases.gather import attachments, clip, lines, past_cover, section
 
 DOC = {"id": "D1", "what": "results", "form": "8-K", "day": "2026-11-05", "url": "https://www.sec.gov/x",
        "text": "We have signed contracts worth $20.3 billion, of which $9.6 billion is with Microsoft.\nTotal debt 4,150 3,020\nOur share count rose to 381 million, up 48%."}
@@ -66,6 +66,15 @@ def test_a_filing_becomes_lines():
 def test_the_section_is_not_the_line_in_the_contents():
     rows = ["Item 1A. Risk Factors", "Item 1B. Unresolved", "Item 1A. Risk Factors", "We may run out of cash.", "We depend on one customer.", "Item 1B. Unresolved"]
     assert section(rows, r"(item\s*1a\.?\s*)?risk factors", r"item\s*1b") == ["We may run out of cash.", "We depend on one customer."]
+
+
+def test_a_heading_with_a_colon_and_a_cover_page():
+    assert section(["Item 2: Management's Discussion and Analysis", "Rent rose.", "Item 3: Market risk"], r"(item\s*2[.:]?\s*)?management.s discussion and analysis", r"item\s*3\b") == ["Rent rose."]
+    assert past_cover(["FORM 8-K", "Item 1.01 Entry", "We signed."]) == ["Item 1.01 Entry", "We signed."] and past_cover(["A letter"]) == ["A letter"]
+
+
+def test_one_enormous_line_is_cut_at_a_sentence():
+    assert clip(["Sales rose. " * 400], 2000).endswith("rose.") and len(clip(["Sales rose. " * 400], 2000)) <= 2000
 
 
 def test_attachments():
