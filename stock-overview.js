@@ -1,6 +1,7 @@
 /**
  * Stock page: the lower half of the Overview (window.KeynOverview).
  *
+ *   Bulls say, Bears say   the arguments being made for and against a company, with their sources
  *   Technicals, Analysts, Fair value   a dial each; for a fund Technicals, Fee and Risk
  *   Year by year           what the price did each year, for coins, currencies and indexes
  *   Money in and out       dollars bought and sold, estimated (money_flow.py): a ring for the latest day, week or month, a bar for each
@@ -32,6 +33,16 @@
     face('ov-tech', a != null && !(S.stock || S.coin || {}).steady, a, t && t.label); face('ov-ana', b != null, b, w && w.label); face('ov-val', !!v, v && v.at, v && v.word);
     const own = S.coin ? KeynCoin.dials(S.coin) : window.KeynFund ? KeynFund.dials(S.fund) : {}, one = (id, d) => face(id, !!d, d && d.at, d && d.word); one('ov-fee', own.fee); one('ov-use', own.use); one('ov-swing', own.swing);
     const n = [a, b, v, own.fee, own.use, own.swing].filter(x => x != null).length; show('ov-dials', n > 0); $('ov-dials').classList.toggle('n3', n === 3); $('ov-dials').classList.toggle('n1', n === 1);
+  }
+
+  // ── Bulls say, Bears say: the arguments being made for and against the company, each with where it comes from ──
+  let cases = null, askedCases = false;
+  function sides() {
+    if (!askedCases && S.stock && !S.stock.is_etf && !cx.isOther) { askedCases = true; cx.getJSON(`/api/stock/${encodeURIComponent(cx.SYM)}/cases`).then(j => { cases = j; sides(); }, () => {}); }
+    const side = (who, l) => `<h2 class="sk-sec-title"><em class="${who === 'Bulls' ? 'up' : 'down'}">${who}</em> say</h2><ul>`
+      + l.map(p => `<li><b>${esc(p.lead)}</b><p>${esc(p.text)}</p><a href="${esc(p.url)}" target="_blank" rel="noopener nofollow">${esc(p.src)}<span>${esc(p.day)}</span></a></li>`).join('') + '</ul>';
+    const on = cases && cases.bulls && cases.bulls.length && cases.bears.length;
+    show('ov-cases', !!on); if (on) { put($('ov-bulls'), side('Bulls', cases.bulls)); put($('ov-bears'), side('Bears', cases.bears)); }
   }
 
   // ── Currencies and indexes: each year's change ───────────────────
@@ -97,7 +108,7 @@
   let near = false;
   function render() {
     if (!cx || cx.isKeyn) return; S = cx.get();
-    [dials, years, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
+    [sides, dials, years, moneyFlow, holders].forEach(f => { try { f(); } catch (e) { console.error('[stock-overview]', f.name, e); } });
     if (near) ask();
   }
   window.KeynOverview = {
